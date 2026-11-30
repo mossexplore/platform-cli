@@ -51,8 +51,8 @@
 | `ml sample-task list [--source legacy\|new] [--name NAME] [--creator USER] [--updater USER] [--type TYPE] [--status all\|stopped\|started] [--page N] [--page-size N]` | 样本任务列表，默认旧任务管理；`--source new` 查询新版，重复 `--type` 筛选，`--status` 仅旧版可用 | | |
 | `ml sample-task period list TASK_ID [--start-time TIME] [--end-time TIME] [--state STATE] [--page N] [--page-size N]` | 新旧任务共用，支持分页、北京时间范围及重复 `--state` | | |
 | `ml sample-task execution list TASK_ID [--include-history] [--page N] [--page-size N]` | 新旧样本任务共用执行记录查询，无需 `--source` | | |
-| `ml train instance list TASK_ID [--page N] [--page-size N]` | 分页查询当前运行中/排队中的执行实例（`runningTime` 单位为分钟） | | |
-| `ml train history list TASK_ID [--latest-flag true\|all] [--page N] [--page-size N]` | 分页查询历史已执行的执行记录；默认仅查最新实例，`all` 包含历史实例 | | |
+| `ml train instance list TASK_ID [--page N] [--page-size N]` | 分页查询当前运行中/排队中的执行实例（`runningTime` 单位为分钟；周期任务默认按 `periodDate`、非周期按 `createTime` 升序） | | |
+| `ml train history list TASK_ID [--latest-flag true\|all] [--status STATUS]... [--sort-field FIELD] [--sort-order ascend\|descend] [--page N] [--page-size N]` | 分页查询历史已执行的执行记录；默认仅查最新实例且降序（周期任务按 `periodDate`、非周期按 `createTime`），`all` 包含历史实例；`--status` 支持 `COMPLETED`/`FAILED`/`TIMEOUT`/`CANCELED`，`--sort-field` 支持 `fileSize`/`checkTime`/`statusTime` 及 `createTime`（非周期）/`periodDate`（周期） | | |
 | `ml train history detail TASK_ID JOB_ID` | 在最新实例的执行记录中查询作业及分布式角色详情 | | |
 | `ml train logs download TASK_ID [JOB_ID] [--type log\|plog] [--directory DIR] [--role-job-id ID] [--all] [--wait\|--no-wait] [--poll-interval SECONDS] [--wait-timeout SECONDS] [--retry]` | 最新或指定作业日志；历史只读查询一轮，执行实例提交一次归档并默认每 30 秒复查。归档失败后经用户确认，显式 JOB_ID 配合 --retry 重新下载整个作业 | | 本地文件；执行实例按作业提交一次归档请求 |
 | `ml train history logs download TASK_ID JOB_ID [--type log\|plog] [--directory DIR] [--role-job-id ROLE_JOB_ID]` | 按任务和作业 ID 下载执行记录日志，普通日志未就绪时自动提交归档；仅分布式训练传 `--role-job-id`（必填） | | 条件性写：平台日志归档及本地文件 |

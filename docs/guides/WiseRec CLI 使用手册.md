@@ -659,7 +659,7 @@ ml offline experiment clone PROJECT_ID --name 训练副本
 ml train list [--all-business] [OPTIONS]
 ml train detail TASK_ID [--output table|json]
 ml train instance list TASK_ID [--page PAGE] [--page-size PAGE_SIZE] [-o table|json]
-ml train history list TASK_ID [--latest-flag true|all] [--page PAGE] [--page-size PAGE_SIZE] [-o table|json]
+ml train history list TASK_ID [--latest-flag true|all] [--status STATUS]... [--sort-field FIELD] [--sort-order ascend|descend] [--page PAGE] [--page-size PAGE_SIZE] [-o table|json]
 ml train history detail TASK_ID JOB_ID [-o table|json]
 ml train start TASK_ID
 ml train config export TASK_ID [--file PATH]
@@ -679,7 +679,7 @@ ml train config update TASK_ID --customize-config VALUE
 | `list` | `--name`、`--page`、`--page-size`、`--output` / `-o` |
 | `detail` | 必填 `TASK_ID`；可选 `--output` / `-o` |
 | `instance list`、`history list` | 必填 `TASK_ID`；`--page` 默认 1，`--page-size` 默认 10，可设为 1 至 200；可选 `--output` / `-o` |
-| `history list` | `--latest-flag true` 仅查看最新实例（默认），`--latest-flag all` 同时查看历史实例 |
+| `history list` | `--latest-flag true` 仅查看最新实例（默认），`--latest-flag all` 同时查看历史实例；`--status` 可重复指定 `COMPLETED`（执行完成）、`FAILED`（执行失败）、`TIMEOUT`（超时）、`CANCELED`（取消），不传则查全部状态；`--sort-field` 支持 `fileSize`（大小）、`checkTime`（检查时间）、`statusTime`（结束时间），以及非周期任务的 `createTime`（开始时间，默认）或周期任务的 `periodDate`（周期日期，默认）；`--sort-order` 支持 `ascend` / `descend`（默认 `descend`） |
 | `history detail` | 必填 `TASK_ID`、`JOB_ID`；可选 `--output` / `-o` |
 | `start` | 必填 `TASK_ID`；执行后显示作业 ID |
 | `config export` | 必填 `TASK_ID`；可选 `--file PATH` 指定保存位置 |
@@ -702,7 +702,7 @@ WiseRec 和 MLOps 均可跨租户查询训练任务，表格追加业务编码�
 
 `detail` 按任务 ID 查询。表格展示基本信息、首个样本的数据集、输出引用（输出目录和输出名称）、首个样本的配置引用、算法参数和自定义参数，时间按北京时间显示。自定义参数为 JSON 时缩进展示，普通文本按行显示。使用 `-o json` 获取完整原始详情。
 
-先用 `list` 获取任务 ID，`history list` 获取作业 ID。执行实例和执行记录按接口返回顺序展示所请求的页，并显示总条数。执行实例按 `periodDate` 升序查询，执行记录按状态时间升序查询。`start` 会立即提交执行并在平台返回作业 ID 时显示该 ID。通过 `history list` 查看执行状态。
+先用 `list` 获取任务 ID，`history list` 获取作业 ID。执行实例和执行记录按接口返回顺序展示所请求的页，并显示总条数。周期任务默认按 `periodDate` 排序，非周期任务默认按 `createTime` 排序；执行实例默认升序（`ascend`），执行记录默认降序（`descend`）。执行记录支持通过 `--status` 筛选状态，以及通过 `--sort-field` 和 `--sort-order` 调整排序（周期任务用 `periodDate` 替代 `createTime`）。`start` 会立即提交执行并在平台返回作业 ID 时显示该 ID。通过 `history list` 查看执行状态。
 
 `history list` 的状态列将 `FAILED` 显示为红色“执行失败”，`COMPLETED` 显示为绿色“执行完成”，`CANCELED` 显示为黄色“取消”，`TIMEOUT` 显示为黄色“超时”，`LACK_RESOURCE` 显示为黄色“资源不足”。其他状态按原值展示，空值显示 `-`。
 
@@ -748,6 +748,7 @@ ml train detail TASK_ID -o json
 ml train instance list TASK_ID --page 2 --page-size 20
 ml train history list TASK_ID --page 2 --page-size 20
 ml train history list TASK_ID --latest-flag all -o json
+ml train history list TASK_ID --sort-field fileSize --sort-order ascend --status COMPLETED --status FAILED --status TIMEOUT --status CANCELED
 ml train history detail TASK_ID JOB_ID
 ml train history detail TASK_ID JOB_ID -o json
 ml train start TASK_ID

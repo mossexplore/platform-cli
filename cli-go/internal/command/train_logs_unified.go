@@ -288,7 +288,7 @@ func (r *trainLogRun) latestHistory(ctx context.Context) (platform.Record, error
 	var rows []platform.Record
 	seen := map[string]bool{}
 	for page := 1; ; page++ {
-		p, err := r.api.TrainHistory(ctx, r.task, page, 200, "all")
+		p, err := r.api.TrainHistory(ctx, r.task, platform.TrainHistoryQuery{Page: page, Size: 200, LatestFlag: "all"})
 		if err != nil {
 			return nil, err
 		}

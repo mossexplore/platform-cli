@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/mossexplore/platform-cli/cli-go/internal/output"
@@ -39,20 +40,82 @@ func newTrain(options Options, load loadConfig) *cobra.Command {
 			if err != nil {
 				return platform.Page{}, "", "", err
 			}
-			value, err := api.TrainInstances(ctx, task, page, size, "periodDate")
+			sortField := "createTime"
+			if platform.IsPeriodicTrainTask(task) {
+				sortField = "periodDate"
+			}
+			value, err := api.TrainInstances(ctx, task, page, size, sortField)
 			return value, fmt.Sprintf("任务：%s · %s", task.Text("taskName"), args[0]), task.Text("taskType"), err
 		}, trainInstanceColumns, "暂无执行实例")
-	var latestFlag string
+	var latestFlag, historySortField, historySortOrder string
+	var historyStatuses []string
 	historyList := trainListCommand("list TASK_ID", "分页查询训练任务执行记录并可包含历史实例", 1, options, load,
 		func(ctx context.Context, api *platform.API, _ *cobra.Command, args []string, page, size int) (platform.Page, string, string, error) {
-			value, err := api.TrainHistory(ctx, args[0], page, size, latestFlag)
+			effectiveSortField := historySortField
+			if effectiveSortField == "" || effectiveSortField == "periodDate" || effectiveSortField == "createTime" {
+				task, err := api.TrainTask(ctx, args[0])
+				if err != nil {
+					return platform.Page{}, "", "", err
+				}
+				periodic := platform.IsPeriodicTrainTask(task)
+				switch effectiveSortField {
+				case "":
+					if periodic {
+						effectiveSortField = "periodDate"
+					} else {
+						effectiveSortField = "createTime"
+					}
+				case "periodDate":
+					if !periodic {
+						return platform.Page{}, "", "", usageError{errors.New("非周期任务不支持按 periodDate 排序，请使用 createTime")}
+					}
+				case "createTime":
+					if periodic {
+						return platform.Page{}, "", "", usageError{errors.New("周期任务不支持按 createTime 排序，请使用 periodDate")}
+					}
+				}
+			}
+			value, err := api.TrainHistory(ctx, args[0], platform.TrainHistoryQuery{
+				Page:       page,
+				Size:       size,
+				LatestFlag: latestFlag,
+				SortField:  effectiveSortField,
+				SortOrder:  historySortOrder,
+				Statuses:   historyStatuses,
+			})
 			return value, "任务 ID：" + args[0], "", err
 		}, trainHistoryColumns, "暂无执行记录")
 	historyList.Flags().StringVar(&latestFlag, "latest-flag", "true", "true 仅查看最新实例，all 同时查看历史实例")
+	historyList.Flags().StringArrayVar(&historyStatuses, "status", nil, "按状态筛选，可重复指定：COMPLETED、FAILED、TIMEOUT、CANCELED")
+	historyList.Flags().StringVar(&historySortField, "sort-field", "", "排序字段：fileSize、checkTime、createTime（非周期）、periodDate（周期）、statusTime")
+	historyList.Flags().StringVar(&historySortOrder, "sort-order", "descend", "排序方式：ascend 或 descend")
 	historyList.Args = func(cmd *cobra.Command, args []string) error {
 		if latestFlag != "true" && latestFlag != "all" {
 			return usageError{errors.New("--latest-flag 仅支持 true 或 all")}
 		}
+		if historySortOrder != "ascend" && historySortOrder != "descend" {
+			return usageError{errors.New("--sort-order 仅支持 ascend 或 descend")}
+		}
+		switch historySortField {
+		case "", "fileSize", "checkTime", "createTime", "periodDate", "statusTime":
+		default:
+			return usageError{errors.New("--sort-field 仅支持 fileSize、checkTime、createTime、periodDate 或 statusTime")}
+		}
+		deduped := make([]string, 0, len(historyStatuses))
+		seen := map[string]bool{}
+		for _, item := range historyStatuses {
+			status := strings.TrimSpace(item)
+			switch status {
+			case "COMPLETED", "FAILED", "TIMEOUT", "CANCELED":
+			default:
+				return usageError{errors.New("--status 仅支持 COMPLETED、FAILED、TIMEOUT 或 CANCELED")}
+			}
+			if !seen[status] {
+				seen[status] = true
+				deduped = append(deduped, status)
+			}
+		}
+		historyStatuses = deduped
 		return positional(1)(cmd, args)
 	}
 

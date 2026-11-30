@@ -116,6 +116,8 @@ func TestAgentTrainHistorySelectsReadyPlog(t *testing.T) {
 				t.Errorf("unexpected admission command: %v", cmd)
 			}
 			fmt.Fprint(w, `{"allowed":true,"username":"preview-user","environment":"preview"}`)
+		case "queryList":
+			fmt.Fprint(w, `{"result":{"code":0,"count":1,"taskInfos":[{"taskId":"task","taskName":"demo","taskType":"dps-train","businessId":"business-real"}]}}`)
 		case "queryScheduleTaskList":
 			fmt.Fprintf(w, `{"result":{"code":0,"count":2,"jobs":[
 				{"taskId":"task","jobId":"job","jobType":"dps-train","roleJobInfo":[

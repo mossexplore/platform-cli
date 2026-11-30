@@ -194,6 +194,10 @@ func TestAgentQueryWorkflow(t *testing.T) {
 					fmt.Fprint(w, `{"allowed":true,"username":"preview-user","environment":"preview"}`)
 					return
 				}
+				if strings.HasSuffix(r.URL.Path, "/modelTrain/list") {
+					fmt.Fprint(w, `{"result":{"code":0,"data":{"count":1,"taskInfos":[{"taskId":"task","taskName":"demo","taskType":"dps-train","businessId":"business-real"}]}}}`)
+					return
+				}
 				fmt.Fprint(w, tc.reply)
 			}))
 			defer server.Close()

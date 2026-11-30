@@ -1,6 +1,7 @@
 package platform
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -176,6 +177,32 @@ func (a *API) TrainDetail(ctx context.Context, taskID, teamID string, strict boo
 	return detail, nil
 }
 
+func IsPeriodicTrainTask(task Record) bool {
+	cron := task.Object("trainTaskCron")
+	if cron == nil {
+		return false
+	}
+	rawPeriod := bytes.TrimSpace(cron["cronPeriod"])
+	if len(rawPeriod) == 0 || rawPeriod[0] == '"' {
+		return false
+	}
+	var period float64
+	if json.Unmarshal(rawPeriod, &period) != nil || period != 5 {
+		return false
+	}
+	rawInterval := bytes.TrimSpace(cron["cronInterval"])
+	return len(rawInterval) > 0 && string(rawInterval) != "null"
+}
+
+type TrainHistoryQuery struct {
+	Page       int
+	Size       int
+	LatestFlag string
+	SortField  string
+	SortOrder  string
+	Statuses   []string
+}
+
 func (a *API) TrainInstances(ctx context.Context, task Record, page, size int, sortField string) (Page, error) {
 	for _, field := range []string{"taskId", "businessId", "taskType"} {
 		if strings.TrimSpace(task.Text(field)) == "" {
@@ -189,12 +216,29 @@ func (a *API) TrainInstances(ctx context.Context, task Record, page, size int, s
 	return a.trainJobPage(ctx, "queryJobInstanceByTaskId", page, size, body)
 }
 
-func (a *API) TrainHistory(ctx context.Context, taskID string, page, size int, latestFlag string) (Page, error) {
-	body := map[string]any{
-		"taskId": taskID, "pageIndex": page, "pageSize": size,
-		"sortField": "statusTime", "sortOrder": "ascend", "source": "history", "latestFlag": latestFlag, "status": []string{},
+func (a *API) TrainHistory(ctx context.Context, taskID string, q TrainHistoryQuery) (Page, error) {
+	latestFlag := q.LatestFlag
+	if latestFlag == "" {
+		latestFlag = "true"
 	}
-	return a.trainJobPage(ctx, "queryScheduleTaskList", page, size, body)
+	sortField := q.SortField
+	if sortField == "" {
+		sortField = "createTime"
+	}
+	sortOrder := q.SortOrder
+	if sortOrder == "" {
+		sortOrder = "descend"
+	}
+	statuses := q.Statuses
+	if statuses == nil {
+		statuses = []string{}
+	}
+	body := map[string]any{
+		"taskId": taskID, "pageIndex": q.Page, "pageSize": q.Size,
+		"sortField": sortField, "sortOrder": sortOrder,
+		"source": "history", "latestFlag": latestFlag, "status": statuses,
+	}
+	return a.trainJobPage(ctx, "queryScheduleTaskList", q.Page, q.Size, body)
 }
 
 func (a *API) trainJobPage(ctx context.Context, action string, page, size int, body map[string]any) (Page, error) {
@@ -214,7 +258,7 @@ func (a *API) trainJobPage(ctx context.Context, action string, page, size int, b
 
 func (a *API) TrainHistoryRecord(ctx context.Context, taskID, jobID, latestFlag string) (Record, error) {
 	return findTrainRecord(ctx, jobID, "jobId", func(ctx context.Context, page int) (Page, error) {
-		return a.TrainHistory(ctx, taskID, page, 200, latestFlag)
+		return a.TrainHistory(ctx, taskID, TrainHistoryQuery{Page: page, Size: 200, LatestFlag: latestFlag})
 	})
 }
 
