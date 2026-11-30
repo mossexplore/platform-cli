@@ -2,6 +2,8 @@
 name: wiserec-platform
 description: 通过 WiseRec CLI（ml）在 WiseRec 和 WiseMLOps 环境中操作平台资源。用于登录与环境业务切换、训练/样本/特征任务及日志、WiseRec 算法仓、模型与模板部署、服务与主机诊断、数据集、特征集与质量监控、离线实验、训练看板、Web Studio 和 Jupyter。
 metadata:
+  category: domain-ai
+  granularity: functional
   cli: ml
   platform: windows
 ---
