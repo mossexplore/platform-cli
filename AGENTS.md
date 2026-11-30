@@ -22,6 +22,8 @@
 
 9. **Skill 同步**：设计或实施 CLI 变更时，必须检查并整理 `skill/` 下的内容，在同一次变更中更新受影响的 Skill 入口、命令速查、操作指引和示例。核对命令名称、参数、支持的管理台、使用前提、输出及操作副作用，清理已失效的说明和示例。涉及命令速查表时，修改 `scripts/skill_index/commands.md.in`，运行 `python scripts/sync_skill_index.py` 重新生成，并运行 `python scripts/sync_skill_index.py --check` 校验。
 
+10. **枚举展示与筛选映射**。新增 Go CLI 命令涉及枚举展示时，使用 `EnumSpec` 统一定义表格文案和 `--agent` 的 `fields` 映射。涉及枚举筛选时，按命令和来源使用 `FilterParamOption` 声明合法入参、别名和请求码，由同一份定义驱动校验、请求参数转换和 `--help`。响应码能否用于筛选，以该命令的入参定义为准。禁止在 `render*` 和 `Args` 中分别手写重复的 `map[string]string`。参见 [field_spec.go](cli-go/internal/command/field_spec.go)。
+
 ## 产品版本来源
 
 - Go CLI、权限管理系统、Agent、权限通知助手的版本由根目录 `versions.toml` 人工维护，各组件独立递增。
