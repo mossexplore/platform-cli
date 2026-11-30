@@ -43,3 +43,31 @@ func TestTableHighlightColorsWrappedCellsAndLeavesBordersPlain(t *testing.T) {
 		t.Fatalf("redirected table should be plain text:\n%s", &redirected)
 	}
 }
+
+func TestTableColorsOnlyStatusWithoutChangingCellLayout(t *testing.T) {
+	const id = "12345678-1234-1234-1234-123456789abc"
+	headers := []string{"作业 ID", "状态", "描述"}
+	rows := [][]string{{id, "执行完成", "长描述会换行，但第一列 ID 保持完整"}}
+	colorStatus := func(row, column int) string {
+		if column == 1 {
+			return "green"
+		}
+		return ""
+	}
+	plain := tableText(headers, rows, 60, tableStyle{})
+	colored := tableText(headers, rows, 60, tableStyle{cellColor: colorStatus})
+	stripColor := strings.NewReplacer(boldGreen, "", "\x1b[0m", "")
+	if !strings.Contains(colored, boldGreen) || strings.Contains(colored, boldGreen+" "+id) ||
+		!strings.Contains(colored, id) || stripColor.Replace(colored) != plain {
+		t.Fatalf("status color affected table layout:\n%s", colored)
+	}
+	t.Setenv("COLUMNS", "60")
+	t.Setenv("NO_COLOR", "1")
+	var redirected bytes.Buffer
+	if err := ColoredTable(&redirected, headers, rows, colorStatus); err != nil {
+		t.Fatal(err)
+	}
+	if redirected.String() != plain {
+		t.Fatalf("NO_COLOR output differs from plain text:\n%s", redirected.String())
+	}
+}

@@ -24,12 +24,12 @@ func newFeatureTask(options Options, load loadConfig) *cobra.Command {
 		nameHelp: "按特征任务名称筛选，配合 --exact 可精确查询", strings: []string{"name", "category", "create-user"}, defaults: map[string]string{"category": "dpp-all"},
 		fixed: fixed, assign: map[string]string{"name": "taskName", "category": "category", "create-user": "createUser"},
 		body: func(body map[string]any, cmd *cobra.Command, args []string, api *platform.API) (any, error) {
-			if _, supported := featureTaskTypes[body["category"].(string)]; !supported {
+			if featureTaskTypes.option(body["category"].(string)).Code == "" {
 				return nil, usageError{errors.New("不支持的 category")}
 			}
 			return withBusiness(body, cmd, args, api)
 		},
-		items: "taskInfos", total: "count", totalJSON: "count", empty: "暂无特征任务", value: featureTaskValue,
+		items: "taskInfos", total: "count", totalJSON: "count", empty: "暂无特征任务", value: featureTaskValue, enums: map[string]EnumSpec{"taskType": featureTaskTypes},
 		columns: []recordColumn{{"任务 ID", "taskId"}, {"任务名称", "taskName"}, {"任务类型", "taskType"}, {"业务场景", "scene"},
 			{"状态", "jobStatus"}, {"创建者", "createUser"}, {"修改者", "updateUser"}, {"更新时间", "updateTime"}, {"大小", "fileSize"}, {"描述", "description"}},
 	}
@@ -64,6 +64,7 @@ func newFeatureTask(options Options, load loadConfig) *cobra.Command {
 			return body, nil
 		},
 		items: "jobs", total: "count", totalJSON: "count", empty: "暂无执行记录",
+		value: scheduledJobValue, enums: map[string]EnumSpec{"status": trainStatus},
 		columns: []recordColumn{{"job ID", "jobId"}, {"算法名称", "algorithmName"}, {"CPU", "cpuSize"}, {"GPU", "gpuSize"}, {"内存", "memorySize"},
 			{"状态", "status"}, {"集群", "poolName"}, {"节点数", "infraSize"}, {"大小", "fileSize"}, {"执行时长", "runningTime"},
 			{"最新实例", "latestFlag"}, {"检查时间", "checkTime"}, {"开始时间", "createTime"}, {"结束时间", "statusTime"}},
@@ -149,9 +150,7 @@ func newFeatureLogs(options Options, load loadConfig) *cobra.Command {
 
 func featureTaskValue(record platform.Record, field string) string {
 	if field == "taskType" {
-		if value := featureTaskTypes[record.Text(field)]; value != "" {
-			return value
-		}
+		return featureTaskTypes.Label(fieldText(record[field]))
 	}
 	return catalogValue(record, field)
 }
@@ -181,7 +180,7 @@ func renderFeatureTask(out io.Writer, result platform.Record) error {
 		case "acceptQueue", "isSensitive", "autoArchive":
 			value = yesNo(info[field.key])
 		case "taskType":
-			value = trainAlias(info[field.key], "train_fi", "Train Fi")
+			value = featureTaskValue(info, field.key)
 		case "region":
 			value = trainAlias(info[field.key], "cn-north-2", "北京二")
 		case "source":
@@ -234,22 +233,22 @@ func renderFeatureTask(out io.Writer, result platform.Record) error {
 	return err
 }
 
-var featureTaskTypes = map[string]string{
-	"dpp-all":                     "全部",
-	"feature_preprocess_realtime": "特征预处理(实时)",
-	"train_fi":                    "FI直连任务",
-	"data_sync":                   "数据同步任务",
-	"data-preproc":                "数据预处理任务",
-	"feature_generate":            "特征生成任务",
-	"feature_evaluation":          "特征评估任务",
-	"feature_improve":             "特征加工任务",
-	"work_flow":                   "特征工作流任务",
-	"feature-push":                "特征同步任务",
-	"train_spark":                 "Spark训练任务",
-	"train_fi_sync_hdfs":          "FI直连同步HDFS任务",
-	"train_fi_data_monitor":       "FI直连数据监控任务",
-	"generate_samples":            "样本生成任务",
-	"sample-monitor":              "样本监控任务",
-	"online_storage":              "在线存储任务",
-	"streaming_feature":           "流特征任务",
+var featureTaskTypes = EnumSpec{
+	{"dpp-all", "全部", ""},
+	{"feature_preprocess_realtime", "特征预处理(实时)", ""},
+	{"train_fi", "FI直连任务", ""},
+	{"data_sync", "数据同步任务", ""},
+	{"data-preproc", "数据预处理任务", ""},
+	{"feature_generate", "特征生成任务", ""},
+	{"feature_evaluation", "特征评估任务", ""},
+	{"feature_improve", "特征加工任务", ""},
+	{"work_flow", "特征工作流任务", ""},
+	{"feature-push", "特征同步任务", ""},
+	{"train_spark", "Spark训练任务", ""},
+	{"train_fi_sync_hdfs", "FI直连同步HDFS任务", ""},
+	{"train_fi_data_monitor", "FI直连数据监控任务", ""},
+	{"generate_samples", "样本生成任务", ""},
+	{"sample-monitor", "样本监控任务", ""},
+	{"online_storage", "在线存储任务", ""},
+	{"streaming_feature", "流特征任务", ""},
 }

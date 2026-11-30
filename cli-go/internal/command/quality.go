@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/mossexplore/platform-cli/cli-go/internal/output"
 	"github.com/mossexplore/platform-cli/cli-go/internal/platform"
@@ -16,7 +17,23 @@ import (
 
 const qualityPrefix = "/ai/backend/dpp/proxy/featurestore/quality-visualization/features"
 
-var qualityTypes = map[string]string{"CONTINUOUS": "连续", "DISCRETE": "离散", "ORDINAL": "有序", "CATEGORICAL": "分类", "SEQUENCE": "序列", "LONG_SEQUENCE": "长序列", "VECTOR": "向量"}
+var qualityTypes = EnumSpec{
+	{"CONTINUOUS", "连续", ""},
+	{"DISCRETE", "离散", ""},
+	{"ORDINAL", "有序", ""},
+	{"CATEGORICAL", "分类", ""},
+	{"SEQUENCE", "序列", ""},
+	{"LONG_SEQUENCE", "长序列", ""},
+	{"VECTOR", "向量", ""},
+}
+
+var qualityFilters = func() filterOptions {
+	options := make(filterOptions, 0, len(qualityTypes))
+	for _, entry := range qualityTypes {
+		options = append(options, FilterParamOption{Input: entry.Code, APICode: entry.Code, Label: entry.Label, Aliases: []string{entry.Label}})
+	}
+	return options
+}()
 
 func newQuality(options Options, load loadConfig) *cobra.Command {
 	group := &cobra.Command{Use: "quality", Short: "质量监控"}
@@ -31,21 +48,16 @@ func newQuality(options Options, load loadConfig) *cobra.Command {
 					continue
 				}
 				value, _ := cmd.Flags().GetString(flag)
-				value = strings.ToUpper(strings.TrimSpace(value))
-				for code, label := range qualityTypes {
-					if value == label {
-						value = code
-						break
-					}
-				}
-				if _, ok := qualityTypes[value]; !ok {
+				option, ok := qualityFilters.find(strings.ToUpper(strings.TrimSpace(value)))
+				if !ok {
 					return nil, usageError{fmt.Errorf("%s 不支持指定的类型", flag)}
 				}
-				body[key] = value
+				body[key] = option.APICode
 			}
 			return body, nil
 		}, items: "featureList", total: "totalCount", totalJSON: "count", paginationFromServer: true,
 		empty: "暂无特征质量记录", value: qualityValue,
+		enums: map[string]EnumSpec{"featureValueType": qualityTypes, "indicatorType": qualityTypes},
 		columns: []recordColumn{{"特征id", "featureId"}, {"特征名", "featureName"}, {"特征表名", "featTableName"}, {"特征类型", "featureType"},
 			{"特征值类型", "featureValueType"}, {"指标类型", "indicatorType"}, {"创建人", "creator"}, {"特征产出时间", "latestCycleTime"},
 			{"时效性", "freshnessValue"}, {"空值率", "nullValueRate"}},
@@ -56,7 +68,15 @@ func newQuality(options Options, load loadConfig) *cobra.Command {
 		columns: []recordColumn{{"特征集id", "setId"}, {"特征集名称", "setName"}, {"版本", "version"}, {"特征装配输出表名", "outTableName"},
 			{"场景", "scene"}, {"创建时间", "createTime"}, {"更新时间", "updateTime"}, {"创建人", "creator"}, {"更新人", "modifier"}},
 	}
-	feature.AddCommand(list.build(options, load))
+	featureList := list.build(options, load)
+	values := make([]string, 0, len(qualityFilters))
+	for _, option := range qualityFilters {
+		values = append(values, option.Input+"（"+option.Label+"）")
+	}
+	for _, flag := range []string{"feature-value-type", "indicator-type"} {
+		featureList.Flags().Lookup(flag).Usage += "：" + strings.Join(values, ", ")
+	}
+	feature.AddCommand(featureList)
 	wide.AddCommand(wideList.build(options, load))
 	wide.AddCommand(newAssembly(options, load, "feature-assemble", "特征装配"), newAssembly(options, load, "label-assemble", "标签装配"))
 	group.AddCommand(feature, wide)
@@ -155,15 +175,22 @@ func qualityValue(record platform.Record, field string) string {
 	text := catalogValue(record, field)
 	switch field {
 	case "featureValueType", "indicatorType":
-		return labelOrID(qualityTypes[text], text)
+		return qualityTypes.Label(text)
 	case "nullValueRate":
 		if value, err := strconv.ParseFloat(text, 64); err == nil && !math.IsInf(value, 0) && !math.IsNaN(value) {
 			return strconv.FormatFloat(value*100, 'f', -1, 64) + "%"
 		}
 	case "latestCycleTime":
-		return dateText(record[field])
+		if !isHourlyPartition(text) {
+			return dateText(record[field])
+		}
 	}
 	return text
+}
+
+func isHourlyPartition(value string) bool {
+	_, err := time.Parse("2006010215", value)
+	return err == nil
 }
 
 func assemblyValue(record platform.Record, field string) string {

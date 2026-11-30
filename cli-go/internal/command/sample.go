@@ -24,6 +24,23 @@ func newSample(options Options, load loadConfig) *cobra.Command {
 	return group
 }
 
+var sampleTaskStatus = EnumSpec{
+	{"START", "启动", ""},
+	{"STOP", "停止", ""},
+}
+
+var sampleStatusFilters = filterOptions{
+	{Input: "all", Label: "全部"},
+	{Input: "stopped", APICode: "STOP", Label: sampleTaskStatus.Label("STOP")},
+	{Input: "started", APICode: "START", Label: sampleTaskStatus.Label("START")},
+}
+
+var (
+	sampleLegacyTypeFilters = sampleLegacyTypes.allFilters()
+	sampleNewTypeFilters    = sampleNewTypes.allFilters()
+	sampleStateFilters      = sampleStates.allFilters()
+)
+
 func newSampleList(options Options, load loadConfig) *cobra.Command {
 	cmd := &cobra.Command{Use: "list", Short: "分页查询样本任务，默认使用旧任务管理", Args: positional(0),
 		Annotations: map[string]string{"platform": "wiserec"}}
@@ -32,8 +49,10 @@ func newSampleList(options Options, load loadConfig) *cobra.Command {
 	name := cmd.Flags().String("name", "", "按任务名称查询")
 	creator := cmd.Flags().String("creator", "", "按创建者查询")
 	updater := cmd.Flags().String("updater", "", "按修改者查询")
-	types := cmd.Flags().StringArray("type", nil, "任务类型，可重复指定")
-	status := cmd.Flags().String("status", "", "旧版使用 all、stopped、started")
+	typeHelp := "任务类型，可重复指定。旧版：" + strings.Join(sampleLegacyTypeFilters.inputs(), ", ") +
+		"。新版：" + strings.Join(sampleNewTypeFilters.inputs(), ", ")
+	types := cmd.Flags().StringArray("type", nil, typeHelp)
+	status := cmd.Flags().String("status", "", "旧版使用 "+strings.Join(sampleStatusFilters.inputs(), "、"))
 	sort := cmd.Flags().String("sort", "", "新版使用 desc")
 	outputFlag(cmd)
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, _ []string, api *platform.API, format string) error {
@@ -44,23 +63,25 @@ func newSampleList(options Options, load loadConfig) *cobra.Command {
 		if legacy && cmd.Flags().Changed("sort") || !legacy && cmd.Flags().Changed("status") {
 			return usageError{errors.New("旧版不支持 --sort，新版不支持 --status")}
 		}
-		if cmd.Flags().Changed("status") && *status != "all" && *status != "stopped" && *status != "started" ||
+		statusFilter, validStatus := sampleStatusFilters.find(*status)
+		if cmd.Flags().Changed("status") && !validStatus ||
 			cmd.Flags().Changed("sort") && *sort != "desc" {
 			return usageError{errors.New("status 或 sort 无效")}
 		}
-		taskTypes := sampleNewTypes
+		taskTypes, typeFilters := sampleNewTypes, sampleNewTypeFilters
 		if legacy {
-			taskTypes = sampleLegacyTypes
+			taskTypes, typeFilters = sampleLegacyTypes, sampleLegacyTypeFilters
 		}
 		unique := map[string]bool{}
 		keys := []string{}
 		for _, kind := range *types {
-			if _, ok := taskTypes[kind]; !ok {
+			option, ok := typeFilters.find(kind)
+			if !ok {
 				return usageError{fmt.Errorf("不支持的任务类型 %s", kind)}
 			}
-			if !unique[kind] {
-				keys = append(keys, kind)
-				unique[kind] = true
+			if !unique[option.APICode] {
+				keys = append(keys, option.APICode)
+				unique[option.APICode] = true
 			}
 		}
 		body := map[string]any{"businessId": api.BusinessID(), "pageSize": *size}
@@ -69,8 +90,8 @@ func newSampleList(options Options, load loadConfig) *cobra.Command {
 			route, countKey, itemsKey = "/ai/backend/dpp/proxy/schedule-service/task/list", "count", "taskInfos"
 			body["pageIndex"] = *page
 			body["category"] = labelOrID(strings.Join(keys, ","), "feature_preprocess_realtime,feature_preprocess_offline,feature_assemble,label_assemble")
-			if value, ok := map[string]string{"stopped": "STOP", "started": "START"}[*status]; ok {
-				body["taskStatusList"] = value
+			if statusFilter.APICode != "" {
+				body["taskStatusList"] = statusFilter.APICode
 			}
 			for flag, field := range map[string]string{"name": "taskName", "creator": "createUser", "updater": "updateUser"} {
 				if cmd.Flags().Changed(flag) {
@@ -116,7 +137,16 @@ func newSampleList(options Options, load loadConfig) *cobra.Command {
 				extra["taskState"] = "任务状态"
 				extra["taskSubCategory"] = "任务子类别"
 			}
-			v := output.AgentList(agentRows(items, cols, keys...), agentFields(cols, extra), "paged", *page, *size, &total)
+			rows := agentRows(items, cols, keys...)
+			fields := agentFields(cols, extra)
+			sampleTaskStatus.describeField(fields, rows, "taskStatus")
+			if legacy {
+				taskTypes.describeField(fields, rows, "category")
+			} else {
+				sampleTaskStatus.describeField(fields, rows, "taskState")
+				taskTypes.describeField(fields, rows, "taskSubCategory")
+			}
+			v := output.AgentList(rows, fields, "paged", *page, *size, &total)
 			v["source"] = *source
 			return agentResult(cmd, v)
 		}
@@ -154,7 +184,7 @@ func newSampleExecution(options Options, load loadConfig, periods bool) *cobra.C
 	if periods {
 		cmd.Flags().StringVar(&start, "start-time", "", "开始北京时间 YYYY-MM-DD HH:mm:ss")
 		cmd.Flags().StringVar(&end, "end-time", "", "结束北京时间 YYYY-MM-DD HH:mm:ss")
-		cmd.Flags().StringArrayVar(&states, "state", nil, "运行状态，可重复指定")
+		cmd.Flags().StringArrayVar(&states, "state", nil, "运行状态，可重复指定："+strings.Join(sampleStateFilters.inputs(), ", "))
 	} else {
 		cmd.Flags().BoolVar(&history, "include-history", false, "包含历史执行实例")
 	}
@@ -187,12 +217,13 @@ func newSampleExecution(options Options, load loadConfig, periods bool) *cobra.C
 			seen := map[string]bool{}
 			keys := []string{}
 			for _, state := range states {
-				if _, ok := sampleStates[state]; !ok {
+				option, ok := sampleStateFilters.find(state)
+				if !ok {
 					return usageError{fmt.Errorf("不支持的运行状态 %s", state)}
 				}
-				if !seen[state] {
-					keys = append(keys, state)
-					seen[state] = true
+				if !seen[option.APICode] {
+					keys = append(keys, option.APICode)
+					seen[option.APICode] = true
 				}
 			}
 			if len(keys) > 0 {
@@ -230,7 +261,13 @@ func newSampleExecution(options Options, load loadConfig, periods bool) *cobra.C
 				fields = map[string]string{"period": "周期", "state": "状态"}
 				keys = []string{"period", "state"}
 			}
-			v := output.AgentList(agentRows(items, nil, keys...), fields, "paged", *page, *size, &total)
+			rows := agentRows(items, nil, keys...)
+			if periods {
+				sampleStates.describeField(fields, rows, "state")
+			} else {
+				trainStatus.describeField(fields, rows, "status")
+			}
+			v := output.AgentList(rows, fields, "paged", *page, *size, &total)
 			v["taskId"] = args[0]
 			return agentResult(cmd, v)
 		}
@@ -245,7 +282,7 @@ func newSampleExecution(options Options, load loadConfig, periods bool) *cobra.C
 			entries := make([]string, len(items))
 			for index, item := range items {
 				state := fieldText(item["state"])
-				entries[index] = fmt.Sprintf("%d %s %s", index+1, fieldText(item["period"]), labelOrID(sampleStates[state], state))
+				entries[index] = fmt.Sprintf("%d %s %s", index+1, fieldText(item["period"]), sampleStates.Label(state))
 			}
 			if err := output.Grid(cmd.OutOrStdout(), entries, 4); err != nil {
 				return err
@@ -254,12 +291,7 @@ func newSampleExecution(options Options, load loadConfig, periods bool) *cobra.C
 			cols := []recordColumn{{"JOB ID", "jobId"}, {"算法名称", "algorithmName"}, {"状态", "status"}, {"文件大小", "fileSize"},
 				{"周期时间", "periodDate"}, {"执行时长", "runningTime"}, {"最新实例", "latestFlag"}, {"检查时间", "checkTime"},
 				{"开始时间", "createTime"}, {"结束时间", "statusTime"}}
-			err := renderRecordTable(cmd.OutOrStdout(), cols, items, func(row platform.Record, key string) string {
-				if key == "status" {
-					return labelOrID(trainStatus[row.Text(key)], fieldText(row[key]))
-				}
-				return catalogValue(row, key)
-			})
+			err := renderRecordTable(cmd.OutOrStdout(), cols, items, scheduledJobValue, trainStatus)
 			if err != nil {
 				return err
 			}
@@ -269,6 +301,14 @@ func newSampleExecution(options Options, load loadConfig, periods bool) *cobra.C
 		return sampleFooter(cmd, *page, *size, total)
 	})
 	return cmd
+}
+
+// Sample and feature execution lists use the same scheduled-job API.
+func scheduledJobValue(row platform.Record, key string) string {
+	if key == "status" {
+		return trainStatus.Label(fieldText(row[key]))
+	}
+	return catalogValue(row, key)
 }
 
 func sampleEnvelope(body any) map[string]any {
@@ -318,59 +358,59 @@ func sampleTaskValue(row platform.Record, key string) string {
 	case "taskSubCategoryCn":
 		if value == "-" {
 			code := fieldText(row["taskSubCategory"])
-			return labelOrID(sampleNewTypes[code], code)
+			return sampleNewTypes.Label(code)
 		}
 	case "taskStateCn":
 		if value == "-" {
 			code := labelOrID(row.Text("taskState"), fieldText(row["taskStatus"]))
-			return labelOrID(map[string]string{"START": "启动", "STOP": "停止"}[code], code)
+			return sampleTaskStatus.Label(code)
 		}
 	case "category":
-		return labelOrID(sampleLegacyTypes[value], value)
+		return sampleLegacyTypes.Label(value)
 	case "createTime", "updateTime", "latestRunTime":
 		return dateText(row[key])
 	}
 	return value
 }
 
-var sampleLegacyTypes = map[string]string{
-	"feature_preprocess_realtime": "特征预处理(实时)",
-	"feature_preprocess_offline":  "特征预处理(离线)",
-	"feature_assemble":            "特征装配",
-	"label_assemble":              "标签装配",
-	"feature_monitor":             "样本监控",
-	"new_feature_assemble":        "新特征装配",
-	"spark_jar":                   "spark_jar",
+var sampleLegacyTypes = EnumSpec{
+	{"feature_preprocess_realtime", "特征预处理(实时)", ""},
+	{"feature_preprocess_offline", "特征预处理(离线)", ""},
+	{"feature_assemble", "特征装配", ""},
+	{"label_assemble", "标签装配", ""},
+	{"feature_monitor", "样本监控", ""},
+	{"new_feature_assemble", "新特征装配", ""},
+	{"spark_jar", "spark_jar", ""},
 }
 
-var sampleNewTypes = map[string]string{
-	"FEATURE_ASSEMBLE":           "特征装配任务",
-	"LABEL_ASSEMBLE":             "标签装配任务",
-	"FEATURE_SYNC":               "特征同步任务",
-	"FEATURE_IMPORT_OFFLINE":     "离线特征导入任务",
-	"FEATURE_IMPORT_REALTIME":    "实时特征导入任务",
-	"OFFLINE_FEATURE_SYNC":       "离线特征回流同步任务",
-	"FEATURE_PREPROCESS_OFFLINE": "预处理任务",
-	"FEATURE_QUALITY_MONITOR":    "监控任务",
-	"OFFLINE_FEEDBACK":           "离线回流任务",
-	"REAL_TIME_FEEDBACK":         "实时回流任务",
-	"REALTIME_LABEL_CALC":        "实时标签计算任务",
-	"SAMPLE_GENERATION_OFFLINE":  "样本生成离线任务",
-	"SAMPLE_GENERATION_REALTIME": "样本生成实时任务",
+var sampleNewTypes = EnumSpec{
+	{"FEATURE_ASSEMBLE", "特征装配任务", ""},
+	{"LABEL_ASSEMBLE", "标签装配任务", ""},
+	{"FEATURE_SYNC", "特征同步任务", ""},
+	{"FEATURE_IMPORT_OFFLINE", "离线特征导入任务", ""},
+	{"FEATURE_IMPORT_REALTIME", "实时特征导入任务", ""},
+	{"OFFLINE_FEATURE_SYNC", "离线特征回流同步任务", ""},
+	{"FEATURE_PREPROCESS_OFFLINE", "预处理任务", ""},
+	{"FEATURE_QUALITY_MONITOR", "监控任务", ""},
+	{"OFFLINE_FEEDBACK", "离线回流任务", ""},
+	{"REAL_TIME_FEEDBACK", "实时回流任务", ""},
+	{"REALTIME_LABEL_CALC", "实时标签计算任务", ""},
+	{"SAMPLE_GENERATION_OFFLINE", "样本生成离线任务", ""},
+	{"SAMPLE_GENERATION_REALTIME", "样本生成实时任务", ""},
 }
 
-var sampleStates = map[string]string{
-	"INIT":                 "初始化",
-	"CANCELED":             "已取消",
-	"QUEUE":                "排队中",
-	"APPLY_FOR_RESOURCE":   "申请资源",
-	"WAIT_FOR_QUOTA_QUEUE": "等待中",
-	"RUNNING":              "运行中",
-	"COMPLETED":            "运行成功",
-	"FAILED":               "执行失败",
-	"LACK_RESOURCE":        "资源不足",
-	"TIMEOUT":              "超时",
-	"QUEUE_TIMEOUT":        "排队超时",
-	"QUOTA_WAIT_TIMEOUT":   "配额等待失败",
-	"FORCE_STOP":           "强制停止",
+var sampleStates = EnumSpec{
+	{"INIT", "初始化", ""},
+	{"CANCELED", "已取消", ""},
+	{"QUEUE", "排队中", ""},
+	{"APPLY_FOR_RESOURCE", "申请资源", ""},
+	{"WAIT_FOR_QUOTA_QUEUE", "等待中", ""},
+	{"RUNNING", "运行中", ""},
+	{"COMPLETED", "运行成功", ""},
+	{"FAILED", "执行失败", ""},
+	{"LACK_RESOURCE", "资源不足", ""},
+	{"TIMEOUT", "超时", ""},
+	{"QUEUE_TIMEOUT", "排队超时", ""},
+	{"QUOTA_WAIT_TIMEOUT", "配额等待失败", ""},
+	{"FORCE_STOP", "强制停止", ""},
 }

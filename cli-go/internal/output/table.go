@@ -20,6 +20,27 @@ func Table(out io.Writer, headers []string, rows [][]string, unwrappedColumns ..
 	return err
 }
 
+// ColoredTable applies semantic colors after laying out the cell text.
+func ColoredTable(out io.Writer, headers []string, rows [][]string, cellColor func(row, column int) string, unwrappedColumns ...int) error {
+	color, restore := terminalColor(out)
+	if restore != nil {
+		defer restore()
+	}
+	style := tableStyle{unwrappedColumns: unwrappedColumns}
+	if color {
+		style.cellColor = cellColor
+	}
+	_, err := io.WriteString(out, tableText(headers, rows, terminalWidth(out), style))
+	return err
+}
+
+var semanticColors = map[string]string{
+	"green":  boldGreen,
+	"red":    "\x1b[1;31m",
+	"yellow": "\x1b[1;33m",
+	"blue":   "\x1b[1;34m",
+}
+
 // HighlightedTable colors the header and the selected row on a color-capable terminal.
 func HighlightedTable(out io.Writer, headers []string, rows [][]string, selected int) error {
 	color, restore := terminalColor(out)
@@ -38,6 +59,7 @@ type tableStyle struct {
 	header, highlight string
 	selected          int
 	unwrappedColumns  []int
+	cellColor         func(row, column int) string
 }
 
 func terminalWidth(out io.Writer) int {
@@ -59,14 +81,18 @@ func tableText(headers []string, rows [][]string, limit int, style tableStyle) s
 	}
 	table := textTable{widths: tableWidths(headers, rows, limit, style.unwrappedColumns), keepFirst: idColumn(headers[0]), wrap: cells.Wrap}
 	table.border("┏", "┳", "┓", "━")
-	table.row(headers, "┃", style.header)
+	table.row(headers, "┃", style.header, nil)
 	table.border("┡", "╇", "┩", "━")
 	for index, row := range rows {
 		color := ""
 		if index == style.selected {
 			color = style.highlight
 		}
-		table.row(row, "│", color)
+		var cellColor func(int) string
+		if style.cellColor != nil {
+			cellColor = func(column int) string { return semanticColors[style.cellColor(index, column)] }
+		}
+		table.row(row, "│", color, cellColor)
 	}
 	table.border("└", "┴", "┘", "─")
 	return table.text.String()
@@ -90,7 +116,7 @@ func (t *textTable) border(start, join, end, line string) {
 	t.text.WriteString(end + "\n")
 }
 
-func (t *textTable) row(row []string, bar, color string) {
+func (t *textTable) row(row []string, bar, color string, cellColor func(int) string) {
 	columns := make([][]string, len(t.widths))
 	height := 1
 	for i, value := range row {
@@ -109,7 +135,11 @@ func (t *textTable) row(row []string, bar, color string) {
 				value = column[line]
 			}
 			padding := strings.Repeat(" ", max(0, t.widths[i]-cells.StringWidth(value)))
-			t.text.WriteString(paintANSI(" "+value+padding+" ", color))
+			paint := color
+			if cellColor != nil && value != "" {
+				paint = cellColor(i)
+			}
+			t.text.WriteString(paintANSI(" "+value+padding+" ", paint))
 			t.text.WriteString(bar)
 		}
 		t.text.WriteByte('\n')

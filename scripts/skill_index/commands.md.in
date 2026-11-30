@@ -46,11 +46,11 @@
 | `ml offline experiment clone PROJECT_ID --name NAME` | 克隆实验，可先 `--dry-run` | {{confirm}} | 创建实验 |
 | `ml train list [--name NAME] [--exact] [--page N] [--page-size N]` | 训练任务；列表支持 `-A`，`--exact` 精确查，MLOps 每页最大 200 | {{confirm}} | |
 | `ml train detail TASK_ID` | 查询训练任务详情（默认加 `--agent`；需原始完整字段时改用 `-o json`） | {{confirm}} | |
-| `ml sample-task list [--source legacy\|new] [--name NAME] [--creator USER] [--updater USER] [--type TYPE] [--status all\|stopped\|started] [--page N] [--page-size N]` | 样本任务列表，默认旧任务管理；`--source new` 查询新版，重复 `--type` 筛选，`--status` 仅旧版可用 | {{confirm}} | |
-| `ml sample-task period list TASK_ID [--start-time TIME] [--end-time TIME] [--state STATE] [--page N] [--page-size N]` | 新旧任务共用，支持分页、北京时间范围及重复 `--state` | {{confirm}} | |
+| `ml sample-task list [--source legacy\|new] [--name NAME] [--creator USER] [--updater USER] [--type TYPE] [--status all\|stopped\|started] [--sort desc] [--page N] [--page-size N]` | 样本任务列表，默认旧任务管理；`--source new` 查询新版并支持 `--sort desc`，可重复按来源传 `--type`，`--status` 仅旧版可用，输出的 `START`/`STOP` 对应筛选值 `started`/`stopped` | {{confirm}} | |
+| `ml sample-task period list TASK_ID [--start-time TIME] [--end-time TIME] [--state STATE] [--page N] [--page-size N]` | 新旧任务共用，支持分页、北京时间范围及重复 `--state`，可用值见 `--help` | {{confirm}} | |
 | `ml sample-task execution list TASK_ID [--include-history] [--page N] [--page-size N]` | 新旧样本任务共用执行记录查询，无需 `--source` | {{confirm}} | |
 | `ml train instance list TASK_ID [--page N] [--page-size N]` | 分页查询当前运行中/排队中的执行实例（`runningTime` 单位为分钟；周期任务默认按 `periodDate`、非周期按 `createTime` 升序） | {{confirm}} | |
-| `ml train history list TASK_ID [--latest-flag true\|all] [--status STATUS]... [--sort-field FIELD] [--sort-order ascend\|descend] [--page N] [--page-size N]` | 分页查询历史已执行的执行记录；默认仅查最新实例且降序（周期任务按 `periodDate`、非周期按 `createTime`），`all` 包含历史实例；`--status` 支持 `COMPLETED`/`FAILED`/`TIMEOUT`/`CANCELED`，`--sort-field` 支持 `fileSize`/`checkTime`/`statusTime` 及 `createTime`（非周期）/`periodDate`（周期） | {{confirm}} | |
+| `ml train history list TASK_ID [--latest-flag true\|all] [--status STATUS]... [--sort-field FIELD] [--sort-order ascend\|descend] [--page N] [--page-size N]` | 分页查询历史已执行的执行记录；默认仅查最新实例且降序（周期任务按 `periodDate`、非周期按 `createTime`），`all` 包含历史实例；`--status` 支持 `COMPLETED`/`FAILED`/`TIMEOUT`/`CANCELED`（输出的 `LACK_RESOURCE` 不可用于筛选），`--sort-field` 支持 `fileSize`/`checkTime`/`statusTime` 及 `createTime`（非周期）/`periodDate`（周期） | {{confirm}} | |
 | `ml train history detail TASK_ID JOB_ID` | 在最新实例的执行记录中查询作业及分布式角色详情 | {{confirm}} | |
 | `ml train logs download TASK_ID [JOB_ID] [--type log\|plog] [--directory DIR] [--role-job-id ID] [--all] [--wait\|--no-wait] [--poll-interval SECONDS] [--wait-timeout SECONDS] [--retry]` | 最新或指定作业日志；历史只读查询一轮，执行实例提交一次归档并默认每 30 秒复查。归档失败后经用户确认，显式 JOB_ID 配合 --retry 重新下载整个作业 | {{confirm}} | 本地文件；执行实例按作业提交一次归档请求 |
 | `ml train history logs download TASK_ID JOB_ID [--type log\|plog] [--directory DIR] [--role-job-id ROLE_JOB_ID]` | 按任务和作业 ID 下载执行记录日志，普通日志未就绪时自动提交归档；仅分布式训练传 `--role-job-id`（必填） | {{confirm}} | 条件性写：平台日志归档及本地文件 |
@@ -97,7 +97,7 @@
 | `ml dataset files upload DATASET_ID LOCAL_FILE [--dir /]` | 追加单个文件 | {{confirm}} | 写（无内置确认）：上传文件 |
 | `ml feature-task list [--name NAME] [--exact] [--category CAT] [--create-user USER] [--page N] [--page-size N]` | 当前业务的特征任务列表，`--exact` 精确查，默认 `--category dpp-all` | {{confirm}} | |
 | `ml feature-task detail TASK_ID` | 查询特征任务详情 | {{confirm}} | |
-| `ml feature-task execution list TASK_ID [--include-history] [--page N] [--page-size N]` | 分页查询执行记录 | {{confirm}} | |
+| `ml feature-task execution list TASK_ID [--include-history] [--page N] [--page-size N]` | 分页查询执行记录，Agent 的 `fields.status` 提供状态映射 | {{confirm}} | |
 | `ml feature-task execution logs search JOB_ID [--start-line 1] [--end-line 2000] [--keyword KEY] [--scope A\|B\|C] [--scope-lines N]` | 日志搜索（加 `--agent` 返回紧凑 JSON，默认原样文本） | {{confirm}} | |
 | `ml featureset wide list [--name NAME] [--page N] [--page-size N]` / `ml featureset model list [--name NAME] [--page N] [--page-size N]` | 宽表 / 模型特征集 | {{confirm}} | |
 | `ml featureset wide config SET_ID` / `ml featureset model config SET_ID` | 特征集配置 | {{confirm}} | |
@@ -109,7 +109,7 @@
 
 | 命令 | 用途 | 确认 | 副作用 |
 | --- | --- | --- | --- |
-| `ml quality feature list [--name NAME] [--table-name TBL] [--feature-value-type TYPE] [--indicator-type TYPE] [--page N] [--page-size N]` | 特征质量分页查询（每页 1–100） | {{confirm}} | |
+| `ml quality feature list [--name NAME] [--table-name TBL] [--feature-value-type TYPE] [--indicator-type TYPE] [--page N] [--page-size N]` | 特征质量分页查询（每页 1–100），两种类型筛选均接受英文码和中文名称 | {{confirm}} | |
 | `ml quality wide-featureset list [--name NAME] [--page N] [--page-size N]` | 质量监控宽表特征集分页查询（每页 1–100） | {{confirm}} | |
 | `ml quality wide-featureset feature-assemble list --set-id SET_ID` | 特征装配样本定义列表，不分页 | {{confirm}} | |
 | `ml quality wide-featureset label-assemble list --set-id SET_ID` | 标签装配样本定义列表，不分页 | {{confirm}} | |

@@ -19,24 +19,42 @@ import (
 
 var errLogSelectionCancelled = errors.New("已取消选择")
 
+var archiveStatus = EnumSpec{
+	{"0", "归档中", "yellow"},
+	{"1", "归档成功", "green"},
+	{"2", "归档失败", "red"},
+}
+
+func archiveDisplay(item platform.Record) EnumOption {
+	option := archiveStatus.option(string(item["status"]))
+	option.Label = labelOrID(option.Label, fieldText(item["status"]))
+	return option
+}
+
 func renderRunningLogRoles(out io.Writer, order []string, groups map[string][]platform.Record) error {
 	var rows [][]string
+	colors := make([]string, 0, len(order))
 	for n, id := range order {
 		group := groups[id]
 		row, err := latestArchive(group)
 		status, reason, start, end := "无法选择", "-", "-", "-"
+		color := ""
 		if err != nil {
 			reason = err.Error()
 		} else {
-			status = map[string]string{"0": "归档中", "1": "归档成功", "2": "归档失败"}[string(row["status"])]
-			if status == "" {
-				status = "未知状态"
-			}
+			option := archiveDisplay(row)
+			status, color = option.Label, option.Color
 			reason, start, end = fieldText(row["statusReason"]), dateText(row["createTime"]), dateText(row["updateTime"])
 		}
+		colors = append(colors, color)
 		rows = append(rows, []string{strconv.Itoa(n + 1), id, fieldText(group[0]["roleType"]), status, reason, start, end})
 	}
-	return output.Table(out, []string{"编号", "roleJobId", "角色", "归档状态", "原因", "开始时间", "结束时间"}, rows, 1, 3, 5, 6)
+	return output.ColoredTable(out, []string{"编号", "roleJobId", "角色", "归档状态", "原因", "开始时间", "结束时间"}, rows, func(row, column int) string {
+		if column == 3 {
+			return colors[row]
+		}
+		return ""
+	}, 1, 3, 5, 6)
 }
 
 var logResultLabels = map[string]string{

@@ -130,23 +130,23 @@ func renderRunningLogArchives(out io.Writer, items []platform.Record) error {
 	headers := []string{"编号", "任务名称", "jobId", "roleJobId", "节点名称", "状态", "失败原因", "开始时间", "结束时间", "是否可以下载"}
 	rows := make([][]string, 0, len(items))
 	for i, item := range items {
-		status, downloadable := "未知状态", "否"
-		switch {
-		case platform.RunningLogArchiveReady(item):
-			status, downloadable = "归档成功", "是"
-		case string(item["status"]) == "0":
-			status = "归档中"
-		case string(item["status"]) == "2":
-			status = "归档失败"
+		downloadable := "否"
+		if platform.RunningLogArchiveReady(item) {
+			downloadable = "是"
 		}
 		rows = append(rows, []string{
 			strconv.Itoa(i + 1), fieldText(item["taskName"]), fieldText(item["jobId"]), fieldText(item["roleJobId"]),
-			fieldText(item["roleType"]), status, fieldText(item["statusReason"]), dateText(item["createTime"]),
+			fieldText(item["roleType"]), archiveDisplay(item).Label, fieldText(item["statusReason"]), dateText(item["createTime"]),
 			dateText(item["updateTime"]), downloadable,
 		})
 	}
 	// Keep both IDs, the status and the timestamps on one line even in narrow terminals.
-	return output.Table(out, headers, rows, 2, 3, 5, 7, 8)
+	return output.ColoredTable(out, headers, rows, func(row, column int) string {
+		if column == 5 {
+			return archiveDisplay(items[row]).Color
+		}
+		return ""
+	}, 2, 3, 5, 7, 8)
 }
 
 func historyTrainDownload(cmd *cobra.Command, api *platform.API, taskID, jobID, roleID, directory, format string, plog bool) error {

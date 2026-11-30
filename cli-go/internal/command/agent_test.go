@@ -185,7 +185,7 @@ func TestAgentQueryWorkflow(t *testing.T) {
 		{"dataset list --page 2", fmt.Sprintf(`{"result":{"code":0,"totalSize":21,"data":[{"dataSetId":"ds","description":%q,"fileSize":0,"modifyTime":"2026-09-08T06:54:36.000+00:00","ignored":"noise"}]}}`, desc), "paged", float64(21)},
 		{"service host list svc", string(hostPage), "fixedFirstPage", float64(23)},
 		{"service deployment list svc", `{"result":{"code":0,"data":[{"blockId":"b1","imageName":"repo","imageVersion":"tag","cpuLimit":0,"image":"unused","resourceSpec":"unused","framework":"unused"}]}}`, "fixedFirstPage", nil},
-		{"train history list task", `{"result":{"code":0,"count":1,"jobs":[{"jobId":"job","jobType":"dps-train","roleJobInfo":[{"roleJobId":"a","sysParam":"{\"plogUploadSuccess\":\"1\"}"},{"roleJobId":"b","sysParam":"{}"}]}]}}`, "paged", float64(1)},
+		{"train history list task", `{"result":{"code":0,"count":1,"jobs":[{"jobId":"job","status":"LACK_RESOURCE","jobType":"dps-train","roleJobInfo":[{"roleJobId":"a","status":"COMPLETED","sysParam":"{\"plogUploadSuccess\":\"1\"}"},{"roleJobId":"b","sysParam":"{}"}]}]}}`, "paged", float64(1)},
 	} {
 		t.Run(tc.args, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -247,7 +247,12 @@ func TestAgentQueryWorkflow(t *testing.T) {
 					t.Fatal(r)
 				}
 			case strings.HasPrefix(tc.args, "train"):
-				roles := items[0].(map[string]any)["roleJobInfo"].([]any)
+				row := items[0].(map[string]any)
+				roles := row["roleJobInfo"].([]any)
+				if row["status"] != "LACK_RESOURCE" || roles[0].(map[string]any)["status"] != "COMPLETED" ||
+					!strings.Contains(fields["status"].(string), "LACK_RESOURCE=资源不足") || fields["roleJobInfo.status"] != fields["status"] {
+					t.Fatal(v)
+				}
 				if roles[0].(map[string]any)["plogReady"] != true || roles[1].(map[string]any)["plogReady"] != false || roles[0].(map[string]any)["roleJobId"] != "a" {
 					t.Fatal(roles)
 				}
@@ -390,25 +395,47 @@ func TestAgentRunningTime(t *testing.T) {
 }
 
 func TestAgentTrainInstanceList(t *testing.T) {
+	t.Setenv("COLUMNS", "200")
 	for _, tc := range []struct {
-		name, taskType, jobs, wantType string
-		wantRoles                      bool
+		name, taskType, jobs, wantType, status, label string
+		wantRoles                                     bool
 	}{
 		{
 			name:     "fallback taskType without roles",
 			taskType: "dps-train",
 			jobs:     `[{"jobId":"job-1","status":"RUNNING","createTime":"2026-09-08T14:55:10+08:00"}]`,
 			wantType: "dps-train",
+			status:   "RUNNING",
+			label:    "执行中",
 		},
 		{
 			name:      "explicit jobType and roleJobInfo",
 			taskType:  "dps-train",
-			jobs:      `[{"jobId":"job-2","jobType":"dps-train","status":"RUNNING","roleJobInfo":[{"roleJobId":"role-w","roleType":"worker","ignored":"noise"},{"roleJobId":"role-s","roleType":"server"}]}]`,
+			jobs:      `[{"jobId":"job-2","jobType":"dps-train","status":"RUNNING","roleJobInfo":[{"roleJobId":"role-w","roleType":"worker","status":"STOPPING","ignored":"noise"},{"roleJobId":"role-s","roleType":"server"}]}]`,
 			wantType:  "dps-train",
+			status:    "RUNNING",
+			label:     "执行中",
 			wantRoles: true,
+		},
+		{
+			name:     "unknown job status",
+			taskType: "train",
+			jobs:     `[{"jobId":"job-3","status":"STOPPING"}]`,
+			wantType: "train",
+			status:   "STOPPING",
+			label:    "STOPPING",
+		},
+		{
+			name:     "empty page",
+			taskType: "train",
+			jobs:     "[]",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			count := 1
+			if tc.status == "" {
+				count = 0
+			}
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				assertBusinessHeader(t, r)
 				switch {
@@ -417,7 +444,7 @@ func TestAgentTrainInstanceList(t *testing.T) {
 				case strings.HasSuffix(r.URL.Path, "/modelTrain/list"):
 					fmt.Fprintf(w, `{"result":{"code":0,"data":{"count":1,"taskInfos":[{"taskId":"task","taskName":"demo","taskType":%q,"businessId":"business-real"}]}}}`, tc.taskType)
 				case strings.HasSuffix(r.URL.Path, "/queryJobInstanceByTaskId"):
-					fmt.Fprintf(w, `{"result":{"code":0,"count":1,"jobs":%s}}`, tc.jobs)
+					fmt.Fprintf(w, `{"result":{"code":0,"count":%d,"jobs":%s}}`, count, tc.jobs)
 				default:
 					t.Fatalf("unexpected request: %s", r.URL.Path)
 				}
@@ -428,8 +455,14 @@ func TestAgentTrainInstanceList(t *testing.T) {
 			v := compactResult(t, paths, "train", "instance", "list", "task", "--agent")
 			items := v["items"].([]any)
 			fields := v["fields"].(map[string]any)
-			if len(items) != 1 {
-				t.Fatalf("items: %v", items)
+			if fields["status"] != "状态（RUNNING=执行中, QUEUE=排队中）" || len(items) != count {
+				t.Fatalf("invalid instance page: %v", v)
+			}
+			if !tc.wantRoles && (fields["roleJobInfo"] != nil || fields["roleJobInfo.status"] != nil) {
+				t.Fatalf("unexpected role descriptions: %v", fields)
+			}
+			if count == 0 {
+				return
 			}
 			row := items[0].(map[string]any)
 			for key := range row {
@@ -440,18 +473,23 @@ func TestAgentTrainInstanceList(t *testing.T) {
 			if row["jobType"] != tc.wantType || fields["jobType"] == nil {
 				t.Fatalf("jobType=%v fields=%v", row["jobType"], fields["jobType"])
 			}
+			if row["status"] != tc.status {
+				t.Fatalf("status=%v fields=%v", row["status"], fields)
+			}
+			code, table, stderr := run(t, paths, "train", "instance", "list", "task", "-o", "table")
+			if code != 0 || !strings.Contains(table, tc.label) || strings.Contains(table, "\x1b[") {
+				t.Fatalf("table: %d %s %s", code, table, stderr)
+			}
 			if !tc.wantRoles {
 				if _, ok := row["roleJobInfo"]; ok {
 					t.Fatalf("unexpected roleJobInfo: %v", row["roleJobInfo"])
-				}
-				if _, ok := fields["roleJobInfo"]; ok {
-					t.Fatalf("unexpected roleJobInfo field: %v", fields["roleJobInfo"])
 				}
 				return
 			}
 			roles := row["roleJobInfo"].([]any)
 			if len(roles) != 2 || roles[0].(map[string]any)["roleJobId"] != "role-w" || roles[0].(map[string]any)["roleType"] != "worker" ||
-				roles[0].(map[string]any)["ignored"] != nil || fields["roleJobInfo"] == nil || fields["roleJobInfo.roleJobId"] == nil {
+				roles[0].(map[string]any)["ignored"] != nil || roles[0].(map[string]any)["status"] != "STOPPING" ||
+				fields["roleJobInfo"] == nil || fields["roleJobInfo.roleJobId"] == nil || fields["roleJobInfo.status"] != fields["status"] {
 				t.Fatalf("roles=%v fields=%v", roles, fields)
 			}
 		})

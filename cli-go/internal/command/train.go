@@ -86,7 +86,8 @@ func newTrain(options Options, load loadConfig) *cobra.Command {
 			return value, "任务 ID：" + args[0], "", err
 		}, trainHistoryColumns, "暂无执行记录")
 	historyList.Flags().StringVar(&latestFlag, "latest-flag", "true", "true 仅查看最新实例，all 同时查看历史实例")
-	historyList.Flags().StringArrayVar(&historyStatuses, "status", nil, "按状态筛选，可重复指定: COMPLETED, FAILED, TIMEOUT, CANCELED")
+	statusInputs := trainHistoryFilters.inputs()
+	historyList.Flags().StringArrayVar(&historyStatuses, "status", nil, "按状态筛选，可重复指定: "+strings.Join(statusInputs, ", "))
 	historyList.Flags().StringVar(&historySortField, "sort-field", "", "排序字段: fileSize, checkTime, createTime(非周期), periodDate(周期), statusTime")
 	historyList.Flags().StringVar(&historySortOrder, "sort-order", "descend", "排序方式: ascend 或 descend")
 	historyList.Args = func(cmd *cobra.Command, args []string) error {
@@ -104,12 +105,12 @@ func newTrain(options Options, load loadConfig) *cobra.Command {
 		deduped := make([]string, 0, len(historyStatuses))
 		seen := map[string]bool{}
 		for _, item := range historyStatuses {
-			status := strings.TrimSpace(item)
-			switch status {
-			case "COMPLETED", "FAILED", "TIMEOUT", "CANCELED":
-			default:
-				return usageError{errors.New("--status 仅支持 COMPLETED、FAILED、TIMEOUT 或 CANCELED")}
+			option, ok := trainHistoryFilters.find(strings.TrimSpace(item))
+			if !ok {
+				last := len(statusInputs) - 1
+				return usageError{fmt.Errorf("--status 仅支持 %s 或 %s", strings.Join(statusInputs[:last], "、"), statusInputs[last])}
 			}
+			status := option.APICode
 			if !seen[status] {
 				seen[status] = true
 				deduped = append(deduped, status)
@@ -164,11 +165,22 @@ func trainListCommand(use, short string, argsCount int, options Options, load lo
 		if err != nil {
 			return err
 		}
+		group := cmd.Parent().Name()
+		var statusSpec EnumSpec
+		switch group {
+		case "instance":
+			statusSpec = trainInstanceStatus
+		case "history":
+			statusSpec = trainStatus
+		}
 		if agentMode(cmd) {
 			columns := allBusinessColumns(cols, allBusinessRequested(cmd))
 			rows := agentRows(result.Items, columns)
 			fields := agentFields(columns, nil)
-			switch cmd.Parent().Name() {
+			if statusSpec != nil {
+				fields["status"] = statusSpec.FieldDesc(fields["status"])
+			}
+			switch group {
 			case "instance":
 				fields["jobType"] = "作业类型"
 				now := time.Now()
@@ -185,6 +197,7 @@ func trainListCommand(use, short string, argsCount int, options Options, load lo
 					for _, col := range trainRoles {
 						fields["roleJobInfo."+col.key] = col.title
 					}
+					fields["roleJobInfo.status"] = statusSpec.FieldDesc(fields["roleJobInfo.status"])
 				}
 			case "history":
 				fields["jobType"] = "作业类型"
@@ -194,6 +207,7 @@ func trainListCommand(use, short string, argsCount int, options Options, load lo
 				for _, col := range trainRoles {
 					fields["roleJobInfo."+col.key] = col.title
 				}
+				fields["roleJobInfo.status"] = statusSpec.FieldDesc(fields["roleJobInfo.status"])
 				for i, r := range result.Items {
 					if err := agentHistory(r, rows[i]); err != nil {
 						return err
@@ -205,7 +219,7 @@ func trainListCommand(use, short string, argsCount int, options Options, load lo
 		if format == "json" {
 			return output.JSON(cmd.OutOrStdout(), result)
 		}
-		return renderTrainPage(cmd.OutOrStdout(), result, heading, allBusinessColumns(cols, allBusinessRequested(cmd)), empty)
+		return renderTrainPage(cmd.OutOrStdout(), result, heading, allBusinessColumns(cols, allBusinessRequested(cmd)), empty, statusSpec, group == "instance")
 	})
 	return cmd
 }

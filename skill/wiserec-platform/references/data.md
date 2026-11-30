@@ -31,6 +31,7 @@ ml feature-task execution logs search JOB_ID --start-line 1 --end-line 2000 --ke
 ```
 
 - **`--category` 枚举**（默认 `dpp-all`）：`dpp-all`、`feature_preprocess_realtime`、`train_fi`、`data_sync`、`data-preproc`、`feature_generate`、`feature_evaluation`、`feature_improve`、`work_flow`、`feature-push`、`train_spark`、`train_fi_sync_hdfs`、`train_fi_data_monitor`、`generate_samples`（与 `sample-task list` 不同入口，勿混用参数）。
+- 特征任务列表的 `fields.taskType` 说明本页命中的已知类型，`items[].taskType` 保留原码。执行记录列表的 `fields.status` 提供状态映射，`items[].status` 保留原码。
 - 定位上游数据先查 `feature-task detail TASK_ID --agent`（详情可能仅含名称/引用，缺少 ID 时按名称在对应列表核对）。
 - **日志搜索**：入参为执行记录的 `jobId`（非 `taskId`），默认行 1–2000；`--keyword` 可重复，`--scope A|B|C` 分别表示后/前/前后。`--agent` 返回 `{"logs":[...]}`（正文在 `logs[0].log`），日志可能含凭据，仅摘录所需内容。
 
@@ -56,5 +57,5 @@ ml quality wide-featureset feature-assemble list --set-id SET_ID --agent
 ml quality wide-featureset feature-assemble feature list --set-id SET_ID --definition-id DEFINITION_ID --page 1 --page-size 10 --agent
 ```
 
-- 分页列表默认每页 10 条、最大 100 条；`--feature-value-type` 与 `--indicator-type` 独立筛选，均接受 `连续/CONTINUOUS`、`离散/DISCRETE`、`有序/ORDINAL`、`分类/CATEGORICAL`、`序列/SEQUENCE`、`长序列/LONG_SEQUENCE`、`向量/VECTOR`（忽略大小写）。
+- 分页列表默认每页 10 条、最大 100 条；`--feature-value-type` 与 `--indicator-type` 独立筛选，均接受 `连续/CONTINUOUS`、`离散/DISCRETE`、`有序/ORDINAL`、`分类/CATEGORICAL`、`序列/SEQUENCE`、`长序列/LONG_SEQUENCE`、`向量/VECTOR`（忽略大小写并去除首尾空白）。Agent 输出的 `fields` 包含类型映射，`latestCycleTime` 的小时分区值保留原类型。
 - 装配查询分 `feature-assemble` 与 `label-assemble` 两个分组（不传 `--type`）。样本定义列表不分页（返回 `featureSetId`，若与请求不同先核对，后续显式传经确认的 `--set-id`）；装配特征列表必同时传 `--set-id` 与 `--definition-id`（不混用特征 ID）。

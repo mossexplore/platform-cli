@@ -316,7 +316,7 @@ func TestTrainPeriodicAndHistorySortFilter(t *testing.T) {
 				"train", "history", "list", "task-1",
 				"--page", "1", "--page-size", "200",
 				"--sort-field", "fileSize", "--sort-order", "ascend",
-				"--status", "COMPLETED", "--status", "FAILED", "--status", "TIMEOUT", "--status", "CANCELED", "--status", "COMPLETED",
+				"--status", " COMPLETED ", "--status", "FAILED", "--status", "TIMEOUT", "--status", "CANCELED", "--status", "COMPLETED",
 				"-o", "json",
 			},
 			wantPath:       "/ai/backend/mtp/traintask/queryScheduleTaskList",
@@ -329,7 +329,7 @@ func TestTrainPeriodicAndHistorySortFilter(t *testing.T) {
 		{
 			name:        "invalid status",
 			taskJSON:    normalTask,
-			args:        []string{"train", "history", "list", "task-1", "--status", "RUNNING"},
+			args:        []string{"train", "history", "list", "task-1", "--status", "LACK_RESOURCE"},
 			wantExit:    2,
 			wantErrText: "--status 仅支持 COMPLETED、FAILED、TIMEOUT 或 CANCELED",
 		},

@@ -30,7 +30,7 @@ func agentRecord(record platform.Record, keys ...string) platform.Record {
 			_ = result.Put(key, dateText(raw))
 		case "latestCycleTime":
 			// Some quality sources identify an hourly partition by YYYYMMDDHH.
-			if _, err := time.Parse("2006010215", fieldText(raw)); err == nil {
+			if isHourlyPartition(fieldText(raw)) {
 				result[key] = raw
 			} else {
 				_ = result.Put(key, dateText(raw))

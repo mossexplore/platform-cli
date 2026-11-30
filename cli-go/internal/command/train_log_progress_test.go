@@ -200,11 +200,12 @@ func TestInstanceLogDownloadReportsBatchSteps(t *testing.T) {
 		case "queryJobInstanceByTaskId":
 			fmt.Fprint(w, `{"result":{"code":0,"count":1,"jobs":[{"taskName":"training","taskId":"task","jobId":"job","businessId":"business-real"}]}}`)
 		case "getRunJobLogArchiveList":
-			fmt.Fprintf(w, `{"result":{"code":0,"count":4,"logInfoList":[
+			fmt.Fprintf(w, `{"result":{"code":0,"count":5,"logInfoList":[
 				{"taskName":"training","taskId":"task","jobId":"job","businessId":"business-real","status":1,"roleJobId":"first","archiveId":"bad","createUser":"user"},
 				{"taskName":"training","taskId":"task","jobId":"job","businessId":"business-real","status":1,"roleJobId":%q,"archiveId":"ok","createUser":"user","roleType":"worker","createTime":1788850476000,"updateTime":"2026-09-08T07:00:00.123+00:00"},
 				{"taskName":"training","taskId":"task","jobId":"job","businessId":"business-real","status":0,"roleJobId":"third"},
-				{"taskName":"training","taskId":"task","jobId":"job","businessId":"business-real","status":2,"roleJobId":"fourth","statusReason":"写入失败"}]}}`, roleID)
+				{"taskName":"training","taskId":"task","jobId":"job","businessId":"business-real","status":2,"roleJobId":"fourth","statusReason":"写入失败"},
+				{"taskName":"training","taskId":"task","jobId":"job","businessId":"business-real","status":9,"roleJobId":"fifth"}]}}`, roleID)
 		case "getRunningJobLogUrl":
 			body := readRequest(t, r)
 			address := "http://invalid.example"
@@ -267,11 +268,12 @@ func TestInstanceLogDownloadReportsBatchSteps(t *testing.T) {
 		"2|training|job|" + roleID + "|worker|归档成功|-|2026-09-08 14:54:36|2026-09-08 15:00:00|是",
 		"3|training|job|third|-|归档中|-|-|-|否",
 		"4|training|job|fourth|-|归档失败|写入失败|-|-|否",
+		"5|training|job|fifth|-|9|-|-|-|否",
 	}
 	if strings.Join(table, "\n") != strings.Join(wantTable, "\n") {
 		t.Fatalf("unexpected archive table:\n%s", stderr)
 	}
-	for _, number := range []string{"3", "4"} {
+	for _, number := range []string{"3", "4", "5"} {
 		code, _, stderr := run(t, paths, "train", "instance", "logs", "download", "task", "job", "--select", number, "--directory", t.TempDir())
 		if code == 0 || !strings.Contains(stderr, "编号 "+number+" 尚不可下载") {
 			t.Fatalf("unavailable archive %s was not rejected (%d): %s", number, code, stderr)

@@ -46,6 +46,7 @@ type catalogQuery struct {
 	fields               []recordColumn
 	empty                string
 	value                func(platform.Record, string) string
+	enums                map[string]EnumSpec
 }
 
 func (q catalogQuery) build(options Options, load loadConfig) *cobra.Command {
@@ -231,6 +232,9 @@ func (q catalogQuery) render(out io.Writer, record platform.Record, raw json.Raw
 			mode = "fixedFirstPage"
 		}
 		rows, fields := agentCatalogProjection(q, items, allBusiness)
+		for key, spec := range q.enums {
+			spec.describeField(fields, rows, key)
+		}
 		return output.JSON(out, output.AgentList(rows, fields, mode, page, size, total))
 	}
 	if format == "json" {
@@ -243,7 +247,7 @@ func (q catalogQuery) render(out io.Writer, record platform.Record, raw json.Raw
 		}
 		return output.JSON(out, result)
 	}
-	if err := renderRecordTable(out, allBusinessColumns(q.columns, allBusiness && q.appendBusinessColumn), items, value); err != nil {
+	if err := renderRecordTable(out, allBusinessColumns(q.columns, allBusiness && q.appendBusinessColumn), items, value, q.enums["status"]); err != nil {
 		return err
 	}
 	if len(items) == 0 && q.empty != "" {

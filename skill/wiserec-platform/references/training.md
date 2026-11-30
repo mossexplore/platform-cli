@@ -10,7 +10,7 @@
 
 - **概念区分**：**执行实例（`train instance`）**代表当前**正在运行/排队中**的作业；**执行记录（`train history`）**代表**历史已执行过**（完成/失败/取消/超时等）的作业。查运行中状态/日志用 `instance`，查历史结果/日志用 `history`；用户笼统问“当前状态”时先查 `instance list`，无运行中实例再查 `history list`。
 - WiseRec / MLOps 均支持；MLOps `train list --page-size` 最大 200，`instance list` / `history list` 为 1–200（默认第 1 页 10 条）。
-- **默认排序与筛选**：周期任务默认按 `periodDate` 排序，非周期任务默认按 `createTime` 排序；`instance list` 默认升序（`ascend`），`history list` 默认降序（`descend`）且 `--latest-flag` 默认 `true`（仅最新实例，查全部历史实例时传 `--latest-flag all`）。`history list` 支持可重复 `--status`（`COMPLETED`/`FAILED`/`TIMEOUT`/`CANCELED`，不传查全部）、`--sort-field`（`fileSize`/`checkTime`/`statusTime`，非周期另支持 `createTime`，周期用 `periodDate` 替代）和 `--sort-order`（`ascend`/`descend`）。
+- **默认排序与筛选**：周期任务默认按 `periodDate` 排序，非周期任务默认按 `createTime` 排序；`instance list` 默认升序（`ascend`），`history list` 默认降序（`descend`）且 `--latest-flag` 默认 `true`（仅最新实例，查全部历史实例时传 `--latest-flag all`）。`history list` 支持可重复 `--status`（`COMPLETED`/`FAILED`/`TIMEOUT`/`CANCELED`，不传查全部；输出可含 `LACK_RESOURCE`，该值不能用于筛选）、`--sort-field`（`fileSize`/`checkTime`/`statusTime`，非周期另支持 `createTime`，周期用 `periodDate` 替代）和 `--sort-order`（`ascend`/`descend`）。
 
 ```powershell
 ml train list --name NAME --exact --agent
@@ -45,11 +45,11 @@ ml sample-task period list TASK_ID --start-time '2026-10-01 00:00:00' --end-time
 ml sample-task execution list TASK_ID --include-history --page 1 --page-size 20 --agent
 ```
 
-- **来源差异**：默认 `--source legacy`（旧版默认仅查 `feature_preprocess_realtime`/`feature_preprocess_offline`/`feature_assemble`/`label_assemble` 4 类，传 `--type` 会替换默认范围）；`--source new` 不限类型。`--status all|stopped|started` 仅旧版支持；`--sort desc` 仅新版支持，勿跨来源混传。
+- **来源差异**：默认 `--source legacy`（旧版默认仅查 `feature_preprocess_realtime`/`feature_preprocess_offline`/`feature_assemble`/`label_assemble` 4 类，传 `--type` 会替换默认范围）；`--source new` 不限类型。`--status all|stopped|started` 仅旧版支持；`--sort desc` 仅新版支持，勿跨来源混传。旧版 `taskStatus` 的 `START`、`STOP` 分别对应 `--status started`、`--status stopped`。旧版任务类型映射全量输出，新版只列本页命中的已知类型。新版展示优先使用 `taskSubCategoryCn`、`taskStateCn`。
 - **`--type` 枚举**（可重复）：
   - 旧版：`feature_preprocess_realtime`、`feature_preprocess_offline`、`feature_assemble`、`label_assemble`、`feature_monitor`、`new_feature_assemble`、`spark_jar`
   - 新版：`FEATURE_ASSEMBLE`、`LABEL_ASSEMBLE`、`FEATURE_SYNC`、`FEATURE_IMPORT_OFFLINE`、`FEATURE_IMPORT_REALTIME`、`OFFLINE_FEATURE_SYNC`、`FEATURE_PREPROCESS_OFFLINE`、`FEATURE_QUALITY_MONITOR`、`OFFLINE_FEEDBACK`、`REAL_TIME_FEEDBACK`、`REALTIME_LABEL_CALC`、`SAMPLE_GENERATION_OFFLINE`、`SAMPLE_GENERATION_REALTIME`
-- **周期与执行记录**（新旧共用，无需 `--source`）：`period list` 默认每页 20 条，起止时间为北京时间，`--state` 可重复，可选：`INIT`、`CANCELED`、`QUEUE`、`APPLY_FOR_RESOURCE`、`WAIT_FOR_QUOTA_QUEUE`、`RUNNING`、`COMPLETED`、`FAILED`、`LACK_RESOURCE`、`TIMEOUT`；`execution list` 默认每页 10 条，`--include-history` 包含历史实例。
+- **周期与执行记录**（新旧共用，无需 `--source`）：`period list` 默认每页 20 条，起止时间为北京时间，`--state` 可重复，可选：`INIT`、`CANCELED`、`QUEUE`、`APPLY_FOR_RESOURCE`、`WAIT_FOR_QUOTA_QUEUE`、`RUNNING`、`COMPLETED`、`FAILED`、`LACK_RESOURCE`、`TIMEOUT`、`QUEUE_TIMEOUT`、`QUOTA_WAIT_TIMEOUT`、`FORCE_STOP`。可用值也见 `--help`；`execution list` 默认每页 10 条，`--include-history` 包含历史实例。
 
 ## 算法仓
 

@@ -39,9 +39,20 @@ var trainRoles = []recordColumn{
 	{"执行节点", "hostIp"}, {"开始时间", "createTime"},
 }
 
-var trainStatus = map[string]string{
-	"FAILED": "执行失败", "COMPLETED": "执行完成", "CANCELED": "取消", "TIMEOUT": "超时", "LACK_RESOURCE": "资源不足",
+var trainStatus = EnumSpec{
+	{"FAILED", "执行失败", "red"},
+	{"COMPLETED", "执行完成", "green"},
+	{"CANCELED", "取消", "yellow"},
+	{"TIMEOUT", "超时", "yellow"},
+	{"LACK_RESOURCE", "资源不足", "yellow"},
 }
+
+var trainInstanceStatus = EnumSpec{
+	{"RUNNING", "执行中", "yellow"},
+	{"QUEUE", "排队中", "blue"},
+}
+
+var trainHistoryFilters = trainStatus.filters("COMPLETED", "FAILED", "TIMEOUT", "CANCELED")
 
 var beijing = time.FixedZone("Asia/Shanghai", 8*60*60)
 
@@ -124,7 +135,7 @@ func trainValue(record platform.Record, key string) string {
 	return text
 }
 
-func renderRecordTable(out io.Writer, columns []recordColumn, records []platform.Record, value func(platform.Record, string) string) error {
+func renderRecordTable(out io.Writer, columns []recordColumn, records []platform.Record, value func(platform.Record, string) string, statusColors ...EnumSpec) error {
 	headers := make([]string, 0, len(columns))
 	for _, column := range columns {
 		headers = append(headers, column.title)
@@ -136,6 +147,14 @@ func renderRecordTable(out io.Writer, columns []recordColumn, records []platform
 			row = append(row, value(record, column.key))
 		}
 		rows = append(rows, row)
+	}
+	if len(statusColors) > 0 && len(statusColors[0]) > 0 {
+		return output.ColoredTable(out, headers, rows, func(row, column int) string {
+			if columns[column].key == "status" {
+				return statusColors[0].Color(fieldText(records[row]["status"]))
+			}
+			return ""
+		})
 	}
 	return output.Table(out, headers, rows)
 }
@@ -158,22 +177,20 @@ func renderTrainHistoryLogRoles(out io.Writer, roles []platform.Record) error {
 
 func trainHistoryValue(item platform.Record, key string) string {
 	if key == "status" {
-		if label := trainStatus[item.Text(key)]; label != "" {
-			return label
-		}
+		return trainStatus.Label(fieldText(item[key]))
 	}
 	return trainValue(item, key)
 }
 
-func renderTrainPage(out io.Writer, page platform.Page, heading string, columns []recordColumn, empty string) error {
+func renderTrainPage(out io.Writer, page platform.Page, heading string, columns []recordColumn, empty string, statusSpec EnumSpec, live bool) error {
 	if heading != "" {
 		fmt.Fprintln(out, heading)
 	}
 	format := func(item platform.Record, key string) string {
-		if empty == "暂无执行记录" {
-			return trainHistoryValue(item, key)
+		if key == "status" && statusSpec != nil {
+			return statusSpec.Label(fieldText(item[key]))
 		}
-		if key == "runningTime" && empty == "暂无执行实例" {
+		if key == "runningTime" && live {
 			if value, err := strconv.ParseFloat(fieldText(item["createTime"]), 64); err == nil {
 				mins := max(0, (time.Now().UnixMilli()-int64(value))/60000)
 				return trainValue(platform.Record{"runningTime": json.RawMessage(strconv.FormatInt(mins, 10))}, key)
@@ -181,7 +198,7 @@ func renderTrainPage(out io.Writer, page platform.Page, heading string, columns 
 		}
 		return trainValue(item, key)
 	}
-	if err := renderRecordTable(out, columns, page.Items, format); err != nil {
+	if err := renderRecordTable(out, columns, page.Items, format, statusSpec); err != nil {
 		return err
 	}
 	if len(page.Items) == 0 {
@@ -197,7 +214,7 @@ func renderTrainHistoryDetail(out io.Writer, item platform.Record, taskID, jobID
 	}
 	if item.Text("jobType") != "dps-train" {
 		return renderTrainPage(out, platform.Page{Count: 1, PageIndex: 1, PageSize: 1, Items: []platform.Record{item}},
-			"任务 ID："+taskID, trainHistoryColumns, "")
+			"任务 ID："+taskID, trainHistoryColumns, "", trainStatus, false)
 	}
 	var roles []platform.Record
 	if json.Unmarshal(item["roleJobInfo"], &roles) != nil || roles == nil {
@@ -209,7 +226,7 @@ func renderTrainHistoryDetail(out io.Writer, item platform.Record, taskID, jobID
 		}
 	}
 	fmt.Fprintf(out, "任务 ID：%s\n作业 ID：%s\n任务类型：分布式训练\n", taskID, jobID)
-	if err := renderRecordTable(out, trainRoles, roles, trainValue); err != nil {
+	if err := renderRecordTable(out, trainRoles, roles, trainHistoryValue, trainStatus); err != nil {
 		return err
 	}
 	if len(roles) == 0 {

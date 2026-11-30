@@ -33,6 +33,7 @@ func TestUnifiedTrainLogRoutes(t *testing.T) {
 		{"all pending", "mlops", "running", "wait_timeout", []string{"job", "--role-job-id", "pending", "--wait-timeout", "1"}, 1, 1, 1, 0},
 		{"final failed", "mlops", "running", "failed", []string{"job", "--role-job-id", "pending", "--wait-timeout", "1"}, 1, 1, 1, 0},
 		{"final pending", "mlops", "running", "partial", []string{"job", "--role-job-id", "ready", "--role-job-id", "pending", "--wait-timeout", "1"}, 1, 1, 2, 1},
+		{"unknown archive status", "mlops", "running", "failed", []string{"job", "--role-job-id", "pending"}, 1, 1, 0, 0},
 		{"one role", "mlops", "running", "failed", []string{"job", "--role-job-id", "failed"}, 1, 1, 0, 0},
 		{"changed business", "mlops", "running", "failed", []string{"job", "--retry"}, 1, 0, 0, 0},
 		{"denied archive", "wiserec", "running", "failed", []string{"job", "--retry"}, 1, 1, 0, 0},
@@ -95,6 +96,9 @@ func TestUnifiedTrainLogRoutes(t *testing.T) {
 					entries := []map[string]any{}
 					for n, role := range []string{"ready", "failed", "failed", "pending"} {
 						entries = append(entries, map[string]any{"taskId": "task", "taskName": "task", "jobId": "job", "businessId": "business-real", "roleJobId": role, "archiveId": fmt.Sprint(n), "status": []int{1, 2, 2, 0}[n], "createTime": 100 + n, "createUser": "user", "statusReason": "disk full"})
+					}
+					if tc.name == "unknown archive status" {
+						entries[3]["status"] = 9
 					}
 					json.NewEncoder(w).Encode(map[string]any{"result": map[string]any{"code": 0, "count": 4, "logInfoList": entries}})
 				case "getRunningJobLogUrl":
@@ -188,6 +192,15 @@ func TestUnifiedTrainLogRoutes(t *testing.T) {
 			}
 			if json.Unmarshal([]byte(out), &result) != nil || result.Status != tc.status || result.JobID != "job" {
 				t.Fatal(out, stderr)
+			}
+			if tc.name == "unknown archive status" {
+				if len(result.Items) != 1 || result.Items[0].Status != "failed" || result.Items[0].Stage != "archive_log" ||
+					result.Items[0].Error != "无法识别归档状态" {
+					t.Fatal(stderr, out)
+				}
+				if !strings.Contains(stderr, "│ 9 ") || strings.Contains(stderr, "未知状态") {
+					t.Fatalf("archive table did not show the raw status: %s", stderr)
+				}
 			}
 			if tc.name == "final failed" && (!strings.Contains(stderr, "--retry") || result.Items[0].Stage != "archive_log" || !strings.Contains(result.Items[0].Error, "disk quota")) {
 				t.Fatal(stderr, out)
