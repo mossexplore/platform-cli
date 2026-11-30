@@ -91,6 +91,35 @@ func fillAgentRunningTime(item, row platform.Record, now time.Time) {
 	}
 }
 
+func agentInstance(record, projected platform.Record, taskType string, now time.Time) (bool, error) {
+	fillAgentRunningTime(record, projected, now)
+	if raw := record["jobType"]; hasAgentValue(raw) {
+		projected["jobType"] = raw
+	} else if taskType != "" {
+		if err := projected.Put("jobType", taskType); err != nil {
+			return false, err
+		}
+	}
+	raw := bytes.TrimSpace(record["roleJobInfo"])
+	if len(raw) == 0 || string(raw) == "null" {
+		return false, nil
+	}
+	var roles []platform.Record
+	if err := json.Unmarshal(raw, &roles); err != nil {
+		return false, err
+	}
+	rows := agentRows(roles, trainRoles)
+	for _, role := range roles {
+		if role == nil {
+			return false, errors.New("roleJobInfo 包含无效记录")
+		}
+	}
+	if err := projected.Put("roleJobInfo", rows); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
 func agentHistory(record platform.Record, projected platform.Record) error {
 	if raw := record["jobType"]; hasAgentValue(raw) {
 		projected["jobType"] = raw

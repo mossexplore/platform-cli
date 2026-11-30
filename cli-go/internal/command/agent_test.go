@@ -384,3 +384,72 @@ func TestAgentRunningTime(t *testing.T) {
 		})
 	}
 }
+
+func TestAgentTrainInstanceList(t *testing.T) {
+	for _, tc := range []struct {
+		name, taskType, jobs, wantType string
+		wantRoles                      bool
+	}{
+		{
+			name:     "fallback taskType without roles",
+			taskType: "dps-train",
+			jobs:     `[{"jobId":"job-1","status":"RUNNING","createTime":"2026-09-08T14:55:10+08:00"}]`,
+			wantType: "dps-train",
+		},
+		{
+			name:      "explicit jobType and roleJobInfo",
+			taskType:  "dps-train",
+			jobs:      `[{"jobId":"job-2","jobType":"dps-train","status":"RUNNING","roleJobInfo":[{"roleJobId":"role-w","roleType":"worker","ignored":"noise"},{"roleJobId":"role-s","roleType":"server"}]}]`,
+			wantType:  "dps-train",
+			wantRoles: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				assertBusinessHeader(t, r)
+				switch {
+				case strings.HasSuffix(r.URL.Path, "/access/check"):
+					fmt.Fprint(w, `{"allowed":true,"username":"preview-user","environment":"preview"}`)
+				case strings.HasSuffix(r.URL.Path, "/modelTrain/list"):
+					fmt.Fprintf(w, `{"result":{"code":0,"data":{"count":1,"taskInfos":[{"taskId":"task","taskName":"demo","taskType":%q,"businessId":"business-real"}]}}}`, tc.taskType)
+				case strings.HasSuffix(r.URL.Path, "/queryJobInstanceByTaskId"):
+					fmt.Fprintf(w, `{"result":{"code":0,"count":1,"jobs":%s}}`, tc.jobs)
+				default:
+					t.Fatalf("unexpected request: %s", r.URL.Path)
+				}
+			}))
+			defer server.Close()
+			paths := fixtureConfig(t, t.TempDir(), server.URL, server.URL, false, "wiserec", "")
+			saveState(t, paths, server.URL)
+			v := compactResult(t, paths, "train", "instance", "list", "task", "--agent")
+			items := v["items"].([]any)
+			fields := v["fields"].(map[string]any)
+			if len(items) != 1 {
+				t.Fatalf("items: %v", items)
+			}
+			row := items[0].(map[string]any)
+			for key := range row {
+				if fields[key] == nil {
+					t.Errorf("missing field description for %s", key)
+				}
+			}
+			if row["jobType"] != tc.wantType || fields["jobType"] == nil {
+				t.Fatalf("jobType=%v fields=%v", row["jobType"], fields["jobType"])
+			}
+			if !tc.wantRoles {
+				if _, ok := row["roleJobInfo"]; ok {
+					t.Fatalf("unexpected roleJobInfo: %v", row["roleJobInfo"])
+				}
+				if _, ok := fields["roleJobInfo"]; ok {
+					t.Fatalf("unexpected roleJobInfo field: %v", fields["roleJobInfo"])
+				}
+				return
+			}
+			roles := row["roleJobInfo"].([]any)
+			if len(roles) != 2 || roles[0].(map[string]any)["roleJobId"] != "role-w" || roles[0].(map[string]any)["roleType"] != "worker" ||
+				roles[0].(map[string]any)["ignored"] != nil || fields["roleJobInfo"] == nil || fields["roleJobInfo.roleJobId"] == nil {
+				t.Fatalf("roles=%v fields=%v", roles, fields)
+			}
+		})
+	}
+}

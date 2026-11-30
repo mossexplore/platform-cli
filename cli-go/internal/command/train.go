@@ -20,33 +20,33 @@ func newTrain(options Options, load loadConfig) *cobra.Command {
 	config := &cobra.Command{Use: "config", Short: "训练任务自定义参数管理"}
 
 	list := trainListCommand("list", "分页查询当前业务下的训练任务", 0, options, load,
-		func(ctx context.Context, api *platform.API, cmd *cobra.Command, _ []string, page, size int) (platform.Page, string, error) {
+		func(ctx context.Context, api *platform.API, cmd *cobra.Command, _ []string, page, size int) (platform.Page, string, string, error) {
 			name, _ := cmd.Flags().GetString("name")
 			name, err := applyExactName(cmd, name)
 			if err != nil {
-				return platform.Page{}, "", err
+				return platform.Page{}, "", "", err
 			}
 			value, err := api.TrainList(ctx, page, size, name, allBusinessRequested(cmd))
-			return value, "", err
+			return value, "", "", err
 		}, trainTaskColumns, "暂无训练任务")
 	addAllBusinessFlag(list)
 	addExactFlag(list)
 	list.Flags().Lookup("page-size").Usage += "，MLOps 最多 200 条"
 	list.Flags().String("name", "", "按任务名称查询；配合 --exact 可精确查询")
 	instanceList := trainListCommand("list TASK_ID", "分页查询训练任务执行实例", 1, options, load,
-		func(ctx context.Context, api *platform.API, _ *cobra.Command, args []string, page, size int) (platform.Page, string, error) {
+		func(ctx context.Context, api *platform.API, _ *cobra.Command, args []string, page, size int) (platform.Page, string, string, error) {
 			task, err := api.TrainTask(ctx, args[0])
 			if err != nil {
-				return platform.Page{}, "", err
+				return platform.Page{}, "", "", err
 			}
 			value, err := api.TrainInstances(ctx, task, page, size, "periodDate")
-			return value, fmt.Sprintf("任务：%s · %s", task.Text("taskName"), args[0]), err
+			return value, fmt.Sprintf("任务：%s · %s", task.Text("taskName"), args[0]), task.Text("taskType"), err
 		}, trainInstanceColumns, "暂无执行实例")
 	var latestFlag string
 	historyList := trainListCommand("list TASK_ID", "分页查询训练任务执行记录并可包含历史实例", 1, options, load,
-		func(ctx context.Context, api *platform.API, _ *cobra.Command, args []string, page, size int) (platform.Page, string, error) {
+		func(ctx context.Context, api *platform.API, _ *cobra.Command, args []string, page, size int) (platform.Page, string, string, error) {
 			value, err := api.TrainHistory(ctx, args[0], page, size, latestFlag)
-			return value, "任务 ID：" + args[0], err
+			return value, "任务 ID：" + args[0], "", err
 		}, trainHistoryColumns, "暂无执行记录")
 	historyList.Flags().StringVar(&latestFlag, "latest-flag", "true", "true 仅查看最新实例，all 同时查看历史实例")
 	historyList.Args = func(cmd *cobra.Command, args []string) error {
@@ -90,14 +90,14 @@ func newTrain(options Options, load loadConfig) *cobra.Command {
 	return group
 }
 
-type queryTrainPage func(context.Context, *platform.API, *cobra.Command, []string, int, int) (platform.Page, string, error)
+type queryTrainPage func(context.Context, *platform.API, *cobra.Command, []string, int, int) (platform.Page, string, string, error)
 
 func trainListCommand(use, short string, argsCount int, options Options, load loadConfig, query queryTrainPage, cols []recordColumn, empty string) *cobra.Command {
 	cmd := &cobra.Command{Use: use, Short: short, Args: positional(argsCount)}
 	page, size := pagination(cmd)
 	outputFlag(cmd)
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
-		result, heading, err := query(cmd.Context(), api, cmd, args, *page, *size)
+		result, heading, taskType, err := query(cmd.Context(), api, cmd, args, *page, *size)
 		if err != nil {
 			return err
 		}
@@ -107,9 +107,21 @@ func trainListCommand(use, short string, argsCount int, options Options, load lo
 			fields := agentFields(columns, nil)
 			switch cmd.Parent().Name() {
 			case "instance":
+				fields["jobType"] = "作业类型"
 				now := time.Now()
+				hasRoles := false
 				for i, r := range result.Items {
-					fillAgentRunningTime(r, rows[i], now)
+					ok, err := agentInstance(r, rows[i], taskType, now)
+					if err != nil {
+						return err
+					}
+					hasRoles = hasRoles || ok
+				}
+				if hasRoles {
+					fields["roleJobInfo"] = "分布式角色列表"
+					for _, col := range trainRoles {
+						fields["roleJobInfo."+col.key] = col.title
+					}
 				}
 			case "history":
 				fields["jobType"] = "作业类型"
