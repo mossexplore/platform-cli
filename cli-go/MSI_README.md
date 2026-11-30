@@ -115,8 +115,8 @@ ml train logs download <TASK_ID> [JOB_ID]
 | 命令组 | 功能说明 | 适用说明 |
 | --- | --- | --- |
 | `ml algorithm` | 算法仓查询、文件下载（`download`）及按名称/版本克隆（`clone`） | 通用 |
-| `ml offline` | 离线实验（`experiment`）与 Trial（`trial`）查询，支持实验同步克隆 | WiseRec 平台 |
-| `ml mtp swanboard` | 训练看板项目、项目空间、实验列表、实验特性/环境/配置查询 | WiseRec 平台 |
+| `ml offline` | 离线实验（`experiment`）与 Trial（`trial`）查询，支持实验同步克隆 | 搜推广平台 |
+| `ml mtp swanboard` | 训练看板项目、项目空间、实验列表、实验特性/环境/配置查询 | 搜推广平台 |
 
 ### 4. 数据集、特征、样本与质量监控
 
@@ -126,7 +126,7 @@ ml train logs download <TASK_ID> [JOB_ID]
 | `ml featureset` | 特征集查询、解析后的配置 JSON 查看（`config`）及特征导出为 CSV（`export`） |
 | `ml feature-task` | 特征任务详情、执行记录查询及执行日志检索（`execution logs search`） |
 | `ml sample-task` | 样本任务分页查询、执行周期（`period`）与执行记录（`execution`）查询 |
-| `ml quality` | 特征质量、宽表特征集质量及样本特征列表查询（WiseRec 平台） |
+| `ml quality` | 特征质量、宽表特征集质量及样本特征列表查询（搜推广平台） |
 
 ### 5. 模型管理、部署与在线服务诊断
 

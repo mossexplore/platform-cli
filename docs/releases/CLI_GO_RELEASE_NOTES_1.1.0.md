@@ -36,15 +36,15 @@
 
 ### 4. 算法仓、离线实验与训练看板
 - **算法仓（`ml algorithm`）**：支持算法仓列表查询、文件下载（`download`）及按指定名称和版本克隆（`clone`）。
-- **离线实验（`ml offline`，WiseRec 平台）**：支持离线实验（`experiment`）与 Trial（`trial`）查询，以及源实验同步克隆（`clone`）。
-- **MTP 训练看板（`ml mtp swanboard`，WiseRec 平台）**：支持项目、项目空间、实验列表及实验特性、环境、配置数据查询。
+- **离线实验（`ml offline`，搜推广平台）**：支持离线实验（`experiment`）与 Trial（`trial`）查询，以及源实验同步克隆（`clone`）。
+- **MTP 训练看板（`ml mtp swanboard`，搜推广平台）**：支持项目、项目空间、实验列表及实验特性、环境、配置数据查询。
 
 ### 5. 数据集、特征、样本与质量监控
 - **数据集（`ml dataset`）**：支持数据集查询、目录文件浏览（`files list`）及本地文件追加上传（`files upload`）。
 - **特征集（`ml featureset`）**：支持特征集查询、解析后的 JSON 配置查询（`config`）及特征导出为 CSV（`export`）。
 - **特征任务（`ml feature-task`）**：支持任务详情、执行记录查询与执行日志搜索（`execution logs search`）。
 - **样本任务（`ml sample-task`）**：支持样本任务列表、执行周期（`period`）与执行记录（`execution`）查询。
-- **质量监控（`ml quality`，WiseRec 平台）**：支持特征质量、宽表特征集质量及样本特征定义列表查询。
+- **质量监控（`ml quality`，搜推广平台）**：支持特征质量、宽表特征集质量及样本特征定义列表查询。
 
 ### 6. 模型管理、一键部署与在线服务
 - **模型管理（`ml model`）**：支持模型列表、详情查询（`detail`）、模型溯源 / 关联训练任务查询（`source`）及基于部署模板一键部署为服务（`deploy`）。
@@ -95,4 +95,3 @@ ml business use
 - **本地状态目录**：配置、登录态、业务选择、浏览器会话及命令历史保存在 `%APPDATA%\ml-go-preview\`；首次安装完成后，请确认目标环境并执行 `ml login` 完成登录。
 - **运行依赖**：Windows 交互式浏览器登录（`ml login`）依赖已安装的 **Microsoft Edge**；业务命令需具备可访问的平台环境与在线权限服务。
 - **升级 / 卸载前准备**：请先结束正在运行的 `ml` 命令，并对正在保活的环境执行 `ml auth ping stop`。
-- **版本范围说明**：本文档仅对应 Go CLI `1.1.0` 的能力范围；后续版本新增的 `ml service host pod-event` / `log-stdout`（1.1.1）、DeepSeek Harness 宿主插件托管保活（1.1.1）、`ml kb` 共享知识库（1.1.2 / 1.1.3）、`--agent` 紧凑输出、`-A` 全租户查询及 `ml train logs download` 统一日志下载（1.1.3）不包含在 1.1.0 中。
