@@ -86,9 +86,9 @@ func newTrain(options Options, load loadConfig) *cobra.Command {
 			return value, "任务 ID：" + args[0], "", err
 		}, trainHistoryColumns, "暂无执行记录")
 	historyList.Flags().StringVar(&latestFlag, "latest-flag", "true", "true 仅查看最新实例，all 同时查看历史实例")
-	historyList.Flags().StringArrayVar(&historyStatuses, "status", nil, "按状态筛选，可重复指定：COMPLETED、FAILED、TIMEOUT、CANCELED")
-	historyList.Flags().StringVar(&historySortField, "sort-field", "", "排序字段：fileSize、checkTime、createTime（非周期）、periodDate（周期）、statusTime")
-	historyList.Flags().StringVar(&historySortOrder, "sort-order", "descend", "排序方式：ascend 或 descend")
+	historyList.Flags().StringArrayVar(&historyStatuses, "status", nil, "按状态筛选，可重复指定: COMPLETED, FAILED, TIMEOUT, CANCELED")
+	historyList.Flags().StringVar(&historySortField, "sort-field", "", "排序字段: fileSize, checkTime, createTime(非周期), periodDate(周期), statusTime")
+	historyList.Flags().StringVar(&historySortOrder, "sort-order", "descend", "排序方式: ascend 或 descend")
 	historyList.Args = func(cmd *cobra.Command, args []string) error {
 		if latestFlag != "true" && latestFlag != "all" {
 			return usageError{errors.New("--latest-flag 仅支持 true 或 all")}
