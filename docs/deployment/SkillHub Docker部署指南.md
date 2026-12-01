@@ -174,7 +174,7 @@ docker run -d \
 
 > **说明**：
 > - `SKILLHUB_API_UPSTREAM=http://skillhub-server:8080` 用于指示 Nginx 将 `/api/` 等接口请求反向代理到后端容器 `skillhub-server` 默认监听的 `8080` 端口。
-> - `--security-opt seccomp=unconfined` 用于兼容 EulerOS 4.18 等较旧内核/旧版 Docker 运行 Debian 13 (`nginx:1.30.7-trixie`) 镜像，避免入口脚本被误判不可执行（详见第 7 节问题 3）。
+> - `--security-opt seccomp=unconfined` 用于兼容 EulerOS 4.18 等较旧内核/旧版 Docker 运行 Debian 13 (`nginx:1.30.7-trixie`) 镜像，避免入口脚本被误判不可执行（详见第 9 节问题 3）。
 
 ---
 
@@ -231,7 +231,150 @@ docker run --rm ghcr.io/iflytek/skillhub-web:latest \
 
 ---
 
-## 7. 常见问题与排障
+## 7. 子路径（`/skillhub`）访问配置
+
+若希望通过 `http://<域名或IP>:13111/skillhub`（而非根路径 `/`）访问，需同时对齐以下三个环境变量（**注意末尾斜杠区别**）：
+
+| 容器 | 环境变量 | 示例值 | 说明 |
+| --- | --- | --- | --- |
+| `skillhub-server` | `SKILLHUB_PUBLIC_BASE_URL` | `http://<域名或IP>:13111/skillhub` | **不带末尾 `/`** |
+| `skillhub-web` | `SKILLHUB_WEB_BASE_PATH` | `/skillhub/` | **带末尾 `/`** |
+| `skillhub-web` | `SKILLHUB_WEB_API_BASE_URL` | `/skillhub` | **不带末尾 `/`** |
+
+---
+
+## 8. 前端界面精简（零构建 `sub_filter` 方案，适配 `/skillhub` 子路径）
+
+不修改源码、不重新编译镜像，通过向 `skillhub-web` 容器挂载外置脚本和模板，隐藏以下 3 处界面元素：
+- 「技能市场」搜索框下方的整行 **“来源”** 筛选栏（去除 GitHub 同步来源筛选）；
+- 顶部导航栏中的 **“开源技能”** 入口；
+- 管理后台侧边栏中的 **`github-sync`** 菜单链接。
+
+### 8.1 创建外置隐藏脚本 `/opt/skillhub/custom-hide.js`
+
+```bash
+mkdir -p /opt/skillhub
+
+cat > /opt/skillhub/custom-hide.js <<'EOF'
+(function () {
+  var SOURCE_LABELS = ["来源", "来源:", "来源：", "Source", "Source:"];
+  var TOP_NAV_LABELS = ["开源技能", "Open Source Skills", "Open-Source Skills"];
+
+  function hideElements() {
+    // (1) 隐藏技能市场搜索框下的整行“来源”筛选栏
+    document.querySelectorAll("span, div, label, p").forEach(function (el) {
+      if (el.children.length > 0) return;
+      var text = (el.textContent || "").trim();
+      if (SOURCE_LABELS.indexOf(text) === -1) return;
+
+      var parent = el.parentElement;
+      for (var i = 0; i < 3 && parent; i++) {
+        var rowText = parent.textContent || "";
+        // 双重校验：包含“平台技能”或“GitHub”且总文本较短，避免误伤外层大容器
+        if (
+          (rowText.indexOf("平台技能") !== -1 || rowText.indexOf("GitHub") !== -1) &&
+          rowText.length < 120
+        ) {
+          parent.style.display = "none";
+          break;
+        }
+        parent = parent.parentElement;
+      }
+    });
+
+    // (2) 隐藏顶部“开源技能”导航入口
+    document.querySelectorAll("header a, header button, nav a, nav button").forEach(function (el) {
+      var text = (el.textContent || "").trim();
+      if (TOP_NAV_LABELS.indexOf(text) !== -1) {
+        el.style.display = "none";
+      }
+    });
+
+    // (3) 隐藏侧边栏的 github-sync 菜单链接
+    document.querySelectorAll("a").forEach(function (a) {
+      if ((a.getAttribute("href") || "").indexOf("github-sync") !== -1) {
+        a.style.display = "none";
+      }
+    });
+  }
+
+  new MutationObserver(hideElements).observe(document.documentElement, {
+    childList: true,
+    subtree: true,
+  });
+  document.addEventListener("DOMContentLoaded", hideElements);
+  hideElements();
+})();
+EOF
+
+chmod 644 /opt/skillhub/custom-hide.js
+```
+
+### 8.2 导出并修改 Nginx 模板 `/opt/skillhub/default.conf.template`
+
+```bash
+docker run --rm ghcr.io/iflytek/skillhub-web:latest \
+  cat /etc/nginx/templates/default.conf.template > /opt/skillhub/default.conf.template
+chmod 644 /opt/skillhub/default.conf.template
+```
+
+编辑 `/opt/skillhub/default.conf.template`，在 `server { ... }` 块内加入以下配置（将脚本挂载在 `/etc/nginx/custom-hide.js` 并通过精确 `location` 暴露，避免与 `20-base-path.sh` 处理 `/usr/share/nginx/html/` 目录冲突）：
+
+```nginx
+gzip off;
+sub_filter_once on;
+sub_filter_types text/html;
+sub_filter '</body>' '<script src="/skillhub/custom-hide.js"></script></body>';
+
+location = /skillhub/custom-hide.js {
+    alias /etc/nginx/custom-hide.js;
+    default_type application/javascript;
+    add_header Cache-Control "no-cache";
+}
+```
+
+> 若采用根路径 `/` 部署而非 `/skillhub` 子路径，将上面两处的 `/skillhub/custom-hide.js` 改为 `/custom-hide.js` 即可。
+
+### 8.3 重建并启动 `skillhub-web`
+
+确认 `skillhub-server` 的 `SKILLHUB_PUBLIC_BASE_URL` 已设置为 `http://<域名或IP>:13111/skillhub`，然后重建 `skillhub-web`：
+
+```bash
+docker rm -f skillhub-web
+
+docker run -d \
+  --name skillhub-web \
+  --network skillhub-net \
+  --restart unless-stopped \
+  --security-opt seccomp=unconfined \
+  -p 13111:80 \
+  -e SKILLHUB_API_UPSTREAM=http://skillhub-server:8080 \
+  -e SKILLHUB_WEB_BASE_PATH=/skillhub/ \
+  -e SKILLHUB_WEB_API_BASE_URL=/skillhub \
+  -v /opt/skillhub/default.conf.template:/etc/nginx/templates/default.conf.template:ro \
+  -v /opt/skillhub/custom-hide.js:/etc/nginx/custom-hide.js:ro \
+  ghcr.io/iflytek/skillhub-web:latest
+```
+
+### 8.4 验证与维护
+
+```bash
+# 1. 确认容器健康
+docker ps --filter "name=skillhub-web"
+
+# 2. 确认 HTML 末尾已注入脚本标签
+curl -s http://127.0.0.1:13111/skillhub/ | tail -n 5
+
+# 3. 确认脚本可直接返回 200 OK
+curl -I http://127.0.0.1:13111/skillhub/custom-hide.js
+```
+
+- **免重启微调**：后续需要增删隐藏项时，直接编辑宿主机 `/opt/skillhub/custom-hide.js` 保存后浏览器强刷（`Ctrl + Shift + R` / `Cmd + Shift + R`）即可生效；若发现“开源技能”未在 `<header>` / `<nav>` 标签内，可将选择器放宽为 `a, button`。
+- **一键回滚**：移除 `docker run` 中的两行 `-v /opt/skillhub/...` 挂载并重建 `skillhub-web` 即可恢复原貌。
+
+---
+
+## 9. 常见问题与排障
 
 ### 问题 1：`skillhub-server` 启动报错 `SKILLHUB_DOWNLOAD_ANON_COOKIE_SECRET is required`
 - **原因**：未传入匿名下载 Cookie 签名密钥，或传入了默认占位符。
@@ -264,11 +407,14 @@ docker run --rm ghcr.io/iflytek/skillhub-web:latest \
     ```
 
 ### 问题 4：页面能打开，但下载链接、CLI 命令或登录跳转地址异常
-- **排查**：检查 `skillhub-server` 的 `SKILLHUB_PUBLIC_BASE_URL` 是否误填为 `http://0.0.0.0:...` 或与实际访问端口不一致，修正后重建 `skillhub-server` 即可。
+- **排查**：检查 `skillhub-server` 的 `SKILLHUB_PUBLIC_BASE_URL` 是否误填为 `http://0.0.0.0:...` 或与实际访问端口/子路径不一致，修正后重建 `skillhub-server` 即可。
+
+### 问题 5：新建标签时 `slug` 填写中文报错
+- **说明**：标签 `slug` 为机器唯一标识（用于 URL 和检索），仅支持小写英文字母、数字和连字符 `-`（如 `code-review`）；展示给用户的标签名称支持填写中文（如 `代码审查`）。
 
 ---
 
-## 8. 日常运维命令
+## 10. 日常运维命令
 
 ```bash
 # 查看全部容器状态
