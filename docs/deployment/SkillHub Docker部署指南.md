@@ -2,8 +2,9 @@
 
 本文档记录在 **无 `docker compose`** 的 **Linux `amd64`** 宿主机（兼容 EulerOS 4.18 等较旧内核及旧版 Docker）上，使用纯 `docker run` 部署开源企业级 Agent Skill 管理市场 **`iflytek/skillhub`** 的完整步骤。
 
-本方案采用精简四件套架构（**`skillhub-web` + `skillhub-server` + `postgres` + `redis`**）：
-- 不部署 `skillhub-scanner` 和 `skillhub-github-sync`；
+本方案采用五件套架构（**`skillhub-web` + `skillhub-server` + `skillhub-scanner` + `postgres` + `redis`**）：
+- 不部署 `skillhub-github-sync`；
+- 包含 `skillhub-scanner`（支持纯内网静态规则扫描，不配置 LLM API Key 即可运行；发布公开或命名空间可见技能时后端要求必须启用安全扫描器）；
 - 使用内置 `local` 本地文件存储（持久化到 Docker 数据卷），无需额外搭建 MinIO / S3；
 - 适用于企业内网或离线环境私有化部署。
 
@@ -17,26 +18,28 @@
 
 | 服务 | 容器名 | 宿主机端口 → 容器端口 | 说明 |
 | --- | --- | --- | --- |
-| 前端 Web UI | `skillhub-web` | `13111 → 80`（可按需修改） | 浏览器与 CLI 统一访问入口（Nginx 静态资源 + `/api/` 反向代理） |
+| 前端 Web UI | `skillhub-web` | `13111 → 80`（可按需修改） | 浏览器与 CLI 统一访问入口（静态资源 + `/api/` 反向代理） |
 | 后端服务 | `skillhub-server` | 仅内网 `8080` | Spring Boot 后端 API、鉴权、统计与存储管理，不暴露宿主机 |
+| 安全扫描 | `skillhub-scanner` | 仅内网 `8000` | Skill 包安全扫描服务（离线静态扫描，无需外部 LLM），不暴露宿主机 |
 | 数据库 | `skillhub-postgres` | 仅内网 `5432` | PostgreSQL 16，存储元数据、用户、权限与统计数据，不暴露宿主机 |
 | 缓存与会话 | `skillhub-redis` | 仅内网 `6379` | Redis 7，存储会话、限流与异步事件，不暴露宿主机 |
 
-> 4 个容器加入同一个自定义 Docker 网络 `skillhub-net`，彼此通过容器名通信，宿主机只需对外开放前端入口端口（示例为 `13111`）。
+> 5 个容器加入同一个自定义 Docker 网络 `skillhub-net`，彼此通过容器名通信，宿主机只需对外开放前端入口端口（示例为 `13111`）。
 
 ---
 
-## 2. 准备 4 个镜像
+## 2. 准备 5 个镜像
 
 ### 方式一：宿主机可直接访问外网 / 内部镜像源
 
 ```bash
 docker pull ghcr.io/iflytek/skillhub-server:latest
 docker pull ghcr.io/iflytek/skillhub-web:latest
+docker pull ghcr.io/iflytek/skillhub-scanner:latest
 docker pull postgres:16-alpine
 docker pull redis:7-alpine
 
-# 核对 4 个镜像均已就位
+# 核对 5 个镜像均已就位
 docker images | grep -E "skillhub|postgres|redis"
 ```
 
@@ -47,12 +50,14 @@ docker images | grep -E "skillhub|postgres|redis"
 ```bash
 docker pull --platform linux/amd64 ghcr.io/iflytek/skillhub-server:latest
 docker pull --platform linux/amd64 ghcr.io/iflytek/skillhub-web:latest
+docker pull --platform linux/amd64 ghcr.io/iflytek/skillhub-scanner:latest
 docker pull --platform linux/amd64 postgres:16-alpine
 docker pull --platform linux/amd64 redis:7-alpine
 
 docker save -o skillhub-images-amd64.tar \
   ghcr.io/iflytek/skillhub-server:latest \
   ghcr.io/iflytek/skillhub-web:latest \
+  ghcr.io/iflytek/skillhub-scanner:latest \
   postgres:16-alpine \
   redis:7-alpine
 ```
@@ -96,7 +101,7 @@ export SKILLHUB_PUBLIC_URL='http://<服务器真实IP>:13111'
 
 ---
 
-## 4. 按顺序启动 4 个容器
+## 4. 按顺序启动 5 个容器
 
 ### 4.1 启动 PostgreSQL 16
 
@@ -130,7 +135,28 @@ docker run -d \
   redis-server --appendonly yes --requirepass "${SKILLHUB_REDIS_PASS}"
 ```
 
-### 4.3 启动 `skillhub-server`（后端服务）
+### 4.3 启动 `skillhub-scanner`（安全扫描服务）
+
+不配置外部 LLM API Key 时自动以离线静态规则模式运行，适用于纯内网环境：
+
+```bash
+docker run -d \
+  --name skillhub-scanner \
+  --network skillhub-net \
+  --restart unless-stopped \
+  -e SKILLHUB_SCANNER_MAX_CONCURRENT_SCANS=1 \
+  -e SKILLHUB_SCANNER_HARD_TIMEOUT_SECONDS=930 \
+  -e SKILLHUB_SCANNER_MAX_UPLOAD_SIZE_BYTES=110100480 \
+  ghcr.io/iflytek/skillhub-scanner:latest
+```
+
+验证扫描服务就绪（返回正常响应即可继续）：
+
+```bash
+docker exec skillhub-scanner python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2).read().decode())"
+```
+
+### 4.4 启动 `skillhub-server`（后端服务）
 
 ```bash
 docker run -d \
@@ -149,6 +175,10 @@ docker run -d \
   -e STORAGE_BASE_PATH=/var/lib/skillhub/storage \
   -e SKILLHUB_PUBLIC_BASE_URL="${SKILLHUB_PUBLIC_URL}" \
   -e SKILLHUB_DOWNLOAD_ANON_COOKIE_SECRET="${SKILLHUB_ANON_SECRET}" \
+  -e SKILLHUB_SECURITY_SCANNER_ENABLED=true \
+  -e SKILLHUB_SECURITY_SCANNER_URL=http://skillhub-scanner:8000 \
+  -e SKILLHUB_SECURITY_SCANNER_MODE=upload \
+  -e SKILLHUB_BUILTIN_SKILLS_ENABLED=false \
   -e SESSION_COOKIE_SECURE=false \
   -e BOOTSTRAP_ADMIN_ENABLED=true \
   -e BOOTSTRAP_ADMIN_USERNAME="${SKILLHUB_ADMIN_USER}" \
@@ -157,9 +187,11 @@ docker run -d \
   ghcr.io/iflytek/skillhub-server:latest
 ```
 
-> 若后续通过 HTTPS 反向代理对外提供服务，请将 `SESSION_COOKIE_SECURE` 改为 `true`，并把 `SKILLHUB_PUBLIC_BASE_URL` 改为 `https://...`。
+> **说明**：
+> - `SKILLHUB_BUILTIN_SKILLS_ENABLED=false` 用于跳过启动时从外网下载 29 个官方预置示例 Skill，避免内网环境启动超时告警；若服务器可访问外网且需要官方示例 Skill，可改为 `true`。
+> - 若后续通过 HTTPS 对外提供服务，请将 `SESSION_COOKIE_SECURE` 改为 `true`，并把 `SKILLHUB_PUBLIC_BASE_URL` 改为 `https://...`。
 
-### 4.4 启动 `skillhub-web`（前端 + Nginx 反代）
+### 4.5 启动 `skillhub-web`（前端服务）
 
 ```bash
 docker run -d \
@@ -183,11 +215,11 @@ docker run -d \
 
 ## 5. 启动验证与首次登录
 
-1. **检查 4 个容器运行状态**：
+1. **检查 5 个容器运行状态**：
    ```bash
    docker ps --filter "name=skillhub-"
    ```
-   确认 4 个容器状态均为 `Up`，且 `skillhub-web` 状态变为 `(healthy)`。
+   确认 5 个容器状态均为 `Up`，且 `skillhub-scanner`、`skillhub-web` 状态变为 `(healthy)`。
 
 2. **检查前端初始化脚本执行日志**：
    ```bash
@@ -373,7 +405,7 @@ curl -I http://127.0.0.1:13111/skillhub/custom-hide.js
 
 ### 问题 2：内网环境 `skillhub-server` 日志出现 `BuiltinSkillRemotePackageDownloader ... HTTP connect timed out` / `failed=29`
 - **现象**：日志中出现 `WARN` 级别的 `Skipping built-in skill ... because package download failed` 以及 `Built-in skill synchronization finished: total=29, published=0, ..., failed=29`。
-- **说明**：这是后端启动后的异步后台任务在尝试从外网 CDN 拉取 29 个官方预置示例 Skill，内网无外网连通时会超时跳过。**不是启动失败，不影响 SkillHub 正常运行及内部 Skill 的上传、分发与统计。**
+- **说明**：这是后端启动后的异步后台任务在尝试从外网 CDN 拉取 29 个官方预置示例 Skill，内网无外网连通时会超时跳过，不影响 SkillHub 正常运行。在 `skillhub-server` 中设置 `-e SKILLHUB_BUILTIN_SKILLS_ENABLED=false` 即可彻底关闭。
 
 ### 问题 3：浏览器白屏/304，静态资源请求 `/__SKILLHUB_WEB_BASE_PATH__/...` 404，且 `skillhub-web` 健康检查 `/nginx-health` 404
 - **特征**：执行 `docker logs skillhub-web | head -n 30` 时，能看到：
@@ -383,7 +415,7 @@ curl -I http://127.0.0.1:13111/skillhub/custom-hide.js
   ```
 - **根因**：宿主机使用旧内核（如 EulerOS 4.18）与较旧版本 Docker 的默认 seccomp 策略，而 `skillhub-web` 基于 Debian 13 (`nginx:1.30.7-trixie`)。新版 glibc 执行 `[ -x ... ]` 时调用 `faccessat2`，被旧 seccomp 拦截返回 `EPERM`，导致 `/docker-entrypoint.sh` 误判所有 `755` 权限脚本均“不可执行”而跳过，最终运行了 Nginx 默认的 `default.conf`（`server_name localhost`）且未替换 `__SKILLHUB_WEB_BASE_PATH__`。
 - **解决**：
-  - **推荐**：按 4.4 节给 `skillhub-web` 增加 `--security-opt seccomp=unconfined` 参数并重建容器。
+  - **推荐**：按 4.5 节给 `skillhub-web` 增加 `--security-opt seccomp=unconfined` 参数并重建容器。
   - **若安全策略禁止关闭 seccomp**：改用 `--entrypoint /bin/sh` 显式顺序执行初始化脚本后再启动 Nginx：
     ```bash
     docker run -d \
@@ -403,6 +435,10 @@ curl -I http://127.0.0.1:13111/skillhub/custom-hide.js
 ### 问题 5：新建标签时 `slug` 填写中文报错
 - **说明**：标签 `slug` 为机器唯一标识（用于 URL 和检索），仅支持小写英文字母、数字和连字符 `-`（如 `code-review`）；展示给用户的标签名称支持填写中文（如 `代码审查`）。
 
+### 问题 6：普通用户上传公开技能包报“技能包校验失败”（日志 `code=error.security.scanner.required`）
+- **原因**：后端策略强制要求发布到公开（`global`）或命名空间可见的技能必须启用安全扫描器；若 `SKILLHUB_SECURITY_SCANNER_ENABLED=false`，仅允许发布 `PRIVATE` 私有技能。
+- **解决**：按 4.3 节部署 `skillhub-scanner`，并在 `skillhub-server` 中开启 `SKILLHUB_SECURITY_SCANNER_ENABLED=true` 及配置 `SKILLHUB_SECURITY_SCANNER_URL=http://skillhub-scanner:8000`、`SKILLHUB_SECURITY_SCANNER_MODE=upload`。
+
 ---
 
 ## 9. 日常运维命令
@@ -413,15 +449,16 @@ docker ps -a --filter "name=skillhub-"
 
 # 查看实时日志
 docker logs -f skillhub-server
+docker logs -f skillhub-scanner
 docker logs -f skillhub-web
 
 # 停止 / 启动全部容器（不删除数据卷）
-docker stop skillhub-web skillhub-server skillhub-redis skillhub-postgres
-docker start skillhub-postgres skillhub-redis skillhub-server skillhub-web
+docker stop skillhub-web skillhub-server skillhub-scanner skillhub-redis skillhub-postgres
+docker start skillhub-postgres skillhub-redis skillhub-scanner skillhub-server skillhub-web
 
 # 备份 PostgreSQL 数据库
 docker exec skillhub-postgres pg_dump -U skillhub -d skillhub > skillhub-backup-$(date +%Y%m%d).sql
 
 # 彻底清理容器（保留数据卷；如需清库再手动 docker volume rm）
-docker rm -f skillhub-web skillhub-server skillhub-redis skillhub-postgres
+docker rm -f skillhub-web skillhub-server skillhub-scanner skillhub-redis skillhub-postgres
 ```
