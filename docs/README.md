@@ -3,7 +3,7 @@
 | 目录 | 用途 |
 | --- | --- |
 | [使用指南](guides/) | CLI 快速上手、完整命令手册、演示环境和 Agent 功能说明 |
-| [部署运维](deployment/) | 权限管理系统、WeKnora 和知识库网关的安装、配置与运维 |
+| [部署运维](deployment/) | 权限管理系统、WeKnora、SkillHub 和知识库网关的安装、配置与运维 |
 | [升级迁移](upgrades/) | 权限管理系统的版本升级、数据库迁移与回滚 |
 | [设计方案](design/) | CLI、Agent、Skill、网关和权限管理系统的设计与评审 |
 | [测试资料](testing/) | 演示环境测试用例、测试报告和 Agent CLI 业务验证记录 |
