@@ -11,7 +11,7 @@
 - **研发全流程覆盖**：涵盖环境与租户管理、训练任务全生命周期、分布式日志统一下载、算法仓、数据集与特征/样本任务、模型溯源与一键部署、在线服务模拟调用与主机诊断、Web Studio 远程开发等完整能力。
 - **开箱即用的 AI Agent 集成**：
   - 安装 MSI 时自动部署 `wiserec-platform` Agent Skill 及 `/ml` 快捷指令。
-  - 支持全局 `--agent` 参数（或环境变量 `ML_AGENT=1`），输出紧凑结构化 JSON，便于 AI Agent 与自动化脚本解析。
+  - 支持全局 `--agent` 参数，输出紧凑结构化 JSON，便于 AI Agent 与自动化脚本解析。
   - 支持通过 DeepSeek Harness 托管环境，隔离不同会话的环境与业务绑定，防止多窗口或并发操作出现上下文串台（需结合DSH插件使用）。
 - **便捷登录与自动保活**：通过 Microsoft Edge 浏览器一键完成平台登录，支持后台自动保活（`ml auth ping`），减少长会话中途掉线。
 - **友好的终端交互体验**：支持表格与 JSON 双格式输出、首列 ID 完整展示不截断（方便直接复制）、时间字段自动转换为北京时间（`YYYY-MM-DD HH:mm:ss`）、Shell 命令补全及本地命令历史记录。
@@ -179,7 +179,7 @@ ml kb file download <KNOWLEDGE_ID>
 
 ## 进阶效率特性
 
-- **AI Agent 模式**：任意业务命令可附加 `--agent`（或设置环境变量 `ML_AGENT=1`）输出紧凑 JSON，方便与 OpenCode、DeepSeek Harness 等 AI Agent 配合使用。
+- **AI Agent 模式**：任意业务命令可附加 `--agent` 输出紧凑 JSON，方便与 OpenCode、DeepSeek Harness 等 AI Agent 配合使用。
 - **超级管理员跨租户查询**：具备超级管理员或超级管理员只读权限的账号，在 `ml tree` 标记“支持 -A”的列表命令中可使用 `-A` / `--all-business` 跨当前环境全租户查询。
 - **多会话上下文隔离**：支持通过 DeepSeek Harness 托管环境，隔离不同会话的环境与业务绑定，防止多窗口或并发操作出现上下文串台（需结合DSH插件使用）。
 - **Shell 命令自动补全**：支持 PowerShell、Bash、Zsh、Fish：
