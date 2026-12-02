@@ -31,6 +31,15 @@ def stage_skill_resources(repository, resources, cli_version, kb_enabled=None):
                 raise ValueError("Expected exactly one KB section")
             text = text.rstrip() + "\n"
         if kb_enabled and relative == prefix + "SKILL.md":
+            text, count = re.subn(
+                r"^(description: [^\n]*?)(。?)$",
+                r"\1，以及查询共享 Wiki 知识库与业务常见问题排查\2",
+                text,
+                count=1,
+                flags=re.M,
+            )
+            if count != 1:
+                raise ValueError("Formal skill needs exactly one description line")
             text += "\n" + (addon / "skill_section.md").read_text(encoding="utf-8")
         contents[relative] = text.encode("utf-8")
     source_hashes = {relative: hashlib.sha256(data).hexdigest() for relative, data in contents.items()}
