@@ -21,7 +21,7 @@ func TestInteractiveComponentPackageImport(t *testing.T) {
 		name, input, wantMessage      string
 		dryRun, selectPackage, submit bool
 	}{
-		{"submit", "Taken\n1.0\nFresh\n\n1\n\n\n2\n\nn\n1\ny\n", "组件包：Fresh", false, true, true},
+		{"submit", "123\nTaken\n1.0\nFresh\n\n1\nmaybe\n\n\n2\n\n99\nn\n1\nmaybe\ny\n", "组件包：Fresh", false, true, true},
 		{"preview", "Taken\n1.0\nFresh\n\n1\n\n\n2\n\nn\n1\n", "组件包：Fresh", true, true, false},
 		{"decline", "Taken\n1.0\nFresh\n\n1\n\n\n2\n\nn\n1\nn\n", "已取消导入", false, true, false},
 		{"cancel duplicate", "Taken\n1.0\n:q\n", "已取消导入", false, false, false},
@@ -94,12 +94,15 @@ func TestInteractiveComponentPackageImport(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer api.Close()
-			cmd := newComponentPackageImport(Options{}, nil)
+			cmd, _, err := newRoot(Options{}).Find([]string{"component-pkg", "import"})
+			if err != nil {
+				t.Fatal(err)
+			}
 			cmd.SetContext(ctx)
 			cmd.SetOut(&stdout)
 			cmd.SetErr(&stderr)
 			input := bufio.NewReader(strings.NewReader(tc.input))
-			settings := componentImport{query: cloudEyeQuery{source: "production"}, dryRun: tc.dryRun}
+			settings := componentImport{dryRun: tc.dryRun}
 			if err := settings.run(cmd, api, "table", input, true); err != nil {
 				t.Fatal(err, stderr.String())
 			}
@@ -121,6 +124,11 @@ func TestInteractiveComponentPackageImport(t *testing.T) {
 				if !strings.Contains(stdout.String(), "new-id") {
 					t.Fatal(stdout.String())
 				}
+				if !strings.Contains(messages, "[错误] "+componentNameHint) ||
+					strings.Count(messages, "[错误] 请输入 y 或 n") != 2 ||
+					!strings.Contains(messages, "[错误] 请选择有效的序号或翻页选项") {
+					t.Fatal(messages)
+				}
 			}
 			var got []string
 			for len(calls) > 0 {
@@ -130,5 +138,53 @@ func TestInteractiveComponentPackageImport(t *testing.T) {
 				t.Fatalf("请求顺序 %v，预期 %v", got, want)
 			}
 		})
+	}
+}
+
+func TestCloudEyeListDefaultsSourceWithPresetFilters(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/cli-permission/api/v1/access/check":
+			assertAccess(t, w, r, "ml component-pkg clodeye-pkg list")
+		case cloudEyePrefix + "queryScopeList":
+			assertBusinessHeader(t, r)
+			fmt.Fprint(w, `{"result":{"code":0,"orgNameInfos":[{"orgName":"rcm"},{"orgName":"mep"}]}}`)
+		default:
+			assertBusinessHeader(t, r)
+			serveCloudEyeFixture(t, w, r, "")
+		}
+	}))
+	defer server.Close()
+	paths := fixtureConfig(t, t.TempDir(), server.URL, server.URL, false, "wiserec", "")
+	saveState(t, paths, server.URL)
+	cfg, err := localstate.LoadConfig(paths)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	api, err := (platform.Session{Config: cfg, Paths: paths, CLIVersion: "1.2.3"}).
+		Authorize(ctx, "component-pkg clodeye-pkg list", "ml component-pkg clodeye-pkg list")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer api.Close()
+	cmd := newCloudEyePackageList(Options{}, nil)
+	cmd.SetContext(ctx)
+	var prompt bytes.Buffer
+	cmd.SetErr(&prompt)
+	for flag, value := range map[string]string{"wise-eye-service-id": "com.abc.cloud", "module-name": "demo.module"} {
+		if err := cmd.Flags().Set(flag, value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	query := cloudEyeQuery{service: "com.abc.cloud", module: "demo.module"}
+	input := bufio.NewReader(strings.NewReader("2\n3\n"))
+	selectSource := cmd.Flags().NFlag() == 0
+	missing, err := resolveCloudEyeQuery(cmd, api, &query, input, "wise-eye-service-id", selectSource)
+	if err != nil || len(missing) != 0 || query.domain != "mep" || query.source != "" {
+		t.Fatalf("查询条件：%+v，候选：%v，错误：%v", query, missing, err)
+	}
+	if next, err := input.ReadString('\n'); err != nil || next != "3\n" || strings.Contains(prompt.String(), "请选择来源") {
+		t.Fatalf("来源选择不应读取输入：%q，%v，提示：%s", next, err, prompt.String())
 	}
 }

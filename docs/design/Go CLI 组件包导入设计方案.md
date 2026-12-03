@@ -17,7 +17,7 @@ ml component-pkg                    组件包管理
 ```text
 ml component-pkg clodeye-pkg list
   [--wise-eye-service-id SERVICE_ID] [--module-name MODULE_NAME] [--domain DOMAIN]
-  [--source production|portal|pipeline] [--version FILE_VERSION]
+  [--source ""|aiexplore|aiexploreForPipeline] [--version FILE_VERSION]
   [--page N] [--page-size N] [--no-input] [-o json | --agent]
 ```
 
@@ -26,7 +26,7 @@ ml component-pkg clodeye-pkg list
 | `--wise-eye-service-id` | `serviceId` | 查询软件包时必填，值来自当前租户的服务候选 |
 | `--module-name` | `moduleName` | 查询软件包时必填，值来自所选服务的模块候选 |
 | `--domain` | `scopeName` | 查询软件包时必填，值来自所选服务的云眼领域候选 |
-| `--source` | `envType` | 默认 `production`，请求体始终包含 `envType` |
+| `--source` | `envType` | 默认空字符串 `""`（生产），请求体始终包含 `envType` |
 | `--version` | `versionNum` | 软件包版本，省略时发送空字符串 |
 | `--page` | `pageIndex` | 正整数，默认 `1` |
 | `--page-size` | `pageSize` | `1` 至 `200`，默认 `10` |
@@ -34,9 +34,9 @@ ml component-pkg clodeye-pkg list
 
 | 来源参数 | 页面名称 | `envType` |
 | --- | --- | --- |
-| `production` | 生产 | 空字符串 `""` |
-| `portal` | 探索（门户Portal） | `aiexplore` |
-| `pipeline` | 探索（云龙流水线） | `aiexploreForPipeline` |
+| `""`（默认） | 生产 | 空字符串 `""` |
+| `aiexplore` | 探索（门户Portal） | `aiexplore` |
+| `aiexploreForPipeline` | 探索（云龙流水线） | `aiexploreForPipeline` |
 
 来源的合法入参、页面名称和请求码由同一组 `FilterParamOption` 驱动参数校验、请求转换和帮助。需要显示枚举值时，使用 `EnumSpec` 统一表格文案和 Agent 字段说明。
 
@@ -54,7 +54,7 @@ ml component-pkg clodeye-pkg list
 
 终端中直接运行命令，可以按编号依次选择尚未指定的服务、模块和云眼领域。候选只有一项时自动采用并显示所用值，候选较多时可以按关键字筛选。选择过程允许返回上一步或取消，切换服务后重新获取对应的模块和领域候选。
 
-未传 `--source` 时，交互流程继续显示来源选项，输入编号或按回车采用默认项。已传 `--source` 时跳过来源选择。省略 `--version` 时直接查询所有软件包版本。
+在终端无参数运行云眼列表命令时，选择服务、模块和领域后显示来源选项，输入编号或按回车采用默认项。带参数查询且省略 `--source` 时，直接使用生产；缺少 `--domain` 时，仍按领域候选补齐。显式传入 `--source` 时使用指定来源。省略 `--version` 时直接查询所有软件包版本。
 
 ```text
 请选择来源
@@ -108,7 +108,7 @@ ml component-pkg import
   --name NAME --version COMPONENT_VERSION --type java|python|mix
   --service-id SERVICE_ID --module-name MODULE_NAME --domain DOMAIN
   --file-version FILE_VERSION --sha256 SHA256
-  [--source production|portal|pipeline] [--enabled=true|false]
+  [--source ""|aiexplore|aiexploreForPipeline] [--enabled=true|false]
   [--description TEXT] [--dry-run] [--yes] [-o json | --agent]
 ```
 
@@ -119,7 +119,7 @@ ml component-pkg import
 | `--type` | 必填，接受 `java`、`python`、`mix` |
 | `--service-id`、`--module-name`、`--domain` | 必填，沿用查询软件包时的三个筛选值。查询命令的 `--wise-eye-service-id` 对应此处的 `--service-id` |
 | `--file-version`、`--sha256` | 非交互必填，分别取所选记录的「版本」和「SHA256」。交互中从所选记录自动获取 |
-| `--source` | 沿用查询时的来源，默认 `production` |
+| `--source` | 沿用查询的 `envType` 原值，默认空字符串 `""`（生产） |
 | `--enabled` | 仅 Java 可传，默认 `false`。Python 或 Mix 显式传入时返回参数错误 |
 | `--description` | 设计上暂按三种类型均可选，省略时发送 `null`。实现前核对页面适用范围 |
 | `--dry-run` | 执行查重和软件包核对，返回导入预览 |
@@ -242,6 +242,8 @@ ml component-pkg list -A --type mix --page 2 --page-size 50 --agent
 
 三个命令沿用全局 `--agent` 和 `ML_AGENT=1` 约定。显式启用 `--agent` 时与 `-o`、`--output`、`--json` 互斥。成功时 stdout 输出单个紧凑 JSON 值，确认提示、诊断及错误写入 stderr。非法参数返回退出码 2，查重发现重复和接口失败返回非零退出码。
 
+`ml component-pkg` 下的参数错误、接口错误和导致重新输入的交互错误统一以 `[错误]` 开头。终端启用颜色时，整行错误为红色；重定向或设置 `NO_COLOR` 时输出纯文本。用法提示、正常取消和空列表提示沿用普通文本。
+
 | 调用 | stdout |
 | --- | --- |
 | 列出服务候选 | `{"serviceIds":[...]}` |
@@ -254,13 +256,13 @@ ml component-pkg list -A --type mix --page 2 --page-size 50 --agent
 
 两个分页列表的 `fields` 将条目字段映射到中文说明，空列表仍返回 `items:[]` 和字段字典。组件包记录中的 `status` 保留原始状态码，`fields.status` 显示 `状态（0=废弃, 1=启用, 2=未启用, 3=已导入）`，两个时间字段均使用北京时间。全租户的组件包结果按行保留 `businessId`。
 
-云眼软件包列表的 `query` 提供 `wiseEyeServiceId`、`moduleName`、`domain` 和 CLI 来源值 `source`。Agent 使用该上下文和所选条目的 `versionNum`、`sha256` 预览导入，获得用户授权后才使用 `--yes` 提交。[Go CLI Agent 精简输出模式设计方案](Go%20CLI%20Agent精简输出模式设计方案.md)
+云眼软件包列表的 `query` 提供 `wiseEyeServiceId`、`moduleName`、`domain` 和来源 `source`（与接口 `envType` 相同，生产为空字符串）。Agent 使用该上下文和所选条目的 `versionNum`、`sha256` 预览导入，获得用户授权后才使用 `--yes` 提交。[Go CLI Agent 精简输出模式设计方案](Go%20CLI%20Agent精简输出模式设计方案.md)
 
 ```bash
 ml component-pkg clodeye-pkg list --agent
 ml component-pkg clodeye-pkg list --wise-eye-service-id SERVICE_ID --agent
-ml component-pkg clodeye-pkg list --wise-eye-service-id SERVICE_ID --module-name MODULE_NAME --domain DOMAIN --source portal --agent
-ml component-pkg import --name NAME --version COMPONENT_VERSION --type java --service-id SERVICE_ID --module-name MODULE_NAME --domain DOMAIN --source portal --file-version FILE_VERSION --sha256 SHA256 --dry-run --agent
+ml component-pkg clodeye-pkg list --wise-eye-service-id SERVICE_ID --module-name MODULE_NAME --domain DOMAIN --source aiexplore --agent
+ml component-pkg import --name NAME --version COMPONENT_VERSION --type java --service-id SERVICE_ID --module-name MODULE_NAME --domain DOMAIN --source aiexplore --file-version FILE_VERSION --sha256 SHA256 --dry-run --agent
 ```
 
 ## 6. 命令帮助
@@ -298,7 +300,7 @@ Agent 默认使用 `--agent`。缺少筛选值时，根据 `serviceIds`、`modul
 业务接口使用当前环境配置的 `api_endpoint`，请求头均携带 `businessid`，值取 `business.json` 对应环境的 `selected.businessId`。租户详情查询参数和列表、导入请求体内的 `businessId` 默认使用同一租户值。跨租户组件包列表的请求体发送 `businessId: null`。实现前核对接口在各管理台的可用范围、云眼软件包接口的 `result.count` 是否为匹配总数、版本筛选的匹配方式，以及描述的适用范围。
 
 - 验证三个候选接口分别去重，切换服务后使用该服务的候选。遗漏筛选项时只查询候选，非法值不得触发软件包查询。
-- 验证交互模式可从三个来源中选择，回车默认生产，显式传入 `--source` 时跳过提示。验证三种请求值、生产来源显式的空字符串、分页默认值及最大页大小，检查七列表格、北京时间和 Agent 分页输出。
+- 验证无参数运行时可选择三种来源，回车默认生产。验证带参数查询即使缺少领域也跳过来源提示，省略来源时默认生产，显式指定来源时使用给定值。验证三种请求值、生产来源显式的空字符串、分页默认值及最大页大小，检查七列表格、北京时间和 Agent 分页输出。
 - 验证交互输入名称和版本后立即查重。覆盖同名同版本时返回名称提示、修改后再次查重、反复重复后取消，以及查重成功前不请求云眼候选或提交导入。
 - 验证导入内的软件包选择复用云眼列表，支持翻页、修改筛选及取消，所选记录与最终预览一致。验证非交互查重重复时原样提示并以非零退出，跨页精确匹配零条或多条时停止，以及 Java、Python、Mix 的 `inUse` 映射。
 - 验证预览和取消时未调用导入接口，已确认时提交一次。检查 Agent 输出可用于组装导入参数、成功返回组件包 ID、失败使用非零退出码。

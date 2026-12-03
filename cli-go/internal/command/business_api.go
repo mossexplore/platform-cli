@@ -9,6 +9,7 @@ import (
 
 	"github.com/mossexplore/platform-cli/cli-go/internal/keepalive"
 	"github.com/mossexplore/platform-cli/cli-go/internal/localstate"
+	"github.com/mossexplore/platform-cli/cli-go/internal/output"
 	"github.com/mossexplore/platform-cli/cli-go/internal/platform"
 	"github.com/spf13/cobra"
 )
@@ -126,6 +127,12 @@ func approve(cmd *cobra.Command, prompt string) (bool, error) {
 		if err == io.EOF {
 			return false, nil
 		}
-		fmt.Fprintln(cmd.ErrOrStderr(), "请输入 y 或 n")
+		if isComponentPackageCommand(cmd) {
+			if err := output.WriteErrorLine(cmd.ErrOrStderr(), "请输入 y 或 n"); err != nil {
+				return false, err
+			}
+		} else {
+			fmt.Fprintln(cmd.ErrOrStderr(), "请输入 y 或 n")
+		}
 	}
 }

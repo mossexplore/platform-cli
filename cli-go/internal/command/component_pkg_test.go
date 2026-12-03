@@ -19,6 +19,7 @@ func TestComponentPackageQueries(t *testing.T) {
 	t.Setenv("COLUMNS", "160")
 	var requests []map[string]any
 	var mu sync.Mutex
+	var cloudRequests int
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/access/check") {
 			fmt.Fprint(w, "{\"allowed\":true,\"username\":\"preview-user\",\"environment\":\"preview\"}")
@@ -32,8 +33,18 @@ func TestComponentPackageQueries(t *testing.T) {
 			requests = append(requests, body)
 			mu.Unlock()
 			fmt.Fprintf(w, "{\"result\":{\"code\":0,\"count\":150,\"componentPkgs\":[{\"comptPkgId\":\"component-123\",\"name\":\"Demo\",\"businessId\":\"tenant-b\",\"status\":2,\"runType\":%q,\"createTime\":1796300327000,\"updateTime\":1796300327000,\"pkgSizeStr\":\"8.80M\",\"shared\":true},{\"comptPkgId\":\"component-456\",\"name\":\"Imported\",\"status\":3}]}}", body["runType"])
+		case cloudEyePrefix + "queryCloudEyePackages":
+			mu.Lock()
+			cloudRequests++
+			index := cloudRequests
+			mu.Unlock()
+			expected := ""
+			if index == 1 {
+				expected = "aiexplore"
+			}
+			serveCloudEyeFixture(t, w, r, expected)
 		default:
-			serveCloudEyeFixture(t, w, r, "aiexplore")
+			serveCloudEyeFixture(t, w, r, "")
 		}
 	}))
 	defer server.Close()
@@ -50,11 +61,18 @@ func TestComponentPackageQueries(t *testing.T) {
 	if len(discovery["moduleNames"].([]any)) != 1 || len(discovery["domains"].([]any)) != 1 {
 		t.Fatal(discovery)
 	}
-	packages := compactResult(t, paths, append(slices.Clone(scope), "--module-name", "demo.module", "--domain", "rcm", "--source", "portal", "--agent")...)
+	filters := append(slices.Clone(scope), "--module-name", "demo.module", "--domain", "rcm", "--agent")
+	packages := compactResult(t, paths, append(slices.Clone(filters), "--source", "aiexplore")...)
 	pkg := packages["items"].([]any)[0].(map[string]any)
 	if pkg["sha256"] != fixtureCloudSHA || pkg["createTime"] != "2026-12-02 18:05:38" ||
-		packages["query"].(map[string]any)["source"] != "portal" {
+		packages["query"].(map[string]any)["source"] != "aiexplore" {
 		t.Fatal(packages)
+	}
+	for _, args := range [][]string{filters, append(slices.Clone(filters), "--source", "")} {
+		packages = compactResult(t, paths, args...)
+		if packages["query"].(map[string]any)["source"] != "" {
+			t.Fatal(packages)
+		}
 	}
 
 	list := compactResult(t, paths, "component-pkg", "list", "--agent")
@@ -79,6 +97,9 @@ func TestComponentPackageQueries(t *testing.T) {
 	if len(requests) != 3 {
 		t.Fatal(requests)
 	}
+	if cloudRequests != 3 {
+		t.Fatalf("云眼软件包请求次数：%d", cloudRequests)
+	}
 	first, second, third := requests[0], requests[1], requests[2]
 	if first["runType"] != "java" || first["businessId"] != "business-real" || first["name"] != nil ||
 		first["version"] != nil || first["pageSize"] != float64(10) || second["businessId"] != nil ||
@@ -89,12 +110,12 @@ func TestComponentPackageQueries(t *testing.T) {
 
 func TestComponentPackageImport(t *testing.T) {
 	for _, tc := range []struct {
-		name, repeat, kind, enabled string
-		inUse, wantCode             int
-		output, wantError           string
+		name, repeat, kind, enabled, source string
+		inUse, wantCode                     int
+		output, wantError                   string
 	}{
 		{name: "java defaults disabled", repeat: "\"false\"", kind: "java", output: "--dry-run"},
-		{name: "java enabled", repeat: "\"false\"", kind: "java", enabled: "--enabled=true", inUse: 1, output: "--yes"},
+		{name: "java enabled", repeat: "\"false\"", kind: "java", enabled: "--enabled=true", source: "aiexploreForPipeline", inUse: 1, output: "--yes"},
 		{name: "python fixed value", repeat: "\"false\"", kind: "python", inUse: 2, output: "--yes"},
 		{name: "mix fixed value", repeat: "\"false\"", kind: "mix", output: "--yes"},
 		{name: "duplicate", repeat: "\"true\"", kind: "java", wantCode: 1, output: "--yes", wantError: "[错误] 存在同名同版本组件包！"},
@@ -125,7 +146,7 @@ func TestComponentPackageImport(t *testing.T) {
 					body := readRequest(t, r)
 					data := body["data"].(map[string]any)
 					if body["version"] != "1.0.0" || data["inUse"] != float64(tc.inUse) || data["runType"] != tc.kind ||
-						data["wiseEyeEnvType"] != "aiexploreForPipeline" || data["wiseEyeServiceId"] != "com.abc.cloud" ||
+						data["wiseEyeEnvType"] != tc.source || data["wiseEyeServiceId"] != "com.abc.cloud" ||
 						data["wiseEyeModuleName"] != "demo.module" || data["wiseEyeScopeName"] != "rcm" ||
 						data["wiseEyeVersionNum"] != "5" || data["sha256"] != fixtureCloudSHA || data["businessId"] != "business-real" ||
 						data["description"] != nil || data["url"] != nil || data["teamId"] != "" {
@@ -133,7 +154,7 @@ func TestComponentPackageImport(t *testing.T) {
 					}
 					fmt.Fprint(w, "{\"result\":{\"code\":0,\"comptPkgId\":\"new-id\"}}")
 				default:
-					serveCloudEyeFixture(t, w, r, "aiexploreForPipeline")
+					serveCloudEyeFixture(t, w, r, tc.source)
 				}
 			}))
 			defer server.Close()
@@ -141,7 +162,10 @@ func TestComponentPackageImport(t *testing.T) {
 			saveState(t, paths, server.URL)
 			args := []string{"component-pkg", "import", "--name", "Demo", "--version", "1.0.0", "--type", tc.kind,
 				"--service-id", "com.abc.cloud", "--module-name", "demo.module", "--domain", "rcm",
-				"--file-version", "5", "--sha256", fixtureCloudSHA, "--source", "pipeline", "--agent"}
+				"--file-version", "5", "--sha256", fixtureCloudSHA, "--agent"}
+			if tc.source != "" {
+				args = append(args, "--source", tc.source)
+			}
 			for _, flag := range []string{tc.output, tc.enabled} {
 				if flag != "" {
 					args = append(args, flag)
@@ -181,11 +205,11 @@ func TestComponentPackageImport(t *testing.T) {
 }
 
 func TestCloudEyeSourcePicker(t *testing.T) {
-	for input, want := range map[string]string{"\n": "production", "2\n": "portal", "3\n": "pipeline"} {
+	for input, want := range map[string]string{"\n": "", "1\n": "", "2\n": "aiexplore", "3\n": "aiexploreForPipeline"} {
 		cmd := newCloudEyePackageList(Options{}, nil)
 		var prompt bytes.Buffer
 		cmd.SetErr(&prompt)
-		source := "production"
+		source := "aiexplore"
 		field := cloudEyeField{"source", "来源", "", &source, cloudEyeSources.inputs()}
 		if action, err := field.resolve(cmd, bufio.NewReader(strings.NewReader(input)), true); err != nil || action != "" || source != want {
 			t.Fatalf("输入 %q 得到 %q，预期 %q: %s %v", input, source, want, action, err)
@@ -193,6 +217,39 @@ func TestCloudEyeSourcePicker(t *testing.T) {
 		if !strings.Contains(prompt.String(), "探索（云龙流水线）") {
 			t.Fatal(prompt.String())
 		}
+	}
+}
+
+func TestCloudEyeSourceValuesMatchAPI(t *testing.T) {
+	for _, value := range []string{"", "aiexplore", "aiexploreForPipeline"} {
+		got, err := componentFilter(cloudEyeSources, "source", value)
+		if err != nil || got != value {
+			t.Fatalf("来源 %q 映射为 %q：%v", value, got, err)
+		}
+	}
+	for _, alias := range []string{"production", "portal", "pipeline"} {
+		if _, err := componentFilter(cloudEyeSources, "source", alias); err == nil {
+			t.Errorf("错误接受了旧来源值 %q", alias)
+		}
+	}
+}
+
+func TestComponentPackageReportsCommandErrors(t *testing.T) {
+	for _, args := range [][]string{
+		{"component-pkg", "--no-such-flag"},
+		{"component-pkg", "clodeye-pkg", "--no-such-flag"},
+		{"component-pkg", "list", "--no-such-flag"},
+		{"component-pkg", "clodeye-pkg", "list", "--no-such-flag"},
+		{"component-pkg", "import", "--no-such-flag"},
+		{"--agent", "component-pkg", "list", "-o", "json"},
+	} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			var out, stderr strings.Builder
+			code := Run(t.Context(), Options{Args: args, Version: "1.2.3", Stdout: &out, Stderr: &stderr})
+			if code != 2 || out.Len() != 0 || !strings.HasPrefix(stderr.String(), "[错误] ") {
+				t.Fatal(code, out.String(), stderr.String())
+			}
+		})
 	}
 }
 

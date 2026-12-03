@@ -51,7 +51,7 @@ func (settings *componentImport) prepare(cmd *cobra.Command, api *platform.API, 
 		}
 	}
 	if input == nil || settings.hasCloudEyeSelection() && flags.Changed("source") {
-		if _, err := resolveCloudEyeQuery(cmd, api, &settings.query, nil, "service-id"); err != nil {
+		if _, err := resolveCloudEyeQuery(cmd, api, &settings.query, nil, "service-id", false); err != nil {
 			return nil, err
 		}
 		return findCloudEyePackage(ctx, api, settings.query, settings.sha)
@@ -93,7 +93,9 @@ func (settings *componentImport) promptIdentity(cmd *cobra.Command, api *platfor
 					*field.value = value
 					break
 				}
-				fmt.Fprintln(cmd.ErrOrStderr(), field.hint)
+				if err := output.WriteErrorLine(cmd.ErrOrStderr(), field.hint); err != nil {
+					return err
+				}
 			}
 		}
 		err := checkComponentPackageRepeat(cmd.Context(), api, settings.name, settings.version)
@@ -120,7 +122,9 @@ func (settings *componentImport) resolveType(cmd *cobra.Command, input *bufio.Re
 			if action != "back" {
 				break
 			}
-			fmt.Fprintln(cmd.ErrOrStderr(), "已完成名称和版本校验，请选择类型，或按 q 取消")
+			if err := output.WriteErrorLine(cmd.ErrOrStderr(), "已完成名称和版本校验，请选择类型，或按 q 取消"); err != nil {
+				return err
+			}
 		}
 	}
 	kind, err := componentFilter(types, "type", settings.kind)
@@ -144,7 +148,9 @@ func (settings *componentImport) resolveType(cmd *cobra.Command, input *bufio.Re
 			case "", "n", "no", "y", "yes":
 				settings.enabled = strings.EqualFold(value, "y") || strings.EqualFold(value, "yes")
 			default:
-				fmt.Fprintln(cmd.ErrOrStderr(), "请输入 y 或 n")
+				if err := output.WriteErrorLine(cmd.ErrOrStderr(), "请输入 y 或 n"); err != nil {
+					return err
+				}
 				continue
 			}
 			break
@@ -160,7 +166,7 @@ func (settings *componentImport) promptCloudEyePackage(cmd *cobra.Command, api *
 	preset := settings.query
 	for {
 		query := preset
-		if _, err := resolveCloudEyeQuery(cmd, api, &query, input, "service-id"); err != nil {
+		if _, err := resolveCloudEyeQuery(cmd, api, &query, input, "service-id", true); err != nil {
 			return nil, err
 		}
 		if !cmd.Flags().Changed("file-version") {
@@ -227,7 +233,9 @@ func pickCloudEyePackage(cmd *cobra.Command, api *platform.API, query cloudEyeQu
 				if err == nil && index > 0 && index <= len(choices) {
 					return choices[index-1], nil
 				}
-				fmt.Fprintln(out, "请选择有效的序号或翻页选项")
+				if err := output.WriteErrorLine(out, "请选择有效的序号或翻页选项"); err != nil {
+					return nil, err
+				}
 				continue
 			}
 			break

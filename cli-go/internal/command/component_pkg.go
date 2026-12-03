@@ -12,6 +12,7 @@ import (
 )
 
 const componentPackagePrefix = "/ai/backend/mep/componentPkg/"
+const componentPackageGroup = "component-pkg"
 
 var componentTypes = EnumSpec{
 	{Code: "java", Label: "java"}, {Code: "python", Label: "python"}, {Code: "mix", Label: "mix"},
@@ -25,7 +26,7 @@ var componentStatuses = EnumSpec{
 }
 
 func newComponentPackage(options Options, load loadConfig) *cobra.Command {
-	group := &cobra.Command{Use: "component-pkg", Short: "组件包管理"}
+	group := &cobra.Command{Use: componentPackageGroup, Short: "组件包管理"}
 	cloud := &cobra.Command{Use: "clodeye-pkg", Short: "云眼软件包"}
 	cloud.AddCommand(newCloudEyePackageList(options, load))
 	columns := []recordColumn{
@@ -74,10 +75,25 @@ func newComponentPackage(options Options, load loadConfig) *cobra.Command {
 	return group
 }
 
+func isComponentPackageCommand(cmd *cobra.Command) bool {
+	for ; cmd != nil; cmd = cmd.Parent() {
+		if cmd.Name() == componentPackageGroup {
+			return true
+		}
+	}
+	return false
+}
+
 func componentFilter(spec filterOptions, flag, value string) (string, error) {
 	option, ok := spec.find(value)
 	if !ok {
-		return "", usageError{fmt.Errorf("--%s 仅支持 %s", flag, strings.Join(spec.inputs(), "、"))}
+		values := spec.inputs()
+		for i, value := range values {
+			if value == "" {
+				values[i] = `""`
+			}
+		}
+		return "", usageError{fmt.Errorf("--%s 仅支持 %s", flag, strings.Join(values, "、"))}
 	}
 	return option.APICode, nil
 }

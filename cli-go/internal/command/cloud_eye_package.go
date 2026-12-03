@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"slices"
@@ -20,9 +21,9 @@ import (
 const cloudEyePrefix = "/ai/backend/mep/"
 
 var cloudEyeSources = filterOptions{
-	{Input: "production", APICode: "", Label: "生产"},
-	{Input: "portal", APICode: "aiexplore", Label: "探索（门户Portal）"},
-	{Input: "pipeline", APICode: "aiexploreForPipeline", Label: "探索（云龙流水线）"},
+	{Input: "", APICode: "", Label: "生产"},
+	{Input: "aiexplore", APICode: "aiexplore", Label: "探索（门户Portal）"},
+	{Input: "aiexploreForPipeline", APICode: "aiexploreForPipeline", Label: "探索（云龙流水线）"},
 }
 
 var cloudEyeColumns = []recordColumn{
@@ -42,9 +43,13 @@ func bindCloudEyeQuery(cmd *cobra.Command, query *cloudEyeQuery, service, versio
 	flags.StringVar(&query.version, version, "", "云眼软件包版本")
 	sources := make([]string, 0, len(cloudEyeSources))
 	for _, source := range cloudEyeSources {
-		sources = append(sources, source.Input+"（"+source.Label+"）")
+		if source.Input == "" {
+			sources = append(sources, `""（`+source.Label+"，默认）")
+		} else {
+			sources = append(sources, source.Input+"（"+source.Label+"）")
+		}
 	}
-	flags.StringVar(&query.source, "source", "production", strings.Join(sources, " | "))
+	flags.StringVar(&query.source, "source", "", strings.Join(sources, " | "))
 }
 
 func newCloudEyePackageList(options Options, load loadConfig) *cobra.Command {
@@ -54,8 +59,8 @@ func newCloudEyePackageList(options Options, load loadConfig) *cobra.Command {
 	page, size := pagination(cmd)
 	cmd.Flags().Lookup("page-size").Usage += "，最多 200 条"
 	noInput := cmd.Flags().Bool("no-input", false, "禁止交互选择，缺少筛选条件时返回候选")
-	cmd.Long = "在终端中按序号选择服务、模块、领域和来源。回车选择生产，省略 --version 查询所有版本。使用 --agent 或 --no-input 时，缺少服务、模块或领域将返回相应候选。--agent 与 -o 互斥。"
-	cmd.Example = "ml component-pkg clodeye-pkg list\nml component-pkg clodeye-pkg list --wise-eye-service-id SERVICE_ID --module-name MODULE_NAME --domain DOMAIN --source portal --agent"
+	cmd.Long = "在终端中无参数运行可按序号选择服务、模块、领域和来源。带参数查询时，省略 --source 直接使用生产；省略 --version 查询所有版本。使用 --agent 或 --no-input 时，缺少服务、模块或领域将返回相应候选。--agent 与 -o 互斥。"
+	cmd.Example = "ml component-pkg clodeye-pkg list\nml component-pkg clodeye-pkg list --wise-eye-service-id SERVICE_ID --module-name MODULE_NAME --domain DOMAIN --source aiexplore --agent"
 	outputFlag(cmd)
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, _ []string, api *platform.API, format string) error {
 		if *page < 1 || *size < 1 || *size > 200 {
@@ -69,7 +74,8 @@ func newCloudEyePackageList(options Options, load loadConfig) *cobra.Command {
 		if interactive {
 			input = bufio.NewReader(cmd.InOrStdin())
 		}
-		candidates, err := resolveCloudEyeQuery(cmd, api, &query, input, "wise-eye-service-id")
+		selectSource := cmd.Flags().NFlag() == 0
+		candidates, err := resolveCloudEyeQuery(cmd, api, &query, input, "wise-eye-service-id", selectSource)
 		if errors.Is(err, errComponentSelectionCancelled) {
 			fmt.Fprintln(cmd.ErrOrStderr(), err)
 			return nil
@@ -180,7 +186,7 @@ type cloudEyeField struct {
 	candidates       []string
 }
 
-func resolveCloudEyeQuery(cmd *cobra.Command, api *platform.API, query *cloudEyeQuery, input *bufio.Reader, serviceFlag string) (map[string][]string, error) {
+func resolveCloudEyeQuery(cmd *cobra.Command, api *platform.API, query *cloudEyeQuery, input *bufio.Reader, serviceFlag string, selectSource bool) (map[string][]string, error) {
 	if _, err := componentFilter(cloudEyeSources, "source", query.source); err != nil {
 		return nil, err
 	}
@@ -213,7 +219,7 @@ func resolveCloudEyeQuery(cmd *cobra.Command, api *platform.API, query *cloudEye
 		missing := map[string][]string{}
 		for index := 0; index < len(fields); {
 			field := fields[index]
-			next, err := field.resolve(cmd, input, interactive)
+			next, err := field.resolve(cmd, input, interactive && (field.flag != "source" || selectSource))
 			if err != nil {
 				return nil, err
 			}
@@ -230,10 +236,12 @@ func resolveCloudEyeQuery(cmd *cobra.Command, api *platform.API, query *cloudEye
 				if !cmd.Flags().Changed(serviceFlag) && len(services) > 1 {
 					break
 				}
-				fmt.Fprintln(cmd.ErrOrStderr(), "没有更早的选择项")
+				if err := output.WriteErrorLine(cmd.ErrOrStderr(), "没有更早的选择项"); err != nil {
+					return nil, err
+				}
 				continue
 			}
-			if *field.value == "" {
+			if *field.value == "" && field.key != "" {
 				missing[field.key] = field.candidates
 			}
 			index++
@@ -277,7 +285,7 @@ func (query *cloudEyeQuery) serviceFields(ctx context.Context, api *platform.API
 
 func (field cloudEyeField) resolve(cmd *cobra.Command, input *bufio.Reader, interactive bool) (string, error) {
 	promptSource := field.flag == "source" && interactive && !cmd.Flags().Changed("source")
-	if !promptSource && (*field.value != "" || cmd.Flags().Changed(field.flag)) {
+	if !promptSource && (field.flag == "source" || *field.value != "" || cmd.Flags().Changed(field.flag)) {
 		if !slices.Contains(field.candidates, *field.value) {
 			return "", usageError{fmt.Errorf("--%s 的值 %q 不在候选中：%s", field.flag, *field.value, strings.Join(field.candidates, "、"))}
 		}
@@ -303,7 +311,7 @@ func (field cloudEyeField) resolve(cmd *cobra.Command, input *bufio.Reader, inte
 			if promptSource {
 				option, _ := cloudEyeSources.find(value)
 				label = option.Label
-				if value == "production" {
+				if value == "" {
 					label += "（默认）"
 				}
 			}
@@ -316,14 +324,17 @@ func (field cloudEyeField) resolve(cmd *cobra.Command, input *bufio.Reader, inte
 		}
 		line, err := input.ReadString('\n')
 		value := strings.TrimSpace(line)
-		if err != nil && value == "" || value == "q" {
+		if errors.Is(err, io.EOF) && value == "" || value == "q" {
 			return "", errComponentSelectionCancelled
+		}
+		if err != nil && !errors.Is(err, io.EOF) {
+			return "", err
 		}
 		if value == "b" {
 			return "back", nil
 		}
 		if promptSource && value == "" {
-			*field.value = "production"
+			*field.value = ""
 			return "", nil
 		}
 		if index, err := strconv.Atoi(value); err == nil {
@@ -331,8 +342,14 @@ func (field cloudEyeField) resolve(cmd *cobra.Command, input *bufio.Reader, inte
 				*field.value = values[index-1]
 				return "", nil
 			}
-			fmt.Fprintln(out, "序号超出范围")
-		} else if !promptSource {
+			if err := output.WriteErrorLine(out, "序号超出范围"); err != nil {
+				return "", err
+			}
+		} else if promptSource {
+			if err := output.WriteErrorLine(out, "请输入有效的来源编号"); err != nil {
+				return "", err
+			}
+		} else {
 			values = nil
 			for _, candidate := range field.candidates {
 				if strings.Contains(strings.ToLower(candidate), strings.ToLower(value)) {
@@ -340,7 +357,9 @@ func (field cloudEyeField) resolve(cmd *cobra.Command, input *bufio.Reader, inte
 				}
 			}
 			if len(values) == 0 {
-				fmt.Fprintln(out, "没有匹配该关键字的候选")
+				if err := output.WriteErrorLine(out, "没有匹配该关键字的候选"); err != nil {
+					return "", err
+				}
 			}
 		}
 	}

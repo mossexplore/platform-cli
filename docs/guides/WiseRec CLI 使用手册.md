@@ -2004,32 +2004,35 @@ ml kb file download KNOWLEDGE_ID --kb KB_ID --file REPORT.xlsx
 
 ```text
 ml component-pkg list [--name NAME] [--version COMPONENT_VERSION] [--type java|python|mix] [--page N] [--page-size N] [-A]
-ml component-pkg clodeye-pkg list [--wise-eye-service-id ID] [--module-name NAME] [--domain DOMAIN] [--source production|portal|pipeline] [--version FILE_VERSION] [--page N] [--page-size N] [--no-input]
+ml component-pkg clodeye-pkg list [--wise-eye-service-id ID] [--module-name NAME] [--domain DOMAIN] [--source ""|aiexplore|aiexploreForPipeline] [--version FILE_VERSION] [--page N] [--page-size N] [--no-input]
 ml component-pkg import
-ml component-pkg import --name NAME --version COMPONENT_VERSION --type java|python|mix --service-id ID --module-name NAME --domain DOMAIN --file-version FILE_VERSION --sha256 SHA256 [--source production|portal|pipeline] [--enabled=true|false] [--description TEXT] [--dry-run] [--yes]
+ml component-pkg import --name NAME --version COMPONENT_VERSION --type java|python|mix --service-id ID --module-name NAME --domain DOMAIN --file-version FILE_VERSION --sha256 SHA256 [--source ""|aiexplore|aiexploreForPipeline] [--enabled=true|false] [--description TEXT] [--dry-run] [--yes]
 ```
 
 ### 参数与选项
 
 - 两个列表的 `--page` 默认 1，`--page-size` 默认 10，最多 200 条。
 - `component-pkg list` 默认查当前租户的 Java 组件包。超级管理员或超级管理员只读账号可用 `-A`（`--all-business`）查当前环境的全部租户。
-- 云眼列表根据服务、模块、云眼领域、来源和软件包版本筛选。来源可用 `production`（生产，默认）、`portal`（探索门户 Portal）和 `pipeline`（探索云龙流水线）。省略版本时查询所有版本。
+- 云眼列表根据服务、模块、云眼领域、来源和软件包版本筛选。来源值与接口 `envType` 一致，可用 `""`（生产，默认）、`aiexplore`（探索门户 Portal）和 `aiexploreForPipeline`（探索云龙流水线）。省略版本时查询所有版本。
 - 导入时 `--version` 是组件包版本，`--file-version` 和 `--sha256` 取云眼列表中同一条记录。名称以英文字母开头，其余字符可用英文字母、数字、下划线、连字符和点；版本可用英文字母、数字、点和连字符。Java 可用 `--enabled=true` 启用，默认不启用；Python 和 Mix 省略此项。描述选填。
 
 ### 说明
 
-先登录并选择业务。云眼列表在终端中可以按编号选择所缺的服务、模块、领域和来源，回车采用默认来源生产。使用 `--no-input`、`--agent` 或以 JSON 查询时，缺少筛选条件会返回相应候选，以便继续填写。列表的时间按北京时间展示；组件包列表原样显示类型，例如 `java`、`python`、`mix`。状态显示废弃、启用、未启用或已导入，大小沿用平台返回值。
+先登录并选择业务。在终端无参数运行云眼列表时，可以按编号选择服务、模块、领域和来源，回车采用默认来源生产。带参数查询时，省略 `--source` 直接使用生产，缺少 `--domain` 时按候选选择领域。使用 `--no-input`、`--agent` 或以 JSON 查询时，缺少筛选条件会返回相应候选，以便继续填写。列表的时间按北京时间展示；组件包列表原样显示类型，例如 `java`、`python`、`mix`。状态显示废弃、启用、未启用或已导入，大小沿用平台返回值。
 
 在终端直接运行 `ml component-pkg import`，输入名称和版本后立即查重。若同名同版本已存在，按提示重新填写两项。查重通过后选择组件包类型，再从云眼列表按编号选取软件包。可用 `n` 和 `p` 翻页，`b` 返回修改筛选。CLI 自动填写选中记录的版本和 SHA256。
 
 脚本和 Agent 可显式传入全部必填项。导入的 `--service-id` 对应云眼列表的 `--wise-eye-service-id`。`--dry-run` 只预览，实际导入须确认或传 `--yes`，成功后返回组件包 ID。需要结构化输出时，选用 `--agent` 或 `-o json`。
+
+参数错误、接口错误和需要重新输入的提示均以 `[错误]` 开头，写入标准错误。支持颜色的终端会显示红色，重定向或设置 `NO_COLOR` 时显示纯文本。
 
 ### 示例
 
 ```bash
 ml component-pkg import
 ml component-pkg clodeye-pkg list
-ml component-pkg clodeye-pkg list --wise-eye-service-id SERVICE_ID --module-name MODULE_NAME --domain DOMAIN --source portal --agent
-ml component-pkg import --name NAME --version COMPONENT_VERSION --type java --service-id SERVICE_ID --module-name MODULE_NAME --domain DOMAIN --source portal --file-version FILE_VERSION --sha256 SHA256 --dry-run --agent
+ml component-pkg clodeye-pkg list --wise-eye-service-id SERVICE_ID --module-name MODULE_NAME
+ml component-pkg clodeye-pkg list --wise-eye-service-id SERVICE_ID --module-name MODULE_NAME --domain DOMAIN --source aiexplore --agent
+ml component-pkg import --name NAME --version COMPONENT_VERSION --type java --service-id SERVICE_ID --module-name MODULE_NAME --domain DOMAIN --source aiexplore --file-version FILE_VERSION --sha256 SHA256 --dry-run --agent
 ml component-pkg list --name NAME --version COMPONENT_VERSION --type java --agent
 ```

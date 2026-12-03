@@ -46,14 +46,16 @@ ml resource template detail RESOURCE_TEMPLATE_ID --agent
 
 用户可在终端直接运行 `ml component-pkg import`，名称和版本通过查重后，在命令内按编号选择云眼软件包。Agent 使用下面的完整参数流程。
 
-先用 `ml component-pkg clodeye-pkg list --agent` 获取 `serviceIds`。指定 `--wise-eye-service-id` 再查 `moduleNames` 和 `domains`，补齐后查询软件包。来源有 `production`（默认）、`portal` 和 `pipeline`。候选匹配多个用户目标时由用户选择。
+先用 `ml component-pkg clodeye-pkg list --agent` 获取 `serviceIds`。指定 `--wise-eye-service-id` 再查 `moduleNames` 和 `domains`，补齐后查询软件包。来源使用 `envType` 原值，包括 `""`（生产，默认）、`aiexplore` 和 `aiexploreForPipeline`。候选匹配多个用户目标时由用户选择。
 
 ```powershell
-ml component-pkg clodeye-pkg list --wise-eye-service-id SERVICE_ID --module-name MODULE_NAME --domain DOMAIN --source portal --agent
-ml component-pkg import --name NAME --version COMPONENT_VERSION --type java --service-id SERVICE_ID --module-name MODULE_NAME --domain DOMAIN --source portal --file-version FILE_VERSION --sha256 SHA256 --dry-run --agent
+ml component-pkg clodeye-pkg list --wise-eye-service-id SERVICE_ID --module-name MODULE_NAME --domain DOMAIN --source aiexplore --agent
+ml component-pkg import --name NAME --version COMPONENT_VERSION --type java --service-id SERVICE_ID --module-name MODULE_NAME --domain DOMAIN --source aiexplore --file-version FILE_VERSION --sha256 SHA256 --dry-run --agent
 ml component-pkg list --name NAME --version COMPONENT_VERSION --type java --agent
 ```
 
 - 取所选条目的 `versionNum` 和 `sha256` 分别填写 `--file-version` 和 `--sha256`。`--version` 由用户指定，表示新组件包版本。沿用查询的服务、模块、领域与来源。
+- 带参数查询且省略 `--source` 时直接使用生产。缺少领域时，Agent 从 `domains` 取候选，交互终端按候选选择领域。
 - 核对环境与租户、类型、版本和启用状态后，获得用户授权才将预览命令中的 `--dry-run` 换为 `--yes`。收到 `comptPkgId` 后，在当前租户列表核对同一个 ID。结果未确认时先查询组件包再决定后续操作。
+- 组件包命令的错误写入标准错误，前缀为 `[错误]`，支持颜色的终端显示为红色。Agent 应结合退出码和标准错误判断失败。
 - 组件包列表默认查当前租户的 Java 包，其他类型须指定 `--type`。有跨租户查询权限时可用 `-A`，并按记录的 `businessId` 区分租户。`--agent` 的 `status=3` 表示已导入。

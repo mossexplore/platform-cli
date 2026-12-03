@@ -69,12 +69,6 @@ func (settings componentImport) run(cmd *cobra.Command, api *platform.API, forma
 		fmt.Fprintln(cmd.ErrOrStderr(), "已取消导入")
 		return nil
 	}
-	if errors.Is(err, errComponentPackageDuplicate) {
-		if err := output.WriteErrorLine(cmd.ErrOrStderr(), err.Error()); err != nil {
-			return err
-		}
-		return silentExit(1)
-	}
 	if err != nil {
 		return err
 	}
@@ -116,8 +110,9 @@ func (settings componentImport) run(cmd *cobra.Command, api *platform.API, forma
 	}
 	if settings.dryRun || !settings.yes {
 		out := cmd.ErrOrStderr()
+		sourceOption, _ := cloudEyeSources.find(query.source)
 		fmt.Fprintf(out, "环境：%s\n业务编码：%s\n组件包：%s\n组件包版本：%s\n类型：%s\n描述：%s\n云眼软件包：%s\n云眼软件包版本：%s\n来源：%s\nSHA256：%s\n",
-			api.Environment(), api.BusinessID(), settings.name, settings.version, kind, labelOrID(settings.description, "-"), pkg.Text("fileName"), pkg.Text("versionNum"), query.source, pkg.Text("sha256"))
+			api.Environment(), api.BusinessID(), settings.name, settings.version, kind, labelOrID(settings.description, "-"), pkg.Text("fileName"), pkg.Text("versionNum"), sourceOption.Label, pkg.Text("sha256"))
 		if kind == "java" {
 			state := "否（默认）"
 			if flags.Changed("enabled") {
