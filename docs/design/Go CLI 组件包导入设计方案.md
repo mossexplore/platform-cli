@@ -212,6 +212,7 @@ ml component-pkg list
 | `0` | 废弃 | 红色 |
 | `1` | 启用 | 绿色 |
 | `2` | 未启用 | 黄色 |
+| `3` | 已导入 | 绿色 |
 
 未知状态显示原值，缺失值显示 `-`。空列表显示表头、分页信息及 `暂无组件包记录`。显式指定 `-o json` 时保留完整响应，包括接口返回的扩展字段。
 
@@ -237,7 +238,7 @@ ml component-pkg list -A --type mix --page 2 --page-size 50 --agent
 | 交互中取消导入 | `{"status":"cancelled"}` |
 | 查询组件包 | 返回 `items`、`fields`、`pagination:"paged"`、`pageIndex`、`pageSize`、`returnedCount` 和 `total`。记录包含表格字段及完整的 `comptPkgId`，总数取 `result.count` |
 
-两个分页列表的 `fields` 将条目字段映射到中文说明，空列表仍返回 `items:[]` 和字段字典。组件包记录中的 `status` 保留原始状态码，`fields.status` 显示 `状态（0=废弃, 1=启用, 2=未启用）`，两个时间字段均使用北京时间。全租户的组件包结果按行保留 `businessId`。
+两个分页列表的 `fields` 将条目字段映射到中文说明，空列表仍返回 `items:[]` 和字段字典。组件包记录中的 `status` 保留原始状态码，`fields.status` 显示 `状态（0=废弃, 1=启用, 2=未启用, 3=已导入）`，两个时间字段均使用北京时间。全租户的组件包结果按行保留 `businessId`。
 
 云眼软件包列表的 `query` 提供 `wiseEyeServiceId`、`moduleName`、`domain` 和 CLI 来源值 `source`。Agent 使用该上下文和所选条目的 `versionNum`、`sha256` 预览导入，获得用户授权后才使用 `--yes` 提交。[Go CLI Agent 精简输出模式设计方案](Go%20CLI%20Agent精简输出模式设计方案.md)
 

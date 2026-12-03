@@ -21,6 +21,7 @@ var componentStatuses = EnumSpec{
 	{Code: "0", Label: "废弃", Color: "red"},
 	{Code: "1", Label: "启用", Color: "green"},
 	{Code: "2", Label: "未启用", Color: "yellow"},
+	{Code: "3", Label: "已导入", Color: "green"},
 }
 
 func newComponentPackage(options Options, load loadConfig) *cobra.Command {

@@ -16,6 +16,7 @@ import (
 const fixtureCloudSHA = "8eabd966f1304775a50c8eb711646289c0345e8c754ba94dc5b4850764ab18bb"
 
 func TestComponentPackageQueries(t *testing.T) {
+	t.Setenv("COLUMNS", "160")
 	var requests []map[string]any
 	var mu sync.Mutex
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -30,7 +31,7 @@ func TestComponentPackageQueries(t *testing.T) {
 			mu.Lock()
 			requests = append(requests, body)
 			mu.Unlock()
-			fmt.Fprint(w, "{\"result\":{\"code\":0,\"count\":150,\"componentPkgs\":[{\"comptPkgId\":\"component-123\",\"name\":\"Demo\",\"businessId\":\"tenant-b\",\"status\":2,\"runType\":\"java\",\"createTime\":1796300327000,\"updateTime\":1796300327000,\"pkgSizeStr\":\"8.80M\",\"shared\":true}]}}")
+			fmt.Fprint(w, "{\"result\":{\"code\":0,\"count\":150,\"componentPkgs\":[{\"comptPkgId\":\"component-123\",\"name\":\"Demo\",\"businessId\":\"tenant-b\",\"status\":2,\"runType\":\"java\",\"createTime\":1796300327000,\"updateTime\":1796300327000,\"pkgSizeStr\":\"8.80M\",\"shared\":true},{\"comptPkgId\":\"component-456\",\"name\":\"Imported\",\"status\":3}]}}")
 		default:
 			serveCloudEyeFixture(t, w, r, "aiexplore")
 		}
@@ -57,18 +58,24 @@ func TestComponentPackageQueries(t *testing.T) {
 	}
 
 	list := compactResult(t, paths, "component-pkg", "list", "--agent")
-	record := list["items"].([]any)[0].(map[string]any)
-	if record["comptPkgId"] != "component-123" || record["status"] != float64(2) ||
-		list["total"] != float64(150) || !strings.Contains(list["fields"].(map[string]any)["status"].(string), "2=未启用") {
+	items := list["items"].([]any)
+	record, imported := items[0].(map[string]any), items[1].(map[string]any)
+	statusFields := list["fields"].(map[string]any)["status"].(string)
+	if record["comptPkgId"] != "component-123" || record["status"] != float64(2) || imported["status"] != float64(3) ||
+		list["total"] != float64(150) || !strings.Contains(statusFields, "2=未启用") || !strings.Contains(statusFields, "3=已导入") {
 		t.Fatal(list)
 	}
 	code, out, stderr := run(t, paths, "component-pkg", "list", "-A", "--type", "mix", "--version", "1", "--name", "Demo", "--page-size", "200", "-o", "json")
 	if code != 0 || !strings.Contains(out, "\"shared\": true") {
 		t.Fatal(code, out, stderr)
 	}
+	code, out, stderr = run(t, paths, "component-pkg", "list")
+	if code != 0 || !strings.Contains(out, "已导入") || componentStatuses.Color("3") != "green" {
+		t.Fatal(code, out, stderr)
+	}
 	mu.Lock()
 	defer mu.Unlock()
-	if len(requests) != 2 {
+	if len(requests) != 3 {
 		t.Fatal(requests)
 	}
 	first, second := requests[0], requests[1]

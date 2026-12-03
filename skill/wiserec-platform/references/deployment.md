@@ -54,4 +54,4 @@ ml component-pkg list --name NAME --version COMPONENT_VERSION --type java --agen
 
 - 取所选条目的 `versionNum` 和 `sha256` 分别填写 `--file-version` 和 `--sha256`。`--version` 由用户指定，表示新组件包版本。沿用查询的服务、模块、领域与来源。
 - 核对环境与租户、类型、版本和启用状态后，获得用户授权才将预览命令中的 `--dry-run` 换为 `--yes`。收到 `comptPkgId` 后，在当前租户列表核对同一个 ID。结果未确认时先查询组件包再决定后续操作。
-- 组件包列表默认查当前租户的 Java 包，其他类型须指定 `--type`。有跨租户查询权限时可用 `-A`，并按记录的 `businessId` 区分租户。
+- 组件包列表默认查当前租户的 Java 包，其他类型须指定 `--type`。有跨租户查询权限时可用 `-A`，并按记录的 `businessId` 区分租户。`--agent` 的 `status=3` 表示已导入。
