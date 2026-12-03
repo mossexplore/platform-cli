@@ -41,3 +41,17 @@ ml resource template detail RESOURCE_TEMPLATE_ID --agent
 - **缺参补填**：预览提示缺少调用超时或最大并发数时，向用户确认数值后补传 `--service-timeout MS`（毫秒）和 `--execute-limit COUNT`（并发数），**禁止猜值**，`--qps` 不能替代并发数；显式参数优先于模板。
 - **预览核对**：`--dry-run` 输出完整待提交请求（业务字段在 `data`），核对模型、环境、全部区域、实例数与参数；框架参数/Secret 未脱敏，仅提取必要字段。
 - **提交与判成**：`--yes` 不替代用户授权（`product` 环境须二次确认）。正式提交 `--agent` 直接返回 `result` 对象，**以 `code == 0` 判成功**（非零判失败，不凭描述猜）。发布成功不等于服务健康；超时/断连/无有效 `code` 时先查服务，**不自动重放**（已存在同名服务也不代表本次成功）；CLI 无部署等待或取消命令。
+
+## 查询与导入组件包
+
+先用 `ml component-pkg clodeye-pkg list --agent` 获取 `serviceIds`。指定 `--wise-eye-service-id` 再查 `moduleNames` 和 `domains`，补齐后查询软件包。来源有 `production`（默认）、`portal` 和 `pipeline`。候选匹配多个用户目标时由用户选择。
+
+```powershell
+ml component-pkg clodeye-pkg list --wise-eye-service-id SERVICE_ID --module-name MODULE_NAME --domain DOMAIN --source portal --agent
+ml component-pkg import --name NAME --version COMPONENT_VERSION --type java --service-id SERVICE_ID --module-name MODULE_NAME --domain DOMAIN --source portal --file-version FILE_VERSION --sha256 SHA256 --dry-run --agent
+ml component-pkg list --name NAME --version COMPONENT_VERSION --type java --agent
+```
+
+- 取所选条目的 `versionNum` 和 `sha256` 分别填写 `--file-version` 和 `--sha256`。`--version` 由用户指定，表示新组件包版本。沿用查询的服务、模块、领域与来源。
+- 核对环境与租户、类型、版本和启用状态后，获得用户授权才将预览命令中的 `--dry-run` 换为 `--yes`。收到 `comptPkgId` 后，在当前租户列表核对同一个 ID。结果未确认时先查询组件包再决定后续操作。
+- 组件包列表默认查当前租户的 Java 包，其他类型须指定 `--type`。有跨租户查询权限时可用 `-A`，并按记录的 `businessId` 区分租户。

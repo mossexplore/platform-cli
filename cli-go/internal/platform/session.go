@@ -65,6 +65,7 @@ func (s Session) Authorize(ctx context.Context, command, audit string) (*API, er
 
 func (a *API) BusinessID() string                         { return a.businessID }
 func (a *API) Username() string                           { return a.credentials.Username }
+func (a *API) Environment() string                        { return a.profile.Alias }
 func (a *API) PlatformType() string                       { return a.profile.PlatformType }
 func (a *API) CheckTarget() error                         { return a.checkTarget() }
 func (a *API) RequestMetadata() http.Header               { return a.metadata.headers(a.businessID) }

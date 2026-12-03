@@ -73,6 +73,9 @@
 
 | 命令 | 用途 | 确认 | 副作用 |
 | --- | --- | --- | --- |
+| `ml component-pkg clodeye-pkg list [--wise-eye-service-id ID] [--module-name NAME] [--domain DOMAIN] [--source production\|portal\|pipeline] [--version FILE_VERSION] [--page N] [--page-size N] [--no-input]` | 查询云眼候选或软件包，默认生产。交互终端可编号选择 | | |
+| `ml component-pkg import --name NAME --version COMPONENT_VERSION --type java\|python\|mix --service-id ID --module-name NAME --domain DOMAIN --file-version FILE_VERSION --sha256 SHA256 [--source SOURCE] [--enabled BOOL] [--description TEXT] [--dry-run]` | 先查重并用预览核对，授权后传 `--yes`；`--enabled` 仅 Java 可传 | 是 | 创建组件包 |
+| `ml component-pkg list [--name NAME] [--version COMPONENT_VERSION] [--type java\|python\|mix] [--page N] [--page-size N]` | 查询组件包，默认 Java，支持 `-A` | | |
 | `ml model list [--name NAME] [--exact] [--type TYPE] [--owner USER] [--team-id ID] [--page N] [--page-size N]` | 当前业务的模型；列表支持 `-A`，`--exact` 精确查 | | |
 | `ml model detail MODEL_ID` | 模型详情 | | |
 | `ml model source MODEL_ID [--train-task]` | 模型溯源，或关联训练任务 | | |

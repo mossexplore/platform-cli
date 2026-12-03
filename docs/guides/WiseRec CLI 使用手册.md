@@ -17,6 +17,11 @@ ml                                              WiseRec 命令行工具
 │   └── page                                    浏览 Wiki 页面
 │       ├── list                                浏览知识库页面目录
 │       └── show                                查看 Wiki 页面预览及来源
+├── component-pkg                               组件包管理
+│   ├── clodeye-pkg                             云眼软件包
+│   │   └── list                                查询可导入的云眼软件包
+│   ├── import                                  导入组件包
+│   └── list                                    分页查询组件包
 ├── context                                     查看运行上下文
 ├── login                                       登录平台
 ├── logout                                      退出登录
@@ -1990,4 +1995,37 @@ ml kb search "训练超时" --kb KB_ID -o json
 ml kb page show concept/rag --kb KB_ID
 ml kb file list --kb KB_ID --all -o json
 ml kb file download KNOWLEDGE_ID --kb KB_ID --file REPORT.xlsx
+```
+
+
+## 组件包管理
+
+### 命令格式
+
+```text
+ml component-pkg list [--name NAME] [--version COMPONENT_VERSION] [--type java|python|mix] [--page N] [--page-size N] [-A]
+ml component-pkg clodeye-pkg list [--wise-eye-service-id ID] [--module-name NAME] [--domain DOMAIN] [--source production|portal|pipeline] [--version FILE_VERSION] [--page N] [--page-size N] [--no-input]
+ml component-pkg import --name NAME --version COMPONENT_VERSION --type java|python|mix --service-id ID --module-name NAME --domain DOMAIN --file-version FILE_VERSION --sha256 SHA256 [--source production|portal|pipeline] [--enabled=true|false] [--description TEXT] [--dry-run] [--yes]
+```
+
+### 参数与选项
+
+- 两个列表的 `--page` 默认 1，`--page-size` 默认 10，最多 200 条。
+- `component-pkg list` 默认查当前租户的 Java 组件包。超级管理员或超级管理员只读账号可用 `-A`（`--all-business`）查当前环境的全部租户。
+- 云眼列表根据服务、模块、云眼领域、来源和软件包版本筛选。来源可用 `production`（生产，默认）、`portal`（探索门户 Portal）和 `pipeline`（探索云龙流水线）。省略版本时查询所有版本。
+- 导入时 `--version` 是组件包版本，`--file-version` 和 `--sha256` 取云眼列表中同一条记录。名称以英文字母开头，其余字符可用英文字母、数字、下划线、连字符和点；版本可用英文字母、数字、点和连字符。Java 可用 `--enabled=true` 启用，默认不启用；Python 和 Mix 省略此项。描述选填。
+
+### 说明
+
+先登录并选择业务。云眼列表在终端中可以按编号选择所缺的服务、模块、领域和来源，回车采用默认来源生产。使用 `--no-input`、`--agent` 或以 JSON 查询时，缺少筛选条件会返回相应候选，以便继续填写。列表的时间按北京时间展示；组件包列表的状态显示废弃、启用或未启用，大小沿用平台返回值。
+
+导入前按新组件包名称和版本查重。可用 `--dry-run` 预览请求；实际导入须在终端确认或传 `--yes`，成功后返回组件包 ID。导入的 `--service-id` 对应云眼列表的 `--wise-eye-service-id`。需要结构化输出时，选用 `--agent` 或 `-o json`。
+
+### 示例
+
+```bash
+ml component-pkg clodeye-pkg list
+ml component-pkg clodeye-pkg list --wise-eye-service-id SERVICE_ID --module-name MODULE_NAME --domain DOMAIN --source portal --agent
+ml component-pkg import --name NAME --version COMPONENT_VERSION --type java --service-id SERVICE_ID --module-name MODULE_NAME --domain DOMAIN --source portal --file-version FILE_VERSION --sha256 SHA256 --dry-run --agent
+ml component-pkg list --name NAME --version COMPONENT_VERSION --type java --agent
 ```

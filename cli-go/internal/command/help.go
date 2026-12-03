@@ -3,6 +3,7 @@ package command
 import (
 	_ "embed"
 	"encoding/json"
+	"fmt"
 	"strings"
 
 	"github.com/mossexplore/platform-cli/cli-go/internal/output"
@@ -43,6 +44,11 @@ func showHelp(cmd *cobra.Command, _ []string) {
 	if err := output.WriteHelp(cmd.OutOrStdout(), cmd.CommandPath(), page.Usage, page.Intro,
 		page.Arguments, helpOptions(cmd, page.Options), children); err != nil {
 		cmd.PrintErrln(err)
+		return
+	}
+	if cmd.Example != "" {
+		fmt.Fprintln(cmd.OutOrStdout(), "\n示例")
+		fmt.Fprintln(cmd.OutOrStdout(), cmd.Example)
 	}
 }
 
@@ -54,6 +60,9 @@ func helpPath(cmd *cobra.Command) string {
 func liveHelpPage(cmd *cobra.Command, group bool) helpPage {
 	_, positional, _ := strings.Cut(cmd.Use, " ")
 	page := helpPage{Usage: "[OPTIONS]", Intro: cmd.Short}
+	if cmd.Long != "" {
+		page.Intro = cmd.Long
+	}
 	switch {
 	case group && positional != "":
 		page.Usage += " [" + strings.Trim(positional, "[]") + " | COMMAND [ARGS]...]"

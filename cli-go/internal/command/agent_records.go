@@ -145,7 +145,7 @@ func agentHistory(record platform.Record, projected platform.Record) error {
 
 func agentCatalogProjection(q catalogQuery, records []platform.Record, all bool) ([]platform.Record, map[string]string) {
 	extra := map[string]string{}
-	columns := q.columns
+	columns := append(slices.Clone(q.columns), q.fields...)
 	if strings.HasSuffix(q.route, "rtcContainer/queryDetail") {
 		columns = slices.DeleteFunc(slices.Clone(columns), func(col recordColumn) bool {
 			return col.key == "image" || col.key == "resourceSpec" || col.key == "framework"

@@ -106,3 +106,6 @@ webstudio start	shared
 webstudio stop	shared
 webstudio show	shared
 train logs download	shared	--type --role-job-id --all --retry --directory --wait --no-wait --poll-interval --wait-timeout --output -o
+component-pkg list	shared	--name --type --version --page --page-size --all-business -A --output -o
+component-pkg clodeye-pkg list	shared	--wise-eye-service-id --module-name --domain --source --version --page --page-size --no-input --output -o
+component-pkg import	shared	--name --version --type --service-id --module-name --domain --file-version --sha256 --source --enabled --description --dry-run --yes --output -o
