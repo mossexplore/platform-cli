@@ -2005,6 +2005,7 @@ ml kb file download KNOWLEDGE_ID --kb KB_ID --file REPORT.xlsx
 ```text
 ml component-pkg list [--name NAME] [--version COMPONENT_VERSION] [--type java|python|mix] [--page N] [--page-size N] [-A]
 ml component-pkg clodeye-pkg list [--wise-eye-service-id ID] [--module-name NAME] [--domain DOMAIN] [--source production|portal|pipeline] [--version FILE_VERSION] [--page N] [--page-size N] [--no-input]
+ml component-pkg import
 ml component-pkg import --name NAME --version COMPONENT_VERSION --type java|python|mix --service-id ID --module-name NAME --domain DOMAIN --file-version FILE_VERSION --sha256 SHA256 [--source production|portal|pipeline] [--enabled=true|false] [--description TEXT] [--dry-run] [--yes]
 ```
 
@@ -2019,11 +2020,14 @@ ml component-pkg import --name NAME --version COMPONENT_VERSION --type java|pyth
 
 先登录并选择业务。云眼列表在终端中可以按编号选择所缺的服务、模块、领域和来源，回车采用默认来源生产。使用 `--no-input`、`--agent` 或以 JSON 查询时，缺少筛选条件会返回相应候选，以便继续填写。列表的时间按北京时间展示；组件包列表原样显示类型，例如 `java`、`python`、`mix`。状态显示废弃、启用、未启用或已导入，大小沿用平台返回值。
 
-导入前按新组件包名称和版本查重。可用 `--dry-run` 预览请求；实际导入须在终端确认或传 `--yes`，成功后返回组件包 ID。导入的 `--service-id` 对应云眼列表的 `--wise-eye-service-id`。需要结构化输出时，选用 `--agent` 或 `-o json`。
+在终端直接运行 `ml component-pkg import`，输入名称和版本后立即查重。若同名同版本已存在，按提示重新填写两项。查重通过后选择组件包类型，再从云眼列表按编号选取软件包。可用 `n` 和 `p` 翻页，`b` 返回修改筛选。CLI 自动填写选中记录的版本和 SHA256。
+
+脚本和 Agent 可显式传入全部必填项。导入的 `--service-id` 对应云眼列表的 `--wise-eye-service-id`。`--dry-run` 只预览，实际导入须确认或传 `--yes`，成功后返回组件包 ID。需要结构化输出时，选用 `--agent` 或 `-o json`。
 
 ### 示例
 
 ```bash
+ml component-pkg import
 ml component-pkg clodeye-pkg list
 ml component-pkg clodeye-pkg list --wise-eye-service-id SERVICE_ID --module-name MODULE_NAME --domain DOMAIN --source portal --agent
 ml component-pkg import --name NAME --version COMPONENT_VERSION --type java --service-id SERVICE_ID --module-name MODULE_NAME --domain DOMAIN --source portal --file-version FILE_VERSION --sha256 SHA256 --dry-run --agent

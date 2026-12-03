@@ -65,7 +65,11 @@ func newCloudEyePackageList(options Options, load loadConfig) *cobra.Command {
 		if !interactive && query.service == "" && (query.module != "" || query.domain != "") {
 			return usageError{errors.New("请先指定 --wise-eye-service-id")}
 		}
-		candidates, err := resolveCloudEyeQuery(cmd, api, &query, interactive, "wise-eye-service-id")
+		var input *bufio.Reader
+		if interactive {
+			input = bufio.NewReader(cmd.InOrStdin())
+		}
+		candidates, err := resolveCloudEyeQuery(cmd, api, &query, input, "wise-eye-service-id")
 		if errors.Is(err, errComponentSelectionCancelled) {
 			fmt.Fprintln(cmd.ErrOrStderr(), err)
 			return nil
@@ -176,7 +180,7 @@ type cloudEyeField struct {
 	candidates       []string
 }
 
-func resolveCloudEyeQuery(cmd *cobra.Command, api *platform.API, query *cloudEyeQuery, interactive bool, serviceFlag string) (map[string][]string, error) {
+func resolveCloudEyeQuery(cmd *cobra.Command, api *platform.API, query *cloudEyeQuery, input *bufio.Reader, serviceFlag string) (map[string][]string, error) {
 	if _, err := componentFilter(cloudEyeSources, "source", query.source); err != nil {
 		return nil, err
 	}
@@ -189,7 +193,7 @@ func resolveCloudEyeQuery(cmd *cobra.Command, api *platform.API, query *cloudEye
 	if err != nil {
 		return nil, err
 	}
-	input := bufio.NewReader(cmd.InOrStdin())
+	interactive := input != nil
 	service := cloudEyeField{serviceFlag, "云眼服务 ID", "serviceIds", &query.service, services}
 	for {
 		next, err := service.resolve(cmd, input, interactive)

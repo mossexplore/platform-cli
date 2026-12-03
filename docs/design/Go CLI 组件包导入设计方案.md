@@ -99,7 +99,11 @@ ml component-pkg clodeye-pkg list
 
 ## 3. 组件包导入
 
+以下为交互导入的扩展设计。终端用户可直接运行 `ml component-pkg import`，跟随提示完成导入。已有的非交互命令签名、参数和输出契约继续适用。
+
 ```text
+ml component-pkg import
+
 ml component-pkg import
   --name NAME --version COMPONENT_VERSION --type java|python|mix
   --service-id SERVICE_ID --module-name MODULE_NAME --domain DOMAIN
@@ -108,13 +112,13 @@ ml component-pkg import
   [--description TEXT] [--dry-run] [--yes] [-o json | --agent]
 ```
 
-| 参数 | 规则 |
+| 参数 | 非交互必填项与交互预填规则 |
 | --- | --- |
 | `--name` | 必填，以英文字母开头，后续可用英文字母、数字、下划线、连字符和点 |
 | `--version` | 必填，新组件包版本，允许英文字母、数字、点和连字符 |
 | `--type` | 必填，接受 `java`、`python`、`mix` |
 | `--service-id`、`--module-name`、`--domain` | 必填，沿用查询软件包时的三个筛选值。查询命令的 `--wise-eye-service-id` 对应此处的 `--service-id` |
-| `--file-version`、`--sha256` | 必填，分别取所选记录的「版本」和「SHA256」 |
+| `--file-version`、`--sha256` | 非交互必填，分别取所选记录的「版本」和「SHA256」。交互中从所选记录自动获取 |
 | `--source` | 沿用查询时的来源，默认 `production` |
 | `--enabled` | 仅 Java 可传，默认 `false`。Python 或 Mix 显式传入时返回参数错误 |
 | `--description` | 设计上暂按三种类型均可选，省略时发送 `null`。实现前核对页面适用范围 |
@@ -127,20 +131,30 @@ ml component-pkg import
 | `python` | 固定 `2` |
 | `mix` | 固定 `0` |
 
-### 3.1 查重与定位
+普通交互终端可通过参数预填字段，缺少的值由命令提示补齐。参数齐全时沿用直接校验所指定软件包的流程。Agent 和脚本继续显式提供所有必填项。
 
-1. 本地参数校验通过后，调用 `POST /ai/backend/mep/componentPkg/queryCheckRepeat`，发送 `{"name":"NAME","version":"COMPONENT_VERSION"}`。接口成功且 `result.data.isRepeat` 为字符串 `"false"` 时，提示 `存在同名同版本组件包！` 并结束。仅字符串 `"true"` 允许继续。接口失败、字段缺失或取值异常时，报告查重失败。
-2. 复用候选校验与分页查询，以 `--file-version` 作为查询的 `versionNum`，再按返回记录中的 `versionNum` 和 `sha256` 精确匹配。跨页核对唯一性。找不到记录或命中多条记录时结束，并提示核对查询条件。
-3. 预览显示当前环境与租户、新组件包名称、版本、类型和描述，以及所选软件包名称、版本、来源和 SHA256。Java 额外显示最终启用状态，省略 `--enabled` 时显示默认不启用。交互用户确认后提交，取消则结束。启用 `--dry-run` 时在预览后结束。非交互调用若既未指定 `--dry-run` 也未指定 `--yes`，在请求前报错。
+### 3.1 交互导入
 
-### 3.2 提交与结果
+1. **输入名称和版本。** 先提示填写组件包名称和组件包版本。本地校验通过后，立即按这两个值调用查重接口，之后才进入类型填写和软件包查询。
+2. **重复时重新输入。** 若同一租户存在同名同版本组件包，提示 `存在同名同版本组件包！请重新输入组件包名称和版本。`，立即回到名称提示，再输入版本并重新查重。两项均可改写，也可以只修改其中一项后再次确认。通过参数预填的名称和版本也可在这一步修正。每次重新提交这两个值都重新查重，直至通过或用户取消。接口失败或响应异常时结束并提示查重失败。
+3. **填写组件包信息。** 选择 `java`、`python` 或 `mix`。选择 Java 时确认是否启用，回车默认不启用。适用的描述可选填。
+4. **查询并选择云眼软件包。** 在同一条导入命令内复用 `ml component-pkg clodeye-pkg list` 的候选查询、去重、校验、来源选择及分页逻辑。用户按编号选择服务、模块、云眼领域和来源，可选填软件包版本用于筛选。列表保留第 2.3 节的字段，在界面上加本页选择编号，支持翻页、返回修改筛选及取消。选择某条记录后，CLI 自动带入该记录的版本、SHA256、模块和领域，以及查询上下文中的服务 ID 和来源。
+5. **预览与确认。** 显示当前环境与租户、新组件包名称、版本、类型、描述、所选云眼软件包名称、版本、来源和 SHA256。Java 额外显示最终启用状态。用户确认后提交，取消则结束。有 `--dry-run` 时在预览后结束。
+
+### 3.2 查重规则与非交互导入
+
+调用 `POST /ai/backend/mep/componentPkg/queryCheckRepeat`，发送 `{"name":"NAME","version":"COMPONENT_VERSION"}`。接口成功且 `result.data.isRepeat` 为字符串 `"false"` 表示同名同版本已存在，仅字符串 `"true"` 允许继续。接口失败、字段缺失或取值异常均报告查重失败。
+
+非交互流程在本地参数校验通过后先查重。重复时提示 `存在同名同版本组件包！`，返回非零退出码。查重通过后复用候选校验与分页查询，以 `--file-version` 作为查询的 `versionNum`，按记录中的 `versionNum` 和 `sha256` 精确匹配，跨页核对唯一性。找不到记录或命中多条记录时结束，并提示核对查询条件。非交互调用若既未指定 `--dry-run` 也未指定 `--yes`，在请求前报错。
+
+### 3.3 提交与结果
 
 调用 `POST /ai/backend/mep/componentPkg/uploadFromCloudEye`，按以下规则组装请求。
 
 | 请求字段 | 取值 |
 | --- | --- |
 | 外层 `version`、`meta.uuid` | 协议版本固定为 `"1.0.0"`，`meta.uuid` 为本次请求生成的 UUID |
-| `data.name`、`data.version`、`data.runType` | 分别取 `--name`、`--version`、`--type` |
+| `data.name`、`data.version`、`data.runType` | 取最终确认的组件包名称、版本和类型，可来自交互输入或命令参数 |
 | `data.businessId`、`data.inUse` | 当前租户及按类型规则计算的启用值 |
 | `data.wiseEyeModuleName`、`data.wiseEyeVersionNum`、`data.wiseEyeScopeName`、`data.sha256` | 取所选记录的 `moduleName`、`versionNum`、`orgName`、`sha256` |
 | `data.wiseEyeServiceId`、`data.wiseEyeEnvType` | 取所选记录所属查询的 `serviceId` 和 `envType` |
@@ -258,7 +272,7 @@ ml component-pkg import --name NAME --version COMPONENT_VERSION --type java --se
 | `ml component-pkg --help` | 列出 `clodeye-pkg`、`import`、`list`，说明可先查询云眼软件包、再导入、最后查询组件包核对结果 |
 | `ml component-pkg clodeye-pkg --help` | 列出 `list`，说明该分组查询可导入的云眼软件包 |
 | `ml component-pkg clodeye-pkg list --help` | 说明终端可直接运行并按编号选择，三个依赖接口的筛选项可通过参数预填。列出来源的三个 CLI 值及页面名称，标明回车选生产、版本不限、默认每页 10 条及上限 200 条。说明 `--no-input` 和 `--agent` 的候选返回方式，给出直接运行与指定筛选条件的示例 |
-| `ml component-pkg import --help` | 标明必填参数及查重行为，说明如何从云眼软件包列表取版本和 SHA256。明确 `--version` 是新组件包版本，`--file-version` 是来源软件包版本。说明 `--type` 可选值、`--enabled` 仅 Java 可用且默认不启用、`--dry-run` 只预览，以及非交互提交需要 `--yes`。给出预览示例 |
+| `ml component-pkg import --help` | 展示直接启动交互导入及非交互预览两个示例。说明如何重填重复的名称与版本、如何在导入流程内选择云眼软件包，以及非交互必填参数。明确 `--version` 是新组件包版本，`--file-version` 是来源软件包版本。列出 `--type` 可选值、`--enabled` 的 Java 限制、`--dry-run` 和 `--yes` |
 | `ml component-pkg list --help` | 说明名称、类型和版本筛选，标明默认类型为 Java、默认当前租户、默认每页 10 条及上限 200 条。列出 `-A`／`--all-business` 的角色要求，并给出当前租户和跨租户查询示例 |
 
 三条叶子命令的帮助都说明 `--agent` 输出紧凑 JSON，并标明与显式输出格式参数互斥。云眼来源选项和组件类型筛选的合法值直接引用 `FilterParamOption` 定义。
@@ -285,7 +299,8 @@ Agent 默认使用 `--agent`。缺少筛选值时，根据 `serviceIds`、`modul
 
 - 验证三个候选接口分别去重，切换服务后使用该服务的候选。遗漏筛选项时只查询候选，非法值不得触发软件包查询。
 - 验证交互模式可从三个来源中选择，回车默认生产，显式传入 `--source` 时跳过提示。验证三种请求值、生产来源显式的空字符串、分页默认值及最大页大小，检查七列表格、北京时间和 Agent 分页输出。
-- 验证查重结果的字符串语义、查重失败时停止、跨页匹配及零条或多条命中时停止，以及 Java、Python、Mix 的 `inUse` 映射。
+- 验证交互输入名称和版本后立即查重。覆盖同名同版本时返回名称提示、修改后再次查重、反复重复后取消，以及查重成功前不请求云眼候选或提交导入。
+- 验证导入内的软件包选择复用云眼列表，支持翻页、修改筛选及取消，所选记录与最终预览一致。验证非交互查重重复时原样提示并以非零退出，跨页精确匹配零条或多条时停止，以及 Java、Python、Mix 的 `inUse` 映射。
 - 验证预览和取消时未调用导入接口，已确认时提交一次。检查 Agent 输出可用于组装导入参数、成功返回组件包 ID、失败使用非零退出码。
 - 验证组件包列表的名称、类型和版本请求字段，默认类型及分页上限，普通租户和 `-A` 的请求体与请求头，权限不足时结束查询。检查状态标签及配色、北京时间、原样大小、全租户的实际业务编码及 Agent 状态映射。
 - 验证两个分组和三条叶子命令的实际 `--help` 输出，核对选项拼写、合法值、默认值、示例和交互说明，并确认查看帮助不会发起请求。

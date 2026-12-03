@@ -44,6 +44,8 @@ ml resource template detail RESOURCE_TEMPLATE_ID --agent
 
 ## 查询与导入组件包
 
+用户可在终端直接运行 `ml component-pkg import`，名称和版本通过查重后，在命令内按编号选择云眼软件包。Agent 使用下面的完整参数流程。
+
 先用 `ml component-pkg clodeye-pkg list --agent` 获取 `serviceIds`。指定 `--wise-eye-service-id` 再查 `moduleNames` 和 `domains`，补齐后查询软件包。来源有 `production`（默认）、`portal` 和 `pipeline`。候选匹配多个用户目标时由用户选择。
 
 ```powershell
