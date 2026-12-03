@@ -31,7 +31,7 @@ func TestComponentPackageQueries(t *testing.T) {
 			mu.Lock()
 			requests = append(requests, body)
 			mu.Unlock()
-			fmt.Fprint(w, "{\"result\":{\"code\":0,\"count\":150,\"componentPkgs\":[{\"comptPkgId\":\"component-123\",\"name\":\"Demo\",\"businessId\":\"tenant-b\",\"status\":2,\"runType\":\"java\",\"createTime\":1796300327000,\"updateTime\":1796300327000,\"pkgSizeStr\":\"8.80M\",\"shared\":true},{\"comptPkgId\":\"component-456\",\"name\":\"Imported\",\"status\":3}]}}")
+			fmt.Fprintf(w, "{\"result\":{\"code\":0,\"count\":150,\"componentPkgs\":[{\"comptPkgId\":\"component-123\",\"name\":\"Demo\",\"businessId\":\"tenant-b\",\"status\":2,\"runType\":%q,\"createTime\":1796300327000,\"updateTime\":1796300327000,\"pkgSizeStr\":\"8.80M\",\"shared\":true},{\"comptPkgId\":\"component-456\",\"name\":\"Imported\",\"status\":3}]}}", body["runType"])
 		default:
 			serveCloudEyeFixture(t, w, r, "aiexplore")
 		}
@@ -69,8 +69,9 @@ func TestComponentPackageQueries(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "\"shared\": true") {
 		t.Fatal(code, out, stderr)
 	}
-	code, out, stderr = run(t, paths, "component-pkg", "list")
-	if code != 0 || !strings.Contains(out, "已导入") || componentStatuses.Color("3") != "green" {
+	code, out, stderr = run(t, paths, "component-pkg", "list", "--type", "python")
+	if code != 0 || !strings.Contains(out, "已导入") || componentStatuses.Color("3") != "green" ||
+		!strings.Contains(out, " python ") || strings.Contains(out, "Python") {
 		t.Fatal(code, out, stderr)
 	}
 	mu.Lock()
@@ -78,10 +79,10 @@ func TestComponentPackageQueries(t *testing.T) {
 	if len(requests) != 3 {
 		t.Fatal(requests)
 	}
-	first, second := requests[0], requests[1]
+	first, second, third := requests[0], requests[1], requests[2]
 	if first["runType"] != "java" || first["businessId"] != "business-real" || first["name"] != nil ||
 		first["version"] != nil || first["pageSize"] != float64(10) || second["businessId"] != nil ||
-		second["pageSize"] != float64(200) || second["runType"] != "mix" || second["name"] != "Demo" || second["version"] != "1" {
+		second["pageSize"] != float64(200) || second["runType"] != "mix" || second["name"] != "Demo" || second["version"] != "1" || third["runType"] != "python" {
 		t.Fatal(requests)
 	}
 }

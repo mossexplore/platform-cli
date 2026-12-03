@@ -197,7 +197,7 @@ ml component-pkg list
 | 组件包版本 | `version` |
 | 组件包文件名称 | `comptPkgFileName` |
 | 业务编码 | `businessId` |
-| 类型 | `runType` |
+| 类型 | 原样显示 `runType`，例如 `java`、`python`、`mix` |
 | 创建时间 | `createTime` |
 | 更新时间 | `updateTime` |
 | 状态 | `status` |

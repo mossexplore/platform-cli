@@ -14,7 +14,7 @@ import (
 const componentPackagePrefix = "/ai/backend/mep/componentPkg/"
 
 var componentTypes = EnumSpec{
-	{Code: "java", Label: "Java"}, {Code: "python", Label: "Python"}, {Code: "mix", Label: "Mix"},
+	{Code: "java", Label: "java"}, {Code: "python", Label: "python"}, {Code: "mix", Label: "mix"},
 }
 
 var componentStatuses = EnumSpec{
