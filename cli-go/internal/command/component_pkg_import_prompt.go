@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/mossexplore/platform-cli/cli-go/internal/output"
 	"github.com/mossexplore/platform-cli/cli-go/internal/platform"
 	"github.com/spf13/cobra"
 )
@@ -99,7 +100,9 @@ func (settings *componentImport) promptIdentity(cmd *cobra.Command, api *platfor
 		if !errors.Is(err, errComponentPackageDuplicate) {
 			return err
 		}
-		fmt.Fprintln(cmd.ErrOrStderr(), "存在同名同版本组件包！请重新输入组件包名称和版本。")
+		if err := output.WriteErrorLine(cmd.ErrOrStderr(), err.Error()+"请重新输入组件包名称和版本。"); err != nil {
+			return err
+		}
 		retry = true
 	}
 }

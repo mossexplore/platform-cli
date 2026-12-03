@@ -41,7 +41,7 @@ func TestInteractiveComponentPackageImport(t *testing.T) {
 					if body["version"] != "1.0" {
 						t.Errorf("查重请求：%v", body)
 					}
-					fmt.Fprintf(w, "{\"result\":{\"code\":0,\"data\":{\"isRepeat\":%q}}}", fmt.Sprint(body["name"] == "Fresh"))
+					fmt.Fprintf(w, "{\"result\":{\"code\":0,\"data\":{\"isRepeat\":%q}}}", fmt.Sprint(body["name"] == "Taken"))
 				case cloudEyePrefix + "queryCloudEyePackages":
 					body := readRequest(t, r)
 					calls <- fmt.Sprintf("page %v", body["pageIndex"])
@@ -104,7 +104,7 @@ func TestInteractiveComponentPackageImport(t *testing.T) {
 				t.Fatal(err, stderr.String())
 			}
 			messages := stderr.String()
-			if !strings.Contains(messages, "存在同名同版本组件包！请重新输入") || !strings.Contains(messages, tc.wantMessage) ||
+			if !strings.Contains(messages, "[错误] 存在同名同版本组件包！请重新输入") || !strings.Contains(messages, tc.wantMessage) ||
 				!strings.Contains(messages, "组件包名称（回车保留 Taken）") {
 				t.Fatal(messages)
 			}

@@ -69,6 +69,12 @@ func (settings componentImport) run(cmd *cobra.Command, api *platform.API, forma
 		fmt.Fprintln(cmd.ErrOrStderr(), "已取消导入")
 		return nil
 	}
+	if errors.Is(err, errComponentPackageDuplicate) {
+		if err := output.WriteErrorLine(cmd.ErrOrStderr(), err.Error()); err != nil {
+			return err
+		}
+		return silentExit(1)
+	}
 	if err != nil {
 		return err
 	}
@@ -174,15 +180,15 @@ func checkComponentPackageRepeat(ctx context.Context, api *platform.API, name, v
 	if err != nil {
 		return err
 	}
-	var allowed string
-	if json.Unmarshal(result.Object("data")["isRepeat"], &allowed) != nil {
+	var isRepeat string
+	if json.Unmarshal(result.Object("data")["isRepeat"], &isRepeat) != nil {
 		return errors.New("组件包查重失败，响应缺少有效的 isRepeat")
 	}
-	switch allowed {
+	switch isRepeat {
 	case "true":
-		return nil
-	case "false":
 		return errComponentPackageDuplicate
+	case "false":
+		return nil
 	default:
 		return errors.New("组件包查重失败，响应缺少有效的 isRepeat")
 	}

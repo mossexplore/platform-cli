@@ -93,11 +93,11 @@ func TestComponentPackageImport(t *testing.T) {
 		inUse, wantCode             int
 		output, wantError           string
 	}{
-		{name: "java defaults disabled", repeat: "\"true\"", kind: "java", output: "--dry-run"},
-		{name: "java enabled", repeat: "\"true\"", kind: "java", enabled: "--enabled=true", inUse: 1, output: "--yes"},
-		{name: "python fixed value", repeat: "\"true\"", kind: "python", inUse: 2, output: "--yes"},
-		{name: "mix fixed value", repeat: "\"true\"", kind: "mix", output: "--yes"},
-		{name: "duplicate", repeat: "\"false\"", kind: "java", wantCode: 1, output: "--yes", wantError: "存在同名同版本组件包！"},
+		{name: "java defaults disabled", repeat: "\"false\"", kind: "java", output: "--dry-run"},
+		{name: "java enabled", repeat: "\"false\"", kind: "java", enabled: "--enabled=true", inUse: 1, output: "--yes"},
+		{name: "python fixed value", repeat: "\"false\"", kind: "python", inUse: 2, output: "--yes"},
+		{name: "mix fixed value", repeat: "\"false\"", kind: "mix", output: "--yes"},
+		{name: "duplicate", repeat: "\"true\"", kind: "java", wantCode: 1, output: "--yes", wantError: "[错误] 存在同名同版本组件包！"},
 		{name: "unexpected response type", repeat: "true", kind: "java", wantCode: 1, output: "--yes", wantError: "isRepeat"},
 		{name: "noninteractive confirmation", kind: "mix", wantCode: 2, wantError: "--yes"},
 		{name: "non-java option", kind: "python", enabled: "--enabled=false", wantCode: 2, output: "--yes", wantError: "仅适用于 Java"},

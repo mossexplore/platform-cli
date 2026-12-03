@@ -36,7 +36,7 @@ func ColoredTable(out io.Writer, headers []string, rows [][]string, cellColor fu
 
 var semanticColors = map[string]string{
 	"green":  boldGreen,
-	"red":    "\x1b[1;31m",
+	"red":    boldRed,
 	"yellow": "\x1b[1;33m",
 	"blue":   "\x1b[1;34m",
 }
