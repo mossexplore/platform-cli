@@ -59,13 +59,13 @@ ml login --agent
 ml business list --agent
 ml business TENANT_ID --agent
 
-# 高频只读查询（除 service host list 为固定首页外，其余列表均支持 --page N --page-size N）
+# 高频只读查询（列表支持 --page N --page-size N）
 ml train list --name NAME --exact --agent
 ml train instance list TASK_ID --agent                   # 执行实例：当前运行中/排队中的作业
 ml train history list TASK_ID --agent                    # 执行记录：历史已执行作业（默认仅最新实例；查全部加 --latest-flag all）
 ml model list --name NAME --exact --agent
 ml service list --name NAME --exact --agent
-ml service host list SERVICE_ID --agent
+ml service host list SERVICE_ID --page 1 --page-size 10 --agent
 ml dataset list --name NAME --exact --agent
 ml feature-task list --name NAME --exact --agent
 ml webstudio list --status online --agent

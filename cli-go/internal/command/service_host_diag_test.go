@@ -238,6 +238,7 @@ func TestServiceLogsRemovedAndTreeUpdated(t *testing.T) {
 			t.Fatalf("%s tree failed: code=%d stderr=%q", manager, code, stderr)
 		}
 		for _, want := range []string{
+			"list  分页查询指定服务的主机视图",
 			"log-search  检索指定主机的业务日志文件",
 			"log-stdout  查询指定主机的标准输出日志",
 			"pod-event  查询指定主机的 Pod 事件",
@@ -295,5 +296,60 @@ func TestServiceHostListHidesDeployIDInTableAndKeepsInJSON(t *testing.T) {
 	code, out, stderr = run(t, paths, "service", "host", "list", "svc-1", "-o", "json")
 	if code != 0 || stderr != "" || !json.Valid([]byte(out)) || !strings.Contains(out, `"deployId": "dep-123456"`) {
 		t.Fatalf("host list json should retain deployId: code=%d stderr=%q out=%q", code, stderr, out)
+	}
+}
+
+func TestServiceHostListPagination(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		args       []string
+		page, size int
+		hostIP     string
+	}{
+		{name: "defaults", page: 1, size: 10},
+		{name: "maximum size with filter", args: []string{"--page", "2", "--page-size", "200", "--pod-ip", "10.0.0.1"}, page: 2, size: 200, hostIP: "10.0.0.1"},
+		{name: "zero page", args: []string{"--page", "0"}},
+		{name: "zero size", args: []string{"--page-size", "0"}},
+		{name: "size above maximum", args: []string{"--page-size", "201"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var hostCalls atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				assertBusinessHeader(t, r)
+				switch path.Base(r.URL.Path) {
+				case "check":
+					assertAccess(t, w, r, "ml service host list")
+				case "queryServiceHostList":
+					hostCalls.Add(1)
+					body := readRequest(t, r)
+					if body["pageIndex"] != float64(tc.page) || body["pageSize"] != float64(tc.size) ||
+						body["hostIp"] != tc.hostIP || body["serviceId"] != "svc-1" || body["businessId"] != "business-real" {
+						t.Errorf("unexpected host list request: %v", body)
+					}
+					fmt.Fprint(w, `{"result":{"code":0,"count":201,"data":[{"nodeName":"pod-a"}]}}`)
+				default:
+					w.WriteHeader(http.StatusNotFound)
+				}
+			}))
+			defer server.Close()
+			paths := fixtureConfig(t, t.TempDir(), server.URL, server.URL, false, "wiserec", "")
+			saveState(t, paths, server.URL)
+
+			args := append([]string{"service", "host", "list", "svc-1", "-o", "json"}, tc.args...)
+			code, out, stderr := run(t, paths, args...)
+			if tc.page == 0 {
+				if code != 2 || !strings.Contains(stderr, "page 或 page-size 超出有效范围") || hostCalls.Load() != 0 {
+					t.Fatalf("expected pagination error before host query: code=%d calls=%d stderr=%q", code, hostCalls.Load(), stderr)
+				}
+				return
+			}
+			var result struct {
+				PageIndex, PageSize, Total int
+			}
+			if code != 0 || stderr != "" || hostCalls.Load() != 1 || json.Unmarshal([]byte(out), &result) != nil ||
+				result.PageIndex != tc.page || result.PageSize != tc.size || result.Total != 201 {
+				t.Fatalf("unexpected pagination result: code=%d calls=%d stderr=%q out=%q", code, hostCalls.Load(), stderr, out)
+			}
+		})
 	}
 }

@@ -20,6 +20,9 @@ def go_cli_tree(contract_path=CONTRACT):
         parts = line.split("\t")
         path = parts[0].split()
         options = parts[2].split() if len(parts) > 2 else []
+        # The Python reference lacks pagination on this Go command.
+        if path == ["service", "host", "list"]:
+            options += ["--page", "--page-size"]
         group = root
         for segment in path[:-1]:
             child = group.commands.get(segment)

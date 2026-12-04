@@ -120,7 +120,7 @@ ml                                              WiseRec 命令行工具
 │   ├── list                                    查看服务列表
 │   ├── mock                                    使用样例报文测试服务响应
 │   ├── host                                    服务主机查询、测试与诊断
-│   │   ├── list                                查看指定服务的主机列表
+│   │   ├── list                                分页查询指定服务的主机视图
 │   │   ├── mock                                使用样例报文测试指定主机
 │   │   ├── pod-event                           查询指定主机的 Pod 事件，适用于 Go 客户端
 │   │   ├── log-stdout                          查询指定主机的标准输出日志，适用于 Go 客户端
@@ -822,7 +822,7 @@ ml algorithm clone SOURCE_ID --name mnist_copy --version VERSION
 ```text
 ml service list [--all-business] [OPTIONS]
 ml service mock SERVICE_ID [--request-sample-file PATH] [--transmission-tag 0|1] [-o table|json]
-ml service host list SERVICE_ID [--pod-ip IP] [-o table|json]
+ml service host list SERVICE_ID [--pod-ip IP] [--page N] [--page-size N] [-o table|json]
 ml service host mock SERVICE_ID --pod-ip POD_IP [--request-sample-file PATH] [--transmission-tag 0|1] [-o table|json]
 ml service host pod-event [SERVICE_ID] [--pod POD_NAME] [--cluster-name CLUSTER_NAME] [--no-input] [-o table|json]
 ml service host log-stdout [SERVICE_ID] [--pod POD_NAME] [-c|--container CONTAINER_NAME] [--no-input] [-o text|json]
@@ -842,7 +842,7 @@ ml service deployment list SERVICE_ID [-o table|json]
 | `host pod-event` | 仅 Go 客户端；可选 `SERVICE_ID`、`--pod POD_NAME`、`--cluster-name CLUSTER_NAME`、`--no-input`；可选 `--output` / `-o`（`table` 或 `json`） |
 | `host log-stdout` | 仅 Go 客户端；可选 `SERVICE_ID`、`--pod POD_NAME`、`-c` / `--container CONTAINER_NAME`（默认 `appcontainer`）、`--no-input`；可选 `--output` / `-o`（`text` 或 `json`，默认 `text`） |
 | `host mock` | 必填 `SERVICE_ID` 和 `--pod-ip POD_IP`，按所传值查询主机视图；`--transmission-tag` 默认 `0`，仅支持 `0`、`1`，含义同 `mock`；可选 `--output` / `-o` |
-| `host list` | 必填 `SERVICE_ID`；可选 `--pod-ip IP` 按 Pod IP 筛选，不传则不按 IP 筛选，不能传空值；可选 `--output` / `-o` |
+| `host list` | 必填 `SERVICE_ID`。Go CLI 支持 `--page`（从 1 开始，默认 1）和 `--page-size`（1 到 200，默认 10）。可选 `--pod-ip IP` 按 Pod IP 筛选，传入时必须非空。可选 `--output` / `-o` |
 | `deployment list` | 必填 `SERVICE_ID`；可选 `--output` / `-o` |
 
 Go CLI 的服务列表支持 `--all-business` / `-A`，默认查询当前业务。跨租户查询需先登录、选定业务，并具有超级管理员或超级管理员只读权限。
@@ -855,7 +855,7 @@ WiseRec 和 MLOps 均可按名称跨租户查服务。若多个租户存在同�
 
 WiseRec 和 MLOps 环境均支持本章全部命令，参数及操作方式相同；连接地址和业务上下文取自当前环境。
 
-先登录并选择业务，从 `list` 获取服务 ID。服务列表默认每页 10 条；主机和部署详情显示第一页 10 条，时间按北京时间显示。主机列表不展示主机ID列（Go 客户端表格同时不展示部署ID列，`-o json` 仍保留 `deployId`）；podIP 按接口返回的完整 `IP:端口` 优先单行展示，便于复制，其他长字段可换行。
+先登录并选择业务，从 `list` 获取服务 ID。服务列表默认每页 10 条，部署详情显示第一页 10 条。`host list` 查询指定页，表格显示页码、每页条数和匹配总数。`-o json` 提供 `pageIndex`、`pageSize`、`total` 和当页 `items`，需要部署 ID 时可查看主机记录中的 `deployId`。表格中的 `podIP` 优先以单行显示完整的 `IP:端口`，便于复制。时间按北京时间显示。
 
 `ml service host list SERVICE_ID --pod-ip IP` 按指定 Pod IP 查询主机；主机测试命令 `host mock` 也使用所传 `--pod-ip` 查询主机视图。
 
@@ -895,6 +895,7 @@ ml service mock SERVICE_ID --transmission-tag 1
 ml service mock SERVICE_ID --request-sample-file './sample.json'
 ml service mock SERVICE_ID -o json > service-mock-result.json
 ml service host list SERVICE_ID
+ml service host list SERVICE_ID --page 2 --page-size 50
 ml service host list SERVICE_ID --pod-ip POD_IP -o json
 ml service host mock SERVICE_ID --pod-ip POD_IP
 ml service host mock SERVICE_ID --pod-ip POD_IP --request-sample-file './sample.json'

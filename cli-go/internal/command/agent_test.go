@@ -183,7 +183,7 @@ func TestAgentQueryWorkflow(t *testing.T) {
 		total             any
 	}{
 		{"dataset list --page 2", fmt.Sprintf(`{"result":{"code":0,"totalSize":21,"data":[{"dataSetId":"ds","description":%q,"fileSize":0,"modifyTime":"2026-09-08T06:54:36.000+00:00","ignored":"noise"}]}}`, desc), "paged", float64(21)},
-		{"service host list svc", string(hostPage), "fixedFirstPage", float64(23)},
+		{"service host list svc --page 2 --page-size 12", string(hostPage), "paged", float64(23)},
 		{"service deployment list svc", `{"result":{"code":0,"data":[{"blockId":"b1","imageName":"repo","imageVersion":"tag","cpuLimit":0,"image":"unused","resourceSpec":"unused","framework":"unused"}]}}`, "fixedFirstPage", nil},
 		{"train history list task", `{"result":{"code":0,"count":1,"jobs":[{"jobId":"job","status":"LACK_RESOURCE","jobType":"dps-train","roleJobInfo":[{"roleJobId":"a","status":"COMPLETED","sysParam":"{\"plogUploadSuccess\":\"1\"}"},{"roleJobId":"b","sysParam":"{}"}]}]}}`, "paged", float64(1)},
 	} {
@@ -218,7 +218,7 @@ func TestAgentQueryWorkflow(t *testing.T) {
 			}
 			switch {
 			case strings.HasPrefix(tc.args, "service host"):
-				if len(items) != 10 || v["pageIndex"] != float64(1) || v["pageSize"] != float64(10) {
+				if len(items) != 10 || v["pageIndex"] != float64(2) || v["pageSize"] != float64(12) {
 					t.Fatal(v)
 				}
 				for i, raw := range items {

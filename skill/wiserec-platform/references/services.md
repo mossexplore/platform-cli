@@ -3,7 +3,7 @@
 以下查询与操作默认使用 `--agent`（不与 `-o json` 同传）；仅在需要原始完整字段（如 `nodeId`、`deployId`、`mockResponseRaw`）时去掉 `--agent` 改用 `-o json`。
 
 **高频最短链路**：
-- **查服务与 Pod 诊断**：`ml service list --name NAME --exact --agent` → `ml service host list SERVICE_ID --agent`（取 `nodeName`、`clusterName`，`fixedFirstPage` 仅返回首页 10 条）→ `ml service host pod-event --pod POD_NAME --cluster-name CLUSTER_NAME --agent` / `ml service host log-stdout --pod POD_NAME --agent`
+- **查服务与 Pod 诊断**：`ml service list --name NAME --exact --agent` → `ml service host list SERVICE_ID --agent`（取 `nodeName`、`clusterName`）→ `ml service host pod-event --pod POD_NAME --cluster-name CLUSTER_NAME --agent` / `ml service host log-stdout --pod POD_NAME --agent`
 - **业务日志检索**：先 `--type TYPE --list --no-input --agent` 取文件名 → 再 `--type TYPE --file FILE_NAME -k KEY -n 200 --no-input --agent` 查正文
 
 ## 定位服务与主机
@@ -11,11 +11,13 @@
 ```powershell
 ml service list --name SERVICE_NAME --exact --agent
 ml service host list SERVICE_ID --agent
+ml service host list SERVICE_ID --page 2 --page-size 50 --agent
 ml service host list SERVICE_ID --pod-ip POD_IP --agent
 ml service deployment list SERVICE_ID --agent
 ```
 
-- `host list` 和 `deployment list` 仅返回首页 10 条，不能当作全量；`nodeName` 为 Pod 名称，`nodeHost` 为 Pod IP。
+- WiseRec 和 MLOps 均可分页查询 `host list`。`--page` 从 1 开始，默认 1；`--page-size` 为 1 到 200，默认 10。`--agent` 返回 `pagination: "paged"`，可根据 `pageIndex`、`pageSize` 和 `total` 判断是否还有下一页。`nodeName` 为 Pod 名称，`nodeHost` 为 Pod IP。
+- `deployment list` 仅返回首页 10 条。
 - `--pod-ip` 仅传 IP（不带端口），空值会报错。
 
 ## 服务与主机 Mock 测试
