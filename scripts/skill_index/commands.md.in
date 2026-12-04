@@ -82,7 +82,7 @@
 | `ml deployment template list [--name NAME] [--env ENV] [--page N] [--page-size N]` / `detail DEPLOY_TEMPLATE_ID` | 部署模板；列表支持 `-A` | {{confirm}} | |
 | `ml service list [--name NAME] [--exact] [--model-name NAME] [--model-version VER] [--page N] [--page-size N]` | 服务；列表支持 `-A`，`--exact` 精确查 | {{confirm}} | |
 | `ml service mock SERVICE_ID [--request-sample-file PATH] [--transmission-tag 0\|1]` | 使用文档或 JSON 文件样例测试服务，默认不调用透传接口 | {{confirm}} | 写（无内置确认）：调用一次服务 |
-| `ml service host list SERVICE_ID [--status STATUS] [--cluster-name CLUSTER_NAME] [--pod-ip IP] [--page N] [--page-size N]` | 按状态、集群名称或 Pod IP 分页查询主机，每页最多 200 条 | {{confirm}} | |
+| `ml service host list SERVICE_ID [--status STATUS] [--cluster-name CLUSTER_NAME] [--pod-ip IP] [--page N] [--page-size N]` | 按状态、集群名称或 Pod IP 分页查询主机，每页最多 200 条，表格以中文和颜色标识状态 | {{confirm}} | |
 | `ml service host mock SERVICE_ID --pod-ip POD_IP [--request-sample-file PATH] [--transmission-tag 0\|1]` | 先按 Pod IP 查询主机，再使用文档或文件样例测试 | {{confirm}} | 写（无内置确认）：调用一次服务 |
 | `ml service host pod-event [SERVICE_ID] [--pod POD_NAME] [--cluster-name CLUSTER_NAME] [--no-input]` | 查询指定主机的 Pod 事件，支持 `SERVICE_ID` 或 `--pod --cluster-name` 双模式 | {{confirm}} | |
 | `ml service host log-stdout [SERVICE_ID] [--pod POD_NAME] [-c CONTAINER] [--no-input]` | 查询指定主机的标准输出日志，默认 `appcontainer` 并动态校验容器列表 | {{confirm}} | |

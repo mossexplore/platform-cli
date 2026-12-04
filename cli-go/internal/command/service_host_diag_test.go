@@ -308,6 +308,94 @@ func TestServiceHostListHidesDeployIDInTableAndKeepsInJSON(t *testing.T) {
 	}
 }
 
+func TestServiceHostListStatusPresentation(t *testing.T) {
+	t.Setenv("COLUMNS", "160")
+	statuses := []struct{ raw, label, color string }{
+		{`0`, "正常", "green"},
+		{`"1"`, "异常", "red"},
+		{`2`, "未发布", "yellow"},
+		{`"3"`, "已卸载", "blue"},
+		{`4`, "不存在", "red"},
+		{`"9"`, "9", ""},
+		{`""`, "-", ""},
+		{`null`, "-", ""},
+		{"", "-", ""},
+	}
+	hosts := make([]map[string]any, len(statuses))
+	for i, status := range statuses {
+		hosts[i] = map[string]any{"nodeName": fmt.Sprintf("pod-%d", i), "status": "0"}
+		if status.raw != "" {
+			hosts[i]["health_status"] = json.RawMessage(status.raw)
+		}
+		if color := serviceHostStatuses.Color(fieldText(json.RawMessage(status.raw))); color != status.color {
+			t.Errorf("status %q color = %q, want %q", status.raw, color, status.color)
+		}
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assertBusinessHeader(t, r)
+		switch path.Base(r.URL.Path) {
+		case "check":
+			assertAccess(t, w, r, "ml service host list")
+		case "queryServiceHostList":
+			if err := json.NewEncoder(w).Encode(map[string]any{
+				"result": map[string]any{"code": 0, "count": len(hosts), "data": hosts},
+			}); err != nil {
+				t.Error(err)
+			}
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+	paths := fixtureConfig(t, t.TempDir(), server.URL, server.URL, false, "wiserec", "")
+	saveState(t, paths, server.URL)
+	base := []string{"service", "host", "list", "svc-1"}
+	code, table, stderr := run(t, paths, append(base, "-o", "table")...)
+	if code != 0 || stderr != "" || strings.Contains(table, "\x1b[") {
+		t.Fatalf("expected a plain host list table: code=%d stderr=%q out=%q", code, stderr, table)
+	}
+	var labels []string
+	for _, line := range strings.Split(table, "\n") {
+		if strings.HasPrefix(line, "│") {
+			cells := strings.Split(line, "│")
+			if len(cells) <= 6 {
+				t.Fatalf("table row missing status column: %s", line)
+			}
+			labels = append(labels, strings.TrimSpace(cells[6]))
+		}
+	}
+	if len(labels) != len(statuses) {
+		t.Fatalf("unexpected table rows:\n%s", table)
+	}
+	for i, status := range statuses {
+		if labels[i] != status.label {
+			t.Errorf("status %q label = %q, want %q", status.raw, labels[i], status.label)
+		}
+	}
+	for _, flags := range [][]string{{"-o", "json"}, {"--agent"}} {
+		code, out, stderr := run(t, paths, append(base, flags...)...)
+		var result struct {
+			Items  []map[string]json.RawMessage
+			Fields map[string]string
+		}
+		if code != 0 || stderr != "" || json.Unmarshal([]byte(out), &result) != nil || len(result.Items) != len(statuses) {
+			t.Fatalf("unexpected %v output: code=%d stderr=%q out=%q", flags, code, stderr, out)
+		}
+		for i, status := range statuses {
+			want := status.raw
+			if flags[0] == "--agent" && (want == `""` || want == `null`) {
+				want = ""
+			}
+			if raw := string(result.Items[i]["health_status"]); raw != want {
+				t.Errorf("%v status = %q, want %q", flags, raw, want)
+			}
+		}
+		if flags[0] == "--agent" && result.Fields["health_status"] != "状态（0=正常, 1=异常, 2=未发布, 3=已卸载, 4=不存在）" {
+			t.Errorf("unexpected status field description: %q", result.Fields["health_status"])
+		}
+	}
+}
+
 func TestServiceHostListPagination(t *testing.T) {
 	for _, tc := range []struct {
 		name                    string

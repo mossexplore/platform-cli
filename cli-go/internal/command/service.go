@@ -11,14 +11,22 @@ import (
 	"github.com/spf13/cobra"
 )
 
-var serviceHostStatusFilters = filterOptions{
-	{Input: "", APICode: "", Label: "全部", Aliases: []string{"全部"}},
-	{Input: "0", APICode: "0", Label: "正常", Aliases: []string{"正常"}},
-	{Input: "1", APICode: "1", Label: "异常", Aliases: []string{"异常"}},
-	{Input: "2", APICode: "2", Label: "未发布", Aliases: []string{"未发布"}},
-	{Input: "3", APICode: "3", Label: "已卸载", Aliases: []string{"已卸载"}},
-	{Input: "4", APICode: "4", Label: "不存在", Aliases: []string{"不存在"}},
+var serviceHostStatuses = EnumSpec{
+	{"0", "正常", "green"},
+	{"1", "异常", "red"},
+	{"2", "未发布", "yellow"},
+	{"3", "已卸载", "blue"},
+	{"4", "不存在", "red"},
 }
+
+var serviceHostStatusFilters = func() filterOptions {
+	options := filterOptions{{Input: "", APICode: "", Label: "全部", Aliases: []string{"全部"}}}
+	for _, option := range serviceHostStatuses.filters("0", "1", "2", "3", "4") {
+		option.Aliases = []string{option.Label}
+		options = append(options, option)
+	}
+	return options
+}()
 
 func newService(options Options, load loadConfig) *cobra.Command {
 	group := &cobra.Command{
@@ -80,6 +88,7 @@ func newService(options Options, load loadConfig) *cobra.Command {
 			body["serviceId"], body["businessId"], body["hostIp"] = args[0], api.BusinessID(), ip
 			return body, nil
 		}, items: "data", total: "count", totalJSON: "total", empty: "暂无服务主机记录", value: serviceValue,
+		enums: map[string]EnumSpec{"health_status": serviceHostStatuses},
 		columns: []recordColumn{{"集群", "clusterName"}, {"pod名称", "nodeName"}, {"podIP", "nodeHost"},
 			{"主机IP", "hostIp"}, {"规格", "spec"}, {"状态", "health_status"}, {"最大并发数", "execute_limit"}, {"超时时间(ms)", "service_timeout"},
 			{"CPU", "cpuUsage"}, {"GPU", "gpuUsage"}, {"内存", "memUsage"}, {"NPU", "npuUsage"}, {"创建时间", "create_time"}, {"更新时间", "update_time"}},
@@ -148,10 +157,7 @@ func serviceValue(record platform.Record, key string) string {
 			return name
 		}
 	case "health_status":
-		if value == "0" {
-			return "正常"
-		}
-		return "异常"
+		return serviceHostStatuses.Label(value)
 	}
 	return value
 }

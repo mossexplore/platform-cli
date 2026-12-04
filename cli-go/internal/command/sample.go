@@ -291,7 +291,7 @@ func newSampleExecution(options Options, load loadConfig, periods bool) *cobra.C
 			cols := []recordColumn{{"JOB ID", "jobId"}, {"算法名称", "algorithmName"}, {"状态", "status"}, {"文件大小", "fileSize"},
 				{"周期时间", "periodDate"}, {"执行时长", "runningTime"}, {"最新实例", "latestFlag"}, {"检查时间", "checkTime"},
 				{"开始时间", "createTime"}, {"结束时间", "statusTime"}}
-			err := renderRecordTable(cmd.OutOrStdout(), cols, items, scheduledJobValue, trainStatus)
+			err := renderRecordTable(cmd.OutOrStdout(), cols, items, scheduledJobValue, map[string]EnumSpec{"status": trainStatus})
 			if err != nil {
 				return err
 			}

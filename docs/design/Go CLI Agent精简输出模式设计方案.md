@@ -59,7 +59,7 @@
 | 命令 | 投影要求 |
 | --- | --- |
 | `dataset list` | 从现有列提取 `dataSetId`、`dataSetName`、`businessId`、类型、修改者、大小、时间、区域、存储桶和描述。数值大小与精确 ID 必须可用于后续处理 |
-| `service host list` | 保留 `nodeName`（Pod 名称）、`clusterName`、`nodeHost`（Pod IP）、`hostIp`（主机 IP）、健康状态代码、规格、并发与超时等主机列；时间和利用率按字段语义处理 |
+| `service host list` | 保留 `nodeName`（Pod 名称）、`clusterName`、`nodeHost`（Pod IP）、`hostIp`（主机 IP）、非空 `health_status` 状态原值、规格、并发与超时等主机列。`fields.health_status` 描述 `0` 正常、`1` 异常、`2` 未发布、`3` 已卸载、`4` 不存在。时间和利用率按字段语义处理 |
 | `train history list` | 在现有作业列外保留 `jobType`。普通作业在记录上给出 `plogReady`；`dps-train` 保留 `roleJobInfo` 中每个角色的 `roleJobId`、`roleType`、原始 `status` 和自己的 `plogReady`。使用下载逻辑的 `platform.HasPlog` 对相应记录判断；布尔值表示当前 CLI 能否确认该目标已有 plog |
 
 ## 4. 全量命令如何输出

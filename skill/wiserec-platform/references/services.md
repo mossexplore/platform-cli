@@ -21,6 +21,7 @@ ml service deployment list SERVICE_ID --agent
 - `deployment list` 仅返回首页 10 条。
 - `--pod-ip` 仅传 IP（不带端口），空值会报错。
 - `--status` 接受状态代码或中文名称：`0` 正常、`1` 异常、`2` 未发布、`3` 已卸载、`4` 不存在。省略、传 `全部` 或传空字符串时查询全部状态。`--cluster-name` 输入完整集群名称，默认查询全部集群。筛选条件可一起使用。
+- 表格状态显示中文，正常为绿、异常和不存在为红、未发布为黄、已卸载为蓝。空值或缺失显示 `-`，未知状态显示原值。`-o json` 保留 `health_status` 原值。`--agent` 省略空值，保留非空代码，其释义见 `fields.health_status`。
 
 ## 服务与主机 Mock 测试
 

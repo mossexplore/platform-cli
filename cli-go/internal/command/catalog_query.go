@@ -255,7 +255,7 @@ func (q catalogQuery) render(out io.Writer, record platform.Record, raw json.Raw
 		}
 		return output.JSON(out, result)
 	}
-	if err := renderRecordTable(out, allBusinessColumns(q.columns, allBusiness && q.appendBusinessColumn), items, value, q.enums["status"]); err != nil {
+	if err := renderRecordTable(out, allBusinessColumns(q.columns, allBusiness && q.appendBusinessColumn), items, value, q.enums); err != nil {
 		return err
 	}
 	if len(items) == 0 && q.empty != "" {

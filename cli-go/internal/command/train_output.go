@@ -135,7 +135,7 @@ func trainValue(record platform.Record, key string) string {
 	return text
 }
 
-func renderRecordTable(out io.Writer, columns []recordColumn, records []platform.Record, value func(platform.Record, string) string, statusColors ...EnumSpec) error {
+func renderRecordTable(out io.Writer, columns []recordColumn, records []platform.Record, value func(platform.Record, string) string, enumColors ...map[string]EnumSpec) error {
 	headers := make([]string, 0, len(columns))
 	for _, column := range columns {
 		headers = append(headers, column.title)
@@ -148,10 +148,11 @@ func renderRecordTable(out io.Writer, columns []recordColumn, records []platform
 		}
 		rows = append(rows, row)
 	}
-	if len(statusColors) > 0 && len(statusColors[0]) > 0 {
+	if len(enumColors) > 0 && len(enumColors[0]) > 0 {
 		return output.ColoredTable(out, headers, rows, func(row, column int) string {
-			if columns[column].key == "status" {
-				return statusColors[0].Color(fieldText(records[row]["status"]))
+			key := columns[column].key
+			if spec, ok := enumColors[0][key]; ok {
+				return spec.Color(fieldText(records[row][key]))
 			}
 			return ""
 		})
@@ -198,7 +199,7 @@ func renderTrainPage(out io.Writer, page platform.Page, heading string, columns 
 		}
 		return trainValue(item, key)
 	}
-	if err := renderRecordTable(out, columns, page.Items, format, statusSpec); err != nil {
+	if err := renderRecordTable(out, columns, page.Items, format, map[string]EnumSpec{"status": statusSpec}); err != nil {
 		return err
 	}
 	if len(page.Items) == 0 {
@@ -226,7 +227,7 @@ func renderTrainHistoryDetail(out io.Writer, item platform.Record, taskID, jobID
 		}
 	}
 	fmt.Fprintf(out, "任务 ID：%s\n作业 ID：%s\n任务类型：分布式训练\n", taskID, jobID)
-	if err := renderRecordTable(out, trainRoles, roles, trainHistoryValue, trainStatus); err != nil {
+	if err := renderRecordTable(out, trainRoles, roles, trainHistoryValue, map[string]EnumSpec{"status": trainStatus}); err != nil {
 		return err
 	}
 	if len(roles) == 0 {
