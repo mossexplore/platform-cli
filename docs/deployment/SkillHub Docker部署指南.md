@@ -268,12 +268,12 @@ docker run --rm ghcr.io/iflytek/skillhub-web:latest \
 
 ## 7. 前端界面定制（零构建 `sub_filter` 方案，适配 `/skillhub` 子路径）
 
-不修改源码、不重新编译镜像，通过向 `skillhub-web` 容器挂载外置脚本和模板，实现以下 8 项界面定制：
+不修改源码、不重新编译镜像，通过向 `skillhub-web` 容器挂载外置脚本和模板，实现以下 9 项界面定制：
 - 隐藏「技能市场」搜索框下方的整行 **“来源”** 筛选栏（去除 GitHub 同步来源筛选）；
 - 隐藏顶部导航栏中的 **“开源技能”** 入口；
 - 隐藏管理后台侧边栏中的 **`github-sync`** 菜单链接；
 - 隐藏标签下方原生的 **“已选命名空间清除按钮”**（避免与自定义命名空间栏重复）；
-- 去除搜索框 `placeholder` 中的 **“或@命名空间”** 提示文案；
+- 去除搜索框 `placeholder` 中的 **“或@命名空间”** 提示文案，并在选中命名空间时不回填 `@<slug>` 到搜索框（同时保持在当前命名空间内搜索关键词正常生效）；
 - 在「标签」正上方独立一行新增 **“命名空间”** 横向筛选栏（支持未登录访问、无刷新 SPA 切换，按自定义显示名称展示），并展开显示 **全部标签**（不再折叠进“更多标签”）；
 - 将技能卡片右上角的 `@<slug>` 替换为对应命名空间的 **显示名称**（自动跳过 `<code>`/`<pre>`，不影响 CLI 安装命令）；
 - 将「技能市场」每个卡片底部一栏改为 **左=作者（`ownerDisplayName`）、右=更新时间**（与「最新发布」卡片底部样式一致，零额外接口请求）。
@@ -307,6 +307,10 @@ cat > /opt/skillhub/custom-hide.js <<'EOF'
   var SKILL_OWNER_BY_NAME = {};
   var labelCache = null;
   var labelLoading = false;
+  var nativeInputValueSetter = Object.getOwnPropertyDescriptor(
+    window.HTMLInputElement.prototype,
+    "value"
+  ).set;
 
   function collectSkillOwners(payload) {
     if (!payload) return;
@@ -383,6 +387,34 @@ cat > /opt/skillhub/custom-hide.js <<'EOF'
       });
   }
 
+  function getMarketSearchInput() {
+    if (window.location.pathname.indexOf("/search") === -1) return null;
+    var section = document.querySelector("section[aria-label]");
+    if (section) {
+      var inp = section.querySelector('input[type="text"], input[type="search"], input:not([type])');
+      if (inp) return inp;
+    }
+    return document.querySelector("input[placeholder]");
+  }
+
+  // 剥离搜索框中自动填入的 "@<当前命名空间>" 前缀
+  function stripSearchBoxNamespace() {
+    var input = getMarketSearchInput();
+    if (!input) return;
+    var currentNs = (new URLSearchParams(window.location.search).get("namespace") || "")
+      .replace(/^@/, "")
+      .trim();
+    if (!currentNs) return;
+
+    var val = input.value || "";
+    var re = new RegExp("^@" + currentNs.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?:\\s+|$)", "i");
+    if (re.test(val)) {
+      var nextVal = val.replace(re, "");
+      nativeInputValueSetter.call(input, nextVal);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  }
+
   function findNativeTagRow() {
     var result = null;
     document.querySelectorAll("span, div, label, p").forEach(function (el) {
@@ -429,6 +461,7 @@ cat > /opt/skillhub/custom-hide.js <<'EOF'
     document.querySelectorAll("#sh-labels-bar button[data-label]").forEach(function (btn) {
       applyPillStyle(btn, (btn.getAttribute("data-label") || "").toLowerCase() === currentLabel);
     });
+    setTimeout(stripSearchBoxNamespace, 0);
   }
 
   function updateQueryParam(key, value) {
@@ -443,6 +476,58 @@ cat > /opt/skillhub/custom-hide.js <<'EOF'
     window.dispatchEvent(new PopStateEvent("popstate"));
     syncActiveStates();
   }
+
+  // 在已选命名空间时拦截搜索提交，避免原生逻辑因搜索框不含 @xxx 而清掉 namespace
+  function handleMarketSearchSubmit(e) {
+    if (window.location.pathname.indexOf("/search") === -1) return;
+    var currentNs = (new URLSearchParams(window.location.search).get("namespace") || "")
+      .replace(/^@/, "")
+      .trim();
+    if (!currentNs) return;
+
+    var input = getMarketSearchInput();
+    if (!input) return;
+    var raw = (input.value || "").trim();
+    if (raw.charAt(0) === "@") return;
+
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    updateQueryParam("q", raw);
+  }
+
+  document.addEventListener(
+    "keydown",
+    function (e) {
+      if (e.key !== "Enter") return;
+      var input = getMarketSearchInput();
+      if (input && e.target === input) {
+        handleMarketSearchSubmit(e);
+      }
+    },
+    true
+  );
+
+  document.addEventListener(
+    "submit",
+    function (e) {
+      var input = getMarketSearchInput();
+      if (input && e.target && e.target.contains && e.target.contains(input)) {
+        handleMarketSearchSubmit(e);
+      }
+    },
+    true
+  );
+
+  document.addEventListener(
+    "click",
+    function (e) {
+      var btn = e.target && e.target.closest ? e.target.closest('[data-analytics-id="search.query.submit"]') : null;
+      if (btn && btn.tagName === "BUTTON") {
+        handleMarketSearchSubmit(e);
+      }
+    },
+    true
+  );
 
   function createPillButton(text, title, isActive, dataAttr, dataVal, onClick) {
     var btn = document.createElement("button");
@@ -689,6 +774,9 @@ cat > /opt/skillhub/custom-hide.js <<'EOF'
 
     // (8) 市场卡片底部改为：左=作者(ownerDisplayName)，右=时间
     updateMarketCardFooters();
+
+    // (9) 去除搜索框中自动回填的 @<当前命名空间>
+    stripSearchBoxNamespace();
   }
 
   new MutationObserver(applyCustomizations).observe(document.documentElement, {
