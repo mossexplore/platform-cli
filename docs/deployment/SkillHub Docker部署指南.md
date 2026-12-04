@@ -571,7 +571,7 @@ cat > /opt/skillhub/custom-hide.js <<'EOF'
 
       var nsTitle = document.createElement("span");
       nsTitle.className = tagInfo.labelEl.className || "";
-      nsTitle.textContent = "命名空间";
+      nsTitle.textContent = "组织";
       nsTitle.style.flexShrink = "0";
       nsBar.appendChild(nsTitle);
 
