@@ -266,24 +266,258 @@ docker run --rm ghcr.io/iflytek/skillhub-web:latest \
 
 ---
 
-## 7. 前端界面精简（零构建 `sub_filter` 方案，适配 `/skillhub` 子路径）
+## 7. 前端界面定制（零构建 `sub_filter` 方案，适配 `/skillhub` 子路径）
 
-不修改源码、不重新编译镜像，通过向 `skillhub-web` 容器挂载外置脚本和模板，隐藏以下 3 处界面元素：
-- 「技能市场」搜索框下方的整行 **“来源”** 筛选栏（去除 GitHub 同步来源筛选）；
-- 顶部导航栏中的 **“开源技能”** 入口；
-- 管理后台侧边栏中的 **`github-sync`** 菜单链接。
+不修改源码、不重新编译镜像，通过向 `skillhub-web` 容器挂载外置脚本和模板，实现以下 6 项界面定制：
+- 隐藏「技能市场」搜索框下方的整行 **“来源”** 筛选栏（去除 GitHub 同步来源筛选）；
+- 隐藏顶部导航栏中的 **“开源技能”** 入口；
+- 隐藏管理后台侧边栏中的 **`github-sync`** 菜单链接；
+- 隐藏标签下方原生的 **“已选命名空间清除按钮”**（避免与自定义命名空间栏重复）；
+- 在「标签」正上方独立一行新增 **“命名空间”** 横向筛选栏（支持未登录访问，按自定义显示名称展示），并展开显示 **全部标签**（不再折叠进“更多标签”）；
+- 将技能卡片右上角的 `@<slug>` 替换为对应命名空间的 **显示名称**（自动跳过 `<code>`/`<pre>`，不影响 CLI 安装命令）。
 
-### 7.1 创建外置隐藏脚本 `/opt/skillhub/custom-hide.js`
+### 7.1 创建外置定制脚本 `/opt/skillhub/custom-hide.js`
 
 ```bash
 mkdir -p /opt/skillhub
 
 cat > /opt/skillhub/custom-hide.js <<'EOF'
 (function () {
-  var SOURCE_LABELS = ["来源", "来源:", "来源：", "Source", "Source:"];
-  var TOP_NAV_LABELS = ["开源技能", "Open Source Skills", "Open-Source Skills"];
+  var NAMESPACES = [
+    { slug: "wiserec", displayName: "搜推广工程平台" },
+    { slug: "appgallery", displayName: "AppGallery开发部" },
+    { slug: "pps", displayName: "广告业务部" },
+  ];
 
-  function hideElements() {
+  var SOURCE_LABELS = ["来源", "来源:", "来源：", "Source", "Source:"];
+  var TAG_LABELS = ["标签", "标签:", "标签：", "Labels", "Label", "Labels:", "Label:"];
+  var TOP_NAV_LABELS = ["开源技能", "Open Source Skills", "Open-Source Skills"];
+  var BASE = window.location.pathname.indexOf("/skillhub") === 0 ? "/skillhub" : "";
+
+  var NS_MAP = {};
+  NAMESPACES.forEach(function (ns) {
+    if (ns.slug) {
+      NS_MAP["@" + ns.slug.toLowerCase()] = ns.displayName || ns.slug;
+    }
+  });
+
+  var labelCache = null;
+  var labelLoading = false;
+
+  function fetchAllLabels(cb) {
+    if (labelCache !== null) return cb(labelCache);
+    if (labelLoading) return;
+    labelLoading = true;
+    fetch(BASE + "/api/web/labels", { credentials: "include" })
+      .then(function (r) {
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return r.json();
+      })
+      .then(function (json) {
+        var list = Array.isArray(json)
+          ? json
+          : (json && Array.isArray(json.data) ? json.data : []);
+        labelCache = list.filter(function (item) {
+          return item && item.slug;
+        });
+        cb(labelCache);
+      })
+      .catch(function () {
+        labelCache = [];
+      })
+      .finally(function () {
+        labelLoading = false;
+      });
+  }
+
+  function findNativeTagRow() {
+    var result = null;
+    document.querySelectorAll("span, div, label, p").forEach(function (el) {
+      if (result || el.children.length > 0) return;
+      if (el.closest && el.closest("#sh-namespace-bar, #sh-labels-bar")) return;
+      var text = (el.textContent || "").trim();
+      if (TAG_LABELS.indexOf(text) === -1) return;
+
+      var parent = el.parentElement;
+      for (var i = 0; i < 4 && parent; i++) {
+        if (parent.querySelector("button") && (parent.textContent || "").length < 2000) {
+          var row = parent;
+          for (var j = 0; j < 3 && row.parentElement; j++) {
+            var pStyle = window.getComputedStyle(row.parentElement);
+            if (pStyle.display.indexOf("flex") !== -1 && pStyle.flexDirection === "row") {
+              row = row.parentElement;
+            } else {
+              break;
+            }
+          }
+          result = { row: row, labelEl: el };
+          break;
+        }
+        parent = parent.parentElement;
+      }
+    });
+    return result;
+  }
+
+  function applyPillStyle(btn, isActive) {
+    btn.style.border = isActive ? "1px solid #2563eb" : "1px solid #e5e7eb";
+    btn.style.background = isActive ? "#2563eb" : "#ffffff";
+    btn.style.color = isActive ? "#ffffff" : "#374151";
+  }
+
+  function syncActiveStates() {
+    var searchParams = new URLSearchParams(window.location.search);
+    var currentNs = (searchParams.get("namespace") || "").replace(/^@/, "").toLowerCase();
+    var currentLabel = (searchParams.get("label") || "").toLowerCase();
+
+    document.querySelectorAll("#sh-namespace-bar button[data-ns]").forEach(function (btn) {
+      applyPillStyle(btn, (btn.getAttribute("data-ns") || "").toLowerCase() === currentNs);
+    });
+    document.querySelectorAll("#sh-labels-bar button[data-label]").forEach(function (btn) {
+      applyPillStyle(btn, (btn.getAttribute("data-label") || "").toLowerCase() === currentLabel);
+    });
+  }
+
+  function updateQueryParam(key, value) {
+    var url = new URL(window.location.href);
+    if (value) {
+      url.searchParams.set(key, value);
+    } else {
+      url.searchParams.delete(key);
+    }
+    // 无刷新更新 URL 并通知 TanStack Router 重新拉取列表
+    window.history.pushState({}, "", url.pathname + url.search + url.hash);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    syncActiveStates();
+  }
+
+  function createPillButton(text, title, isActive, dataAttr, dataVal, onClick) {
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.textContent = text;
+    if (title) btn.title = title;
+    btn.setAttribute(dataAttr, dataVal);
+
+    btn.style.padding = "4px 12px";
+    btn.style.borderRadius = "9999px";
+    btn.style.fontSize = "13px";
+    btn.style.lineHeight = "20px";
+    btn.style.cursor = "pointer";
+    btn.style.transition = "all 0.15s";
+    applyPillStyle(btn, isActive);
+
+    btn.addEventListener("click", onClick);
+    return btn;
+  }
+
+  function renderFilterBars() {
+    if (window.location.pathname.indexOf("/search") === -1) return;
+
+    var tagInfo = findNativeTagRow();
+    if (!tagInfo || !tagInfo.row.parentElement) return;
+
+    var searchParams = new URLSearchParams(window.location.search);
+
+    if (!document.getElementById("sh-namespace-bar") && NAMESPACES.length) {
+      var currentNs = (searchParams.get("namespace") || "").replace(/^@/, "").toLowerCase();
+
+      var nsBar = document.createElement("div");
+      nsBar.id = "sh-namespace-bar";
+      nsBar.style.display = "flex";
+      nsBar.style.flexWrap = "wrap";
+      nsBar.style.alignItems = "center";
+      nsBar.style.gap = "8px";
+      nsBar.style.width = "100%";
+      nsBar.style.marginTop = "16px";
+      nsBar.style.marginBottom = "12px";
+
+      var nsTitle = document.createElement("span");
+      nsTitle.className = tagInfo.labelEl.className || "";
+      nsTitle.textContent = "命名空间";
+      nsTitle.style.flexShrink = "0";
+      nsBar.appendChild(nsTitle);
+
+      [{ slug: "", displayName: "全部" }].concat(NAMESPACES).forEach(function (ns) {
+        nsBar.appendChild(
+          createPillButton(
+            ns.displayName || ns.slug,
+            ns.slug ? "@" + ns.slug : "",
+            ns.slug.toLowerCase() === currentNs,
+            "data-ns",
+            ns.slug,
+            function () {
+              updateQueryParam("namespace", ns.slug);
+            }
+          )
+        );
+      });
+
+      tagInfo.row.parentElement.insertBefore(nsBar, tagInfo.row);
+    }
+
+    if (!document.getElementById("sh-labels-bar") && searchParams.get("starredOnly") !== "true") {
+      fetchAllLabels(function (labels) {
+        if (!labels || !labels.length) return;
+        if (document.getElementById("sh-labels-bar")) return;
+
+        var currentTagInfo = findNativeTagRow();
+        if (!currentTagInfo || !currentTagInfo.row.parentElement) return;
+
+        var currentLabel = (new URLSearchParams(window.location.search).get("label") || "").toLowerCase();
+
+        var labelBar = document.createElement("div");
+        labelBar.id = "sh-labels-bar";
+        labelBar.style.display = "flex";
+        labelBar.style.flexWrap = "wrap";
+        labelBar.style.alignItems = "center";
+        labelBar.style.gap = "8px";
+        labelBar.style.width = "100%";
+        labelBar.style.paddingTop = "10px";
+        labelBar.style.borderTop = "1px solid #e5e7eb";
+
+        var labelTitle = document.createElement("span");
+        labelTitle.className = currentTagInfo.labelEl.className || "";
+        labelTitle.textContent = "标签";
+        labelTitle.style.flexShrink = "0";
+        labelBar.appendChild(labelTitle);
+
+        [{ slug: "", displayName: "全部" }].concat(labels).forEach(function (lb) {
+          labelBar.appendChild(
+            createPillButton(
+              lb.displayName || lb.slug,
+              lb.displayName || lb.slug,
+              lb.slug.toLowerCase() === currentLabel,
+              "data-label",
+              lb.slug,
+              function () {
+                updateQueryParam("label", lb.slug);
+              }
+            )
+          );
+        });
+
+        currentTagInfo.row.parentElement.insertBefore(labelBar, currentTagInfo.row);
+        currentTagInfo.row.style.display = "none";
+      });
+    }
+
+    syncActiveStates();
+  }
+
+  function replaceNamespaceBadges() {
+    document.querySelectorAll("span, a, div, p").forEach(function (el) {
+      if (el.children.length > 0) return;
+      if (el.closest && el.closest("code, pre, input, textarea, #sh-namespace-bar, #sh-labels-bar")) return;
+      var raw = (el.textContent || "").trim();
+      var displayName = NS_MAP[raw.toLowerCase()];
+      if (displayName) {
+        el.textContent = displayName;
+        if (!el.title) el.title = raw;
+      }
+    });
+  }
+
+  function applyCustomizations() {
     // (1) 隐藏技能市场搜索框下的整行“来源”筛选栏
     document.querySelectorAll("span, div, label, p").forEach(function (el) {
       if (el.children.length > 0) return;
@@ -293,7 +527,6 @@ cat > /opt/skillhub/custom-hide.js <<'EOF'
       var parent = el.parentElement;
       for (var i = 0; i < 3 && parent; i++) {
         var rowText = parent.textContent || "";
-        // 双重校验：包含“平台技能”或“GitHub”且总文本较短，避免误伤外层大容器
         if (
           (rowText.indexOf("平台技能") !== -1 || rowText.indexOf("GitHub") !== -1) &&
           rowText.length < 120
@@ -319,14 +552,26 @@ cat > /opt/skillhub/custom-hide.js <<'EOF'
         a.style.display = "none";
       }
     });
+
+    // (4) 隐藏标签下方原生的“已选命名空间清除按钮”
+    document.querySelectorAll('[data-analytics-id="search.namespace.clear"]').forEach(function (el) {
+      el.style.display = "none";
+    });
+
+    // (5) 渲染“命名空间”栏 + 展开全部“标签”栏
+    renderFilterBars();
+
+    // (6) 将卡片右上角的 @slug 替换为对应“显示名称”
+    replaceNamespaceBadges();
   }
 
-  new MutationObserver(hideElements).observe(document.documentElement, {
+  new MutationObserver(applyCustomizations).observe(document.documentElement, {
     childList: true,
     subtree: true,
   });
-  document.addEventListener("DOMContentLoaded", hideElements);
-  hideElements();
+  window.addEventListener("popstate", syncActiveStates);
+  document.addEventListener("DOMContentLoaded", applyCustomizations);
+  applyCustomizations();
 })();
 EOF
 
