@@ -53,7 +53,8 @@ func newService(options Options, load loadConfig) *cobra.Command {
 	list.Flags().String("service-name", "", "--name 的别名，二者同传以 --name 为准")
 	list.Flags().Lookup(allBusinessFlag).Usage = "查询当前环境的全部租户\n需超级管理员或超级管理员只读权限"
 	hostList := catalogQuery{route: prefix + "rtcContainer/queryServiceHostList", command: "list SERVICE_ID", summary: "分页查询指定服务的主机视图", args: 1, paged: true, maxPage: 200,
-		strings: []string{"pod-ip"}, assign: map[string]string{"pod-ip": "hostIp"},
+		fullListFallback: true,
+		strings:          []string{"pod-ip"}, assign: map[string]string{"pod-ip": "hostIp"},
 		fixed: map[string]any{"status": "", "clusterName": "", "preheatStatus": "ALL", "quotaType": nil},
 		body: func(body map[string]any, cmd *cobra.Command, args []string, api *platform.API) (any, error) {
 			ip := strings.TrimSpace(body["hostIp"].(string))

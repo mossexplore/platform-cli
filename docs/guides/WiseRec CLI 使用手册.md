@@ -857,7 +857,7 @@ WiseRec 和 MLOps 环境均支持本章全部命令，参数及操作方式相�
 
 先登录并选择业务，从 `list` 获取服务 ID。服务列表默认每页 10 条，部署详情显示第一页 10 条。`host list` 查询指定页，表格显示页码、每页条数和匹配总数。`-o json` 提供 `pageIndex`、`pageSize`、`total` 和当页 `items`，需要部署 ID 时可查看主机记录中的 `deployId`。表格中的 `podIP` 优先以单行显示完整的 `IP:端口`，便于复制。时间按北京时间显示。
 
-`ml service host list SERVICE_ID --pod-ip IP` 按指定 Pod IP 查询主机；主机测试命令 `host mock` 也使用所传 `--pod-ip` 查询主机视图。
+`ml service host list SERVICE_ID --pod-ip IP` 按指定 Pod IP 查询主机。查询结果最多显示所设置的每页条数。超出末页时列表为空。主机测试命令 `host mock` 也使用所传 `--pod-ip` 查询主机视图。
 
 `ml service mock SERVICE_ID` 自动查询服务名称、服务版本、所属租户，默认查询服务文档并使用其中的 JSON 请求样例执行一次测试。指定 `--request-sample-file PATH` 时使用自定义报文，不查询服务文档；因此只有使用默认样例时，服务才须已有有效请求样例。表格按主机展示主机名称、机器规格、站点、结果码、结果报文和耗时(ms)，结果报文解析为带缩进的 JSON，长内容完整换行显示。耗时使用平台返回值。
 

@@ -353,3 +353,62 @@ func TestServiceHostListPagination(t *testing.T) {
 		})
 	}
 }
+
+func TestServiceHostListPaginatesFullResponse(t *testing.T) {
+	const total = 23
+	hosts := make([]map[string]string, total)
+	for i := range hosts {
+		hosts[i] = map[string]string{"nodeName": fmt.Sprintf("pod-%02d", i+1)}
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assertBusinessHeader(t, r)
+		switch path.Base(r.URL.Path) {
+		case "check":
+			assertAccess(t, w, r, "ml service host list")
+		case "queryServiceHostList":
+			if err := json.NewEncoder(w).Encode(map[string]any{
+				"result": map[string]any{"code": 0, "count": total, "data": hosts},
+			}); err != nil {
+				t.Error(err)
+			}
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+	paths := fixtureConfig(t, t.TempDir(), server.URL, server.URL, false, "wiserec", "")
+	saveState(t, paths, server.URL)
+
+	code, table, stderr := run(t, paths, "service", "host", "list", "svc-1", "-o", "table")
+	if code != 0 || stderr != "" || !strings.Contains(table, "pod-10") || strings.Contains(table, "pod-11") {
+		t.Fatalf("table did not stop at ten hosts: code=%d stderr=%q out=%q", code, stderr, table)
+	}
+	for _, tc := range []struct {
+		name        string
+		args        []string
+		first, last int
+		count       int
+	}{
+		{"default page", []string{"-o", "json"}, 1, 10, 10},
+		{"second page", []string{"--agent", "--page", "2"}, 11, 20, 10},
+		{"custom size", []string{"-o", "json", "--page", "2", "--page-size", "20"}, 21, 23, 3},
+		{"past last page", []string{"-o", "json", "--page", "4"}, 0, 0, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := append([]string{"service", "host", "list", "svc-1"}, tc.args...)
+			code, out, stderr := run(t, paths, args...)
+			var result struct {
+				Items []map[string]string
+				Total int
+			}
+			if code != 0 || stderr != "" || json.Unmarshal([]byte(out), &result) != nil ||
+				result.Items == nil || len(result.Items) != tc.count || result.Total != total {
+				t.Fatalf("unexpected result: code=%d stderr=%q out=%q", code, stderr, out)
+			}
+			if tc.count > 0 && (result.Items[0]["nodeName"] != hosts[tc.first-1]["nodeName"] ||
+				result.Items[tc.count-1]["nodeName"] != hosts[tc.last-1]["nodeName"]) {
+				t.Fatalf("returned the wrong hosts: %v", result.Items)
+			}
+		})
+	}
+}

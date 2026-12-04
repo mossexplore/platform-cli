@@ -41,6 +41,7 @@ type catalogQuery struct {
 	optionalTotal        bool
 	preserve             bool
 	paginationFromServer bool
+	fullListFallback     bool
 	optionalCode         bool
 	columns              []recordColumn
 	fields               []recordColumn
@@ -226,6 +227,13 @@ func (q catalogQuery) render(out io.Writer, record platform.Record, raw json.Raw
 			}
 		}
 	}
+	if q.fullListFallback && total != nil {
+		var err error
+		items, err = pageCatalogItems(items, *total, page, size)
+		if err != nil {
+			return err
+		}
+	}
 	if output.IsAgent(out) {
 		mode := "paged"
 		if !q.paged {
@@ -258,6 +266,24 @@ func (q catalogQuery) render(out io.Writer, record platform.Record, raw json.Raw
 		return err
 	}
 	return nil
+}
+
+func pageCatalogItems(items []platform.Record, total, page, size int) ([]platform.Record, error) {
+	if len(items) == total && (page > 1 || len(items) > size) {
+		// Check the offset before multiplying so an arbitrarily large page is safe.
+		if page-1 > len(items)/size {
+			return items[:0], nil
+		}
+		start := (page - 1) * size
+		return items[start : start+min(size, len(items)-start)], nil
+	}
+	if len(items) <= size {
+		return items, nil
+	}
+	if page == 1 {
+		return items[:size], nil
+	}
+	return nil, errors.New("接口返回条数超出每页上限，且未返回全部匹配记录，无法确定当前页")
 }
 
 func addExactFlag(cmd *cobra.Command) {

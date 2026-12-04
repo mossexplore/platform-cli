@@ -16,7 +16,7 @@ ml service host list SERVICE_ID --pod-ip POD_IP --agent
 ml service deployment list SERVICE_ID --agent
 ```
 
-- WiseRec 和 MLOps 均可分页查询 `host list`。`--page` 从 1 开始，默认 1；`--page-size` 为 1 到 200，默认 10。`--agent` 返回 `pagination: "paged"`，可根据 `pageIndex`、`pageSize` 和 `total` 判断是否还有下一页。`nodeName` 为 Pod 名称，`nodeHost` 为 Pod IP。
+- WiseRec 和 MLOps 均可分页查询 `host list`。`--page` 从 1 开始，默认 1；`--page-size` 为 1 到 200，默认 10。`--agent` 返回 `pagination: "paged"`，`returnedCount` 为本页返回条数，可根据 `pageIndex`、`pageSize` 和 `total` 判断是否还有下一页。`nodeName` 为 Pod 名称，`nodeHost` 为 Pod IP。
 - `deployment list` 仅返回首页 10 条。
 - `--pod-ip` 仅传 IP（不带端口），空值会报错。
 
