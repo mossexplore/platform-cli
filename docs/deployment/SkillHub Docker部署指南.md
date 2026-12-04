@@ -268,12 +268,13 @@ docker run --rm ghcr.io/iflytek/skillhub-web:latest \
 
 ## 7. 前端界面定制（零构建 `sub_filter` 方案，适配 `/skillhub` 子路径）
 
-不修改源码、不重新编译镜像，通过向 `skillhub-web` 容器挂载外置脚本和模板，实现以下 6 项界面定制：
+不修改源码、不重新编译镜像，通过向 `skillhub-web` 容器挂载外置脚本和模板，实现以下 7 项界面定制：
 - 隐藏「技能市场」搜索框下方的整行 **“来源”** 筛选栏（去除 GitHub 同步来源筛选）；
 - 隐藏顶部导航栏中的 **“开源技能”** 入口；
 - 隐藏管理后台侧边栏中的 **`github-sync`** 菜单链接；
 - 隐藏标签下方原生的 **“已选命名空间清除按钮”**（避免与自定义命名空间栏重复）；
-- 在「标签」正上方独立一行新增 **“命名空间”** 横向筛选栏（支持未登录访问，按自定义显示名称展示），并展开显示 **全部标签**（不再折叠进“更多标签”）；
+- 去除搜索框 `placeholder` 中的 **“或@命名空间”** 提示文案；
+- 在「标签」正上方独立一行新增 **“命名空间”** 横向筛选栏（支持未登录访问、无刷新 SPA 切换，按自定义显示名称展示），并展开显示 **全部标签**（不再折叠进“更多标签”）；
 - 将技能卡片右上角的 `@<slug>` 替换为对应命名空间的 **显示名称**（自动跳过 `<code>`/`<pre>`，不影响 CLI 安装命令）。
 
 ### 7.1 创建外置定制脚本 `/opt/skillhub/custom-hide.js`
@@ -558,10 +559,21 @@ cat > /opt/skillhub/custom-hide.js <<'EOF'
       el.style.display = "none";
     });
 
-    // (5) 渲染“命名空间”栏 + 展开全部“标签”栏
+    // (5) 去除搜索框 placeholder 中的“或@命名空间”
+    document.querySelectorAll("input[placeholder]").forEach(function (input) {
+      var ph = input.getAttribute("placeholder") || "";
+      var nextPh = ph
+        .replace(/[，,、\s]*或\s*@?命名空间/g, "")
+        .replace(/[，,、\s]*or\s+@?namespace/gi, "");
+      if (nextPh !== ph) {
+        input.setAttribute("placeholder", nextPh);
+      }
+    });
+
+    // (6) 渲染“命名空间”栏 + 展开全部“标签”栏
     renderFilterBars();
 
-    // (6) 将卡片右上角的 @slug 替换为对应“显示名称”
+    // (7) 将卡片右上角的 @slug 替换为对应“显示名称”
     replaceNamespaceBadges();
   }
 
