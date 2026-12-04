@@ -259,7 +259,16 @@ func TestServiceLogsRemovedAndTreeUpdated(t *testing.T) {
 	}
 
 	paths := fixtureConfig(t, t.TempDir(), "https://preview.example.test", "", false, "wiserec", "")
-	code, _, stderr := run(t, paths, "service", "logs", "svc-1")
+	code, help, stderr := run(t, paths, "service", "host", "list", "--help")
+	if code != 0 || stderr != "" {
+		t.Fatalf("host list help failed: code=%d stderr=%q", code, stderr)
+	}
+	for _, want := range []string{"--status", "空字符串（全部，默认）", "0（正常）", "1（异常）", "2（未发布）", "3（已卸载）", "4（不存在）", "--cluster-name"} {
+		if !strings.Contains(help, want) {
+			t.Errorf("host list help missing %q:\n%s", want, help)
+		}
+	}
+	code, _, stderr = run(t, paths, "service", "logs", "svc-1")
 	if code == 0 || !strings.Contains(stderr, `unknown command "logs"`) {
 		t.Fatalf("expected ml service logs to be removed: code=%d stderr=%q", code, stderr)
 	}
@@ -301,16 +310,28 @@ func TestServiceHostListHidesDeployIDInTableAndKeepsInJSON(t *testing.T) {
 
 func TestServiceHostListPagination(t *testing.T) {
 	for _, tc := range []struct {
-		name       string
-		args       []string
-		page, size int
-		hostIP     string
+		name                    string
+		args                    []string
+		page, size              int
+		hostIP, status, cluster string
+		wantError               string
 	}{
 		{name: "defaults", page: 1, size: 10},
-		{name: "maximum size with filter", args: []string{"--page", "2", "--page-size", "200", "--pod-ip", "10.0.0.1"}, page: 2, size: 200, hostIP: "10.0.0.1"},
-		{name: "zero page", args: []string{"--page", "0"}},
-		{name: "zero size", args: []string{"--page-size", "0"}},
-		{name: "size above maximum", args: []string{"--page-size", "201"}},
+		{
+			name: "maximum size with combined filters",
+			args: []string{"--page", "2", "--page-size", "200", "--pod-ip", "10.0.0.1", "--status", "正常", "--cluster-name", " cluster-a "},
+			page: 2, size: 200, hostIP: "10.0.0.1", status: "0", cluster: "cluster-a",
+		},
+		{name: "abnormal code", args: []string{"--status", "1"}, page: 1, size: 10, status: "1"},
+		{name: "unpublished", args: []string{"--status", "未发布"}, page: 1, size: 10, status: "2"},
+		{name: "uninstalled", args: []string{"--status", "已卸载"}, page: 1, size: 10, status: "3"},
+		{name: "missing", args: []string{"--status", "不存在"}, page: 1, size: 10, status: "4"},
+		{name: "all statuses", args: []string{"--status", "全部"}, page: 1, size: 10},
+		{name: "explicit empty status and cluster", args: []string{"--status=", "--cluster-name="}, page: 1, size: 10},
+		{name: "unknown status", args: []string{"--status", "5"}, wantError: "--status 不支持"},
+		{name: "zero page", args: []string{"--page", "0"}, wantError: "page 或 page-size 超出有效范围"},
+		{name: "zero size", args: []string{"--page-size", "0"}, wantError: "page 或 page-size 超出有效范围"},
+		{name: "size above maximum", args: []string{"--page-size", "201"}, wantError: "page 或 page-size 超出有效范围"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var hostCalls atomic.Int32
@@ -323,6 +344,7 @@ func TestServiceHostListPagination(t *testing.T) {
 					hostCalls.Add(1)
 					body := readRequest(t, r)
 					if body["pageIndex"] != float64(tc.page) || body["pageSize"] != float64(tc.size) ||
+						body["status"] != tc.status || body["clusterName"] != tc.cluster ||
 						body["hostIp"] != tc.hostIP || body["serviceId"] != "svc-1" || body["businessId"] != "business-real" {
 						t.Errorf("unexpected host list request: %v", body)
 					}
@@ -337,9 +359,9 @@ func TestServiceHostListPagination(t *testing.T) {
 
 			args := append([]string{"service", "host", "list", "svc-1", "-o", "json"}, tc.args...)
 			code, out, stderr := run(t, paths, args...)
-			if tc.page == 0 {
-				if code != 2 || !strings.Contains(stderr, "page 或 page-size 超出有效范围") || hostCalls.Load() != 0 {
-					t.Fatalf("expected pagination error before host query: code=%d calls=%d stderr=%q", code, hostCalls.Load(), stderr)
+			if tc.wantError != "" {
+				if code != 2 || !strings.Contains(stderr, tc.wantError) || hostCalls.Load() != 0 {
+					t.Fatalf("expected usage error before host query: code=%d calls=%d stderr=%q", code, hostCalls.Load(), stderr)
 				}
 				return
 			}

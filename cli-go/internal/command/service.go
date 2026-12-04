@@ -11,6 +11,15 @@ import (
 	"github.com/spf13/cobra"
 )
 
+var serviceHostStatusFilters = filterOptions{
+	{Input: "", APICode: "", Label: "全部", Aliases: []string{"全部"}},
+	{Input: "0", APICode: "0", Label: "正常", Aliases: []string{"正常"}},
+	{Input: "1", APICode: "1", Label: "异常", Aliases: []string{"异常"}},
+	{Input: "2", APICode: "2", Label: "未发布", Aliases: []string{"未发布"}},
+	{Input: "3", APICode: "3", Label: "已卸载", Aliases: []string{"已卸载"}},
+	{Input: "4", APICode: "4", Label: "不存在", Aliases: []string{"不存在"}},
+}
+
 func newService(options Options, load loadConfig) *cobra.Command {
 	group := &cobra.Command{
 		Use: "service", Short: "服务查询、模拟调用与主机诊断",
@@ -55,12 +64,19 @@ func newService(options Options, load loadConfig) *cobra.Command {
 	hostList := catalogQuery{route: prefix + "rtcContainer/queryServiceHostList", command: "list SERVICE_ID", summary: "分页查询指定服务的主机视图", args: 1, paged: true, maxPage: 200,
 		fullListFallback: true,
 		strings:          []string{"pod-ip"}, assign: map[string]string{"pod-ip": "hostIp"},
-		fixed: map[string]any{"status": "", "clusterName": "", "preheatStatus": "ALL", "quotaType": nil},
+		fixed: map[string]any{"preheatStatus": "ALL", "quotaType": nil},
 		body: func(body map[string]any, cmd *cobra.Command, args []string, api *platform.API) (any, error) {
 			ip := strings.TrimSpace(body["hostIp"].(string))
 			if ip == "" && cmd.Flags().Changed("pod-ip") {
 				return nil, usageError{errors.New("Pod IP 不能为空")}
 			}
+			status, _ := cmd.Flags().GetString("status")
+			filter, ok := serviceHostStatusFilters.find(strings.TrimSpace(status))
+			if !ok {
+				return nil, usageError{fmt.Errorf("--status 不支持 %q，请运行 ml service host list --help 查看可选值", status)}
+			}
+			cluster, _ := cmd.Flags().GetString("cluster-name")
+			body["status"], body["clusterName"] = filter.APICode, strings.TrimSpace(cluster)
 			body["serviceId"], body["businessId"], body["hostIp"] = args[0], api.BusinessID(), ip
 			return body, nil
 		}, items: "data", total: "count", totalJSON: "total", empty: "暂无服务主机记录", value: serviceValue,
@@ -75,7 +91,18 @@ func newService(options Options, load loadConfig) *cobra.Command {
 		columns: []recordColumn{{"blockId", "blockId"}, {"区域", "region"}, {"站点", "domain"}, {"集群名称", "clusterName"},
 			{"镜像", "image"}, {"规格", "resourceSpec"}, {"推理框架", "framework"}, {"yaml模板", "yamlId"}, {"创建时间", "createTime"}, {"更新时间", "updateTime"}},
 	}
-	host.AddCommand(hostList.build(options, load), newServiceMock(options, load, true), newServiceLogs(options, load), newServiceHostPodEvent(options, load), newServiceHostLogStdout(options, load))
+	hostListCommand := hostList.build(options, load)
+	statusValues := make([]string, 0, len(serviceHostStatusFilters))
+	for _, filter := range serviceHostStatusFilters {
+		if filter.Input == "" {
+			statusValues = append(statusValues, "空字符串（"+filter.Label+"，默认）")
+			continue
+		}
+		statusValues = append(statusValues, filter.Input+"（"+filter.Label+"）")
+	}
+	hostListCommand.Flags().String("status", "", "按状态筛选，接受代码或中文名称\n"+strings.Join(statusValues, " "))
+	hostListCommand.Flags().String("cluster-name", "", "按集群名称筛选，默认为全部集群")
+	host.AddCommand(hostListCommand, newServiceMock(options, load, true), newServiceLogs(options, load), newServiceHostPodEvent(options, load), newServiceHostLogStdout(options, load))
 	deploy.AddCommand(deployList.build(options, load))
 	group.AddCommand(list, host, deploy, newServiceMock(options, load, false))
 	return group

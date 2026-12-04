@@ -66,6 +66,7 @@ ml train history list TASK_ID --agent                    # 执行记录：历史
 ml model list --name NAME --exact --agent
 ml service list --name NAME --exact --agent
 ml service host list SERVICE_ID --page 1 --page-size 10 --agent
+ml service host list SERVICE_ID --status 正常 --cluster-name CLUSTER_NAME --agent
 ml dataset list --name NAME --exact --agent
 ml feature-task list --name NAME --exact --agent
 ml webstudio list --status online --agent
