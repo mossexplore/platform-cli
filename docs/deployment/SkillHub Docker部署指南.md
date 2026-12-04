@@ -268,14 +268,15 @@ docker run --rm ghcr.io/iflytek/skillhub-web:latest \
 
 ## 7. 前端界面定制（零构建 `sub_filter` 方案，适配 `/skillhub` 子路径）
 
-不修改源码、不重新编译镜像，通过向 `skillhub-web` 容器挂载外置脚本和模板，实现以下 7 项界面定制：
+不修改源码、不重新编译镜像，通过向 `skillhub-web` 容器挂载外置脚本和模板，实现以下 8 项界面定制：
 - 隐藏「技能市场」搜索框下方的整行 **“来源”** 筛选栏（去除 GitHub 同步来源筛选）；
 - 隐藏顶部导航栏中的 **“开源技能”** 入口；
 - 隐藏管理后台侧边栏中的 **`github-sync`** 菜单链接；
 - 隐藏标签下方原生的 **“已选命名空间清除按钮”**（避免与自定义命名空间栏重复）；
 - 去除搜索框 `placeholder` 中的 **“或@命名空间”** 提示文案；
 - 在「标签」正上方独立一行新增 **“命名空间”** 横向筛选栏（支持未登录访问、无刷新 SPA 切换，按自定义显示名称展示），并展开显示 **全部标签**（不再折叠进“更多标签”）；
-- 将技能卡片右上角的 `@<slug>` 替换为对应命名空间的 **显示名称**（自动跳过 `<code>`/`<pre>`，不影响 CLI 安装命令）。
+- 将技能卡片右上角的 `@<slug>` 替换为对应命名空间的 **显示名称**（自动跳过 `<code>`/`<pre>`，不影响 CLI 安装命令）；
+- 将「技能市场」每个卡片底部一栏改为 **左=作者（`ownerDisplayName`）、右=更新时间**（与「最新发布」卡片底部样式一致，零额外接口请求）。
 
 ### 7.1 创建外置定制脚本 `/opt/skillhub/custom-hide.js`
 
@@ -302,8 +303,59 @@ cat > /opt/skillhub/custom-hide.js <<'EOF'
     }
   });
 
+  var SKILL_OWNER_MAP = {};
+  var SKILL_OWNER_BY_NAME = {};
   var labelCache = null;
   var labelLoading = false;
+
+  function collectSkillOwners(payload) {
+    if (!payload) return;
+    var list = null;
+    if (Array.isArray(payload)) {
+      list = payload;
+    } else if (Array.isArray(payload.items)) {
+      list = payload.items;
+    } else if (payload.data && Array.isArray(payload.data.items)) {
+      list = payload.data.items;
+    } else if (Array.isArray(payload.data)) {
+      list = payload.data;
+    }
+    if (!list) return;
+    var updated = false;
+    list.forEach(function (item) {
+      if (!item || !item.ownerDisplayName) return;
+      var dn = (item.displayName || item.name || "").trim();
+      var ns = (item.namespace || "").replace(/^@/, "").toLowerCase();
+      if (ns && dn) {
+        SKILL_OWNER_MAP[ns + "::" + dn] = item.ownerDisplayName;
+        updated = true;
+      }
+      if (dn) {
+        SKILL_OWNER_BY_NAME[dn] = item.ownerDisplayName;
+        updated = true;
+      }
+    });
+    if (updated) {
+      setTimeout(applyCustomizations, 0);
+    }
+  }
+
+  // 拦截 fetch 捕获技能列表响应中的 ownerDisplayName（零额外请求）
+  if (typeof window.fetch === "function" && !window.__shFetchWrapped) {
+    window.__shFetchWrapped = true;
+    var origFetch = window.fetch.bind(window);
+    window.fetch = function (input, init) {
+      var urlStr = typeof input === "string" ? input : (input && input.url ? input.url : "");
+      return origFetch(input, init).then(function (resp) {
+        if (urlStr && (urlStr.indexOf("/skills") !== -1 || urlStr.indexOf("/stars") !== -1)) {
+          try {
+            resp.clone().json().then(collectSkillOwners).catch(function () {});
+          } catch (e) {}
+        }
+        return resp;
+      });
+    };
+  }
 
   function fetchAllLabels(cb) {
     if (labelCache !== null) return cb(labelCache);
@@ -518,6 +570,65 @@ cat > /opt/skillhub/custom-hide.js <<'EOF'
     });
   }
 
+  // 将“技能市场”卡片底部改为：左=作者(ownerDisplayName)，右=更新时间（与“最新发布”一致）
+  function updateMarketCardFooters() {
+    if (window.location.pathname.indexOf("/search") === -1) return;
+
+    document.querySelectorAll('[role="link"]').forEach(function (card) {
+      var h3 = card.querySelector("h3");
+      if (!h3) return;
+
+      var footer = card.querySelector(".border-t");
+      if (!footer) return;
+
+      // 1. 隐藏原右下角的来源标签（如“平台技能”/“GitHub 同步”）
+      Array.prototype.slice.call(footer.children).forEach(function (child) {
+        if (child.classList.contains("sh-card-owner") || child.classList.contains("sh-card-time")) return;
+        if (child.classList.contains("ml-auto")) {
+          child.style.display = "none";
+        } else {
+          // 原左侧时间节点移到右侧
+          child.classList.add("sh-card-time");
+          child.style.marginLeft = "auto";
+          child.style.flexShrink = "0";
+          child.style.whiteSpace = "nowrap";
+        }
+      });
+
+      // 2. 匹配 ownerDisplayName 并插到左侧
+      var displayName = (h3.getAttribute("title") || h3.textContent || "").trim();
+      var nsEl = card.querySelector('[title^="@"]');
+      var ns = nsEl ? (nsEl.getAttribute("title") || "").replace(/^@/, "").toLowerCase() : "";
+      var owner = (ns && SKILL_OWNER_MAP[ns + "::" + displayName]) || SKILL_OWNER_BY_NAME[displayName] || "";
+      if (!owner) return;
+
+      var existingOwner = footer.querySelector(".sh-card-owner");
+      if (existingOwner) {
+        var nameSpan = existingOwner.querySelector(".sh-card-owner-name");
+        if (nameSpan && nameSpan.textContent !== owner) {
+          nameSpan.textContent = owner;
+          existingOwner.title = owner;
+        }
+        return;
+      }
+
+      var ownerEl = document.createElement("span");
+      ownerEl.className = "sh-card-owner";
+      ownerEl.title = owner;
+      ownerEl.style.display = "flex";
+      ownerEl.style.minWidth = "0";
+      ownerEl.style.flex = "1";
+      ownerEl.style.alignItems = "center";
+      ownerEl.style.gap = "4px";
+      ownerEl.innerHTML =
+        '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:12px;flex-shrink:0;"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>' +
+        '<span class="sh-card-owner-name" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>';
+      ownerEl.querySelector(".sh-card-owner-name").textContent = owner;
+
+      footer.insertBefore(ownerEl, footer.firstChild);
+    });
+  }
+
   function applyCustomizations() {
     // (1) 隐藏技能市场搜索框下的整行“来源”筛选栏
     document.querySelectorAll("span, div, label, p").forEach(function (el) {
@@ -575,6 +686,9 @@ cat > /opt/skillhub/custom-hide.js <<'EOF'
 
     // (7) 将卡片右上角的 @slug 替换为对应“显示名称”
     replaceNamespaceBadges();
+
+    // (8) 市场卡片底部改为：左=作者(ownerDisplayName)，右=时间
+    updateMarketCardFooters();
   }
 
   new MutationObserver(applyCustomizations).observe(document.documentElement, {
