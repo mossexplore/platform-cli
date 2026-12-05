@@ -19,11 +19,23 @@ var trainDependencyColumns = []recordColumn{
 	{"DataOps子数据域名称", "service"}, {"子数据域ID", "subDataZoneId"},
 }
 
-var trainDependencyTaskClasses = EnumSpec{
-	{Code: "0", Label: "任务"},
-	{Code: "1", Label: "任务组"},
-	{Code: "2", Label: "DataOps任务"},
-	{Code: "3", Label: "数据类型"},
+var trainDependencyEnums = map[string]EnumSpec{
+	"depTaskClass": {
+		{Code: "0", Label: "任务"},
+		{Code: "1", Label: "任务组"},
+		{Code: "2", Label: "DataOps任务"},
+		{Code: "3", Label: "数据类型"},
+	},
+	"depPeriodType": {
+		{Code: "0", Label: "普通依赖"},
+		{Code: "1", Label: "全周期依赖"},
+		{Code: "2", Label: "T-N依赖"},
+		{Code: "3", Label: "T+N依赖"},
+	},
+	"depIgnoreFailures": {
+		{Code: "false", Label: "不忽略错误"},
+		{Code: "true", Label: "忽略错误"},
+	},
 }
 
 func newTrainDependency(options Options, load loadConfig) *cobra.Command {
@@ -62,8 +74,10 @@ func newTrainDependency(options Options, load loadConfig) *cobra.Command {
 			out := cmd.OutOrStdout()
 			if output.IsAgent(out) {
 				fields := agentFields(trainDependencyColumns, nil)
-				fields["depTaskClass"] = trainDependencyTaskClasses.FieldDesc(fields["depTaskClass"])
 				rows := agentRows(items, trainDependencyColumns)
+				for key, spec := range trainDependencyEnums {
+					spec.describeField(fields, rows, key)
+				}
 				return output.JSON(out, output.AgentList(rows, fields, "fixedFirstPage", 1, trainDependencyPageSize, total))
 			}
 			if format == "json" {
@@ -87,16 +101,8 @@ func newTrainDependency(options Options, load loadConfig) *cobra.Command {
 
 func trainDependencyValue(item platform.Record, key string) string {
 	value := fieldText(item[key])
-	switch key {
-	case "depTaskClass":
-		return trainDependencyTaskClasses.Label(value)
-	case "depIgnoreFailures":
-		switch value {
-		case "true":
-			return "是"
-		case "false":
-			return "否"
-		}
+	if spec, ok := trainDependencyEnums[key]; ok {
+		return spec.Label(value)
 	}
 	return value
 }

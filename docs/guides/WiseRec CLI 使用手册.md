@@ -709,7 +709,7 @@ WiseRec 和 MLOps 均可跨租户查询训练任务，表格追加业务编码�
 
 环境的 `platform_type` 支持 `wiserec` 和 `mlops`，未配置时默认 `wiserec`。两种环境均支持本章所有训练命令。先登录并选择业务，再执行训练命令。两种环境均按 `auth.auto_ping` 配置自动保活，也可用 `ml auth ping` 管理。
 
-`dependency up` 查询上游依赖，`dependency down` 查询下游任务。用 `train list` 获取当前业务中的任务 ID。表格显示返回条数和总数，任务 ID 与子数据域 ID 单行完整显示，空值显示 `-`。任务类型显示为任务、任务组、DataOps任务或数据类型，依赖类型显示接口原值。`-o json` 保留完整响应，`--agent` 提供当页记录和任务类型映射。
+`dependency up` 查询上游依赖，`dependency down` 查询下游任务。用 `train list` 获取当前业务中的任务 ID。表格显示返回条数和总数，两个 ID 列单行完整显示，空值显示 `-`。依赖类型按 `0` 至 `3` 依次显示普通依赖、全周期依赖、T-N依赖和 T+N依赖。「是否忽略错误」将 `false` 显示为“不忽略错误”，将 `true` 显示为“忽略错误”。`-o json` 保留完整响应，`--agent` 保留当页原值并在 `fields` 提供文案映射。
 
 `list` 的 `--name` 默认按名称模糊查询，配合 `--exact` 可精确查询（仍兼容传入 `'名称,名称'`）；`--page` 默认 1，`--page-size` 默认 10，MLOps 每页最多 200 条。查询成功且总数为 0 时，表格提示“暂无训练任务”，JSON 返回 `count: 0` 和 `items: []`。列表时间按北京时间展示，大小从字节转换为 B、K、M、G，JSON 保留原始数值和额外字段。
 

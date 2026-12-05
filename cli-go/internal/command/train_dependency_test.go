@@ -25,7 +25,8 @@ func TestTrainDependencyQuery(t *testing.T) {
 			const fixture = `{"version":"1.0","meta":{"uuid":"trace"},"result":{"code":0,"totalCount":1001,"dependencies":[` +
 				`{"depTaskId":"` + dependencyID + `","depTaskClass":2,"depTaskName":"ABTEST_FAKE_DATA6","depPeriodType":0,` +
 				`"depPeriodStepLen":1,"depIgnoreFailures":false,"service":null,"subDataZoneId":"` + zoneID + `","extra":"preserved"},` +
-				`{"depTaskClass":"1","depPeriodStepLen":0,"depIgnoreFailures":true},{"depTaskClass":0},{"depTaskClass":3},{"depTaskClass":8}]}}`
+				`{"depTaskClass":"1","depPeriodType":"1","depPeriodStepLen":0,"depIgnoreFailures":true},` +
+				`{"depTaskClass":0,"depPeriodType":2},{"depTaskClass":3,"depPeriodType":3},{"depTaskClass":8,"depPeriodType":99,"depIgnoreFailures":null}]}}`
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				assertBusinessHeader(t, r)
 				switch r.URL.Path {
@@ -62,7 +63,9 @@ func TestTrainDependencyQuery(t *testing.T) {
 			if code != 0 || stderr != "" {
 				t.Fatalf("table failed: %d %q %q", code, out, stderr)
 			}
-			for _, want := range []string{"│ " + dependencyID + strings.Repeat(" ", 37-len(dependencyID)) + "│", zoneID, "│ DataOps ", "任务组", "数据类型", "│ 8 ", "│ 否 ", "│ 是 ", "已返回 5 条，共 1001 条"} {
+			for _, want := range []string{"│ " + dependencyID + strings.Repeat(" ", 37-len(dependencyID)) + "│", zoneID,
+				"│ DataOps ", "任务组", "数据类型", "│ 8 ", "普通依赖", "全周期依", "T-N依赖", "T+N依赖", "│ 99 ",
+				"│ 不忽略错误 ", "│ 忽略错误 ", "已返回 5 条，共 1001 条"} {
 				if !strings.Contains(out, want) {
 					t.Errorf("table missing %q:\n%s", want, out)
 				}
@@ -74,14 +77,16 @@ func TestTrainDependencyQuery(t *testing.T) {
 					t.Fatalf("%v failed: %d %q %q", flags, code, out, stderr)
 				}
 				if flags[0] == "-o" {
-					if result["version"] != "1.0" || !strings.Contains(out, `"extra": "preserved"`) || !strings.Contains(out, `"service": null`) {
+					if result["version"] != "1.0" || !strings.Contains(out, `"extra": "preserved"`) || !strings.Contains(out, `"service": null`) ||
+						!strings.Contains(out, `"depPeriodType": 0`) || !strings.Contains(out, `"depIgnoreFailures": false`) {
 						t.Fatalf("JSON lost response fields: %s", out)
 					}
 					continue
 				}
 				if result["pagination"] != "fixedFirstPage" || result["pageIndex"] != float64(1) || result["pageSize"] != float64(1000) ||
 					result["total"] != float64(1001) || result["returnedCount"] != float64(5) ||
-					!strings.Contains(out, "2=DataOps任务") || !strings.Contains(out, `"depIgnoreFailures":false`) {
+					!strings.Contains(out, "2=DataOps任务") || !strings.Contains(out, "1=全周期依赖") || !strings.Contains(out, "true=忽略错误") ||
+					!strings.Contains(out, `"depPeriodType":0`) || !strings.Contains(out, `"depIgnoreFailures":false`) {
 					t.Fatalf("unexpected agent result: %s", out)
 				}
 			}
