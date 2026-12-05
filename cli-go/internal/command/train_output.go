@@ -136,6 +136,20 @@ func trainValue(record platform.Record, key string) string {
 }
 
 func renderRecordTable(out io.Writer, columns []recordColumn, records []platform.Record, value func(platform.Record, string) string, enumColors ...map[string]EnumSpec) error {
+	headers, rows := recordTableRows(columns, records, value)
+	if len(enumColors) > 0 && len(enumColors[0]) > 0 {
+		return output.ColoredTable(out, headers, rows, func(row, column int) string {
+			key := columns[column].key
+			if spec, ok := enumColors[0][key]; ok {
+				return spec.Color(fieldText(records[row][key]))
+			}
+			return ""
+		})
+	}
+	return output.Table(out, headers, rows)
+}
+
+func recordTableRows(columns []recordColumn, records []platform.Record, value func(platform.Record, string) string) ([]string, [][]string) {
 	headers := make([]string, 0, len(columns))
 	for _, column := range columns {
 		headers = append(headers, column.title)
@@ -148,16 +162,7 @@ func renderRecordTable(out io.Writer, columns []recordColumn, records []platform
 		}
 		rows = append(rows, row)
 	}
-	if len(enumColors) > 0 && len(enumColors[0]) > 0 {
-		return output.ColoredTable(out, headers, rows, func(row, column int) string {
-			key := columns[column].key
-			if spec, ok := enumColors[0][key]; ok {
-				return spec.Color(fieldText(records[row][key]))
-			}
-			return ""
-		})
-	}
-	return output.Table(out, headers, rows)
+	return headers, rows
 }
 
 func renderTrainHistoryLogRoles(out io.Writer, roles []platform.Record) error {

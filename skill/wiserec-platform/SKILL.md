@@ -59,10 +59,12 @@ ml login --agent
 ml business list --agent
 ml business TENANT_ID --agent
 
-# 高频只读查询（列表支持 --page N --page-size N）
+# 高频只读查询
 ml train list --name NAME --exact --agent
 ml train instance list TASK_ID --agent                   # 执行实例：当前运行中/排队中的作业
 ml train history list TASK_ID --agent                    # 执行记录：历史已执行作业（默认仅最新实例；查全部加 --latest-flag all）
+ml train dependency up TASK_ID --agent
+ml train dependency down TASK_ID --agent
 ml model list --name NAME --exact --agent
 ml service list --name NAME --exact --agent
 ml service host list SERVICE_ID --page 1 --page-size 10 --agent
@@ -84,7 +86,7 @@ ml train logs download TASK_ID JOB_ID --directory 'D:\logs' --agent
 | 全部命令参数签名、确认提示与副作用速查 | [commands.md](references/commands.md) |
 | 登录细节、会话隔离、业务切换、Windows PowerShell 引号 | [session.md](references/session.md) |
 | 报错分类、环境禁用排查、CA 证书、Harness 保活异常 | [troubleshooting.md](references/troubleshooting.md) |
-| 训练任务与日志下载、样本任务、离线实验、算法仓、训练看板 | [training.md](references/training.md) |
+| 训练任务、依赖查询、日志下载、样本任务、离线实验、算法仓、训练看板 | [training.md](references/training.md) |
 | 模型查询与溯源、资源/部署模板、模型部署、组件包查询与导入 | [deployment.md](references/deployment.md) |
 | 服务与主机查询、mock 测试、Pod 事件、标准输出与业务日志检索 | [services.md](references/services.md) |
 | 数据集文件、特征任务详情与日志、特征集导出、质量监控 | [data.md](references/data.md) |

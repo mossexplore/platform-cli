@@ -75,6 +75,9 @@ ml                                              WiseRec 命令行工具
 ├── train                                       训练任务
 │   ├── list                                    查看任务列表
 │   ├── detail                                  查询训练任务详情
+│   ├── dependency                              训练任务依赖查询
+│   │   ├── up                                  查询训练任务的上游依赖
+│   │   └── down                                查询训练任务的下游任务
 │   ├── logs                                    训练日志查询与下载
 │   │   └── download                            按作业状态下载训练日志
 │   ├── instance                                执行实例
@@ -663,6 +666,8 @@ ml offline experiment clone PROJECT_ID --name 训练副本
 ```text
 ml train list [--all-business] [OPTIONS]
 ml train detail TASK_ID [--output table|json]
+ml train dependency up TASK_ID [-o table|json]
+ml train dependency down TASK_ID [-o table|json]
 ml train instance list TASK_ID [--page PAGE] [--page-size PAGE_SIZE] [-o table|json]
 ml train history list TASK_ID [--latest-flag true|all] [--status STATUS]... [--sort-field FIELD] [--sort-order ascend|descend] [--page PAGE] [--page-size PAGE_SIZE] [-o table|json]
 ml train history detail TASK_ID JOB_ID [-o table|json]
@@ -683,6 +688,7 @@ ml train config update TASK_ID --customize-config VALUE
 | --- | --- |
 | `list` | `--name`、`--page`、`--page-size`、`--output` / `-o` |
 | `detail` | 必填 `TASK_ID`；可选 `--output` / `-o` |
+| `dependency up`、`dependency down` | 必填训练任务 ID `TASK_ID`。可选 `--output` / `-o` 或 `--agent`。固定查询第 1 页，每页 1000 条 |
 | `instance list`、`history list` | 必填 `TASK_ID`；`--page` 默认 1，`--page-size` 默认 10，可设为 1 至 200；可选 `--output` / `-o` |
 | `history list` | `--latest-flag true` 仅查看最新实例（默认），`--latest-flag all` 同时查看历史实例；`--status` 可重复指定 `COMPLETED`（执行完成）、`FAILED`（执行失败）、`TIMEOUT`（超时）、`CANCELED`（取消），不传则查全部状态；`--sort-field` 支持 `fileSize`（大小）、`checkTime`（检查时间）、`statusTime`（结束时间），以及非周期任务的 `createTime`（开始时间，默认）或周期任务的 `periodDate`（周期日期，默认）；`--sort-order` 支持 `ascend` / `descend`（默认 `descend`） |
 | `history detail` | 必填 `TASK_ID`、`JOB_ID`；可选 `--output` / `-o` |
@@ -702,6 +708,8 @@ Go CLI 的训练任务列表支持 `--all-business` / `-A`，默认查询当前�
 WiseRec 和 MLOps 均可跨租户查询训练任务，表格追加业务编码。
 
 环境的 `platform_type` 支持 `wiserec` 和 `mlops`，未配置时默认 `wiserec`。两种环境均支持本章所有训练命令。先登录并选择业务，再执行训练命令。两种环境均按 `auth.auto_ping` 配置自动保活，也可用 `ml auth ping` 管理。
+
+`dependency up` 查询上游依赖，`dependency down` 查询下游任务。用 `train list` 获取当前业务中的任务 ID。表格显示返回条数和总数，任务 ID 与子数据域 ID 单行完整显示，空值显示 `-`。任务类型显示为任务、任务组、DataOps任务或数据类型，依赖类型显示接口原值。`-o json` 保留完整响应，`--agent` 提供当页记录和任务类型映射。
 
 `list` 的 `--name` 默认按名称模糊查询，配合 `--exact` 可精确查询（仍兼容传入 `'名称,名称'`）；`--page` 默认 1，`--page-size` 默认 10，MLOps 每页最多 200 条。查询成功且总数为 0 时，表格提示“暂无训练任务”，JSON 返回 `count: 0` 和 `items: []`。列表时间按北京时间展示，大小从字节转换为 B、K、M、G，JSON 保留原始数值和额外字段。
 
@@ -751,6 +759,8 @@ ml train list --name demo
 ml train detail TASK_ID
 ml train detail TASK_ID -o json
 ml train instance list TASK_ID --page 2 --page-size 20
+ml train dependency up TASK_ID
+ml train dependency down TASK_ID --agent
 ml train history list TASK_ID --page 2 --page-size 20
 ml train history list TASK_ID --latest-flag all -o json
 ml train history list TASK_ID --sort-field fileSize --sort-order ascend --status COMPLETED --status FAILED --status TIMEOUT --status CANCELED

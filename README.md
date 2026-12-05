@@ -19,6 +19,7 @@
 ## 核心特性
 
 - **全流程平台 CLI（`ml`）**：覆盖环境与租户切换、算法创建/克隆、单机与分布式训练、执行实例与角色日志归档下载、数据集管理、模型评估、推理服务部署、容器监控及交互式 Jupyter 会话管理。
+- **训练任务依赖查询**通过 `ml train dependency up TASK_ID` 查看上游依赖，通过 `ml train dependency down TASK_ID` 查看下游任务。[源码变更说明](docs/releases/CLI_GO_UNRELEASED.md)
 - **集中式权限治理（`access-service`，可选）**：提供基于 FastAPI + MySQL 的独立权限管理服务，支持人员/环境授权、到期控制、多环境版本准入策略、环境禁用命令清单（如禁止特定子命令组）与调用审计看板。
 - **AI Agent 技能集成（`agent-service`，可选）**：支持 OpenCode 等 AI Agent 调用 `ml` 命令完成平台操作，并提供 `mlops-agent` CLI 与统一管理流程。
 - **权限通知助手（`permission-notifier`，可选）**：面向管理员的桌面通知服务与审批提醒客户端。

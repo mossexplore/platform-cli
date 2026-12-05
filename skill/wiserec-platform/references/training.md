@@ -15,12 +15,19 @@
 ```powershell
 ml train list --name NAME --exact --agent
 ml train detail TASK_ID --agent
+ml train dependency up TASK_ID --agent
+ml train dependency down TASK_ID --agent
 ml train instance list TASK_ID --page 1 --page-size 20 --agent
 ml train history list TASK_ID --page 1 --page-size 20 --agent
 ml train history list TASK_ID --sort-field fileSize --sort-order ascend --status COMPLETED --status FAILED --agent
 ml train logs download TASK_ID JOB_ID --directory 'D:\logs' --agent
 ml train logs download TASK_ID JOB_ID --role-job-id ROLE_JOB_ID --type plog --directory 'D:\logs' --agent
 ```
+
+### 训练任务依赖查询
+
+- 先登录当前环境并选择业务，通过 `ml train list` 查询训练任务 ID。`up` 查询上游依赖，`down` 查询下游任务。每次只读查询首页，按每页 1000 条请求。
+- `--agent` 通过 `returnedCount` 和 `total` 分别报告当页条数和匹配总数。`fields.depTaskClass` 说明任务类型代码，`depPeriodType` 保留接口原值。表格中的任务 ID 和子数据域 ID 单行完整显示。需要响应中的其他字段时使用 `-o json`。
 
 ### 训练日志统一下载
 

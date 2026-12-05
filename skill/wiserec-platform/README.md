@@ -61,6 +61,8 @@ MSI 将正式 Skill 和 `/ml` 安装到上述位置，并停用已知旧入口�
       "ml feature-task execution logs search*": "allow",
       "ml train list*": "allow",
       "ml train detail*": "allow",
+      "ml train dependency up*": "allow",
+      "ml train dependency down*": "allow",
       "ml train instance list*": "allow",
       "ml train history list*": "allow",
       "ml train history detail*": "allow",
