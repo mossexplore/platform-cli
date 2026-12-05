@@ -26,14 +26,14 @@ ml service deployment list SERVICE_ID --agent
 ## 查看最近 24 小时的服务监控
 
 ```powershell
+ml service metrics -h
 ml service metrics MODEL_NAME --agent
 ml service metrics MODEL_NAME MODEL_VERSION -o json
 ```
 
 - WiseRec 和 MLOps 均支持。先登录并选择业务，需要 `service metrics` 和 `service list` 的权限。监控接口只读，按模型名称和模型版本精确查询，省略版本时使用 `1.0.0`。同一模型和版本匹配多个监控环境时终止。
-- 优先用 `--agent`。摘要含查询范围、样本数、指标极值及关联采样点；`metrics.successRatePct.overall` 在请求计数完整且请求总数大于零时按成功数除以请求总数计算。无请求与缺少成功率分别计数。`topErrorCodes` 的频次按采样点统计。若 `dataStatus` 为 `noData`，该时间范围没有返回数据点。
-- 需要完整时间序列时用 `-o json`，其中 `result.data` 保留全部采样点、接口时间和比例值。需要逐点表格时用 `-o table`。表格和 Agent 摘要均以北京时间展示。
-- 用户要求生成报告时，在 Windows 上执行 `ml service metrics MODEL_NAME [MODEL_VERSION] -o html`（也可省略 `-o html`）。报告写入 `D:\tmp\cli_service_metrics`，生成后自动打开浏览器。目录达到 10 个 HTML 时，交互终端会先列出可清理的历史报告，用户选择继续后再输入 `DELETE`。非交互任务应让用户手动清理后重试。
+- `--agent` 以紧凑 JSON 输出完整接口响应，`-o json` 则使用缩进。全部采样点位于 `result.data`，保留接口返回的字段、顺序、时间、比例值和空值。需要逐点表格时用 `-o table`，时间按北京时间显示。
+- 用户要求生成报告时，在 Windows 上执行 `ml service metrics MODEL_NAME [MODEL_VERSION] -o html`（也可省略 `-o html`）。报告优先写入 `D:\tmp\cli_service_metrics`。该目录不可用时，改存到执行命令的当前目录并跳过历史清理。生成后会自动打开浏览器。默认目录最多保留 10 份 HTML 报告，达到上限时须先清理。交互终端会先列出可清理的历史报告，用户选择继续后再输入 `DELETE`。用户希望保留历史时加 `--keep-history`，可直接生成新报告，也适用于非交互调用。
 - HTML 图表的成功率纵轴可显示小数，其他数值图使用整数刻度。整万数缩写为「万」。数值图显示可见时间范围内的最大值和最小值，悬停可读采样值。
 
 ## 服务与主机 Mock 测试

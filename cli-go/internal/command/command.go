@@ -96,7 +96,7 @@ func newRoot(options Options) *cobra.Command {
 		Version: options.Version, SilenceErrors: true, SilenceUsage: true,
 		DisableSuggestions: true,
 	}
-	root.PersistentFlags().Bool("agent", false, "输出适合 Agent 的紧凑 JSON（ML_AGENT=1 可设为默认）")
+	root.PersistentFlags().Bool("agent", false, "输出适合 Agent 的紧凑 JSON")
 	root.CompletionOptions.DisableDefaultCmd = true
 	root.SetHelpFunc(showHelp)
 	addCompletionOptions(root)

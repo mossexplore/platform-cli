@@ -118,7 +118,7 @@ func helpChildren(cmd *cobra.Command, pythonOrder []string) []output.HelpRow {
 	return rows
 }
 
-const helpDescription = "Show this message and exit."
+const helpDescription = "本CLI命令的帮助信息"
 
 func helpOptions(cmd *cobra.Command, reference []output.HelpRow) []output.HelpRow {
 	cmd.InitDefaultHelpFlag()
@@ -134,6 +134,9 @@ func helpOptions(cmd *cobra.Command, reference []output.HelpRow) []output.HelpRo
 		var labels []string
 		for _, label := range strings.Split(row.Label, ",") {
 			name := strings.TrimPrefix(label, "--")
+			if name == "help" || name == "agent" {
+				continue
+			}
 			if flag := flags.Lookup(name); flag != nil && !flag.Hidden {
 				labels = append(labels, label)
 				listed[name] = true
@@ -143,7 +146,7 @@ func helpOptions(cmd *cobra.Command, reference []output.HelpRow) []output.HelpRo
 				}
 			}
 		}
-		if len(labels) > 0 && row.Label != "--help" {
+		if len(labels) > 0 {
 			row.Label = strings.Join(labels, ",")
 			rows = append(rows, row)
 		}
@@ -153,7 +156,9 @@ func helpOptions(cmd *cobra.Command, reference []output.HelpRow) []output.HelpRo
 			rows = append(rows, liveHelpOption(flag))
 		}
 	})
-	return append(rows, output.HelpRow{Label: "--help", Description: []string{helpDescription}})
+	help := liveHelpOption(flags.Lookup("help"))
+	help.Description = []string{helpDescription}
+	return append(rows, help)
 }
 
 func isRequiredHelpFlag(flag *pflag.Flag) bool {

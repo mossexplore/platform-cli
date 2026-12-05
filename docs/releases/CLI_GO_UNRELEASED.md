@@ -12,4 +12,4 @@
 
 执行前需登录、选择业务，并获授权查询模型列表、模型来源、训练详情及上下游依赖。命令和输出说明见 [WiseRec CLI 使用手册](../guides/WiseRec%20CLI%20使用手册.md#20-模型查询)。
 
-新增 `ml service metrics MODEL_NAME [MODEL_VERSION]`。在 Windows 生成近 24 小时的监控报告，保存到 `D:\tmp\cli_service_metrics` 后自动打开浏览器。报告内含 12 张图，支持联动缩放。目录达到 10 个 HTML 时，历史报告清理需二次确认。使用 `-o table`、`-o json` 或 `--agent` 可直接获取采样数据和摘要。
+新增 `ml service metrics MODEL_NAME [MODEL_VERSION]`。在 Windows 生成近 24 小时的监控报告，优先保存到 `D:\tmp\cli_service_metrics` 后自动打开浏览器。默认目录不可用时改存到当前目录并跳过历史清理。报告内含 12 张图，支持联动缩放。默认目录达到 10 个 HTML 时，历史报告清理需二次确认。使用 `-o table` 查看逐点数据，或使用 `-o json`、`--agent` 获取完整接口响应。

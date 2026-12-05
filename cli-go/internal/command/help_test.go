@@ -19,20 +19,45 @@ func TestRegisteredCommandHelp(t *testing.T) {
 	var check func(*cobra.Command)
 	check = func(cmd *cobra.Command) {
 		t.Run(cmd.CommandPath(), func(t *testing.T) {
-			var stdout, stderr bytes.Buffer
 			args := strings.Fields(cmd.CommandPath())[1:]
-			code := Run(context.Background(), Options{
-				Args: append(args, "--help"), Version: "test", Stdout: &stdout, Stderr: &stderr,
-				Paths: func() (localstate.Paths, error) {
-					t.Fatal("help tried to read local state")
-					return localstate.Paths{}, nil
-				},
-			})
-			help := stdout.String()
-			if code != 0 || stderr.Len() != 0 || !strings.Contains(help, " Usage: "+cmd.CommandPath()) ||
-				!strings.Contains(help, "╭─ Options ") || !strings.Contains(help, helpDescription) ||
+			render := func(flag string) string {
+				var stdout, stderr bytes.Buffer
+				code := Run(context.Background(), Options{
+					Args: append(args, flag), Version: "test", Stdout: &stdout, Stderr: &stderr,
+					Paths: func() (localstate.Paths, error) {
+						t.Fatal("help tried to read local state")
+						return localstate.Paths{}, nil
+					},
+				})
+				if code != 0 || stderr.Len() != 0 {
+					t.Fatalf("help %s: exit %d, stderr %q", flag, code, &stderr)
+				}
+				return stdout.String()
+			}
+			help := render("--help")
+			if shortHelp := render("-h"); shortHelp != help {
+				t.Fatal("-h differs from --help")
+			}
+			if !strings.Contains(help, " Usage: "+cmd.CommandPath()) ||
+				!strings.Contains(help, "╭─ Options ") || strings.Contains(help, "ML_AGENT=1") ||
 				strings.Contains(help, "├") || strings.Contains(help, "╭─ 示例") {
-				t.Fatalf("help: exit %d, stderr %q\n%s", code, &stderr, help)
+				t.Fatalf("unexpected help output:\n%s", help)
+			}
+			var helpLine, agentLine bool
+			for _, line := range strings.Split(help, "\n") {
+				fields := strings.Fields(line)
+				if len(fields) < 3 || fields[0] != "│" {
+					continue
+				}
+				if fields[1] == "--help" {
+					helpLine = fields[2] == "-h" && strings.Contains(line, helpDescription)
+				}
+				if fields[1] == "--agent" {
+					agentLine = strings.Contains(line, "输出适合 Agent 的紧凑 JSON")
+				}
+			}
+			if !helpLine || !agentLine {
+				t.Fatalf("missing or incorrect --help or --agent option:\n%s", help)
 			}
 
 			cmd.InitDefaultHelpFlag()
@@ -58,7 +83,7 @@ func TestRegisteredCommandHelp(t *testing.T) {
 	check(root)
 }
 
-func TestPythonHelpLayout(t *testing.T) {
+func TestHelpLayout(t *testing.T) {
 	t.Setenv("NO_COLOR", "1")
 	t.Setenv("COLUMNS", "80")
 	for _, tc := range []struct {
@@ -77,7 +102,7 @@ func TestPythonHelpLayout(t *testing.T) {
 			fixture := strings.ReplaceAll(string(want), "\r\n", "\n")
 			code, out, stderr := run(t, localstate.Paths{}, append(strings.Fields(tc.path), "--help")...)
 			if code != 0 || stderr != "" || trimHelpPadding(out) != fixture+"\n" {
-				t.Fatalf("help differs from Python: exit %d, stderr %q\n%s", code, stderr, out)
+				t.Fatalf("help differs from fixture: exit %d, stderr %q\n%s", code, stderr, out)
 			}
 		})
 	}

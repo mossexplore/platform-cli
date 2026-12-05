@@ -2,10 +2,15 @@
 
 package metricsreport
 
-import "fmt"
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+)
 
-func openDirectory() (directory, error) {
-	return directory{}, fmt.Errorf("HTML 报告需在具有 %s 的 Windows 环境生成，可使用 -o table 或 -o json", DirectoryPath)
+func Save(_ context.Context, _ Report, _ time.Time, _ SaveOptions) (string, error) {
+	return "", errors.New("HTML 报告需在 Windows 环境生成，可使用 -o table 或 -o json")
 }
 
 func Open(path string) error {

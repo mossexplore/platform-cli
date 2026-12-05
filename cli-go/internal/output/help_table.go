@@ -135,7 +135,7 @@ type helpCell struct {
 func (h *helpText) cells(row HelpRow, title string, marker bool) []helpCell {
 	commands := title == "Commands"
 	label := helpCell{text: row.Label, color: h.style.label}
-	description := helpCell{description: row.Description}
+	description := helpCell{description: row.Description, fold: row.Label == "--help"}
 	if commands {
 		return []helpCell{label, description}
 	}
@@ -254,7 +254,7 @@ func (c helpCell) wrap(width int, style helpStyle) []string {
 		if rowWidth > 0 {
 			lines = append(lines, row)
 		}
-		wrapped := wrapHelp(part, width, false)
+		wrapped := wrapHelp(part, width, c.fold)
 		for _, line := range wrapped[:len(wrapped)-1] {
 			lines = append(lines, paintANSI(line, color))
 		}

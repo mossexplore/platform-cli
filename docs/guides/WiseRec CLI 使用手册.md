@@ -287,7 +287,7 @@ ml COMMAND [ARGS] --agent
 
 | 选项 | 用途 |
 | --- | --- |
-| `--help` | 显示命令帮助；可放在各级命令后 |
+| `--help` / `-h` | 显示命令帮助；可放在各级命令后 |
 | `--show-completion` | 输出当前 shell 的补全脚本 |
 | `--install-completion` | 为当前用户的 shell 安装补全，重新打开终端后生效 |
 | `ml tree` | 显示当前环境支持的命令；`--all` 查看全部命令，无需登录或选择业务 |
@@ -835,7 +835,7 @@ ml algorithm clone SOURCE_ID --name mnist_copy --version VERSION
 
 ```text
 ml service list [--all-business] [OPTIONS]
-ml service metrics MODEL_NAME [MODEL_VERSION] [-o html|table|json]
+ml service metrics MODEL_NAME [MODEL_VERSION] [-o html|table|json] [--keep-history]
 ml service mock SERVICE_ID [--request-sample-file PATH] [--transmission-tag 0|1] [-o table|json]
 ml service host list SERVICE_ID [--status STATUS] [--cluster-name CLUSTER_NAME] [--pod-ip IP] [--page N] [--page-size N] [-o table|json]
 ml service host mock SERVICE_ID --pod-ip POD_IP [--request-sample-file PATH] [--transmission-tag 0|1] [-o table|json]
@@ -851,7 +851,7 @@ ml service deployment list SERVICE_ID [-o table|json]
 | 命令 | 主要参数与选项 |
 | --- | --- |
 | `list` | `--page`、`--page-size`；可用 `--name` / `--service-name`、`--exact`（按名称精确查询，需配合名称参数）、`--model-name`、`--model-version` 筛选；可选 `--output` / `-o` |
-| `metrics` | 必填模型名称 `MODEL_NAME`，可选模型版本 `MODEL_VERSION`，默认 `1.0.0`。`--output` / `-o` 支持 `html`（默认）、`table`、`json`。`--agent` 返回结构化摘要 |
+| `metrics` | 必填模型名称 `MODEL_NAME`，可选模型版本 `MODEL_VERSION`，默认 `1.0.0`。`--output` / `-o` 支持 `html`（默认）、`table`、`json`。`--agent` 以紧凑 JSON 输出完整接口响应。`--keep-history` 仅用于 HTML 输出，达到 10 份时保留历史并继续生成 |
 | `mock` | 必填 `SERVICE_ID`；`--transmission-tag` 默认 `0`，表示不调用透传接口，设为 `1` 表示调用透传接口，仅支持这两个整数；`--output` / `-o` 支持 `table`、`json`，默认沿用当前环境输出配置 |
 | `mock`、`host mock` | 可选 `--request-sample-file PATH` 读取本地 UTF-8 JSON 文件，兼容 BOM；不传则使用服务文档中的请求样例 |
 | `host log-search` / `logs` | 必填 `SERVICE_ID`；可选成对的 `--pod` 与 `--cluster-name`，以及 `--type`、`--file`；`--keyword` / `-k` 可重复，`--lines` / `-n` 默认 200；`--list` 只列文件，`--no-input` 禁止交互；高级选项 `--search-order` 默认 tail、`--grep-scope` 默认 C、`--grep-line` 默认 0。Go 客户端使用 `host log-search`，Python 客户端使用 `logs` |
@@ -865,7 +865,7 @@ Go CLI 的服务列表支持 `--all-business` / `-A`，默认查询当前业务�
 
 ### 13.3 说明
 
-用 `ml service --help` 在 `Commands` 面板查看子命令，再给具体命令加 `--help` 核对位置参数和选项。下方示例中的服务 ID 要换成当前业务中实际查询到的 ID。
+用 `ml service --help` 在 `Commands` 面板查看子命令，再给具体命令加 `--help` 核对位置参数和选项。也可用 `ml service metrics -h` 查看监控命令帮助。下方示例中的服务 ID 要换成当前业务中实际查询到的 ID。
 
 WiseRec 和 MLOps 均可按名称跨租户查服务。若多个租户存在同名服务，按表格中的业务编码区分。
 
@@ -873,13 +873,13 @@ WiseRec 和 MLOps 环境均支持本章全部命令，参数及操作方式相�
 
 `metrics` 需要登录、选定业务，并拥有服务列表和服务监控命令的权限。它按模型名称和版本精确定位服务。匹配多个监控环境时提示错误，监控接口成功返回空数据时提示暂无数据。
 
-默认在 Windows 的 `D:\tmp\cli_service_metrics` 保存单页 HTML，文件名包含模型名、模型版本和北京时间。CLI 显示完整路径，并在系统默认浏览器打开报告。首次运行会创建目录，D 盘及目标目录必须可写。报告可离线查看最近 24 小时的全部采样点，12 张图按两列六行排列。悬停查看单点，拖动选择时间范围可同步缩放，时间按北京时间显示。
+优先在 Windows 的 `D:\tmp\cli_service_metrics` 保存单页 HTML，首次运行会尝试创建目录。缺少 D 盘、没有创建权限，或路径被文件、符号链接或目录联接占用时，报告改存到执行命令的当前目录，跳过历史清理。文件名包含模型名、模型版本和北京时间，重名时追加序号。CLI 显示完整路径，并在系统默认浏览器打开报告。报告可离线查看最近 24 小时的全部采样点，12 张图按两列六行排列。悬停查看单点，拖动选择时间范围可同步缩放，时间按北京时间显示。
 
 成功率的纵轴可显示小数，其他数值图使用整数刻度。整万数缩写为「万」，例如 240,000 显示为 24 万。每张数值图显示当前可见时间范围内的最大值和最小值，悬停显示单个采样点的原始数值。
 
-目录已有 10 个 HTML 时，可手动清理后重试，也可在交互终端按提示清理。CLI 先显示可清理的历史报告路径并询问是否继续，再要求输入 `DELETE` 确认。只清理由该命令生成的历史报告。
+默认目录最多保留 10 份 HTML 报告。该目录已有 10 个及以上 HTML 时，需要先清理再生成新报告。可以手动清理，也可以在交互终端核对历史报告路径后输入 `DELETE` 确认。CLI 只清理由该命令生成的历史报告。若想保留全部历史，可加 `--keep-history` 直接生成新报告。
 
-可使用 `-o table` 查看逐点数据，`-o json` 获取原始接口响应，`--agent` 获取结构化摘要。这三种方式都在终端输出，适用于无需生成本地报告的查询。
+可使用 `-o table` 查看逐点数据。`-o json` 和 `--agent` 均输出完整接口响应，采样点位于 `result.data`，保留原始字段、顺序、时间和数值。空值也按接口原样输出。这三种方式都在终端输出，适用于无需生成本地报告的查询。
 
 先登录并选择业务，从 `list` 获取服务 ID。服务列表默认每页 10 条，部署详情显示第一页 10 条。`host list` 查询指定页，表格显示页码、每页条数和匹配总数。`-o json` 提供 `pageIndex`、`pageSize`、`total` 和当页 `items`，需要部署 ID 时可查看主机记录中的 `deployId`。表格中的 `podIP` 优先以单行显示完整的 `IP:端口`，便于复制。时间按北京时间显示。
 
@@ -919,6 +919,7 @@ ml service list -A --name SERVICE_NAME
 ml service list --name demo --model-name model --model-version MODEL_VERSION
 ml service list --page 2 --page-size 20 -o json
 ml service metrics MODEL_NAME
+ml service metrics MODEL_NAME MODEL_VERSION --keep-history
 ml service metrics MODEL_NAME MODEL_VERSION -o table
 ml service metrics MODEL_NAME MODEL_VERSION -o json
 ml service metrics MODEL_NAME MODEL_VERSION --agent

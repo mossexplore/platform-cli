@@ -26,15 +26,18 @@ type serviceMonitorTarget struct {
 }
 
 type serviceMonitorRange struct {
-	Start time.Time `json:"start"`
-	End   time.Time `json:"end"`
+	Start time.Time
+	End   time.Time
 }
 
 func newServiceMetrics(options Options, load loadConfig) *cobra.Command {
 	cmd := &cobra.Command{
 		Use: "metrics MODEL_NAME [MODEL_VERSION]", Short: "查看模型服务最近 24 小时的请求数、成功率和时延等指标",
 		Long: "按模型名称和版本查看服务最近 24 小时的监控。省略模型版本时使用 " + serviceMonitorDefaultVersion +
-			"。默认在 Windows 的 " + metricsreport.DirectoryPath + " 生成 HTML 报告并打开。",
+			"。默认在 Windows 的 " + metricsreport.DirectoryPath + " 生成 HTML 报告并打开。" +
+			"默认目录不可用时，改存到执行命令的当前目录，并跳过历史清理。\n\n" +
+			"默认目录最多保留 10 份 HTML 报告。目录中已有 10 份及以上时，需要先清理历史报告再生成新报告。" +
+			"如需保留全部历史并继续生成，请加 --keep-history。",
 		Annotations: map[string]string{"html_output": "true"},
 		Args: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 || strings.TrimSpace(args[0]) == "" {
@@ -44,6 +47,7 @@ func newServiceMetrics(options Options, load loadConfig) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringP("output", "o", "html", "输出格式为 html、table 或 json")
+	keepHistory := cmd.Flags().Bool("keep-history", false, "保留全部历史并继续生成报告，仅用于 HTML 输出")
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
 		name, version := strings.TrimSpace(args[0]), serviceMonitorDefaultVersion
 		if len(args) == 2 && strings.TrimSpace(args[1]) != "" {
@@ -59,20 +63,21 @@ func newServiceMetrics(options Options, load loadConfig) *cobra.Command {
 		}
 		end := time.Now().Truncate(time.Millisecond).In(beijing)
 		window := serviceMonitorRange{Start: end.Add(-24 * time.Hour), End: end}
-		payload, rows, err := queryServiceMonitor(ctx, api, target, window)
+		payload, result, err := queryServiceMonitor(ctx, api, target, window)
 		if err != nil {
 			return err
 		}
 		out := cmd.OutOrStdout()
-		if format == "json" && !agentMode(cmd) {
+		if format == "json" {
 			return output.JSON(out, payload)
+		}
+		var rows []platform.Record
+		if err := json.Unmarshal(result["data"], &rows); err != nil {
+			return errors.New("服务监控响应缺少有效的 data 列表")
 		}
 		points, err := serviceMonitorPoints(rows)
 		if err != nil {
 			return err
-		}
-		if agentMode(cmd) {
-			return agentResult(cmd, summarizeServiceMonitor(target, window, points))
 		}
 		if len(points) == 0 {
 			_, err := fmt.Fprintln(out, "该时间范围暂无监控数据")
@@ -81,7 +86,7 @@ func newServiceMetrics(options Options, load loadConfig) *cobra.Command {
 		if format == "table" {
 			return serviceMonitorTable(out, points)
 		}
-		return saveServiceMonitorReport(cmd, target, window, points)
+		return saveServiceMonitorReport(cmd, target, window, points, *keepHistory)
 	})
 	return cmd
 }
@@ -151,7 +156,7 @@ func findServiceMonitorTarget(ctx context.Context, api *platform.API, name, vers
 	}
 }
 
-func queryServiceMonitor(ctx context.Context, api *platform.API, target serviceMonitorTarget, window serviceMonitorRange) (json.RawMessage, []platform.Record, error) {
+func queryServiceMonitor(ctx context.Context, api *platform.API, target serviceMonitorTarget, window serviceMonitorRange) (json.RawMessage, platform.Record, error) {
 	request := struct {
 		serviceMonitorTarget
 		BeginTime int64 `json:"beginTime"`
@@ -165,9 +170,5 @@ func queryServiceMonitor(ctx context.Context, api *platform.API, target serviceM
 	if err != nil {
 		return nil, nil, err
 	}
-	var rows []platform.Record
-	if err := json.Unmarshal(result["data"], &rows); err != nil {
-		return nil, nil, errors.New("服务监控响应缺少有效的 data 列表")
-	}
-	return payload, rows, nil
+	return payload, result, nil
 }

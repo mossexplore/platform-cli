@@ -20,6 +20,7 @@ const maxReports = 10
 
 var reportName = regexp.MustCompile(`^metrics_[\pL\pN._-]+_[\pL\pN._-]+_[0-9]{8}-[0-9]{6}(_[0-9]{2,})?\.html$`)
 var errNotReport = errors.New("文件不是可识别的历史监控报告")
+var errDirectoryUnavailable = errors.New("报告目录不可用")
 
 type snapshot struct {
 	info   os.FileInfo
@@ -39,44 +40,48 @@ type directory struct {
 	close   func()
 }
 
-func Save(ctx context.Context, report Report, now time.Time, in io.Reader, out io.Writer, interactive bool) (string, error) {
+type SaveOptions struct {
+	In          io.Reader
+	Out         io.Writer
+	Interactive bool
+	KeepHistory bool
+}
+
+func saveWithFallback(ctx context.Context, report Report, now time.Time, options SaveOptions, openDefault, openWorking func() (directory, error)) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	dir, err := openDirectory()
-	if err != nil {
-		return "", err
+	saveTo := func(open func() (directory, error), options SaveOptions) (string, error) {
+		dir, err := open()
+		if err != nil {
+			return "", err
+		}
+		if dir.close != nil {
+			defer dir.close()
+		}
+		return dir.save(ctx, report, now, options)
 	}
-	defer dir.close()
-	return dir.save(ctx, report, now, in, out, interactive)
+	path, err := saveTo(openDefault, options)
+	if !errors.Is(err, errDirectoryUnavailable) {
+		return path, err
+	}
+	if contextErr := ctx.Err(); contextErr != nil {
+		return "", contextErr
+	}
+	options.KeepHistory = true
+	path, fallbackErr := saveTo(openWorking, options)
+	if fallbackErr != nil {
+		return "", fmt.Errorf("默认目录和当前目录均无法保存监控报告：%w", errors.Join(err, fallbackErr))
+	}
+	return path, nil
 }
 
-func (dir directory) save(ctx context.Context, report Report, now time.Time, in io.Reader, out io.Writer, interactive bool) (string, error) {
-	count, entries, err := dir.inventory()
-	if err != nil {
-		return "", err
-	}
-	var history []historyFile
-	if count >= maxReports {
-		if !interactive {
-			return "", fmt.Errorf("%s 中已有 %d 个 HTML，请手动清理或在交互终端确认清理后重试", dir.path, count)
-		}
-		for _, entry := range entries {
-			if !reportName.MatchString(entry.Name()) {
-				continue
-			}
-			path := filepath.Join(dir.path, entry.Name())
-			if info, err := dir.inspect(path); err == nil {
-				history = append(history, historyFile{path: path, snapshot: info})
-			}
-		}
-		if count-len(history) >= maxReports {
-			return "", fmt.Errorf("%s 中的可清理报告不足，请手动清理后重试", dir.path)
-		}
-	}
-
+func (dir directory) save(ctx context.Context, report Report, now time.Time, options SaveOptions) (string, error) {
 	temp, err := os.CreateTemp(dir.path, ".metrics-*.tmp")
 	if err != nil {
+		if errors.Is(err, os.ErrPermission) || errors.Is(err, os.ErrNotExist) {
+			return "", fmt.Errorf("%w：%w", errDirectoryUnavailable, err)
+		}
 		return "", fmt.Errorf("创建监控报告临时文件失败：%w", err)
 	}
 	published := false
@@ -86,6 +91,15 @@ func (dir directory) save(ctx context.Context, report Report, now time.Time, in 
 			_ = os.Remove(temp.Name())
 		}
 	}()
+	var count int
+	var history []historyFile
+	if !options.KeepHistory {
+		count, history, err = dir.planCleanup(options.Interactive)
+		if err != nil {
+			return "", err
+		}
+	}
+
 	if err := render(temp, report); err != nil {
 		return "", fmt.Errorf("生成监控报告失败：%w", err)
 	}
@@ -94,7 +108,7 @@ func (dir directory) save(ctx context.Context, report Report, now time.Time, in 
 	}
 
 	if len(history) > 0 {
-		if err := confirmCleanup(in, out, dir.path, count, history); err != nil {
+		if err := confirmCleanup(options.In, options.Out, dir.path, count, history); err != nil {
 			return "", err
 		}
 		if err := dir.remove(ctx, history); err != nil {
@@ -104,10 +118,14 @@ func (dir directory) save(ctx context.Context, report Report, now time.Time, in 
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	if count, _, err := dir.inventory(); err != nil {
-		return "", err
-	} else if count >= maxReports {
-		return "", fmt.Errorf("%s 中已有 %d 个 HTML，请清理后重试", dir.path, count)
+	if !options.KeepHistory {
+		count, _, err := dir.inventory()
+		if err != nil {
+			return "", err
+		}
+		if count >= maxReports {
+			return "", fmt.Errorf("%s 中已有 %d 个 HTML，请清理后重试，或使用 --keep-history 继续生成", dir.path, count)
+		}
 	}
 	if err := temp.Close(); err != nil {
 		return "", fmt.Errorf("关闭监控报告临时文件失败：%w", err)
@@ -129,6 +147,30 @@ func (dir directory) save(ctx context.Context, report Report, now time.Time, in 
 		published = true
 		return path, nil
 	}
+}
+
+func (dir directory) planCleanup(interactive bool) (int, []historyFile, error) {
+	count, entries, err := dir.inventory()
+	if err != nil || count < maxReports {
+		return count, nil, err
+	}
+	if !interactive {
+		return count, nil, fmt.Errorf("%s 中已有 %d 个 HTML，请清理后重试，或使用 --keep-history 继续生成", dir.path, count)
+	}
+	var history []historyFile
+	for _, entry := range entries {
+		if !reportName.MatchString(entry.Name()) {
+			continue
+		}
+		path := filepath.Join(dir.path, entry.Name())
+		if info, err := dir.inspect(path); err == nil {
+			history = append(history, historyFile{path: path, snapshot: info})
+		}
+	}
+	if count-len(history) >= maxReports {
+		return count, nil, fmt.Errorf("%s 中的可清理报告不足，请手动清理后重试，或使用 --keep-history 继续生成", dir.path)
+	}
+	return count, history, nil
 }
 
 func (dir directory) inventory() (int, []os.DirEntry, error) {

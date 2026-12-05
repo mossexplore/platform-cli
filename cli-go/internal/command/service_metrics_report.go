@@ -3,20 +3,27 @@ package command
 import (
 	"fmt"
 	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/mossexplore/platform-cli/cli-go/internal/metricsreport"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 )
 
-func saveServiceMonitorReport(cmd *cobra.Command, target serviceMonitorTarget, window serviceMonitorRange, points []serviceMonitorPoint) error {
+func saveServiceMonitorReport(cmd *cobra.Command, target serviceMonitorTarget, window serviceMonitorRange, points []serviceMonitorPoint, keepHistory bool) error {
 	report := buildServiceMonitorReport(target, window, points)
 	in, inFile := cmd.InOrStdin().(*os.File)
 	out, outFile := cmd.OutOrStdout().(*os.File)
 	interactive := inFile && outFile && term.IsTerminal(int(in.Fd())) && term.IsTerminal(int(out.Fd()))
-	path, err := metricsreport.Save(cmd.Context(), report, window.End, cmd.InOrStdin(), cmd.OutOrStdout(), interactive)
+	path, err := metricsreport.Save(cmd.Context(), report, window.End, metricsreport.SaveOptions{
+		In: cmd.InOrStdin(), Out: cmd.OutOrStdout(), Interactive: interactive, KeepHistory: keepHistory,
+	})
 	if err != nil {
 		return err
+	}
+	if !strings.EqualFold(filepath.Dir(path), metricsreport.DirectoryPath) {
+		fmt.Fprintln(cmd.ErrOrStderr(), "[提示] 默认报告目录不可用，已改存到当前目录")
 	}
 	if _, err := fmt.Fprintln(cmd.OutOrStdout(), "已生成服务监控报告："+path); err != nil {
 		return err

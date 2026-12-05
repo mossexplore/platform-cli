@@ -7,9 +7,22 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"golang.org/x/sys/windows"
 )
+
+func Save(ctx context.Context, report Report, now time.Time, options SaveOptions) (string, error) {
+	return saveWithFallback(ctx, report, now, options, openDirectory, openWorkingDirectory)
+}
+
+func openWorkingDirectory() (directory, error) {
+	path, err := os.Getwd()
+	if err != nil {
+		return directory{}, fmt.Errorf("无法定位当前目录：%w", err)
+	}
+	return directory{path: path, publish: publishReport}, nil
+}
 
 func openDirectory() (directory, error) {
 	paths := []string{filepath.VolumeName(DirectoryPath) + string(filepath.Separator), filepath.Dir(DirectoryPath), DirectoryPath}
@@ -21,7 +34,7 @@ func openDirectory() (directory, error) {
 	}
 	fail := func(path string, err error) (directory, error) {
 		closeHandles()
-		return directory{}, fmt.Errorf("无法使用监控报告路径 %s：%w", path, err)
+		return directory{}, fmt.Errorf("%w %s：%w", errDirectoryUnavailable, path, err)
 	}
 	for i, path := range paths {
 		if i > 0 {
@@ -39,7 +52,8 @@ func openDirectory() (directory, error) {
 	lockPath := filepath.Join(DirectoryPath, ".metrics.lock")
 	lock, err := checkedHandle(lockPath, windows.GENERIC_READ|windows.GENERIC_WRITE, 0, windows.OPEN_ALWAYS, false)
 	if errors.Is(err, windows.ERROR_SHARING_VIOLATION) {
-		return fail(DirectoryPath, errors.New("另一个监控报告命令正在处理此目录"))
+		closeHandles()
+		return directory{}, errors.New("另一个监控报告命令正在处理此目录")
 	}
 	if err != nil {
 		return fail(lockPath, err)

@@ -1,6 +1,7 @@
 package command
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -12,16 +13,30 @@ import (
 )
 
 func TestServiceMetrics(t *testing.T) {
+	const fullSampleCount = 1439
+	var fullSeries strings.Builder
+	fullSeries.WriteByte('[')
+	start := time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)
+	for i := range fullSampleCount {
+		if i > 0 {
+			fullSeries.WriteByte(',')
+		}
+		fmt.Fprintf(&fullSeries, `{"staticTime":%q,"totalNum":100,"successRate":1,"sequence":%d}`, start.Add(time.Duration(i)*time.Minute).Format(time.RFC3339), i)
+	}
+	fullSeries.WriteByte(']')
 	for _, tc := range []struct {
 		name, version, response string
 		flags                   []string
 		want                    []string
 	}{
 		{"agent", "2.0.0", monitorFixture, []string{"--agent"}, nil},
+		{"agent-full-series", "", fullSeries.String(), []string{"--agent"}, nil},
 		{"table", "", monitorFixture, []string{"-o", "table"}, []string{"北京时间", "无请求", "502"}},
 		{"raw", "", monitorFixture, []string{"-o", "json"}, []string{`"extra": "keep"`, `"successRate": 0.9`}},
 		{"empty", "", "[]", nil, []string{"该时间范围暂无监控数据"}},
 		{"empty-agent", "", "null", []string{"--agent"}, nil},
+		{"empty-array-agent", "", "[]", []string{"--agent"}, nil},
+		{"agent-extra-fields", "", `[{"other":{"value":0.9000,"id":9007199254740993},"text":null}]`, []string{"--agent"}, nil},
 		{"ambiguous", "", "", nil, []string{"匹配多个监控环境", "production", "staging"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -29,6 +44,7 @@ func TestServiceMetrics(t *testing.T) {
 			if version == "" {
 				version = "1.0.0"
 			}
+			response := fmt.Sprintf(`{"version":"1.0","meta":{"uuid":"monitor-fixture"},"result":{"code":0,"data":%s},"extra":true}`, tc.response)
 			var listCalls, monitorCalls, accessCalls atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				assertBusinessHeader(t, r)
@@ -67,7 +83,7 @@ func TestServiceMetrics(t *testing.T) {
 						time.Since(time.UnixMilli(int64(end))).Abs() > time.Minute {
 						t.Errorf("unexpected monitor request %v", req)
 					}
-					fmt.Fprintf(w, `{"result":{"code":0,"data":%s}}`, tc.response)
+					fmt.Fprint(w, response)
 				default:
 					t.Errorf("unexpected path %s", r.URL.Path)
 					http.NotFound(w, r)
@@ -97,28 +113,16 @@ func TestServiceMetrics(t *testing.T) {
 					t.Fatalf("missing %q in output:\n%s", want, out)
 				}
 			}
-			if tc.name == "agent" || tc.name == "empty-agent" {
-				var result struct {
-					DataStatus                                      string
-					SampleCount, NoRequestPoints, MissingRatePoints int
-					SampleIntervalMillis                            int64
-					Metrics                                         map[string]serviceMonitorSummary
+			if tc.flags != nil && (tc.flags[0] == "--agent" || tc.name == "raw") {
+				var got, expected bytes.Buffer
+				if err := json.Compact(&got, []byte(out)); err != nil {
+					t.Fatal(err)
 				}
-				if err := json.Unmarshal([]byte(out), &result); err != nil {
-					t.Fatal(err, out)
+				if err := json.Compact(&expected, []byte(response)); err != nil {
+					t.Fatal(err)
 				}
-				if tc.name == "empty-agent" {
-					if result.DataStatus != "noData" || result.SampleCount != 0 {
-						t.Fatal(out)
-					}
-					return
-				}
-				rate := result.Metrics["successRatePct"]
-				if result.SampleCount != 4 || result.NoRequestPoints != 1 || result.MissingRatePoints != 1 ||
-					result.SampleIntervalMillis != 60000 || rate.ValidPoints != 2 || rate.Overall == nil ||
-					fmt.Sprintf("%.2f", *rate.Overall) != "91.67" || rate.Min == nil ||
-					rate.Min.Value != 90 || rate.Min.Time.Format(time.RFC3339) != "2026-12-04T14:23:00+08:00" {
-					t.Fatal(out)
+				if !bytes.Equal(got.Bytes(), expected.Bytes()) {
+					t.Fatalf("output differs from the original response: got %d bytes, want %d", got.Len(), expected.Len())
 				}
 			}
 		})
