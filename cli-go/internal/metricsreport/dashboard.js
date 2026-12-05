@@ -151,17 +151,26 @@
       hi = Math.min(Number.MAX_VALUE, hi + padding);
     }
     const extent = hi - lo;
-    if (panel.unit === '%') {
-      lo = Math.max(0, lo - extent * 0.07);
-      hi = Math.min(100, hi + extent * 0.07);
-    } else {
-      lo = Math.max(0, lo - extent * 0.07);
-      hi = Math.min(Number.MAX_VALUE, hi + extent * 0.07);
-    }
+    lo = Math.max(0, lo - extent * 0.07);
+    if (panel.unit !== '%') return integerScale(lo, Math.min(Number.MAX_VALUE, hi + extent * 0.07), top, bottom);
+    hi = Math.min(100, hi + extent * 0.07);
     return {
       y: value => bottom - (value - lo) / (hi - lo) * (bottom - top),
       ticks: Array.from({length: 5}, (_, i) => lo + (hi - lo) * (i / 4)),
     };
+  }
+
+  function integerScale(lo, hi, top, bottom) {
+    const targetStep = Math.max(1, (hi - lo) / 4);
+    const magnitude = 10 ** Math.floor(Math.log10(targetStep));
+    const step = [1, 2, 5, 10].map(factor => factor * magnitude).find(candidate => candidate >= targetStep);
+    const first = Math.floor(lo / step);
+    const last = Math.ceil(hi / step);
+    const minimum = first * step;
+    const maximum = Math.min(Number.MAX_VALUE, last * step);
+    const ticks = Array.from({length: last - first + 1}, (_, i) => (first + i) * step)
+      .filter(value => value <= maximum);
+    return {y: value => bottom - (value - minimum) / (maximum - minimum) * (bottom - top), ticks};
   }
 
   function drawPanel(panel) {
@@ -197,7 +206,7 @@
         const row = scale.y(tick);
         ctx.moveTo(left, row);
         ctx.lineTo(right, row);
-        const label = typeof tick === 'string' ? tick : compactNumber(tick);
+        const label = typeof tick === 'string' ? tick : axisLabel(tick);
         ctx.fillText(label, left - 6, row + 4, left - 9);
       }
     }
@@ -232,8 +241,9 @@
     }
   }
 
-  function compactNumber(value) {
-    if (value >= 100000 || value > 0 && value < 0.00001) return value.toExponential(2);
+  function axisLabel(value) {
+    if (value >= 10000 && value % 10000 === 0) return number.format(value / 10000) + '万';
+    if (value > 0 && value < 0.00001) return value.toExponential(2);
     return number.format(value);
   }
 

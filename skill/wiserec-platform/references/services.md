@@ -34,6 +34,7 @@ ml service metrics MODEL_NAME MODEL_VERSION -o json
 - 优先用 `--agent`。摘要含查询范围、样本数、指标极值及关联采样点；`metrics.successRatePct.overall` 在请求计数完整且请求总数大于零时按成功数除以请求总数计算。无请求与缺少成功率分别计数。`topErrorCodes` 的频次按采样点统计。若 `dataStatus` 为 `noData`，该时间范围没有返回数据点。
 - 需要完整时间序列时用 `-o json`，其中 `result.data` 保留全部采样点、接口时间和比例值。需要逐点表格时用 `-o table`。表格和 Agent 摘要均以北京时间展示。
 - 用户要求生成报告时，在 Windows 上执行 `ml service metrics MODEL_NAME [MODEL_VERSION] -o html`（也可省略 `-o html`）。报告写入 `D:\tmp\cli_service_metrics`，生成后自动打开浏览器。目录达到 10 个 HTML 时，交互终端会先列出可清理的历史报告，用户选择继续后再输入 `DELETE`。非交互任务应让用户手动清理后重试。
+- HTML 图表的成功率纵轴可显示小数，其他数值图使用整数刻度。整万数缩写为「万」，悬停可读原始数值。
 
 ## 服务与主机 Mock 测试
 
