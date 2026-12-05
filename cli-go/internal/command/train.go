@@ -314,7 +314,7 @@ func newTrainCancel(options Options, load loadConfig) *cobra.Command {
 			}
 			if err != nil {
 				failed++
-				fmt.Fprintf(cmd.ErrOrStderr(), "[错误] 取消训练任务%s的执行实例%s失败：%s\n", args[0], item.Text("jobId"), err)
+				_ = output.WriteErrorLine(cmd.ErrOrStderr(), fmt.Sprintf("取消训练任务%s的执行实例%s失败：%s", args[0], item.Text("jobId"), err))
 				if errors.Is(err, platform.ErrTargetChanged) {
 					return err
 				}

@@ -244,7 +244,7 @@ func renderServiceMock(cmd *cobra.Command, raw json.RawMessage, result platform.
 	}
 	if len(issues) != 0 {
 		for _, issue := range issues {
-			fmt.Fprintln(cmd.ErrOrStderr(), "[错误]", issue)
+			_ = output.WriteErrorLine(cmd.ErrOrStderr(), issue)
 		}
 		return silentExit(1)
 	}

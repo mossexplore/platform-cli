@@ -316,7 +316,7 @@ func selectTrainLogInputs(cmd *cobra.Command, value string, provided bool, count
 		if parse == nil {
 			return values, nil
 		}
-		fmt.Fprintln(cmd.ErrOrStderr(), "[错误]", parse)
+		_ = output.WriteErrorLine(cmd.ErrOrStderr(), parse.Error())
 		if err != nil {
 			return nil, parse
 		}

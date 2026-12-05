@@ -166,7 +166,7 @@ func newJupyterNotebook(options Options, load loadConfig) *cobra.Command {
 			fmt.Fprintf(cmd.OutOrStdout(), "执行 ID：%s\n状态：%s\n完成时间：%s\n结果：%s\n",
 				result["id"], result["status"], result["finished_at"], result["notebook"])
 			if message, ok := result["error"].(string); ok && message != "" {
-				fmt.Fprintln(cmd.ErrOrStderr(), "[错误]", terminalControl.ReplaceAllString(message, ""))
+				_ = output.WriteErrorLine(cmd.ErrOrStderr(), terminalControl.ReplaceAllString(message, ""))
 			}
 			warnings, _ := result["cleanup_errors"].([]string)
 			for _, warning := range warnings {

@@ -30,7 +30,7 @@ func newEnv(options Options, load loadConfig) *cobra.Command {
 		session := platform.Session{Paths: paths, Config: cfg, CLIVersion: options.Version, Stderr: cmd.ErrOrStderr()}
 		statuses, accessErr := session.EnvironmentStatuses(cmd.Context(), accessAuditCommand(options.Args))
 		if accessErr != nil {
-			fmt.Fprintln(cmd.ErrOrStderr(), "[错误]", accessErr)
+			_ = output.WriteErrorLine(cmd.ErrOrStderr(), accessErr.Error())
 		}
 		rows := []output.Fields{}
 		currentRow := -1

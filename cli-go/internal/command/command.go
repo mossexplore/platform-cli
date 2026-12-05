@@ -61,11 +61,7 @@ func Run(ctx context.Context, options Options) (code int) {
 		if errors.As(err, &silent) {
 			return int(silent)
 		}
-		if isComponentPackageCommand(executed) {
-			_ = output.WriteErrorLine(options.Stderr, err.Error())
-		} else {
-			fmt.Fprintln(options.Stderr, "[错误]", err)
-		}
+		_ = output.WriteErrorLine(options.Stderr, err.Error())
 		var denial *platform.VersionDenial
 		if errors.As(err, &denial) && denial.Code == "CLI_VERSION_TOO_OLD" {
 			cmd := executed

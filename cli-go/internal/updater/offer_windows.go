@@ -21,6 +21,7 @@ import (
 
 	"github.com/mossexplore/platform-cli/cli-go/internal/keepalive"
 	"github.com/mossexplore/platform-cli/cli-go/internal/localstate"
+	"github.com/mossexplore/platform-cli/cli-go/internal/output"
 	"github.com/mossexplore/platform-cli/cli-go/internal/platform"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
@@ -72,7 +73,7 @@ func Offer(ctx context.Context, in io.Reader, out, stderr io.Writer, paths func(
 		return
 	}
 	if err := stageUpgrade(ctx, state, executable, stderr, denial, downloadURL); err != nil {
-		fmt.Fprintln(stderr, "[错误] 自动升级未完成：", err)
+		_ = output.WriteErrorLine(stderr, "自动升级未完成： "+err.Error())
 	}
 }
 
