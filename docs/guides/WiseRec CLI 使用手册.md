@@ -106,6 +106,7 @@ ml                                              WiseRec 命令行工具
 │   ├── list                                    查询当前业务的模型列表
 │   ├── detail                                  查询模型详情
 │   ├── source                                  查询模型溯源或关联训练任务信息
+│   ├── trace                                   追溯模型来源、训练任务及上下游依赖
 │   └── deploy                                  使用部署模板将模型部署为服务
 ├── resource                                    资源管理
 │   └── template                                资源模板查询
@@ -1231,6 +1232,7 @@ ml jupyter exec --cwd projects/demo --output json -- sh -c 'pwd && ls -la'
 ml model list [--all-business] [--page PAGE] [--page-size SIZE] [--name NAME] [--type TYPE] [--owner OWNER] [--team-id TEAM_ID] [--output table|json]
 ml model detail MODEL_ID [--output table|json]
 ml model source MODEL_ID [--train-task] [--output table|json]
+ml model trace MODEL_NAME [MODEL_VERSION] [-o table|json]
 ```
 
 ### 20.2 参数与选项
@@ -1246,7 +1248,8 @@ ml model source MODEL_ID [--train-task] [--output table|json]
 | `list` | `--team-id TEAM_ID` | 团队条件，默认空字符串 |
 | `detail`、`source` | `MODEL_ID` | 必填模型 ID，可从模型列表复制 |
 | `source` | `--train-task` | 查询关联训练任务，默认不启用 |
-| 三个命令 | `--output table\|json` / `-o` | 默认沿用当前环境输出配置，table 为面向人工的展示，json 为完整接口响应 |
+| `trace` | `MODEL_NAME [MODEL_VERSION]` | 必填模型名称。版本省略或为空时使用 `1.0.0` |
+| 模型查询命令 | `--output table\|json` / `-o` | 默认沿用当前环境输出配置。`trace` 的 JSON 输出汇总结果 |
 
 Go CLI 的模型列表支持 `--all-business` / `-A`，默认查询当前业务。跨租户查询需先登录、选定业务，并具有超级管理员或超级管理员只读权限。
 
@@ -1262,9 +1265,11 @@ WiseRec 和 MLOps 均可跨租户查模型。结果沿用原有业务编码列�
 
 溯源先读取模型详情中的来源标识，再查询来源模型信息。表格每行三列，每格显示一项「字段：值」，包括输出名称、模型版本、敏感、业务编码、状态、创建时间、描述、来源和存储桶。敏感值为 1 显示“是”，否则“否”；状态值为 1 显示“已发布”，否则“未发布”。创建时间按北京时间展示。详情与溯源响应须明确返回成功状态，来源标识缺失时停止溯源；溯源 JSON 输出保留来源接口的完整原始响应。
 
-默认表格先展示「输出版本基本信息」，有训练执行标识时再展示「任务基本信息」。两个表格均为三列，任务信息包含业务场景、镜像、资源规格、工作节点数、北京时间的执行时间和超时设置。无训练执行标识时只展示输出版本。
+默认表格先展示「输出版本基本信息」，有训练执行标识时再展示「任务基本信息」。任务信息先显示任务id和任务名称，再显示业务场景、镜像、资源规格、工作节点数、北京时间的执行时间和超时设置。无训练执行标识时只展示输出版本。
 
 指定 `--train-task` 时，根据溯源信息中的训练执行标识查询并单独展示训练任务，依次展示 jobId、任务Id、任务名称、业务编码、任务类型、镜像、资源规格和历史记录数目。训练执行标识缺失或任一步查询失败时停止并报错。此模式的 JSON 输出为训练任务接口完整原始响应，不混入模型详情或溯源结果。
+
+`trace` 在当前业务下精确匹配名称和版本，匹配到唯一模型后汇总模型来源、训练任务详情以及固定首页的上下游依赖。命令需要模型列表、模型来源、训练详情和上下游依赖查询权限。无匹配、多匹配、来源为空或缺少关联任务标识时停止并报错。上下游为空时表格显示“暂无上游依赖”或“暂无下游任务”，JSON 对应的 `items` 为 `[]`。`--agent` 提供精简的汇总结果。
 
 ### 20.4 示例
 
@@ -1281,6 +1286,8 @@ ml model source MODEL_ID
 ml model source MODEL_ID -o json
 ml model source MODEL_ID --train-task
 ml model source MODEL_ID --train-task -o json
+ml model trace MODEL_NAME
+ml model trace MODEL_NAME MODEL_VERSION -o json
 ```
 
 ## 21. 本地命令历史

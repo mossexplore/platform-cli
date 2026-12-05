@@ -77,6 +77,14 @@ func (a *API) SetMinimumTimeout(timeout time.Duration) {
 }
 func (a *API) Close() { a.client.CloseIdleConnections() }
 
+// RequireRelatedCommand keeps the constituent command's authorization in a composite query.
+func (a *API) RequireRelatedCommand(ctx context.Context, command string) error {
+	if err := a.checkTarget(command); err != nil {
+		return err
+	}
+	return a.session.requireAccess(ctx, &a.metadata, a.profile, a.credentials.Username, a.businessID, command, a.audit)
+}
+
 func (a *API) endpoint(path string, query url.Values) (string, error) {
 	address, err := url.Parse(path)
 	if err != nil || address.IsAbs() || address.Host != "" || address.Fragment != "" ||
@@ -132,7 +140,7 @@ func (a *API) JSON(ctx context.Context, method, path string, query url.Values, b
 	return data, nil
 }
 
-func (a *API) checkTarget() error {
+func (a *API) checkTarget(related ...string) error {
 	current, err := localstate.LoadConfig(a.session.Paths)
 	if err != nil {
 		return err
@@ -151,6 +159,11 @@ func (a *API) checkTarget() error {
 	}
 	if localstate.Denied(a.command, profile.Policy.Deny) {
 		return ErrTargetChanged
+	}
+	for _, command := range related {
+		if localstate.Denied(command, profile.Policy.Deny) {
+			return fmt.Errorf("当前环境 %s 禁止执行 ml %s", profile.Name, command)
+		}
 	}
 	credentials, err := a.session.Paths.LoadCredentials(profile, time.Now())
 	if err != nil {

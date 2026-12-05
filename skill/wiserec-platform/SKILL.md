@@ -66,6 +66,7 @@ ml train history list TASK_ID --agent                    # 执行记录：历史
 ml train dependency up TASK_ID --agent
 ml train dependency down TASK_ID --agent
 ml model list --name NAME --exact --agent
+ml model trace MODEL_NAME MODEL_VERSION --agent
 ml service list --name NAME --exact --agent
 ml service host list SERVICE_ID --page 1 --page-size 10 --agent
 ml service host list SERVICE_ID --status 正常 --cluster-name CLUSTER_NAME --agent

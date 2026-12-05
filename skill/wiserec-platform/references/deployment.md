@@ -19,9 +19,13 @@ ml service deployment list SERVICE_ID --agent
 ml model detail MODEL_ID --agent
 ml model source MODEL_ID --agent
 ml model source MODEL_ID --train-task --agent
+ml model trace MODEL_NAME MODEL_VERSION --agent
 ```
 
 - `model source --agent` 返回输出版本核心字段（版本读 `modelVersion`，非详情中的 `modelTag`）；加 `--train-task` 直接返回关联训练任务核心字段（`jobId` / `taskId`）。来源标识缺失会停止溯源；`--train-task` 缺少 `jobId` 会报错。需要完整原始接口响应时改用 `-o json`。
+- `model source -o table` 的「任务基本信息」先显示 `任务id`，再显示任务名称。需要在脚本中读取关联任务 ID 时，使用 `model source MODEL_ID --train-task --agent` 并读取 `taskId`。
+- `model trace` 按当前业务中的名称和版本定位唯一模型。省略版本或传空字符串时使用 `1.0.0`。命令只读，需已登录并选定业务，且具备模型列表、模型来源、训练详情和上下游依赖查询权限。
+- `--agent` 返回 `model`、`source`、`task`、`upstream` 和 `downstream`。上下游可独立为空，空方向的 `items` 为 `[]`。匹配不到唯一模型、模型来源为空、关联任务标识缺失或查询失败时返回错误。
 
 ## 定位资源与部署模板
 

@@ -15,7 +15,7 @@ func TestPythonCommandContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Commands available only in Go.
-	expected := map[string]bool{"auth ping tick": true, "train dependency up": true, "train dependency down": true}
+	expected := map[string]bool{"auth ping tick": true, "train dependency up": true, "train dependency down": true, "model trace": true}
 	root := newRoot(Options{Version: "test"})
 	for _, line := range strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n") {
 		path, metadata, ok := strings.Cut(strings.TrimSuffix(line, "\r"), "\t")

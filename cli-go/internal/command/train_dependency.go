@@ -1,9 +1,11 @@
 package command
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 
 	"github.com/mossexplore/platform-cli/cli-go/internal/output"
@@ -52,51 +54,78 @@ func newTrainDependency(options Options, load loadConfig) *cobra.Command {
 			Long: summary + "。传入训练任务 ID，固定查询第 1 页，每页 1000 条。"}
 		outputFlag(cmd)
 		cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
-			payload, err := api.JSON(cmd.Context(), http.MethodPost, "/ai/backend/mtp/dependence/list", nil, map[string]any{
-				"taskId": args[0], "taskClass": 0, "businessId": api.BusinessID(), "upper": direction.upper,
-				"pageIndex": 1, "pageSize": trainDependencyPageSize,
-			})
+			page, payload, err := queryTrainDependencies(cmd.Context(), api, args[0], direction.upper, summary)
 			if err != nil {
 				return err
-			}
-			result, err := platform.Result(payload, summary, false)
-			if err != nil {
-				return err
-			}
-			items, err := responseRecords(result, "dependencies")
-			if err != nil {
-				return err
-			}
-			var total *int
-			if json.Unmarshal(result["totalCount"], &total) != nil || total == nil || *total < 0 {
-				return errors.New("响应缺少有效的 totalCount")
 			}
 			out := cmd.OutOrStdout()
 			if output.IsAgent(out) {
-				fields := agentFields(trainDependencyColumns, nil)
-				rows := agentRows(items, trainDependencyColumns)
-				for key, spec := range trainDependencyEnums {
-					spec.describeField(fields, rows, key)
-				}
-				return output.JSON(out, output.AgentList(rows, fields, "fixedFirstPage", 1, trainDependencyPageSize, total))
+				return output.JSON(out, page.agent())
 			}
 			if format == "json" {
 				return output.JSON(out, payload)
 			}
-			if len(items) == 0 && *total == 0 {
-				_, err := fmt.Fprintln(out, "暂无"+direction.label)
-				return err
-			}
-			headers, rows := recordTableRows(trainDependencyColumns, items, trainDependencyValue)
-			if err := output.Table(out, headers, rows, len(headers)-1); err != nil {
-				return err
-			}
-			_, err = fmt.Fprintf(out, "已返回 %d 条，共 %d 条\n", len(items), *total)
-			return err
+			return page.table(out, direction.label)
 		})
 		group.AddCommand(cmd)
 	}
 	return group
+}
+
+type trainDependencyPage struct {
+	Items         []platform.Record `json:"items"`
+	ReturnedCount int               `json:"returnedCount"`
+	Total         int               `json:"total"`
+}
+
+func queryTrainDependencies(ctx context.Context, api *platform.API, taskID string, upper bool, action string) (trainDependencyPage, json.RawMessage, error) {
+	var page trainDependencyPage
+	payload, err := api.JSON(ctx, http.MethodPost, "/ai/backend/mtp/dependence/list", nil, map[string]any{
+		"taskId": taskID, "taskClass": 0, "businessId": api.BusinessID(), "upper": upper,
+		"pageIndex": 1, "pageSize": trainDependencyPageSize,
+	})
+	if err != nil {
+		return page, nil, err
+	}
+	result, err := platform.Result(payload, action, false)
+	if err != nil {
+		return page, nil, err
+	}
+	var total *int
+	if json.Unmarshal(result["totalCount"], &total) != nil || total == nil || *total < 0 {
+		return page, nil, errors.New("响应缺少有效的 totalCount")
+	}
+	page.Total = *total
+	list := result["dependencies"]
+	if page.Total == 0 && (len(list) == 0 || string(list) == "null") {
+		page.Items = []platform.Record{}
+		return page, payload, nil
+	}
+	page.Items, err = responseRecords(result, "dependencies")
+	page.ReturnedCount = len(page.Items)
+	return page, payload, err
+}
+
+func (page trainDependencyPage) agent() map[string]any {
+	fields := agentFields(trainDependencyColumns, nil)
+	rows := agentRows(page.Items, trainDependencyColumns)
+	for key, spec := range trainDependencyEnums {
+		spec.describeField(fields, rows, key)
+	}
+	return output.AgentList(rows, fields, "fixedFirstPage", 1, trainDependencyPageSize, &page.Total)
+}
+
+func (page trainDependencyPage) table(out io.Writer, label string) error {
+	if page.ReturnedCount == 0 && page.Total == 0 {
+		_, err := fmt.Fprintln(out, "暂无"+label)
+		return err
+	}
+	headers, rows := recordTableRows(trainDependencyColumns, page.Items, trainDependencyValue)
+	if err := output.Table(out, headers, rows, len(headers)-1); err != nil {
+		return err
+	}
+	_, err := fmt.Fprintf(out, "已返回 %d 条，共 %d 条\n", page.ReturnedCount, page.Total)
+	return err
 }
 
 func trainDependencyValue(item platform.Record, key string) string {

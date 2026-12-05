@@ -41,6 +41,7 @@ def go_cli_tree(contract_path=CONTRACT):
     root.commands["train"].add_command(dependency)
     for direction in ("up", "down"):
         dependency.add_command(click.Command(direction, params=[click.Option(["--output", "-o"])]))
+    root.commands["model"].add_command(click.Command("trace", params=[click.Option(["--output", "-o"])]))
     # Go also accepts a tenant ID directly on the business command group.
     business = root.commands.get("business")
     if isinstance(business, click.Group):

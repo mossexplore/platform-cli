@@ -70,6 +70,7 @@ MSI 将正式 Skill 和 `/ml` 安装到上述位置，并停用已知旧入口�
       "ml model list*": "allow",
       "ml model detail*": "allow",
       "ml model source*": "allow",
+      "ml model trace*": "allow",
       "ml model deploy * --dry-run*": "allow",
       "ml resource template list*": "allow",
       "ml resource template detail*": "allow",
