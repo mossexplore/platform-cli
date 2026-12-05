@@ -87,15 +87,23 @@ func newCloudEyePackageList(options Options, load loadConfig) *cobra.Command {
 			if format == "json" {
 				return output.JSON(cmd.OutOrStdout(), candidates)
 			}
+			out := cmd.OutOrStdout()
+			section := 0
 			for _, field := range []struct{ key, title string }{
 				{"serviceIds", "云眼服务 ID"}, {"moduleNames", "模块名称"}, {"domains", "云眼领域"},
 			} {
 				if values, ok := candidates[field.key]; ok {
+					if len(candidates) > 1 {
+						section++
+						if err := output.WriteSectionHeading(out, field.title, section); err != nil {
+							return err
+						}
+					}
 					rows := make([][]string, 0, len(values))
 					for _, value := range values {
 						rows = append(rows, []string{value})
 					}
-					if err := output.Table(cmd.OutOrStdout(), []string{field.title}, rows, 0); err != nil {
+					if err := output.Table(out, []string{field.title}, rows, 0); err != nil {
 						return err
 					}
 				}

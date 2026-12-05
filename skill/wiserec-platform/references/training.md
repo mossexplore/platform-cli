@@ -93,3 +93,4 @@ ml mtp swanboard experiment metrics EXPERIMENT_ID --tag loss --tag accuracy --ag
 
 - 项目 ID、空间 ID、实验 ID 不互换；`--team-id` 仅筛选不切业务。
 - `metrics` 返回统计值而非完整时间序列（`--tag` 可重复）；`inspect` 会发多次请求且特性仅含首页，只需单项时直接调子命令。
+- `inspect` 的表格按实验特性、实验环境、指标信息和实验配置四个区块编号。

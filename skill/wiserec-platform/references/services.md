@@ -48,7 +48,7 @@ ml service host log-stdout SERVICE_ID --no-input --agent
 
 - **双模式寻址**：已知 `--pod`（`pod-event` 需配 `--cluster-name`）时可省 `SERVICE_ID`；仅传 `SERVICE_ID` 时仅单台主机自动选中，多台主机在非交互下须传 `--no-input` 并补齐参数。
 - **`pod-event`**：返回无分页列表 JSON（`items` 含 `type`、`reason`、`message`、`lastTimestamp`、`count`）。
-- **`log-stdout`**：`-c` / `--container` 默认 `appcontainer`，合法容器名动态取自返回中的 `containerStates`（顶层含 `containerStates` 与 `data`）。
+- **`log-stdout`**：`-c` / `--container` 默认 `appcontainer`，合法容器名动态取自返回中的 `containerStates`（顶层含 `containerStates` 与 `data`）。文本输出按「1. 容器状态」「2. 详细日志」展示。
 
 ## 业务日志检索（`service host log-search`）
 

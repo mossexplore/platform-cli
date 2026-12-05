@@ -153,10 +153,13 @@ func postModelSource(ctx context.Context, api *platform.API, path, key, value st
 
 func renderModelSource(out io.Writer, source, task platform.Record, parentSection int) error {
 	writeHeading := func(section int, title string) error {
-		if parentSection == 0 {
-			return output.WriteSectionHeading(out, title)
+		if parentSection != 0 {
+			return output.WriteSectionHeading(out, title, parentSection, section)
 		}
-		return output.WriteSectionHeading(out, title, parentSection, section)
+		if task != nil {
+			return output.WriteSectionHeading(out, title, section)
+		}
+		return output.WriteSectionHeading(out, title)
 	}
 	fields := output.Fields{}
 	for _, col := range []recordColumn{{"输出名称", "modelName"}, {"模型版本", "modelVersion"}, {"敏感", "sensitive"}, {"业务编码", "businessId"},

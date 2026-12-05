@@ -132,11 +132,13 @@ func renderDeployPreview(out io.Writer, payload map[string]any) error {
 		title string
 		value any
 	}{
-		{"1、基本信息", data["serviceInfo"]}, {"2、部署区域", data["serviceBlocks"]},
-		{"3、扩展参数", data["extendConfiguration"]}, {"4、服务文档", data["serviceDocument"]},
+		{"基本信息", data["serviceInfo"]}, {"部署区域", data["serviceBlocks"]},
+		{"扩展参数", data["extendConfiguration"]}, {"服务文档", data["serviceDocument"]},
 	}
-	for _, section := range sections {
-		fmt.Fprintln(out, section.title)
+	for i, section := range sections {
+		if err := output.WriteSectionHeading(out, section.title, i+1); err != nil {
+			return err
+		}
 		raw, err := json.Marshal(section.value)
 		if err != nil {
 			return err

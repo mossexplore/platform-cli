@@ -360,18 +360,26 @@ func swanInspect(cmd *cobra.Command, args []string, api *platform.API, format st
 	if format == "json" {
 		return output.JSON(out, map[string]any{"features": features, "environment": environment, "metrics": metrics, "config": config})
 	}
-	fmt.Fprintln(out, "实验特性")
+	if err := output.WriteSectionHeading(out, "实验特性", 1); err != nil {
+		return err
+	}
 	if err := renderRecordTable(out, swanFeatureColumns, rows, catalogValue); err != nil {
 		return err
 	}
-	fmt.Fprintln(out, "实验环境")
+	if err := output.WriteSectionHeading(out, "实验环境", 2); err != nil {
+		return err
+	}
 	if err := renderSwanEnvironment(out, environment); err != nil {
 		return err
 	}
-	fmt.Fprintln(out, "指标信息")
+	if err := output.WriteSectionHeading(out, "指标信息", 3); err != nil {
+		return err
+	}
 	if err := renderSwanMetrics(out, metrics); err != nil {
 		return err
 	}
-	fmt.Fprintln(out, "实验配置")
+	if err := output.WriteSectionHeading(out, "实验配置", 4); err != nil {
+		return err
+	}
 	return renderSwanConfig(out, config)
 }

@@ -102,7 +102,9 @@ func newResourceDetail(options Options, load loadConfig) *cobra.Command {
 				return err
 			}
 		} else {
-			fmt.Fprintln(out, "1、基本信息")
+			if err := output.WriteSectionHeading(out, "基本信息", 1); err != nil {
+				return err
+			}
 			spec := combinedFields(record, "/", "cpu", "memory", "npu")
 			fields := output.Fields{
 				{Key: "容器资源模板名称", Value: fieldText(record["dockerResourceTemplateName"])},
@@ -115,7 +117,16 @@ func newResourceDetail(options Options, load loadConfig) *cobra.Command {
 			if err := fields.Table(out); err != nil {
 				return err
 			}
-			fmt.Fprintf(out, "2、推理框架\n2.1、推理框架名称：%s\n2.2、参数配置\n", frameworkText)
+			if err := output.WriteSectionHeading(out, "推理框架", 2); err != nil {
+				return err
+			}
+			if err := output.WriteSectionHeading(out, "推理框架名称", 2, 1); err != nil {
+				return err
+			}
+			fmt.Fprintln(out, frameworkText)
+			if err := output.WriteSectionHeading(out, "参数配置", 2, 2); err != nil {
+				return err
+			}
 			params := record["frameworkConfiguration"]
 			if value := record.Text("frameworkConfiguration"); value != "" {
 				params = json.RawMessage(value)
@@ -131,7 +142,9 @@ func newResourceDetail(options Options, load loadConfig) *cobra.Command {
 					return err
 				}
 			}
-			fmt.Fprintln(out, "3、扩展信息")
+			if err := output.WriteSectionHeading(out, "扩展信息", 3); err != nil {
+				return err
+			}
 			for i, section := range []struct {
 				title, key string
 				cols       []recordColumn
@@ -140,7 +153,9 @@ func newResourceDetail(options Options, load loadConfig) *cobra.Command {
 				{"Hosts 映射", "hostIpNames", []recordColumn{{"域名", "hostName"}, {"映射 IP", "hostIp"}}},
 				{"主机调度", "hostLabels", []recordColumn{{"主机标签键", "hostLabelKey"}, {"主机标签值", "hostLabelValue"}}},
 			} {
-				fmt.Fprintf(out, "3.%d、%s\n", i+1, section.title)
+				if err := output.WriteSectionHeading(out, section.title, 3, i+1); err != nil {
+					return err
+				}
 				rows := recordList(record[section.key])
 				if len(rows) == 0 {
 					fmt.Fprintln(out, "暂无")
@@ -150,7 +165,14 @@ func newResourceDetail(options Options, load loadConfig) *cobra.Command {
 					return err
 				}
 			}
-			fmt.Fprintf(out, "3.4、启动参数\n%s\n3.5、自定义启动命令：%s\n", fieldText(record["args"]), fieldText(record["customStartupCommand"]))
+			if err := output.WriteSectionHeading(out, "启动参数", 3, 4); err != nil {
+				return err
+			}
+			fmt.Fprintln(out, fieldText(record["args"]))
+			if err := output.WriteSectionHeading(out, "自定义启动命令", 3, 5); err != nil {
+				return err
+			}
+			fmt.Fprintln(out, fieldText(record["customStartupCommand"]))
 		}
 		if frameworkErr != nil {
 			return fmt.Errorf("推理框架查询失败：%w", frameworkErr)
@@ -242,19 +264,21 @@ func newDeploymentDetail(options Options, load loadConfig) *cobra.Command {
 
 func renderDeploymentTemplate(cmd *cobra.Command, template platform.Record, resources []platform.Record, linkedErrors []string) error {
 	out := cmd.OutOrStdout()
-	for _, section := range []struct {
+	for i, section := range []struct {
 		title string
 		cols  []recordColumn
 	}{
-		{"1、基本信息", []recordColumn{{"租户", "businessId"}, {"是否默认模板", "defaultFlag"}, {"部署模板名称", "deployTemplateName"},
+		{"基本信息", []recordColumn{{"租户", "businessId"}, {"是否默认模板", "defaultFlag"}, {"部署模板名称", "deployTemplateName"},
 			{"环境", "env"}, {"资源模板类型", "deployTemplateType"}, {"组件包", "customComponents"}, {"公共组件包（平台提供）", "commonComponents"},
 			{"工作进程数", "workNum"}, {"单个工作进程线程数", "threadNum"}, {"最大并发数", "executeLimit"}, {"超时时间（ms）", "serviceTimeout"},
 			{"是否系统模板", "isSystem"}, {"推理类型", "inferenceType"}, {"描述", "description"}}},
-		{"2、健康检查参数", []recordColumn{{"健康检查类型", "healthType"}, {"健康检查方法", "healthPath"}, {"服务拉起超时时间（s）", "startTimeOut"},
+		{"健康检查参数", []recordColumn{{"健康检查类型", "healthType"}, {"健康检查方法", "healthPath"}, {"服务拉起超时时间（s）", "startTimeOut"},
 			{"健康检查超时时间（s）", "healthCheckTimeout"}, {"开始健康检查（s）", "initialDelaySeconds"}, {"健康检查间隔（s）", "periodSeconds"},
 			{"不健康阈值", "failureThreshold"}, {"优雅下线时间（s）", "terminationGracePeriodSeconds"}}},
 	} {
-		fmt.Fprintln(out, section.title)
+		if err := output.WriteSectionHeading(out, section.title, i+1); err != nil {
+			return err
+		}
 		fields := output.Fields{}
 		for _, column := range section.cols {
 			fields = append(fields, output.Field{Key: column.title, Value: templateValue(template, column.key)})
@@ -263,7 +287,9 @@ func renderDeploymentTemplate(cmd *cobra.Command, template platform.Record, reso
 			return err
 		}
 	}
-	fmt.Fprintln(out, "3、容器资源模板")
+	if err := output.WriteSectionHeading(out, "容器资源模板", 3); err != nil {
+		return err
+	}
 	if len(resources) > 0 {
 		if err := renderRecordTable(out, []recordColumn{{"模板名称", "dockerResourceTemplateName"}, {"YAML 模板名", "containerSpec"},
 			{"镜像名称", "appImageName"}, {"镜像标签", "imageTag"}, {"集群名称", "clusterName"}, {"实例数", "replicas"}, {"状态", "status"}}, resources, templateValue); err != nil {

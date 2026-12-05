@@ -23,7 +23,7 @@ ml model trace MODEL_NAME MODEL_VERSION --agent
 ```
 
 - `model source --agent` 返回输出版本核心字段（版本读 `modelVersion`，非详情中的 `modelTag`）；加 `--train-task` 直接返回关联训练任务核心字段（`jobId` / `taskId`）。来源标识缺失会停止溯源；`--train-task` 缺少 `jobId` 会报错。需要完整原始接口响应时改用 `-o json`。
-- `model source -o table` 的「任务基本信息」先显示 `任务id`，再显示任务名称。需要在脚本中读取关联任务 ID 时，使用 `model source MODEL_ID --train-task --agent` 并读取 `taskId`。
+- `model source -o table` 同时展示输出版本和关联任务时，两个区块按顺序编号。「任务基本信息」先显示 `任务id`，再显示任务名称。需要在脚本中读取关联任务 ID 时，使用 `model source MODEL_ID --train-task --agent` 并读取 `taskId`。
 - `model trace` 按当前业务中的名称和版本定位唯一模型。省略版本或传空字符串时使用 `1.0.0`。命令只读，需已登录并选定业务，且具备模型列表、模型来源、训练详情和上下游依赖查询权限。
 - `--agent` 返回 `model`、`source`、`task`、`upstream` 和 `downstream`。上下游可独立为空，空方向的 `items` 为 `[]`。匹配不到唯一模型、模型来源为空、关联任务标识缺失或查询失败时返回错误。
 - `model trace -o table` 按模型溯源、训练任务详情、上游依赖和下游任务分四个编号区块。一级标题为粗体亮青色，二级标题为普通亮青色，纯文本输出也保留层级编号。
@@ -39,6 +39,7 @@ ml resource template detail RESOURCE_TEMPLATE_ID --agent
 
 - 列表项均在顶层 `items`（部署模板 ID 为 `deployTemplateId`，资源模板 ID 为 `dockerId`）。`--env` 仅筛选模板环境，不切换 CLI 环境；名称匹配不唯一时请用户选择。
 - 详情：`deployment template detail` 含 `deploymentTemplate` 与关联 `resourceTemplates`；`resource template detail` 含 `resourceTemplate` 与 `framework`（需完整 `frameworkPackage` 时改用 `-o json`）。
+- 资源模板详情、部署模板详情和部署预览的终端标题按区块编号。云眼软件包查询返回多类筛选候选时按类别编号，返回单类候选时直接显示对应表格。
 
 ## 预览、补填与提交规则
 

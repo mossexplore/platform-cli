@@ -192,19 +192,24 @@ func renderFeatureTask(out io.Writer, result platform.Record) error {
 		}
 		fields = append(fields, output.Field{Key: field.title, Value: value})
 	}
-	fmt.Fprintln(out, "基本信息")
+	if err := output.WriteSectionHeading(out, "基本信息", 1); err != nil {
+		return err
+	}
 	if err := fields.Table(out); err != nil {
 		return err
 	}
-	for _, section := range []struct {
+	sections := []struct {
 		title, key string
 		cols       []recordColumn
 	}{
 		{"数据集", "dataSets", []recordColumn{{"数据集目录", "dir"}, {"数据集名称", "dataSetList"}}},
 		{"特征集引用", "featureSetRefInfos", []recordColumn{{"文件名", "setRefName"}, {"特征集名称", "setName"}, {"特征集版本", "version"}}},
 		{"参数", "params", []recordColumn{{"参数", "paramKey"}, {"值", "paramValue"}}},
-	} {
-		fmt.Fprintln(out, section.title)
+	}
+	for i, section := range sections {
+		if err := output.WriteSectionHeading(out, section.title, i+2); err != nil {
+			return err
+		}
 		items := recordList(info[section.key])
 		if len(items) == 0 {
 			fmt.Fprintln(out, "-")
@@ -224,7 +229,9 @@ func renderFeatureTask(out io.Writer, result platform.Record) error {
 			return err
 		}
 	}
-	fmt.Fprintln(out, "自定义参数")
+	if err := output.WriteSectionHeading(out, "自定义参数", len(sections)+2); err != nil {
+		return err
+	}
 	custom := labelOrID(info.Text("customizeConfig"), "-")
 	if json.Valid([]byte(custom)) {
 		return output.JSON(out, json.RawMessage(custom))

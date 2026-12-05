@@ -190,11 +190,12 @@ func TestServiceHostLogStdoutDynamicContainers(t *testing.T) {
 				t.Fatalf("default log-stdout failed: code=%d containers=%v stderr=%q out=%q", code, containers, stderr, out)
 			}
 			want := strings.Join([]string{
+				"1. 容器状态",
 				"容器名称：appcontainer，重启次数：0，状态：running",
 				"容器名称：filebeat，重启次数：0，状态：running",
 				"容器名称：registercontainer，重启次数：0，状态：running",
 				"容器名称：init1container，重启次数：4051，状态：running",
-				"详细日志：",
+				"2. 详细日志",
 				"2026-11-19T11:46:10.523164588Z the request body contain reqData",
 				"2026-11-19T11:46:10.523533608Z [2026-11-19 19:46:10 +0800] [16]: [INFO] start check doing task",
 				"",

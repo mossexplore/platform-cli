@@ -284,13 +284,16 @@ func hasContainerState(states []platform.Record, name string) bool {
 }
 
 func renderPodStdout(out io.Writer, states []platform.Record, result platform.Record) error {
+	if err := output.WriteSectionHeading(out, "容器状态", 1); err != nil {
+		return err
+	}
 	for _, state := range states {
 		if _, err := fmt.Fprintf(out, "容器名称：%s，重启次数：%s，状态：%s\n",
 			fieldText(state["name"]), fieldText(state["restartCount"]), fieldText(state["state"])); err != nil {
 			return err
 		}
 	}
-	if _, err := fmt.Fprintln(out, "详细日志："); err != nil {
+	if err := output.WriteSectionHeading(out, "详细日志", 2); err != nil {
 		return err
 	}
 	data := result.Object("data")
