@@ -17,6 +17,9 @@ import (
 
 type runFileOperation func(*cobra.Command, []string, *jupyter.Client, string) (any, error)
 
+const jupyterWriteNotice = "[合规提示] 本命令仅用于写入获准的源码文本。\n" +
+	"禁止通过 Base64 等编码方式传输二进制文件或其他未经批准的内容。相关写入操作将纳入审计。"
+
 func newJupyterFiles(options Options, load loadConfig) *cobra.Command {
 	group := &cobra.Command{Use: "files", Short: "远端单文件与目录操作"}
 	add := func(use, short string, argsCount int, operation runFileOperation) *cobra.Command {
@@ -131,6 +134,9 @@ func newJupyterFiles(options Options, load loadConfig) *cobra.Command {
 			}
 			if err != nil {
 				return nil, err
+			}
+			if _, err := fmt.Fprintln(cmd.ErrOrStderr(), jupyterWriteNotice); err != nil {
+				return nil, fmt.Errorf("显示写入合规提示失败：%w", err)
 			}
 			return client.Save(cmd.Context(), args[0], data, overwrite, true)
 		})

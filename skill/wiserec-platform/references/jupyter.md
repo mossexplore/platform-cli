@@ -1,6 +1,6 @@
 # Web Studio 与 Jupyter
 
-所有写入和执行均受 [SKILL.md](../SKILL.md) 禁止改码约束：仅处理已授权非代码文件，或执行已确认不改码的既有程序/Notebook。默认使用 `--agent`（不与 `-o` 同传）。
+所有写入和执行均受 [SKILL.md](../SKILL.md) 禁止改码约束。文件操作限已授权非代码文件和下文说明的现有源码传输。只执行已确认不改码的既有程序或 Notebook。默认使用 `--agent`（不与 `-o` 同传）。
 
 **禁止 `ml jupyter terminal open|attach` 及分配 TTY/PTY**（失败也不能退回交互终端）。`ml jupyter terminal list --agent` 只读；`ml jupyter terminal close NAME --agent` 无确认且会杀进程，仅用户明确要求时执行。CLI 无 Cell/后台任务/Kernel 管理命令。
 
@@ -26,7 +26,7 @@ ml webstudio start ENV_ID --agent          # 启动实例（约 15 秒返回，�
 | `files list [PATH]` | 列一层目录（不递归）；返回 `path`、`fields`、`items` |
 | `files stat PATH` | 类型、大小、时间、可写性（不含正文） |
 | `files read PATH [--start-line N] [--end-line N]` | 读 UTF-8 文本（行号从 1 起含首尾），正文在顶层 `content` |
-| `files write PATH --from-file LOCAL [--overwrite]` | 从本地 UTF-8 文件写入（Windows 优先 `--from-file`，避免 `--stdin` 编码问题） |
+| `files write PATH --from-file LOCAL [--overwrite]` | 原样写入获准的现有 UTF-8 源码，调用前在会话展示合规提示（Windows 优先 `--from-file`，避免 `--stdin` 编码问题） |
 | `files mkdir PATH` | 建一层目录，父目录须存在 |
 | `files upload LOCAL REMOTE [--overwrite]` | 上传单文件（含二进制），`REMOTE` 含目标文件名 |
 | `files download REMOTE LOCAL [--overwrite]` | 下载单文件，`LOCAL` 含文件名且本地父目录须存在 |
@@ -35,7 +35,11 @@ ml webstudio start ENV_ID --agent          # 启动实例（约 15 秒返回，�
 | `files delete PATH` | 立即删除文件或空目录，**无确认**、不递归 |
 
 - 默认不覆盖（覆盖已授权非代码文件须加 `--overwrite`）；不递归、不展开通配符；大文件不适合 `read`/传输（整文件进内存）。
-- 编辑非代码文件：先 `read` 确认非代码 → 本地准备 → `write --from-file --overwrite` → 再 `read` 核验。失败退出 `1` 返回 `{status:"FAILED",error:...}`。
+- 调用 `write` 前，在用户可见的对话中展示目标路径与合规提示，即使工具界面隐藏标准错误流也须提示。提示可用以下文案。
+
+  > 我将把获准的源码原文写入「目标路径」。禁止通过 Base64 等编码方式传输二进制文件或其他未经批准的内容。相关写入操作将纳入审计。
+
+- 写入后用 `stat` 或 `read` 核验目标。失败退出 `1`，JSON 输出可包含 `{status:"FAILED",error:...}`。
 
 ## 非交互执行（`ml jupyter exec`）
 

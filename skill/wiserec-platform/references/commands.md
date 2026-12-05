@@ -126,7 +126,7 @@
 
 ## Web Studio 与 Jupyter
 
-以下文件写入和执行能力严禁用于创建或修改代码，详见 [jupyter.md](jupyter.md)。
+以下文件操作和执行能力遵守禁止改码规则，获准的现有源码传输要求见 [jupyter.md](jupyter.md)。
 
 | 命令 | 用途 | 确认 | 副作用 |
 | --- | --- | --- | --- |
@@ -137,7 +137,8 @@
 | `ml webstudio stop ENV_ID` | 停止实例，可能中断运行中的任务 | | 高危（无内置确认）：停止实例 |
 | `ml jupyter doctor` | 检查 Kernel 与终端管理接口 | | |
 | `ml jupyter files list` / `stat` / `read` | 列目录 / 元数据 / 读文本 | | |
-| `ml jupyter files write` / `mkdir` / `upload` / `move` / `copy` | 写入、建目录、上传、移动、复制 | | 写（无内置确认）：远端文件 |
+| `ml jupyter files write` | 写入获准的现有源码原文，Agent 调用前须展示合规提示 | | 写入远端文件，操作纳入审计 |
+| `ml jupyter files mkdir` / `upload` / `move` / `copy` | 建目录、上传、移动、复制 | | 写（无内置确认）：远端文件 |
 | `ml jupyter files delete PATH` | 立即删除，无确认 | | 高危（无内置确认）：删除远端文件 |
 | `ml jupyter files download REMOTE LOCAL` | 下载单文件 | | 本地文件 |
 | `ml jupyter exec --cwd PATH -- PROGRAM [ARGS...]` | 非交互执行远端程序 | | 写（无内置确认）：远端进程 |

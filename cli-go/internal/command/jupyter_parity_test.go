@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -194,5 +196,80 @@ func TestJupyterFileDeletionRejectsNonemptyDirectory(t *testing.T) {
 	code, out, stderr := run(t, paths, "jupyter", "files", "delete", "not-empty", "-o", "json")
 	if code != 1 || stderr != "" || !strings.Contains(out, "仅允许删除空目录") || writes.Load() != 0 {
 		t.Fatalf("unexpected deletion: %d, %s, %s", code, out, stderr)
+	}
+}
+
+func TestJupyterFileWriteDisplaysComplianceNotice(t *testing.T) {
+	const source = "print('approved source')\n"
+	const notice = "[合规提示] 本命令仅用于写入获准的源码文本。\n" +
+		"禁止通过 Base64 等编码方式传输二进制文件或其他未经批准的内容。相关写入操作将纳入审计。\n"
+	t.Setenv("ML_JUPYTER_TOKEN", "fixture-jupyter")
+	t.Setenv("ML_AGENT", "")
+	for _, tc := range []struct {
+		name    string
+		options []string
+	}{
+		{"text", nil},
+		{"json", []string{"-o", "json"}},
+		{"agent", []string{"--agent"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			diagnostic, err := os.Create(filepath.Join(dir, "stderr.txt"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer diagnostic.Close()
+			var writes atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				assertBusinessHeader(t, r)
+				switch r.URL.Path {
+				case "/cli-permission/api/v1/access/check":
+					assertAccess(t, w, r, "ml jupyter files write")
+				case "/api/contents/main.py":
+					switch r.Method {
+					case http.MethodGet:
+						http.NotFound(w, r)
+					case http.MethodPut:
+						writes.Add(1)
+						got, err := os.ReadFile(diagnostic.Name())
+						if err != nil || string(got) != notice {
+							t.Errorf("missing notice before remote write: %q (%v)", got, err)
+						}
+						body := readRequest(t, r)
+						if body["content"] != source || body["format"] != "text" {
+							t.Errorf("unexpected write body: %v", body)
+						}
+						fmt.Fprintln(w, `{"type":"file","path":"main.py"}`)
+					default:
+						t.Errorf("unexpected method %s", r.Method)
+						http.NotFound(w, r)
+					}
+				default:
+					t.Errorf("unexpected route %s", r.URL.Path)
+					http.NotFound(w, r)
+				}
+			}))
+			defer server.Close()
+			paths := fixtureConfig(t, dir, server.URL, server.URL, false, "mlops", "")
+			saveState(t, paths, server.URL)
+			args := []string{"jupyter", "files", "write", "main.py", "--stdin"}
+			if tc.name == "json" {
+				file := filepath.Join(dir, "main.py")
+				if err := os.WriteFile(file, []byte(source), 0600); err != nil {
+					t.Fatal(err)
+				}
+				args = append(args[:4], "--from-file", file)
+			}
+			var stdout bytes.Buffer
+			code := Run(context.Background(), Options{
+				Args: append(args, tc.options...), Version: "1.2.3",
+				Stdin: strings.NewReader(source), Stdout: &stdout, Stderr: diagnostic,
+				Paths: func() (localstate.Paths, error) { return paths, nil },
+			})
+			if code != 0 || writes.Load() != 1 || !json.Valid(stdout.Bytes()) {
+				t.Fatalf("unexpected write result: exit %d, requests %d, output %q", code, writes.Load(), &stdout)
+			}
+		})
 	}
 }
