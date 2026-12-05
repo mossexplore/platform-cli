@@ -16,7 +16,7 @@
 4. **首列 ID 展示**：若第一列展示 ID，该列宽度必须固定为 `36`，不得换行、截断或省略 ID；其他长字段优先换行，以便用户完整复制第一列的 ID。
 5. **接口地址来源**：用户给出的请求 URL 若包含 `xxx` 占位符，`xxx` 必须取自 `config.json` 中的 `api_endpoint` 值，不得硬编码为其他地址。
 6. **使用手册同步**：若新增或修改 CLI 命令，必须同步更新 `docs/guides/WiseRec CLI 使用手册.md`，检查并更新命令树及对应命令的用途、使用前提、参数与选项、调用示例和输出说明。
-7. **新增命令版本递增**：若新增 Go CLI 命令，将 `versions.toml` 的 `components.cli_go` 补丁号加 `1`，运行版本同步脚本生成 `cli-go/cmd/ml/version.go`，并更新相关版本测试及 README、发布说明。一次变更包含多个新增命令时统一递增一次。打包后确认安装包元数据与 `ml --version` 一致。`docs/guides/WiseRec CLI 使用手册.md` 不得写入版本信息。
+7. **CLI 版本只按用户明确要求修改**：新增命令、修复、重构、提交、推送和打包均不得自动递增或修改 CLI 版本号。仅在用户明确要求修改 Go CLI 版本时，按其要求更新 `versions.toml` 的 `components.cli_go`，运行版本同步脚本生成 `cli-go/cmd/ml/version.go`，并同步相关版本测试、README 和发布说明。打包后确认安装包元数据与 `ml --version` 一致。`docs/guides/WiseRec CLI 使用手册.md` 不得写入版本信息。
 
 8. **命令树说明格式**：`ml tree` 输出中，每个命令及命令分组的说明结尾均不得出现任何标点符号；说明正文中的必要标点保留。末尾括注应改写为完整的补充说明，不能仅删除右括号而留下残缺文本。新增命令或修改说明后，必须检查实际命令树输出，确保所有层级遵守此规则。
 
@@ -26,7 +26,7 @@
 
 ## 产品版本来源
 
-- Go CLI、权限管理系统、Agent、权限通知助手的版本由根目录 `versions.toml` 人工维护，各组件独立递增。
+- Go CLI、权限管理系统、Agent、权限通知助手的版本由根目录 `versions.toml` 人工维护，各组件独立管理。Go CLI 版本调整须由用户明确提出。
 - 修改版本后运行 `python scripts/sync_versions.py`，再运行 `python scripts/sync_versions.py --check`；派生的 `project.version`、`__version__`、`VERSION` 与 `_version.py` 必须一起提交，不分别手改。
 - 各产品运行时读取自身包内版本，不使用其他产品版本替代。Agent 的已验证 CLI 搭配版本单独记录在 `compatibility.agent_cli`。
 - 不因源文件版本更新宣称已正式发布；正式交付继续遵守原发布门禁。具体来源与打包规则见 `docs/maintenance/版本号管理说明.md`。
