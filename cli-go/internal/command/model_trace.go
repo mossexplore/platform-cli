@@ -19,8 +19,9 @@ const defaultTraceVersion = "1.0.0"
 
 func newModelTrace(options Options, load loadConfig) *cobra.Command {
 	cmd := &cobra.Command{
-		Use: "trace MODEL_NAME [MODEL_VERSION]", Short: "追溯模型来源、训练任务及上下游依赖",
-		Long: "按模型名称和版本追溯来源、训练任务及上下游依赖。模型名称必填，版本默认 " + defaultTraceVersion + "。",
+		Use: "trace MODEL_NAME [MODEL_VERSION]", Short: "按模型名称和版本汇总来源、训练详情及任务上下游依赖",
+		Long: "按模型名称和版本汇总来源、训练详情及任务上下游依赖。\n" +
+			"若想看完整训练链路，对模型进行溯源，用此命令。\n模型名称必填，版本默认 " + defaultTraceVersion + "。",
 		Args: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 || strings.TrimSpace(args[0]) == "" {
 				return usageError{errors.New("模型名称不能为空")}

@@ -79,8 +79,8 @@
 | `ml component-pkg list [--name NAME] [--version COMPONENT_VERSION] [--type java\|python\|mix] [--page N] [--page-size N]` | 查询组件包，默认 Java，支持 `-A` | | |
 | `ml model list [--name NAME] [--exact] [--type TYPE] [--owner USER] [--team-id ID] [--page N] [--page-size N]` | 当前业务的模型；列表支持 `-A`，`--exact` 精确查 | | |
 | `ml model detail MODEL_ID` | 模型详情 | | |
-| `ml model source MODEL_ID [--train-task]` | 模型溯源，或关联训练任务 | | |
-| `ml model trace MODEL_NAME [MODEL_VERSION] [-o json]` | 按名称和版本定位唯一模型，汇总来源、训练详情和上下游依赖 | | |
+| `ml model source MODEL_ID [--train-task]` | 按模型 ID 查询输出版本及关联训练任务 | | |
+| `ml model trace MODEL_NAME [MODEL_VERSION] [-o json]` | 按模型名称和版本汇总来源、训练详情及任务上下游依赖 | | |
 | `ml model deploy MODEL_ID --template DEPLOY_TEMPLATE_ID [--dry-run] [--service-timeout MS] [--execute-limit N]` | 部署为服务，先 `--dry-run` 预览 | 是 | 创建服务 |
 | `ml resource template list [--name NAME] [--env ENV] [--page N] [--page-size N]` / `detail RESOURCE_TEMPLATE_ID` | 资源模板；列表支持 `-A` | | |
 | `ml deployment template list [--name NAME] [--env ENV] [--page N] [--page-size N]` / `detail DEPLOY_TEMPLATE_ID` | 部署模板；列表支持 `-A` | | |

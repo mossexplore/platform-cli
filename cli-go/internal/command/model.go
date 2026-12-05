@@ -72,8 +72,8 @@ func newModel(options Options, load loadConfig) *cobra.Command {
 }
 
 func newModelSource(options Options, load loadConfig) *cobra.Command {
-	cmd := &cobra.Command{Use: "source MODEL_ID", Short: "查询模型溯源或关联训练任务信息", Args: positional(1)}
-	train := cmd.Flags().Bool("train-task", false, "查询关联训练任务")
+	cmd := &cobra.Command{Use: "source MODEL_ID", Short: "按模型 ID 查询输出版本及关联训练任务", Args: positional(1)}
+	train := cmd.Flags().Bool("train-task", false, "仅输出关联训练任务信息")
 	outputFlag(cmd)
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
 		ctx, out := cmd.Context(), cmd.OutOrStdout()
