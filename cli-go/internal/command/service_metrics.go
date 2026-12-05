@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mossexplore/platform-cli/cli-go/internal/metricsreport"
 	"github.com/mossexplore/platform-cli/cli-go/internal/output"
 	"github.com/mossexplore/platform-cli/cli-go/internal/platform"
 	"github.com/spf13/cobra"
@@ -32,8 +33,9 @@ type serviceMonitorRange struct {
 func newServiceMetrics(options Options, load loadConfig) *cobra.Command {
 	cmd := &cobra.Command{
 		Use: "metrics MODEL_NAME [MODEL_VERSION]", Short: "查看模型服务最近 24 小时的请求数、成功率和时延等指标",
-		Long:        "按模型名称和版本查看服务最近 24 小时的监控。省略模型版本时使用 " + serviceMonitorDefaultVersion + "。",
-		Annotations: map[string]string{"chart_output": "true"},
+		Long: "按模型名称和版本查看服务最近 24 小时的监控。省略模型版本时使用 " + serviceMonitorDefaultVersion +
+			"。默认在 Windows 的 " + metricsreport.DirectoryPath + " 生成 HTML 报告并打开。",
+		Annotations: map[string]string{"html_output": "true"},
 		Args: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 || strings.TrimSpace(args[0]) == "" {
 				return usageError{errors.New("模型名称不能为空")}
@@ -41,8 +43,7 @@ func newServiceMetrics(options Options, load loadConfig) *cobra.Command {
 			return maximumArgs(2)(cmd, args)
 		},
 	}
-	cmd.Flags().StringP("output", "o", "chart", "输出格式为 chart、table 或 json")
-	ascii := cmd.Flags().Bool("ascii", false, "使用 ASCII 句点绘制图表")
+	cmd.Flags().StringP("output", "o", "html", "输出格式为 html、table 或 json")
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
 		name, version := strings.TrimSpace(args[0]), serviceMonitorDefaultVersion
 		if len(args) == 2 && strings.TrimSpace(args[1]) != "" {
@@ -80,7 +81,7 @@ func newServiceMetrics(options Options, load loadConfig) *cobra.Command {
 		if format == "table" {
 			return serviceMonitorTable(out, points)
 		}
-		return serviceMonitorDashboard(out, target, window, points, *ascii)
+		return saveServiceMonitorReport(cmd, target, window, points)
 	})
 	return cmd
 }

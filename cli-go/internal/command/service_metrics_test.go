@@ -17,7 +17,6 @@ func TestServiceMetrics(t *testing.T) {
 		flags                   []string
 		want                    []string
 	}{
-		{"chart", "", monitorFixture, []string{"--ascii"}, []string{"请求总数（次）", "成功率（%）", "P99耗时（毫秒）", "Top错误码", "整体成功率 91.67%"}},
 		{"agent", "2.0.0", monitorFixture, []string{"--agent"}, nil},
 		{"table", "", monitorFixture, []string{"-o", "table"}, []string{"北京时间", "无请求", "502"}},
 		{"raw", "", monitorFixture, []string{"-o", "json"}, []string{`"extra": "keep"`, `"successRate": 0.9`}},
@@ -132,3 +131,31 @@ const monitorFixture = `[
 	{"staticTime":"2026-12-04T06:25:00.000Z","totalNum":1,"successNum":1,"failNum":0,"successRate":1,"topErrCode":"0"},
 	{"staticTime":"2026-12-04T06:24:00.000Z","totalNum":0,"successNum":0,"failNum":0,"successRate":1}
 ]`
+
+func TestServiceMetricsReportKeepsAllSamplesInAllTwelvePanels(t *testing.T) {
+	const count = 1439
+	start := time.Date(2026, 12, 5, 0, 0, 0, 0, beijing)
+	points := make([]serviceMonitorPoint, count)
+	value := 97.5
+	code := "502"
+	for i := range points {
+		points[i].time = start.Add(time.Duration(i) * time.Minute)
+		points[i].values[monitorRate] = &value
+		points[i].errorCode = &code
+	}
+	report := buildServiceMonitorReport(serviceMonitorTarget{ModelName: "ranking"}, serviceMonitorRange{start, start.Add(24 * time.Hour)}, points)
+	if len(report.Panels) != 12 || len(report.Times) != count ||
+		report.Times[count-1] != points[count-1].time.UnixMilli() {
+		t.Fatal("wrong panel count or sample times")
+	}
+	if report.Panels[0].Label != "请求总数" || report.Panels[1].Label != "成功率" ||
+		report.Panels[10].Label != "P99耗时" || report.Panels[11].Label != "Top 错误码" ||
+		*report.Panels[1].Values[count-1] != value || *report.Panels[11].Categories[count-1] != code {
+		t.Fatal("incorrectly populated dashboard panels")
+	}
+	for _, panel := range report.Panels {
+		if len(panel.Values)+len(panel.Categories) != count {
+			t.Fatalf("%s does not contain every sample", panel.Label)
+		}
+	}
+}

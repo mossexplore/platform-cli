@@ -1,0 +1,148 @@
+package metricsreport
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestReportHistoryLimit(t *testing.T) {
+	for _, tc := range []struct {
+		name, input string
+		interactive bool
+		reports     int
+		foreignHTML int
+		wantDelete  int
+		wantSave    bool
+	}{
+		{"manual cleanup", "", false, 0, 0, 0, true},
+		{"one slot", "", false, 8, 1, 0, true},
+		{"non-interactive", "y\nDELETE\n", false, 9, 1, 0, false},
+		{"declined", "\n", true, 9, 1, 0, false},
+		{"declined second confirmation", "y\nno\n", true, 9, 1, 0, false},
+		{"both confirmed", "y\nDELETE\n", true, 9, 1, 9, true},
+		{"user files fill directory", "y\nDELETE\n", true, 0, 10, 0, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := testDirectory(t)
+			for i := range tc.reports {
+				path := filepath.Join(dir.path, fmt.Sprintf("metrics_old_1_20261205-%06d.html", i))
+				writeFixture(t, path, reportHeader)
+			}
+			for i := range tc.foreignHTML {
+				// Even names matching the report pattern need the ownership marker.
+				ext := ".html"
+				if i%2 == 1 {
+					ext = ".HTML"
+				}
+				path := filepath.Join(dir.path, fmt.Sprintf("metrics_external_1_20261205-%06d%s", i, ext))
+				writeFixture(t, path, "user document")
+			}
+			deleted := 0
+			dir.remove = func(_ context.Context, files []historyFile) error {
+				for _, file := range files {
+					if !strings.HasPrefix(filepath.Base(file.path), "metrics_old_") {
+						t.Fatalf("attempted to delete %s", file.path)
+					}
+					if err := os.Remove(file.path); err != nil {
+						return err
+					}
+					deleted++
+				}
+				return nil
+			}
+			var prompts bytes.Buffer
+			saved, err := dir.save(context.Background(), Report{Model: "model", Version: "1.0.0"},
+				time.Date(2026, 12, 5, 12, 30, 0, 0, time.UTC), strings.NewReader(tc.input), &prompts, tc.interactive)
+			if (err == nil) != tc.wantSave || (saved != "") != tc.wantSave || deleted != tc.wantDelete {
+				t.Fatalf("saved=%q err=%v deleted=%d, prompts:\n%s", saved, err, deleted, &prompts)
+			}
+			entries, err := os.ReadDir(dir.path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			count := tc.reports + tc.foreignHTML - tc.wantDelete
+			if tc.wantSave {
+				count++
+			}
+			if len(entries) != count {
+				t.Fatalf("files: %v", entries)
+			}
+			if tc.wantDelete > 0 {
+				path := filepath.Join(dir.path, "metrics_old_1_20261205-000000.html")
+				if strings.Count(prompts.String(), path) != 2 || !strings.Contains(prompts.String(), "DELETE") {
+					t.Fatal(prompts.String())
+				}
+			}
+		})
+	}
+}
+
+func TestReportNameCollisionPreservesOriginal(t *testing.T) {
+	dir := testDirectory(t)
+	now := time.Date(2026, 12, 5, 12, 30, 0, 0, time.UTC)
+	report := Report{Model: `../模型/异常<>`, Version: "1.0.0"}
+	path, err := dir.save(context.Background(), report, now, nil, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := "original report"
+	writeFixture(t, path, original)
+	second, err := dir.save(context.Background(), report, now, nil, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Dir(second) != dir.path || !strings.HasSuffix(second, "20261205-123000_02.html") {
+		t.Fatal(second)
+	}
+	body, err := os.ReadFile(path)
+	if string(body) != original || err != nil {
+		t.Fatalf("original replaced: %q (%v)", body, err)
+	}
+}
+
+func TestRenderEscapesScriptSentinel(t *testing.T) {
+	var out bytes.Buffer
+	name := "</script><script>document.title='replaced'</script>"
+	if err := render(&out, Report{Model: name, Times: []int64{42}}); err != nil {
+		t.Fatal(err)
+	}
+	page := out.String()
+	if !strings.HasPrefix(page, reportHeader) || strings.Contains(page, name) ||
+		!strings.Contains(page, `\u003c/script\u003e`) || !strings.Contains(page, `"times":[42]`) {
+		t.Fatal("report content failed escaping or did not include the complete data")
+	}
+}
+
+func writeFixture(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func testDirectory(t *testing.T) directory {
+	t.Helper()
+	return directory{
+		path: t.TempDir(),
+		inspect: func(path string) (snapshot, error) {
+			file, err := os.Open(path)
+			if err != nil {
+				return snapshot{}, err
+			}
+			defer file.Close()
+			return readSnapshot(file)
+		},
+		publish: func(temp, path string) error {
+			if err := os.Link(temp, path); err != nil {
+				return err
+			}
+			return os.Remove(temp)
+		},
+	}
+}

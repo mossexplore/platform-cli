@@ -91,6 +91,6 @@ ml train logs download TASK_ID JOB_ID --directory 'D:\logs' --agent
 | 报错分类、环境禁用排查、CA 证书、Harness 保活异常 | [troubleshooting.md](references/troubleshooting.md) |
 | 训练任务、依赖查询、日志下载、样本任务、离线实验、算法仓、训练看板 | [training.md](references/training.md) |
 | 模型查询与溯源、资源/部署模板、模型部署、组件包查询与导入 | [deployment.md](references/deployment.md) |
-| 服务与主机查询、24 小时服务监控、mock 测试、Pod 事件、标准输出与业务日志检索 | [services.md](references/services.md) |
+| 服务与主机查询、24 小时服务监控与 HTML 报告、mock 测试、Pod 事件、标准输出与业务日志检索 | [services.md](references/services.md) |
 | 数据集文件、特征任务详情与日志、特征集导出、质量监控 | [data.md](references/data.md) |
 | Web Studio、Jupyter 文件读写、exec、Notebook | [jupyter.md](references/jupyter.md) |
