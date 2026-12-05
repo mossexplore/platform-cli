@@ -211,21 +211,29 @@ func findTraceModel(ctx context.Context, api *platform.API, name, version string
 }
 
 func (trace modelTraceResult) table(out io.Writer) error {
-	fmt.Fprintln(out, "模型溯源")
+	if err := output.WriteSectionHeading(out, "模型溯源", 1); err != nil {
+		return err
+	}
 	if err := (output.Fields{{Key: "模型名称", Value: trace.Model.Name}, {Key: "模型版本", Value: trace.Model.Version}, {Key: "模型 ID", Value: trace.Model.ID}}).Table(out); err != nil {
 		return err
 	}
-	if err := renderModelSource(out, trace.Source.OutputVersion, trace.Source.JobHistoryDetail); err != nil {
+	if err := renderModelSource(out, trace.Source.OutputVersion, trace.Source.JobHistoryDetail, 1); err != nil {
 		return err
 	}
-	fmt.Fprintln(out, "训练任务详情")
-	if err := renderTrainDetail(out, trace.Task, "table"); err != nil {
+	if err := output.WriteSectionHeading(out, "训练任务详情", 2); err != nil {
 		return err
 	}
-	fmt.Fprintln(out, "上游依赖")
+	if err := renderTrainDetailTable(out, trace.Task, 2); err != nil {
+		return err
+	}
+	if err := output.WriteSectionHeading(out, "上游依赖", 3); err != nil {
+		return err
+	}
 	if err := trace.Upstream.table(out, "上游依赖"); err != nil {
 		return err
 	}
-	fmt.Fprintln(out, "下游任务")
+	if err := output.WriteSectionHeading(out, "下游任务", 4); err != nil {
+		return err
+	}
 	return trace.Downstream.table(out, "下游任务")
 }

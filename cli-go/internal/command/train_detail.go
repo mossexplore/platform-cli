@@ -17,6 +17,16 @@ func renderTrainDetail(out io.Writer, data platform.Record, format string) error
 	if format == "json" {
 		return output.JSON(out, data)
 	}
+	return renderTrainDetailTable(out, data, 0)
+}
+
+func renderTrainDetailTable(out io.Writer, data platform.Record, parentSection int) error {
+	writeHeading := func(section int, title string) error {
+		if parentSection == 0 {
+			return output.WriteSectionHeading(out, title, section)
+		}
+		return output.WriteSectionHeading(out, title, parentSection, section)
+	}
 	info := data.Object("taskInfo")
 	parameter := info.Object("parameter")
 	resource := info.Object("resource")
@@ -30,7 +40,9 @@ func renderTrainDetail(out io.Writer, data platform.Record, format string) error
 	if fieldText(timeout) == "-" {
 		timeout = config.Object("scheduling")["cronTimeOut"]
 	}
-	fmt.Fprintln(out, "基本信息")
+	if err := writeHeading(1, "基本信息"); err != nil {
+		return err
+	}
 	fields := output.Fields{
 		{Key: "租户", Value: fieldText(data["businessId"])}, {Key: "团队", Value: fieldText(info["teamId"])},
 		{Key: "任务名称", Value: fieldText(data["name"])}, {Key: "任务类型", Value: fieldText(info["category"])},
@@ -66,8 +78,10 @@ func renderTrainDetail(out io.Writer, data platform.Record, format string) error
 		{"特征集引用", sample["featureSetRefInfos"], []recordColumn{{"文件名", "setRefName"}, {"特征集名称", "setName"}}},
 		{"参数", parameter["algorithmConfig"], []recordColumn{{"参数", "paramKey"}, {"值", "paramValue"}}},
 	}
-	for _, section := range sections {
-		fmt.Fprintln(out, section.title)
+	for i, section := range sections {
+		if err := writeHeading(i+2, section.title); err != nil {
+			return err
+		}
 		items := recordList(section.data)
 		if len(items) == 0 {
 			fmt.Fprintln(out, "-")
@@ -82,7 +96,9 @@ func renderTrainDetail(out io.Writer, data platform.Record, format string) error
 			return err
 		}
 	}
-	fmt.Fprintln(out, "自定义参数")
+	if err := writeHeading(len(sections)+2, "自定义参数"); err != nil {
+		return err
+	}
 	value := parameter.Text("customizeConfig")
 	if strings.TrimSpace(value) == "" {
 		value = "-"

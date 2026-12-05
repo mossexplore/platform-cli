@@ -9,6 +9,7 @@
 ## 训练任务
 
 - **概念区分**：**执行实例（`train instance`）**代表当前**正在运行/排队中**的作业；**执行记录（`train history`）**代表**历史已执行过**（完成/失败/取消/超时等）的作业。查运行中状态/日志用 `instance`，查历史结果/日志用 `history`；用户笼统问“当前状态”时先查 `instance list`，无运行中实例再查 `history list`。
+- `train detail -o table` 的七个区块按顺序编号。支持配色的终端以粗体亮青色显示标题，纯文本输出也保留编号。
 - WiseRec / MLOps 均支持；MLOps `train list --page-size` 最大 200，`instance list` / `history list` 为 1–200（默认第 1 页 10 条）。
 - **默认排序与筛选**：周期任务默认按 `periodDate` 排序，非周期任务默认按 `createTime` 排序；`instance list` 默认升序（`ascend`），`history list` 默认降序（`descend`）且 `--latest-flag` 默认 `true`（仅最新实例，查全部历史实例时传 `--latest-flag all`）。`history list` 支持可重复 `--status`（`COMPLETED`/`FAILED`/`TIMEOUT`/`CANCELED`，不传查全部；输出可含 `LACK_RESOURCE`，该值不能用于筛选）、`--sort-field`（`fileSize`/`checkTime`/`statusTime`，非周期另支持 `createTime`，周期用 `periodDate` 替代）和 `--sort-order`（`ascend`/`descend`）。
 

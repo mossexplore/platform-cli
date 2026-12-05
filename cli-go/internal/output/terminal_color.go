@@ -3,6 +3,8 @@ package output
 import (
 	"io"
 	"os"
+	"strconv"
+	"strings"
 )
 
 const (
@@ -23,6 +25,35 @@ func paintANSI(text, color string) string {
 		return text
 	}
 	return color + text + "\x1b[0m"
+}
+
+// WriteSectionHeading prints a numbered heading, using color only on a color-capable terminal.
+func WriteSectionHeading(out io.Writer, title string, section ...int) error {
+	if len(section) == 0 {
+		_, err := io.WriteString(out, title+"\n")
+		return err
+	}
+	numbers := make([]string, len(section))
+	for i, number := range section {
+		numbers[i] = strconv.Itoa(number)
+	}
+	line := strings.Join(numbers, ".")
+	color := "\x1b[1;96m"
+	if len(section) == 1 {
+		line += ". " + title
+	} else {
+		line = "   " + line + " " + title
+		color = "\x1b[96m"
+	}
+	colored, restore := terminalColor(out)
+	if restore != nil {
+		defer restore()
+	}
+	if colored {
+		line = paintANSI(line, color)
+	}
+	_, err := io.WriteString(out, line+"\n")
+	return err
 }
 
 // WriteErrorLine writes an error message in red when the terminal supports color.

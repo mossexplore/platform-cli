@@ -110,7 +110,7 @@ func newModelSource(options Options, load loadConfig) *cobra.Command {
 			}
 			return nil
 		}
-		return renderModelSource(out, source, task)
+		return renderModelSource(out, source, task, 0)
 	})
 	return cmd
 }
@@ -151,7 +151,13 @@ func postModelSource(ctx context.Context, api *platform.API, path, key, value st
 	return record, payload, err
 }
 
-func renderModelSource(out io.Writer, source, task platform.Record) error {
+func renderModelSource(out io.Writer, source, task platform.Record, parentSection int) error {
+	writeHeading := func(section int, title string) error {
+		if parentSection == 0 {
+			return output.WriteSectionHeading(out, title)
+		}
+		return output.WriteSectionHeading(out, title, parentSection, section)
+	}
 	fields := output.Fields{}
 	for _, col := range []recordColumn{{"输出名称", "modelName"}, {"模型版本", "modelVersion"}, {"敏感", "sensitive"}, {"业务编码", "businessId"},
 		{"状态", "status"}, {"创建时间", "createTime"}, {"描述", "description"}, {"来源", "source"}, {"存储桶", "bucketName"}} {
@@ -170,7 +176,9 @@ func renderModelSource(out io.Writer, source, task platform.Record) error {
 		}
 		fields = append(fields, output.Field{Key: col.title, Value: value})
 	}
-	fmt.Fprintln(out, "输出版本基本信息")
+	if err := writeHeading(1, "输出版本基本信息"); err != nil {
+		return err
+	}
 	if err := fields.Table(out); err != nil {
 		return err
 	}
@@ -182,7 +190,9 @@ func renderModelSource(out io.Writer, source, task platform.Record) error {
 		for _, col := range taskFields {
 			fields = append(fields, output.Field{Key: col.title, Value: catalogValue(task, col.key)})
 		}
-		fmt.Fprintln(out, "任务基本信息")
+		if err := writeHeading(2, "任务基本信息"); err != nil {
+			return err
+		}
 		return fields.Table(out)
 	}
 	return nil

@@ -157,9 +157,14 @@ func TestModelTrace(t *testing.T) {
 				t.Fatalf("unexpected authorization checks: %v", admission)
 			}
 			if tc.output == "table" {
-				if !strings.Contains(out, "暂无上游依赖") || !strings.Contains(out, "暂无下游任务") || !strings.Contains(out, "训练任务详情") {
+				if !strings.Contains(out, "3. 上游依赖\n暂无上游依赖") || !strings.Contains(out, "4. 下游任务\n暂无下游任务") {
 					t.Fatalf("unexpected trace table: %q", out)
 				}
+				assertDetailHeadings(t, out, []string{
+					"1. 模型溯源", "   1.1 输出版本基本信息", "   1.2 任务基本信息", "2. 训练任务详情",
+					"   2.1 基本信息", "   2.2 数据集", "   2.3 输出引用", "   2.4 组合配置引用",
+					"   2.5 特征集引用", "   2.6 参数", "   2.7 自定义参数", "3. 上游依赖", "4. 下游任务",
+				})
 				code, tree, stderr := run(t, paths, "tree", "--all")
 				if code != 0 || stderr != "" || !strings.Contains(tree, "trace  追溯模型来源、训练任务及上下游依赖\n") {
 					t.Fatalf("trace absent from command tree: %d %q %q", code, tree, stderr)
