@@ -12,12 +12,12 @@
   header { border-bottom: 1px solid #2e4866; padding-bottom: 20px; margin-bottom: 12px; }
   h1 { font-size: clamp(26px, 4vw, 38px); margin: 0 0 10px; letter-spacing: 0.03em; }
   #target { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; color: #d5edff; }
-  #context, #window, .unit { color: #a8bfd9; }
+  #context, .granularity, .unit { color: #a8bfd9; }
   #context { margin-bottom: 0; }
   .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0 16px; }
+  .granularity { margin-left: auto; }
   button { background: #162842; border: 1px solid #385778; border-radius: 8px; padding: 7px 12px; color: inherit; cursor: pointer; font: inherit; }
   button:hover, button:focus-visible { background: #29496a; outline: 2px solid #5eead4; outline-offset: 1px; }
-  #window { margin-left: auto; font-variant-numeric: tabular-nums; }
   #charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
   .card { display: flex; flex-direction: column; min-width: 0; border-radius: 14px; overflow: hidden; border: 1px solid #294361; background: linear-gradient(150deg, #13233b, #0b1729); box-shadow: 0 6px 22px #0004; }
   .card h2 { font-size: 16px; margin: 14px 16px 0; display: flex; align-items: center; gap: 9px; }
@@ -40,7 +40,7 @@
     <button id="zoom" type="button">放大</button>
     <button id="reset" type="button">查看全天</button>
     <button id="next" type="button">后移</button>
-    <span id="window"></span>
+    <span class="granularity">统计粒度： 1分钟</span>
   </div>
   <section id="charts" aria-label="监控指标"></section>
   <noscript>请启用浏览器 JavaScript 查看图表。</noscript>

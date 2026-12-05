@@ -23,8 +23,8 @@
   let drag = null;
   let redrawPending = false;
 
-  el('target').textContent = `${data.model} · 版本 ${data.version} · 环境 ${data.environment}`;
-  el('context').textContent = `${dateText(data.begin)} 至 ${dateText(data.end)}（北京时间） · ${number.format(times.length)} 个采样点`;
+  el('target').textContent = `服务名称： ${data.model} .  服务版本： ${data.version}`;
+  el('context').textContent = `${dateText(data.begin)} 至 ${dateText(data.end)}`;
   const panels = data.panels.map(panel => {
     const card = document.createElement('article');
     card.className = 'card';
@@ -133,7 +133,6 @@
   }
 
   function drawAll() {
-    el('window').textContent = `${dateText(start)} 至 ${dateText(stop)}`;
     for (const panel of panels) drawPanel(panel);
   }
 
