@@ -41,10 +41,17 @@
     canvas.setAttribute('aria-label', panel.label);
     const reading = document.createElement('p');
     reading.className = 'reading';
-    card.append(title, canvas, reading);
+    card.append(title);
+    let extrema;
+    if (!panel.categories) {
+      extrema = document.createElement('p');
+      extrema.className = 'extrema';
+      card.append(extrema);
+    }
+    card.append(canvas, reading);
     el('charts').append(card);
     connectCanvas(canvas);
-    return { ...panel, canvas, reading, categorical: Boolean(panel.categories), samples: panel.categories || panel.values };
+    return { ...panel, canvas, reading, extrema, categorical: Boolean(panel.categories), samples: panel.categories || panel.values };
   });
 
   function setWindow(nextStart, nextStop) {
@@ -145,6 +152,7 @@
       lo = Math.min(lo, value);
       hi = Math.max(hi, value);
     }
+    const minimum = lo, maximum = hi;
     if (lo === hi) {
       const padding = lo === 0 ? 1 : Math.max(Number.MIN_VALUE, Math.abs(lo) * 0.05);
       lo = Math.max(0, lo - padding);
@@ -152,9 +160,13 @@
     }
     const extent = hi - lo;
     lo = Math.max(0, lo - extent * 0.07);
-    if (panel.unit !== '%') return integerScale(lo, Math.min(Number.MAX_VALUE, hi + extent * 0.07), top, bottom);
+    if (panel.unit !== '%') {
+      const axis = integerScale(lo, Math.min(Number.MAX_VALUE, hi + extent * 0.07), top, bottom);
+      return {...axis, minimum, maximum};
+    }
     hi = Math.min(100, hi + extent * 0.07);
     return {
+      minimum, maximum,
       y: value => bottom - (value - lo) / (hi - lo) * (bottom - top),
       ticks: Array.from({length: 5}, (_, i) => lo + (hi - lo) * (i / 4)),
     };
@@ -187,6 +199,12 @@
     const x = time => left + (time - start) / (stop - start) * (right - left);
     const first = firstAtOrAfter(start), last = firstAtOrAfter(Math.floor(stop) + 1);
     const scale = yScale(panel, first, last, top, bottom);
+    if (panel.extrema) {
+      const text = scale
+        ? `最大值 ${number.format(scale.maximum)} · 最小值 ${number.format(scale.minimum)}`
+        : '最大值 — · 最小值 —';
+      if (panel.extrema.textContent !== text) panel.extrema.textContent = text;
+    }
     ctx.fillStyle = '#a8bfd9';
     ctx.strokeStyle = '#2a425c';
     ctx.lineWidth = 1;
