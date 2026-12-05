@@ -8,9 +8,10 @@ import (
 )
 
 const (
-	boldCyan  = "\x1b[1;36m"
-	boldGreen = "\x1b[1;32m"
-	boldRed   = "\x1b[1;31m"
+	boldCyan       = "\x1b[1;36m"
+	boldBrightCyan = "\x1b[1;96m"
+	boldGreen      = "\x1b[1;32m"
+	boldRed        = "\x1b[1;31m"
 )
 
 func terminalColor(out io.Writer) (bool, func()) {
@@ -38,7 +39,7 @@ func WriteSectionHeading(out io.Writer, title string, section ...int) error {
 		numbers[i] = strconv.Itoa(number)
 	}
 	line := strings.Join(numbers, ".")
-	color := "\x1b[1;96m"
+	color := boldBrightCyan
 	if len(section) == 1 {
 		line += ". " + title
 	} else {

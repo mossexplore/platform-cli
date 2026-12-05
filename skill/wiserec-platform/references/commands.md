@@ -85,6 +85,7 @@
 | `ml resource template list [--name NAME] [--env ENV] [--page N] [--page-size N]` / `detail RESOURCE_TEMPLATE_ID` | 资源模板；列表支持 `-A` | | |
 | `ml deployment template list [--name NAME] [--env ENV] [--page N] [--page-size N]` / `detail DEPLOY_TEMPLATE_ID` | 部署模板；列表支持 `-A` | | |
 | `ml service list [--name NAME] [--exact] [--model-name NAME] [--model-version VER] [--page N] [--page-size N]` | 服务；列表支持 `-A`，`--exact` 精确查 | | |
+| `ml service metrics MODEL_NAME [MODEL_VERSION] [-o chart\|table\|json] [--ascii]` | 查当前业务的服务监控，最近 24 小时，默认模型版本为 `1.0.0`，支持 `--agent` 摘要 | | |
 | `ml service mock SERVICE_ID [--request-sample-file PATH] [--transmission-tag 0\|1]` | 使用文档或 JSON 文件样例测试服务，默认不调用透传接口 | | 写（无内置确认）：调用一次服务 |
 | `ml service host list SERVICE_ID [--status STATUS] [--cluster-name CLUSTER_NAME] [--pod-ip IP] [--page N] [--page-size N]` | 按状态、集群名称或 Pod IP 分页查询主机，每页最多 200 条，表格以中文和颜色标识状态 | | |
 | `ml service host mock SERVICE_ID --pod-ip POD_IP [--request-sample-file PATH] [--transmission-tag 0\|1]` | 先按 Pod IP 查询主机，再使用文档或文件样例测试 | | 写（无内置确认）：调用一次服务 |

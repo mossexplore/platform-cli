@@ -1,0 +1,134 @@
+package command
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+func TestServiceMetrics(t *testing.T) {
+	for _, tc := range []struct {
+		name, version, response string
+		flags                   []string
+		want                    []string
+	}{
+		{"chart", "", monitorFixture, []string{"--ascii"}, []string{"请求总数（次）", "成功率（%）", "P99耗时（毫秒）", "Top错误码", "整体成功率 91.67%"}},
+		{"agent", "2.0.0", monitorFixture, []string{"--agent"}, nil},
+		{"table", "", monitorFixture, []string{"-o", "table"}, []string{"北京时间", "无请求", "502"}},
+		{"raw", "", monitorFixture, []string{"-o", "json"}, []string{`"extra": "keep"`, `"successRate": 0.9`}},
+		{"empty", "", "[]", nil, []string{"该时间范围暂无监控数据"}},
+		{"empty-agent", "", "null", []string{"--agent"}, nil},
+		{"ambiguous", "", "", nil, []string{"匹配多个监控环境", "production", "staging"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			version := tc.version
+			if version == "" {
+				version = "1.0.0"
+			}
+			var listCalls, monitorCalls, accessCalls atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				assertBusinessHeader(t, r)
+				if r.Method != http.MethodPost {
+					t.Errorf("expected POST for %s, got %s", r.URL.Path, r.Method)
+				}
+				req := readRequest(t, r)
+				switch r.URL.Path {
+				case "/cli-permission/api/v1/access/check":
+					accessCalls.Add(1)
+					if req["command"] != "ml service list" && req["command"] != "ml service metrics" {
+						t.Errorf("unexpected access check %v", req)
+					}
+					fmt.Fprint(w, `{"allowed":true,"username":"preview-user","environment":"preview"}`)
+				case "/ai/backend/mep/services/queryList":
+					page := listCalls.Add(1)
+					if req["modelName"] != "ranking" || req["modelVersion"] != version ||
+						req["serviceName"] != nil || req["businessId"] != "business-real" ||
+						req["pageIndex"] != float64(page) || req["pageSize"] != float64(100) {
+						t.Errorf("unexpected list request %v", req)
+					}
+					env, name := "production", "ranking"
+					if page == 1 {
+						name = "ranking-suffix"
+					}
+					if page == 3 && tc.name == "ambiguous" {
+						env = "staging"
+					}
+					fmt.Fprintf(w, `{"result":{"code":0,"count":3,"services":[{"instanceId":%d,"modelName":%q,"modelVersion":%q,"env":%q}]}}`, page, name, version, env)
+				case serviceMonitorPath:
+					monitorCalls.Add(1)
+					end, endOK := req["endTime"].(float64)
+					begin, beginOK := req["beginTime"].(float64)
+					if len(req) != 5 || req["modelName"] != "ranking" || req["modelVersion"] != version ||
+						req["env"] != "production" || !endOK || !beginOK || end-begin != 86400000 ||
+						time.Since(time.UnixMilli(int64(end))).Abs() > time.Minute {
+						t.Errorf("unexpected monitor request %v", req)
+					}
+					fmt.Fprintf(w, `{"result":{"code":0,"data":%s}}`, tc.response)
+				default:
+					t.Errorf("unexpected path %s", r.URL.Path)
+					http.NotFound(w, r)
+				}
+			}))
+			defer server.Close()
+			paths := fixtureConfig(t, t.TempDir(), server.URL, server.URL, false, "mlops", "")
+			saveState(t, paths, server.URL)
+			args := []string{"service", "metrics", "ranking"}
+			if tc.version != "" {
+				args = append(args, tc.version)
+			}
+			code, out, stderr := run(t, paths, append(args, tc.flags...)...)
+			if listCalls.Load() != 3 || accessCalls.Load() != 2 {
+				t.Fatalf("list=%d access=%d, code=%d stderr=%s", listCalls.Load(), accessCalls.Load(), code, stderr)
+			}
+			if tc.name == "ambiguous" {
+				if code == 0 || monitorCalls.Load() != 0 {
+					t.Fatalf("code=%d monitor=%d stderr=%s", code, monitorCalls.Load(), stderr)
+				}
+				out = stderr
+			} else if code != 0 || monitorCalls.Load() != 1 {
+				t.Fatalf("code=%d monitor=%d stderr=%s", code, monitorCalls.Load(), stderr)
+			}
+			for _, want := range tc.want {
+				if !strings.Contains(out, want) {
+					t.Fatalf("missing %q in output:\n%s", want, out)
+				}
+			}
+			if tc.name == "agent" || tc.name == "empty-agent" {
+				var result struct {
+					DataStatus                                      string
+					SampleCount, NoRequestPoints, MissingRatePoints int
+					SampleIntervalMillis                            int64
+					Metrics                                         map[string]serviceMonitorSummary
+				}
+				if err := json.Unmarshal([]byte(out), &result); err != nil {
+					t.Fatal(err, out)
+				}
+				if tc.name == "empty-agent" {
+					if result.DataStatus != "noData" || result.SampleCount != 0 {
+						t.Fatal(out)
+					}
+					return
+				}
+				rate := result.Metrics["successRatePct"]
+				if result.SampleCount != 4 || result.NoRequestPoints != 1 || result.MissingRatePoints != 1 ||
+					result.SampleIntervalMillis != 60000 || rate.ValidPoints != 2 || rate.Overall == nil ||
+					fmt.Sprintf("%.2f", *rate.Overall) != "91.67" || rate.Min == nil ||
+					rate.Min.Value != 90 || rate.Min.Time.Format(time.RFC3339) != "2026-12-04T14:23:00+08:00" {
+					t.Fatal(out)
+				}
+			}
+		})
+	}
+}
+
+const monitorFixture = `[
+	{"staticTime":"2026-12-04T06:26:00.000Z","totalNum":1,"successNum":1},
+	{"staticTime":"2026-12-04T06:23:00.000Z","totalNum":10,"successNum":9,"failNum":1,"successRate":0.9,"p99Timeout":183,"topErrCode":"502","extra":"keep"},
+	{"staticTime":"2026-12-04T06:25:00.000Z","totalNum":1,"successNum":1,"failNum":0,"successRate":1,"topErrCode":"0"},
+	{"staticTime":"2026-12-04T06:24:00.000Z","totalNum":0,"successNum":0,"failNum":0,"successRate":1}
+]`

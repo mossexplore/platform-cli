@@ -28,6 +28,10 @@ var serviceHostStatusFilters = func() filterOptions {
 	return options
 }()
 
+func serviceListDefaults() map[string]any {
+	return defaultFields("teamId", "inferenceType env selectService selectModelName infraType owner status isAccess noAccessDays isLowLoad lowLoadDays clusterId isCluster dailTestTaskStatus scaleFlag", "tags noticeTime")
+}
+
 func newService(options Options, load loadConfig) *cobra.Command {
 	group := &cobra.Command{
 		Use: "service", Short: "服务查询、模拟调用与主机诊断",
@@ -41,9 +45,8 @@ func newService(options Options, load loadConfig) *cobra.Command {
 	host := &cobra.Command{Use: "host", Short: "服务主机查询、测试与诊断"}
 	deploy := &cobra.Command{Use: "deployment", Short: "服务部署视图查询"}
 	const prefix = "/ai/backend/mep/services/"
-	fixed := defaultFields("teamId", "inferenceType env selectService selectModelName infraType owner status isAccess noAccessDays isLowLoad lowLoadDays clusterId isCluster dailTestTaskStatus scaleFlag", "tags noticeTime")
 	list := catalogQuery{route: prefix + "queryList", command: "list", summary: "分页查询当前业务的服务", paged: true, allowAllBusiness: true, allowExactName: true, appendBusinessColumn: true,
-		nameHelp: "按服务名称筛选，也可使用 --service-name；配合 --exact 可精确查询", nullable: []string{"name", "model-name", "model-version"}, fixed: fixed,
+		nameHelp: "按服务名称筛选，也可使用 --service-name；配合 --exact 可精确查询", nullable: []string{"name", "model-name", "model-version"}, fixed: serviceListDefaults(),
 		assign: map[string]string{"name": "serviceName", "model-name": "modelName", "model-version": "modelVersion"},
 		body: func(body map[string]any, cmd *cobra.Command, _ []string, api *platform.API) (any, error) {
 			if cmd.Flags().Changed("service-name") {
@@ -113,7 +116,7 @@ func newService(options Options, load loadConfig) *cobra.Command {
 	hostListCommand.Flags().String("cluster-name", "", "按集群名称筛选，默认为全部集群")
 	host.AddCommand(hostListCommand, newServiceMock(options, load, true), newServiceLogs(options, load), newServiceHostPodEvent(options, load), newServiceHostLogStdout(options, load))
 	deploy.AddCommand(deployList.build(options, load))
-	group.AddCommand(list, host, deploy, newServiceMock(options, load, false))
+	group.AddCommand(list, host, deploy, newServiceMock(options, load, false), newServiceMetrics(options, load))
 	return group
 }
 

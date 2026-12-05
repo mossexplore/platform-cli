@@ -38,14 +38,18 @@ func authorized(options Options, load loadConfig, run func(*cobra.Command, []str
 		}
 		format := profile.Output
 		textOutput := cmd.Annotations["text_output"] == "true"
-		if cmd.Flags().Lookup("output") != nil && (cmd.Flags().Changed("output") || textOutput) {
+		chartOutput := cmd.Annotations["chart_output"] == "true"
+		if cmd.Flags().Lookup("output") != nil && (cmd.Flags().Changed("output") || textOutput || chartOutput) {
 			format, _ = cmd.Flags().GetString("output")
 		}
 		if agentMode(cmd) {
 			format = "json"
 		}
 		format = strings.ToLower(format)
-		if cmd.Flags().Lookup("output") != nil && format != "json" && (format != "table" || textOutput) && (format != "text" || !textOutput) {
+		if chartOutput && format != "chart" && format != "table" && format != "json" {
+			return usageError{errors.New("output 仅支持 chart、table 或 json")}
+		}
+		if !chartOutput && cmd.Flags().Lookup("output") != nil && format != "json" && (format != "table" || textOutput) && (format != "text" || !textOutput) {
 			if textOutput {
 				return usageError{errors.New("output 仅支持 text 或 json")}
 			}

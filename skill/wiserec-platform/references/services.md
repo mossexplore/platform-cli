@@ -23,6 +23,17 @@ ml service deployment list SERVICE_ID --agent
 - `--status` 接受状态代码或中文名称：`0` 正常、`1` 异常、`2` 未发布、`3` 已卸载、`4` 不存在。省略、传 `全部` 或传空字符串时查询全部状态。`--cluster-name` 输入完整集群名称，默认查询全部集群。筛选条件可一起使用。
 - 表格状态显示中文，正常为绿、异常和不存在为红、未发布为黄、已卸载为蓝。空值或缺失显示 `-`，未知状态显示原值。`-o json` 保留 `health_status` 原值。`--agent` 省略空值，保留非空代码，其释义见 `fields.health_status`。
 
+## 查看最近 24 小时的服务监控
+
+```powershell
+ml service metrics MODEL_NAME --agent
+ml service metrics MODEL_NAME MODEL_VERSION -o json
+```
+
+- WiseRec 和 MLOps 均支持。先登录并选择业务，需要 `service metrics` 和 `service list` 的权限。该命令只读，按模型名称和模型版本精确查询，省略版本时使用 `1.0.0`。同一模型和版本匹配多个监控环境时终止。
+- 优先用 `--agent`。摘要含查询范围、样本数、指标极值及关联采样点；`metrics.successRatePct.overall` 在请求计数完整且请求总数大于零时按成功数除以请求总数计算。无请求与缺少成功率分别计数。`topErrorCodes` 的频次按采样点统计。若 `dataStatus` 为 `noData`，该时间范围没有返回数据点。
+- 需要完整时间序列时用 `-o json`，其中 `result.data` 保留全部采样点、接口时间和比例值。用户在终端看图时用默认 `chart`，也可选 `-o table` 或加 `--ascii` 使用半角句点。图表、表格和 Agent 摘要均以北京时间展示。
+
 ## 服务与主机 Mock 测试
 
 ```powershell

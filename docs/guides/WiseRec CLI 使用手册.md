@@ -122,6 +122,7 @@ ml                                              WiseRec 命令行工具
 │   └── clone                                   克隆算法仓
 ├── service                                     服务管理
 │   ├── list                                    查看服务列表
+│   ├── metrics                                 查看模型服务最近 24 小时的请求数、成功率和时延等指标
 │   ├── mock                                    使用样例报文测试服务响应
 │   ├── host                                    服务主机查询、测试与诊断
 │   │   ├── list                                分页查询指定服务的主机视图
@@ -834,6 +835,7 @@ ml algorithm clone SOURCE_ID --name mnist_copy --version VERSION
 
 ```text
 ml service list [--all-business] [OPTIONS]
+ml service metrics MODEL_NAME [MODEL_VERSION] [-o chart|table|json] [--ascii]
 ml service mock SERVICE_ID [--request-sample-file PATH] [--transmission-tag 0|1] [-o table|json]
 ml service host list SERVICE_ID [--status STATUS] [--cluster-name CLUSTER_NAME] [--pod-ip IP] [--page N] [--page-size N] [-o table|json]
 ml service host mock SERVICE_ID --pod-ip POD_IP [--request-sample-file PATH] [--transmission-tag 0|1] [-o table|json]
@@ -849,6 +851,7 @@ ml service deployment list SERVICE_ID [-o table|json]
 | 命令 | 主要参数与选项 |
 | --- | --- |
 | `list` | `--page`、`--page-size`；可用 `--name` / `--service-name`、`--exact`（按名称精确查询，需配合名称参数）、`--model-name`、`--model-version` 筛选；可选 `--output` / `-o` |
+| `metrics` | 必填模型名称 `MODEL_NAME`，可选模型版本 `MODEL_VERSION`，默认 `1.0.0`。`--output` / `-o` 支持 `chart`（默认）、`table`、`json`。`--ascii` 使用半角句点画图。`--agent` 返回结构化摘要 |
 | `mock` | 必填 `SERVICE_ID`；`--transmission-tag` 默认 `0`，表示不调用透传接口，设为 `1` 表示调用透传接口，仅支持这两个整数；`--output` / `-o` 支持 `table`、`json`，默认沿用当前环境输出配置 |
 | `mock`、`host mock` | 可选 `--request-sample-file PATH` 读取本地 UTF-8 JSON 文件，兼容 BOM；不传则使用服务文档中的请求样例 |
 | `host log-search` / `logs` | 必填 `SERVICE_ID`；可选成对的 `--pod` 与 `--cluster-name`，以及 `--type`、`--file`；`--keyword` / `-k` 可重复，`--lines` / `-n` 默认 200；`--list` 只列文件，`--no-input` 禁止交互；高级选项 `--search-order` 默认 tail、`--grep-scope` 默认 C、`--grep-line` 默认 0。Go 客户端使用 `host log-search`，Python 客户端使用 `logs` |
@@ -867,6 +870,10 @@ Go CLI 的服务列表支持 `--all-business` / `-A`，默认查询当前业务�
 WiseRec 和 MLOps 均可按名称跨租户查服务。若多个租户存在同名服务，按表格中的业务编码区分。
 
 WiseRec 和 MLOps 环境均支持本章全部命令，参数及操作方式相同；连接地址和业务上下文取自当前环境。
+
+`metrics` 需要登录、选定业务，并拥有服务列表和服务监控命令的权限。它按模型名称和版本精确定位服务。匹配多个监控环境时提示错误，监控接口成功返回空数据时提示暂无数据。
+
+默认用两列六行的点图查看最近 24 小时的请求数、成功率、请求和响应长度、时延、最大并行数、最大 QPS 及 Top 错误码。每图按数据调整纵轴，横轴显示北京时间。每个终端列保留数值极值点，缺失值和无请求时的成功率留空。`-o table` 可查看每个时间点的数据，`-o json` 保留接口原始响应，`--agent` 提供时间范围、样本计数、极值、汇总指标和错误码频次。
 
 先登录并选择业务，从 `list` 获取服务 ID。服务列表默认每页 10 条，部署详情显示第一页 10 条。`host list` 查询指定页，表格显示页码、每页条数和匹配总数。`-o json` 提供 `pageIndex`、`pageSize`、`total` 和当页 `items`，需要部署 ID 时可查看主机记录中的 `deployId`。表格中的 `podIP` 优先以单行显示完整的 `IP:端口`，便于复制。时间按北京时间显示。
 
@@ -905,6 +912,10 @@ ml service host mock --help
 ml service list -A --name SERVICE_NAME
 ml service list --name demo --model-name model --model-version MODEL_VERSION
 ml service list --page 2 --page-size 20 -o json
+ml service metrics MODEL_NAME
+ml service metrics MODEL_NAME MODEL_VERSION --ascii
+ml service metrics MODEL_NAME MODEL_VERSION -o json
+ml service metrics MODEL_NAME MODEL_VERSION --agent
 ml service mock SERVICE_ID
 ml service mock SERVICE_ID --transmission-tag 1
 ml service mock SERVICE_ID --request-sample-file './sample.json'
