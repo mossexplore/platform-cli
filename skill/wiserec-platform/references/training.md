@@ -27,8 +27,8 @@ ml train logs download TASK_ID JOB_ID --role-job-id ROLE_JOB_ID --type plog --di
 
 ### 训练任务依赖查询
 
-- 先登录当前环境并选择业务，通过 `ml train list` 查询训练任务 ID。`up` 查询上游依赖，`down` 查询下游任务。每次只读查询首页，按每页 1000 条请求。
-- `--agent` 通过 `returnedCount` 和 `total` 分别报告当页条数和匹配总数。`depTaskClass`、`depPeriodType` 和 `depIgnoreFailures` 保留原值，`fields` 提供对应的表格文案。表格依赖类型按 `0` 至 `3` 依次显示普通依赖、全周期依赖、T-N依赖、T+N依赖，错误处理显示“不忽略错误”或“忽略错误”。表格中的任务 ID 和子数据域 ID 单行完整显示。需要响应中的其他字段时使用 `-o json`。
+- 先登录当前环境并选择业务，通过 `ml train list` 查询训练任务 ID。`up` 查询上游依赖，`down` 查询下游任务。每次只读查询首页，按每页 1000 条请求。CLI 按当前任务 ID 核对关系，上游取依赖目标，下游取依赖当前任务的一方。
+- `--agent` 通过 `returnedCount` 和 `total` 分别报告当页匹配条数和接口总数。`depTaskId`、`depTaskName` 和 `depTaskClass` 是实际关联任务的信息。任务类型和依赖相关枚举保留原值，`fields` 提供对应的表格文案。表格依赖类型按 `0` 至 `3` 依次显示普通依赖、全周期依赖、T-N依赖、T+N依赖，错误处理显示“不忽略错误”或“忽略错误”。表格中的任务 ID 和子数据域 ID 单行完整显示。需要响应中的其他字段时使用 `-o json`。
 
 ### 训练日志统一下载
 

@@ -106,7 +106,7 @@ func dataTaskDependencies(info platform.Record) ([]platform.Record, []platform.R
 	}
 	dependencyKeys := columnKeys(dataTaskDependencyColumns)
 	for _, edge := range edges {
-		if edge.Text("taskId") == taskID {
+		if dependencyMatchesTask(edge, taskID, true) {
 			row := agentRecord(edge, dependencyKeys[3:]...)
 			for index, column := range trainDependencyColumns[:3] {
 				if raw := edge[column.key]; hasAgentValue(raw) {
@@ -115,7 +115,7 @@ func dataTaskDependencies(info platform.Record) ([]platform.Record, []platform.R
 			}
 			up = append(up, row)
 		}
-		if edge.Text("depTaskId") == taskID {
+		if dependencyMatchesTask(edge, taskID, false) {
 			down = append(down, agentRecord(edge, dependencyKeys...))
 		}
 	}

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 
 	"github.com/mossexplore/platform-cli/cli-go/internal/output"
@@ -51,7 +52,7 @@ func newTrainDependency(options Options, load loadConfig) *cobra.Command {
 	} {
 		summary := "查询训练任务的" + direction.label
 		cmd := &cobra.Command{Use: direction.name + " TASK_ID", Short: summary, Args: positional(1),
-			Long: summary + "。传入训练任务 ID，固定查询第 1 页，每页 1000 条。"}
+			Long: summary + "。固定查询第 1 页，每页 1000 条，并按当前任务 ID 确认实际关联任务。"}
 		outputFlag(cmd)
 		cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
 			page, payload, err := queryTrainDependencies(cmd.Context(), api, args[0], direction.upper, summary)
@@ -76,10 +77,19 @@ type trainDependencyPage struct {
 	Items         []platform.Record `json:"items"`
 	ReturnedCount int               `json:"returnedCount"`
 	Total         int               `json:"total"`
+	upper         bool
+	responseCount int
+}
+
+func dependencyMatchesTask(edge platform.Record, taskID string, upper bool) bool {
+	if upper {
+		return edge.Text("taskId") == taskID
+	}
+	return edge.Text("depTaskId") == taskID
 }
 
 func queryTrainDependencies(ctx context.Context, api *platform.API, taskID string, upper bool, action string) (trainDependencyPage, json.RawMessage, error) {
-	var page trainDependencyPage
+	page := trainDependencyPage{Items: []platform.Record{}, upper: upper}
 	payload, err := api.JSON(ctx, http.MethodPost, "/ai/backend/mtp/dependence/list", nil, map[string]any{
 		"taskId": taskID, "taskClass": 0, "businessId": api.BusinessID(), "upper": upper,
 		"pageIndex": 1, "pageSize": trainDependencyPageSize,
@@ -98,17 +108,39 @@ func queryTrainDependencies(ctx context.Context, api *platform.API, taskID strin
 	page.Total = *total
 	list := result["dependencies"]
 	if page.Total == 0 && (len(list) == 0 || string(list) == "null") {
-		page.Items = []platform.Record{}
 		return page, payload, nil
 	}
-	page.Items, err = responseRecords(result, "dependencies")
+	edges, err := responseRecords(result, "dependencies")
+	if err != nil {
+		return page, nil, err
+	}
+	page.responseCount = len(edges)
+	for _, edge := range edges {
+		if dependencyMatchesTask(edge, taskID, upper) {
+			page.Items = append(page.Items, edge)
+		}
+	}
 	page.ReturnedCount = len(page.Items)
-	return page, payload, err
+	return page, payload, nil
+}
+
+// relatedItems uses the existing display keys for the task at the other end of each edge.
+func (page trainDependencyPage) relatedItems() []platform.Record {
+	if page.upper {
+		return page.Items
+	}
+	items := make([]platform.Record, 0, len(page.Items))
+	for _, edge := range page.Items {
+		item := maps.Clone(edge)
+		item["depTaskId"], item["depTaskName"], item["depTaskClass"] = edge["taskId"], edge["taskName"], edge["taskClass"]
+		items = append(items, item)
+	}
+	return items
 }
 
 func (page trainDependencyPage) agent() map[string]any {
 	fields := agentFields(trainDependencyColumns, nil)
-	rows := agentRows(page.Items, trainDependencyColumns)
+	rows := agentRows(page.relatedItems(), trainDependencyColumns)
 	for key, spec := range trainDependencyEnums {
 		spec.describeField(fields, rows, key)
 	}
@@ -116,12 +148,16 @@ func (page trainDependencyPage) agent() map[string]any {
 }
 
 func (page trainDependencyPage) table(out io.Writer, label string) error {
-	if page.ReturnedCount == 0 && page.Total == 0 {
+	if page.ReturnedCount == 0 {
 		_, err := fmt.Fprintln(out, "暂无"+label)
 		return err
 	}
-	headers, rows := recordTableRows(trainDependencyColumns, page.Items, trainDependencyValue)
+	headers, rows := recordTableRows(trainDependencyColumns, page.relatedItems(), trainDependencyValue)
 	if err := output.Table(out, headers, rows, len(headers)-1); err != nil {
+		return err
+	}
+	if page.ReturnedCount != page.responseCount {
+		_, err := fmt.Fprintf(out, "匹配 %d 条，接口总数 %d 条\n", page.ReturnedCount, page.Total)
 		return err
 	}
 	_, err := fmt.Fprintf(out, "已返回 %d 条，共 %d 条\n", page.ReturnedCount, page.Total)

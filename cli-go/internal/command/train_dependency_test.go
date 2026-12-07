@@ -22,11 +22,20 @@ func TestTrainDependencyQuery(t *testing.T) {
 		{"mlops", "down", "暂无下游任务", false},
 	} {
 		t.Run(tc.manager+"/"+tc.direction, func(t *testing.T) {
-			const fixture = `{"version":"1.0","meta":{"uuid":"trace"},"result":{"code":0,"totalCount":1001,"dependencies":[` +
+			const related = `[` +
 				`{"depTaskId":"` + dependencyID + `","depTaskClass":2,"depTaskName":"ABTEST_FAKE_DATA6","depPeriodType":0,` +
 				`"depPeriodStepLen":1,"depIgnoreFailures":false,"service":null,"subDataZoneId":"` + zoneID + `","extra":"preserved"},` +
 				`{"depTaskClass":"1","depPeriodType":"1","depPeriodStepLen":0,"depIgnoreFailures":true},` +
-				`{"depTaskClass":0,"depPeriodType":2},{"depTaskClass":3,"depPeriodType":3},{"depTaskClass":8,"depPeriodType":99,"depIgnoreFailures":null}]}}`
+				`{"depTaskClass":0,"depPeriodType":2},{"depTaskClass":3,"depPeriodType":3},{"depTaskClass":8,"depPeriodType":99,"depIgnoreFailures":null}]`
+			edges := related
+			currentKey, otherKey := "taskId", "depTaskId"
+			if !tc.upper {
+				edges = strings.NewReplacer("depTaskId", "taskId", "depTaskClass", "taskClass", "depTaskName", "taskName").Replace(edges)
+				currentKey, otherKey = otherKey, currentKey
+			}
+			edges = strings.ReplaceAll(edges, "{", fmt.Sprintf(`{%q:%q,`, currentKey, taskID))
+			fixture := fmt.Sprintf(`{"version":"1.0","meta":{"uuid":"trace"},"result":{"code":0,"totalCount":1001,"dependencies":%s,{%q:%q,%q:"reverse"}]}}`,
+				strings.TrimSuffix(edges, "]"), otherKey, taskID, currentKey)
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				assertBusinessHeader(t, r)
 				switch r.URL.Path {
@@ -44,6 +53,8 @@ func TestTrainDependencyQuery(t *testing.T) {
 						fmt.Fprint(w, fixture)
 					case "empty":
 						fmt.Fprint(w, `{"result":{"code":0,"totalCount":0,"dependencies":[]}}`)
+					case "no-match":
+						fmt.Fprintf(w, `{"result":{"code":0,"totalCount":1,"dependencies":[{%q:"no-match"}]}}`, otherKey)
 					case "failure":
 						fmt.Fprint(w, `{"result":{"code":1}}`)
 					default:
@@ -65,10 +76,13 @@ func TestTrainDependencyQuery(t *testing.T) {
 			}
 			for _, want := range []string{"│ " + dependencyID + strings.Repeat(" ", 37-len(dependencyID)) + "│", zoneID,
 				"│ DataOps ", "任务组", "数据类型", "│ 8 ", "普通依赖", "全周期依", "T-N依赖", "T+N依赖", "│ 99 ",
-				"│ 不忽略错误 ", "│ 忽略错误 ", "已返回 5 条，共 1001 条"} {
+				"│ 不忽略错误 ", "│ 忽略错误 ", "匹配 5 条，接口总数 1001 条"} {
 				if !strings.Contains(out, want) {
 					t.Errorf("table missing %q:\n%s", want, out)
 				}
+			}
+			if strings.Contains(out, taskID) || strings.Contains(out, "reverse") {
+				t.Fatalf("table contains the current task or a reverse edge: %s", out)
 			}
 			for _, flags := range [][]string{{"-o", "json"}, {"--agent"}} {
 				code, out, stderr := run(t, paths, append(append(base, taskID), flags...)...)
@@ -78,7 +92,8 @@ func TestTrainDependencyQuery(t *testing.T) {
 				}
 				if flags[0] == "-o" {
 					if result["version"] != "1.0" || !strings.Contains(out, `"extra": "preserved"`) || !strings.Contains(out, `"service": null`) ||
-						!strings.Contains(out, `"depPeriodType": 0`) || !strings.Contains(out, `"depIgnoreFailures": false`) {
+						!strings.Contains(out, `"depPeriodType": 0`) || !strings.Contains(out, `"depIgnoreFailures": false`) ||
+						!strings.Contains(out, `"reverse"`) {
 						t.Fatalf("JSON lost response fields: %s", out)
 					}
 					continue
@@ -86,12 +101,16 @@ func TestTrainDependencyQuery(t *testing.T) {
 				if result["pagination"] != "fixedFirstPage" || result["pageIndex"] != float64(1) || result["pageSize"] != float64(1000) ||
 					result["total"] != float64(1001) || result["returnedCount"] != float64(5) ||
 					!strings.Contains(out, "2=DataOps任务") || !strings.Contains(out, "1=全周期依赖") || !strings.Contains(out, "true=忽略错误") ||
-					!strings.Contains(out, `"depPeriodType":0`) || !strings.Contains(out, `"depIgnoreFailures":false`) {
+					!strings.Contains(out, `"depPeriodType":0`) || !strings.Contains(out, `"depIgnoreFailures":false`) ||
+					!strings.Contains(out, `"depTaskId":"`+dependencyID+`"`) || strings.Contains(out, taskID) || strings.Contains(out, "reverse") {
 					t.Fatalf("unexpected agent result: %s", out)
 				}
 			}
 			if code, out, stderr := run(t, paths, append(base, "empty", "-o", "table")...); code != 0 || strings.TrimSpace(out) != tc.emptyMessage || stderr != "" {
 				t.Fatalf("unexpected empty result: %d %q %q", code, out, stderr)
+			}
+			if code, out, stderr := run(t, paths, append(base, "no-match", "-o", "table")...); code != 0 || strings.TrimSpace(out) != tc.emptyMessage || stderr != "" {
+				t.Fatalf("unexpected result when no edge matches: %d %q %q", code, out, stderr)
 			}
 			if code, out, stderr := run(t, paths, append(base, "failure")...); code != 1 || out != "" || !strings.Contains(stderr, "服务端未确认成功") {
 				t.Fatalf("unexpected service error: %d %q %q", code, out, stderr)

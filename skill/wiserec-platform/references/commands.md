@@ -56,7 +56,7 @@
 | `ml data-task dependency up TASK_ID [-o table\|json]` | 查询当前业务的数据任务直接上游依赖，`--agent` 记录在 `items` | | |
 | `ml data-task dependency down TASK_ID [-o table\|json]` | 查询当前业务的数据任务直接下游依赖，`--agent` 记录在 `items` | | |
 | `ml train instance list TASK_ID [--page N] [--page-size N]` | 分页查询当前运行中/排队中的执行实例（`runningTime` 单位为分钟；周期任务默认按 `periodDate`、非周期按 `createTime` 升序） | | |
-| `ml train dependency up TASK_ID [-o json]` / `down TASK_ID [-o json]` | 查询上游依赖或下游任务，固定查询首页，每页 1000 条 | | |
+| `ml train dependency up TASK_ID [-o json]` / `down TASK_ID [-o json]` | 按当前任务 ID 核对上游依赖或下游任务，固定查询首页，每页 1000 条 | | |
 | `ml train history list TASK_ID [--latest-flag true\|all] [--status STATUS]... [--sort-field FIELD] [--sort-order ascend\|descend] [--page N] [--page-size N]` | 分页查询历史已执行的执行记录；默认仅查最新实例且降序（周期任务按 `periodDate`、非周期按 `createTime`），`all` 包含历史实例；`--status` 支持 `COMPLETED`/`FAILED`/`TIMEOUT`/`CANCELED`（输出的 `LACK_RESOURCE` 不可用于筛选），`--sort-field` 支持 `fileSize`/`checkTime`/`statusTime` 及 `createTime`（非周期）/`periodDate`（周期） | | |
 | `ml train history detail TASK_ID JOB_ID` | 在最新实例的执行记录中查询作业及分布式角色详情 | | |
 | `ml train logs download TASK_ID [JOB_ID] [--type log\|plog] [--directory DIR] [--role-job-id ID] [--all] [--wait\|--no-wait] [--poll-interval SECONDS] [--wait-timeout SECONDS] [--retry]` | 最新或指定作业日志；历史只读查询一轮，执行实例提交一次归档并默认每 30 秒复查。归档失败后经用户确认，显式 JOB_ID 配合 --retry 重新下载整个作业 | | 本地文件；执行实例按作业提交一次归档请求 |

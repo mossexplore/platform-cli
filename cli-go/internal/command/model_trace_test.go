@@ -115,8 +115,8 @@ func TestModelTrace(t *testing.T) {
 					if body["taskId"] != "task-a" || body["upper"] != (len(calls) == 7) || body["pageSize"] != float64(1000) {
 						t.Errorf("unexpected dependency request: %v", body)
 					}
-					if tc.output == "agent" && body["upper"] == true {
-						fmt.Fprint(w, `{"result":{"code":0,"totalCount":1,"dependencies":[{"depTaskId":"parent-a","depPeriodType":0}]}}`)
+					if tc.output == "agent" {
+						fmt.Fprint(w, `{"result":{"code":0,"totalCount":2,"dependencies":[{"taskId":"task-a","depTaskId":"parent-a","depPeriodType":0},{"taskId":"child-a","depTaskId":"task-a","taskClass":1,"depPeriodType":0}]}}`)
 						return
 					}
 					fmt.Fprint(w, `{"result":{"code":0,"totalCount":0,"dependencies":null}}`)
@@ -175,13 +175,17 @@ func TestModelTrace(t *testing.T) {
 			var trace modelTraceResult
 			if err := json.Unmarshal([]byte(out), &trace); err != nil || trace.Model.Version != version ||
 				trace.Source.JobHistoryDetail.Text("taskId") != "task-a" || trace.Task.Text("name") != "training-current" ||
-				trace.Downstream.Items == nil || trace.Downstream.Total != 0 || trace.Downstream.ReturnedCount != 0 || trace.Upstream.Items == nil {
+				trace.Downstream.Items == nil || trace.Upstream.Items == nil {
 				t.Fatalf("unexpected trace JSON: %v %q", err, out)
 			}
-			if tc.output == "agent" && (trace.Upstream.ReturnedCount != 1 || !strings.Contains(out, "0=普通依赖")) {
+			if tc.output == "agent" && (trace.Upstream.ReturnedCount != 1 || trace.Downstream.ReturnedCount != 1 ||
+				len(trace.Upstream.Items) != 1 || trace.Upstream.Items[0].Text("depTaskId") != "parent-a" ||
+				len(trace.Downstream.Items) != 1 || trace.Downstream.Items[0].Text("depTaskId") != "child-a" ||
+				!strings.Contains(out, "0=普通依赖")) {
 				t.Fatalf("unexpected dependency agent output: %q", out)
 			}
-			if tc.output == "json" && (trace.Upstream.ReturnedCount != 0 || trace.Source.OutputVersion.Text("extra") != "retained") {
+			if tc.output == "json" && (trace.Upstream.ReturnedCount != 0 || trace.Downstream.ReturnedCount != 0 ||
+				trace.Downstream.Total != 0 || trace.Source.OutputVersion.Text("extra") != "retained") {
 				t.Fatalf("unexpected raw source or empty dependencies: %q", out)
 			}
 		})
