@@ -95,7 +95,8 @@ func TestDataTaskDetail(t *testing.T) {
 				}
 				if err := json.Unmarshal([]byte(out), &result); err != nil || result.TaskInfo.Text("taskName") != "current-task" ||
 					result.TaskInfo.Text("businessId") != "business-real" || result.TaskInfo.Text("teamId") != "test-team" ||
-					!strings.Contains(result.Fields["taskClass"], "1=任务组") {
+					!strings.Contains(result.Fields["taskClass"], "1=任务组") ||
+					!strings.Contains(result.Fields["taskClass"], "3=数据任务") {
 					t.Fatal(out, err)
 				}
 				if tc.name == "empty agent" {
@@ -136,6 +137,10 @@ func TestDataTaskDependencyTableValues(t *testing.T) {
 		t.Fatal(got)
 	}
 	if got := dataTaskDependencyValue(row, "service"); got != "test-zone" {
+		t.Fatal(got)
+	}
+	row["taskClass"] = json.RawMessage("3")
+	if got := dataTaskDependencyValue(row, "taskClass"); got != "数据任务" {
 		t.Fatal(got)
 	}
 }

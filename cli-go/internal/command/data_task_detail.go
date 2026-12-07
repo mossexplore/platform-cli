@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/mossexplore/platform-cli/cli-go/internal/localstate"
@@ -25,11 +26,19 @@ var dataTaskDependencyColumns = append([]recordColumn{
 	{trainDependencyColumns[2].title, "taskName"},
 }, trainDependencyColumns[3:]...)
 
-var dataTaskDependencyEnums = map[string]EnumSpec{
-	"taskClass":         trainDependencyEnums["depTaskClass"],
-	"depPeriodType":     trainDependencyEnums["depPeriodType"],
-	"depIgnoreFailures": trainDependencyEnums["depIgnoreFailures"],
-}
+var dataTaskDependencyEnums = func() map[string]EnumSpec {
+	taskClasses := slices.Clone(trainDependencyEnums["depTaskClass"])
+	for index, taskClass := range taskClasses {
+		if taskClass.Code == "3" {
+			taskClasses[index].Label = "数据任务"
+		}
+	}
+	return map[string]EnumSpec{
+		"taskClass":         taskClasses,
+		"depPeriodType":     trainDependencyEnums["depPeriodType"],
+		"depIgnoreFailures": trainDependencyEnums["depIgnoreFailures"],
+	}
+}()
 
 func newDataTaskDetail(options Options, load loadConfig) *cobra.Command {
 	cmd := &cobra.Command{Use: "detail TASK_ID", Short: "查询数据任务详情和上下游依赖", Args: positional(1),
