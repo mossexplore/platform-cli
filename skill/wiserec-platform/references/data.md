@@ -19,6 +19,7 @@ ml data-task list -A --agent
 - `--category` 仅传一个代码，可选 `data_export`、`data_import`、`spark_jar`、`py_spark`、`spark_sql`，省略查全部。`--create-user` 与 `--update-user` 按账号筛选。
 - `--sort-field` 接受 `taskName`、`updateUser`、`updateTime`、`latestRunTime`、`createUser`、`createTime`。`--sort-order` 接受 `ascend`、`descend`。两者默认不指定。
 - Agent 分页结果的 `items` 保留 `category` 和 `taskStatus` 原码，`fields` 提供映射。时间按北京时间展示。需要接口原始响应时选 `-o json`。
+- 支持颜色的终端在文本表格中用绿色显示调度启动（`START`），用黄色显示调度停止（`STOP`）。
 
 ## 数据集
 

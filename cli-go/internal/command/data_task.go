@@ -22,8 +22,8 @@ var dataTaskCategories = EnumSpec{
 var dataTaskEnums = map[string]EnumSpec{
 	"category": dataTaskCategories,
 	"taskStatus": {
-		{Code: "START", Label: "调度启动"},
-		{Code: "STOP", Label: "调度停止"},
+		{Code: "START", Label: "调度启动", Color: "green"},
+		{Code: "STOP", Label: "调度停止", Color: "yellow"},
 	},
 }
 
