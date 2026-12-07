@@ -43,6 +43,15 @@ def go_cli_tree(contract_path=CONTRACT):
         dependency.add_command(click.Command(direction, params=[click.Option(["--output", "-o"])]))
     root.commands["model"].add_command(click.Command("trace", params=[click.Option(["--output", "-o"])]))
     root.commands["service"].add_command(click.Command("metrics", params=[click.Option(["--output", "-o"]), click.Option(["--keep-history"], is_flag=True)]))
+    data_task = click.Group("data-task")
+    root.add_command(data_task)
+    data_task.add_command(click.Command("list", params=[
+        click.Option(["--name"]), click.Option(["--exact"], is_flag=True),
+        click.Option(["--category"]), click.Option(["--create-user"]), click.Option(["--update-user"]),
+        click.Option(["--sort-field"]), click.Option(["--sort-order"]),
+        click.Option(["--page"]), click.Option(["--page-size"]),
+        click.Option(["--all-business", "-A"], is_flag=True), click.Option(["--output", "-o"]),
+    ]))
     # Go also accepts a tenant ID directly on the business command group.
     business = root.commands.get("business")
     if isinstance(business, click.Group):

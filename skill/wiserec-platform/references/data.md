@@ -7,6 +7,19 @@
 - **特征任务查日志**：`ml feature-task list --name NAME --exact --agent` → `ml feature-task execution list TASK_ID --agent`（取 `jobId`）→ `ml feature-task execution logs search JOB_ID --agent`
 - **质量监控装配**：`ml quality wide-featureset list --agent`（取 `setId`）→ `feature-assemble list --set-id SET_ID --agent`（取 `definitionId`）→ `feature-assemble feature list --set-id SET_ID --definition-id DEFINITION_ID --agent`
 
+## 数据任务
+
+```powershell
+ml data-task list --name NAME --exact --agent
+ml data-task list --category spark_jar --sort-field latestRunTime --sort-order descend --page 2 --page-size 50 --agent
+ml data-task list -A --agent
+```
+
+- 登录并选定业务后查询。默认当前租户，第 1 页，每页 10 条，最大 200 条。`-A` 仅供超级管理员或超级管理员只读使用，按 `items[].businessId` 区分租户。
+- `--category` 仅传一个代码，可选 `data_export`、`data_import`、`spark_jar`、`py_spark`、`spark_sql`，省略查全部。`--create-user` 与 `--update-user` 按账号筛选。
+- `--sort-field` 接受 `taskName`、`updateUser`、`updateTime`、`latestRunTime`、`createUser`、`createTime`。`--sort-order` 接受 `ascend`、`descend`。两者默认不指定。
+- Agent 分页结果的 `items` 保留 `category` 和 `taskStatus` 原码，`fields` 提供映射。时间按北京时间展示。需要接口原始响应时选 `-o json`。
+
 ## 数据集
 
 ```powershell

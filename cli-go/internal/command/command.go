@@ -239,7 +239,7 @@ func newRoot(options Options) *cobra.Command {
 	root.AddCommand(contextCommand, tree, login, logout, auth, newTrain(options, config))
 	root.AddCommand(newEnv(options, config), newBusiness(options, config), newUser(options, config), newAccess(options, config), newHistory(options))
 	root.AddCommand(newDataset(options, config), newFeatureSet(options, config), newFeatureTask(options, config), newModel(options, config))
-	root.AddCommand(newComponentPackage(options, config), newService(options, config), newQuality(options, config), newStudio(options, config), newJupyter(options, config))
+	root.AddCommand(newComponentPackage(options, config), newService(options, config), newQuality(options, config), newDataTask(options, config), newStudio(options, config), newJupyter(options, config))
 	root.AddCommand(newTemplateGroup(options, config, false), newTemplateGroup(options, config, true), newSwanBoard(options, config), newAlgorithm(options, config), newOffline(options, config), newSample(options, config))
 	if options.KBSettings != nil && needsKBCommands(options.Args) {
 		// Execution reports malformed overrides; the packaged command stays discoverable.

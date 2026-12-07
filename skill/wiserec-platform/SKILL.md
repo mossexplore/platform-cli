@@ -41,7 +41,7 @@ metadata:
 - **禁止无故前置帮助查询**：直接按下方速查卡片与 [commands.md](references/commands.md) 的签名调用，**不要先跑 `--help`（或 `-h`）或 `ml tree`**。若返回退出码 2 且 stderr 含 `[用法]`/`[选项]`（确认非 `jupyter` 的 `status=LOST`），直接按提示修正，勿将 `LOST` 当作参数错重跑。
 - `[错误]` 及其正文写入 stderr。支持配色的终端将整条错误显示为红色，重定向或设置 `NO_COLOR` 时显示纯文本。
 - **按名称查询与跨租户兜底（必须严格按顺序）**：
-  1. **必须首选精确查**：对 `train` / `model` / `algorithm` / `dataset` / `service` / `feature-task` 6 个列表，只要用户给出名称（不含英文逗号），**首次查询必须加 `--exact`**（即 `--name NAME --exact --agent`），**禁止跳过 `--exact` 直接模糊查**。
+  1. **必须首选精确查**：对 `train` / `model` / `algorithm` / `dataset` / `service` / `feature-task` / `data-task` 的列表，只要用户给出名称（不含英文逗号），**首次查询必须加 `--exact`**（即 `--name NAME --exact --agent`），**禁止跳过 `--exact` 直接模糊查**。
   2. **当前租户查不到 → 超管自动 `-A` 兜底**：若上述查询返回 0 条（或不支持 `--exact` 但支持 `-A` 的列表在当前租户查不到），先核对账号角色（未知时查 `ml auth status --agent` 的 `role`）；**若为超级管理员或超级管理员只读，直接加 `-A` 跨租户查询**（支持精确查的先 `-A --name NAME --exact --agent`）。命中其他租户资源时，回复中明确标出其 `businessId`（后续对其做单租户详情或写操作前须先核对/切换业务）。
   3. **仍为 0 条再回退模糊查**：去掉 `--exact` 查当前租户 `--name NAME --agent`（超管仍无结果可再 `-A --name NAME --agent`）。
 - **回复规范**：写明环境、业务、目标 ID、实际命令与可观察结果，时间统一北京时间 `YYYY-MM-DD HH:mm:ss`。
@@ -74,6 +74,7 @@ ml service host list SERVICE_ID --page 1 --page-size 10 --agent
 ml service host list SERVICE_ID --status 正常 --cluster-name CLUSTER_NAME --agent
 ml dataset list --name NAME --exact --agent
 ml feature-task list --name NAME --exact --agent
+ml data-task list --name NAME --exact --agent
 ml webstudio list --status online --agent
 
 # 高频日志下载（历史日志只查一轮，执行实例由 CLI 等待归档；dps-train 未指定角色时默认加 --all）
@@ -92,5 +93,5 @@ ml train logs download TASK_ID JOB_ID --directory 'D:\logs' --agent
 | 训练任务、依赖查询、日志下载、样本任务、离线实验、算法仓、训练看板 | [training.md](references/training.md) |
 | 模型查询与溯源、资源/部署模板、模型部署、组件包查询与导入 | [deployment.md](references/deployment.md) |
 | 服务与主机查询、24 小时服务监控与 HTML 报告、mock 测试、Pod 事件、标准输出与业务日志检索 | [services.md](references/services.md) |
-| 数据集文件、特征任务详情与日志、特征集导出、质量监控 | [data.md](references/data.md) |
+| 数据任务、数据集文件、特征任务详情与日志、特征集导出、质量监控 | [data.md](references/data.md) |
 | Web Studio、Jupyter 文件读写、exec、Notebook | [jupyter.md](references/jupyter.md) |

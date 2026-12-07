@@ -51,6 +51,7 @@
 | `ml sample-task list [--source legacy\|new] [--name NAME] [--creator USER] [--updater USER] [--type TYPE] [--status all\|stopped\|started] [--sort desc] [--page N] [--page-size N]` | 样本任务列表，默认旧任务管理；`--source new` 查询新版并支持 `--sort desc`，可重复按来源传 `--type`，`--status` 仅旧版可用，输出的 `START`/`STOP` 对应筛选值 `started`/`stopped` | | |
 | `ml sample-task period list TASK_ID [--start-time TIME] [--end-time TIME] [--state STATE] [--page N] [--page-size N]` | 新旧任务共用，支持分页、北京时间范围及重复 `--state`，可用值见 `--help` | | |
 | `ml sample-task execution list TASK_ID [--include-history] [--page N] [--page-size N]` | 新旧样本任务共用执行记录查询，无需 `--source` | | |
+| `ml data-task list [--name NAME] [--exact] [--category CATEGORY] [--create-user USER] [--update-user USER] [--sort-field FIELD] [--sort-order ORDER] [--page N] [--page-size N] [-A]` | 数据任务列表，默认查当前租户全部类型，支持 `-A`，每页最多 200 条 | | |
 | `ml train instance list TASK_ID [--page N] [--page-size N]` | 分页查询当前运行中/排队中的执行实例（`runningTime` 单位为分钟；周期任务默认按 `periodDate`、非周期按 `createTime` 升序） | | |
 | `ml train dependency up TASK_ID [-o json]` / `down TASK_ID [-o json]` | 查询上游依赖或下游任务，固定查询首页，每页 1000 条 | | |
 | `ml train history list TASK_ID [--latest-flag true\|all] [--status STATUS]... [--sort-field FIELD] [--sort-order ascend\|descend] [--page N] [--page-size N]` | 分页查询历史已执行的执行记录；默认仅查最新实例且降序（周期任务按 `periodDate`、非周期按 `createTime`），`all` 包含历史实例；`--status` 支持 `COMPLETED`/`FAILED`/`TIMEOUT`/`CANCELED`（输出的 `LACK_RESOURCE` 不可用于筛选），`--sort-field` 支持 `fileSize`/`checkTime`/`statusTime` 及 `createTime`（非周期）/`periodDate`（周期） | | |

@@ -102,6 +102,8 @@ ml                                              WiseRec 命令行工具
 │   │   └── list                                分页查询执行周期
 │   └── execution                               样本任务执行记录
 │       └── list                                分页查询执行记录
+├── data-task                                   数据任务
+│   └── list                                    分页查询数据任务
 ├── model                                       模型查询与部署
 │   ├── list                                    查询当前业务的模型列表
 │   ├── detail                                  查询模型详情
@@ -2080,4 +2082,39 @@ ml component-pkg clodeye-pkg list --wise-eye-service-id SERVICE_ID --module-name
 ml component-pkg clodeye-pkg list --wise-eye-service-id SERVICE_ID --module-name MODULE_NAME --domain DOMAIN --source aiexplore --agent
 ml component-pkg import --name NAME --version COMPONENT_VERSION --type java --service-id SERVICE_ID --module-name MODULE_NAME --domain DOMAIN --source aiexplore --file-version FILE_VERSION --sha256 SHA256 --dry-run --agent
 ml component-pkg list --name NAME --version COMPONENT_VERSION --type java --agent
+```
+
+## 数据任务列表
+
+### 命令格式
+
+```text
+ml data-task list [--name NAME] [--exact] [--category CATEGORY] [--create-user USER] [--update-user USER] [--sort-field FIELD] [--sort-order ORDER] [--page N] [--page-size N] [-A] [-o table|json]
+ml data-task list [OPTIONS] --agent
+```
+
+### 参数与选项
+
+| 参数或选项 | 用途 |
+| --- | --- |
+| `--name NAME` / `--exact` | 按任务名称筛选。配合 `--exact` 精确查询，名称不能包含英文逗号 |
+| `--category CATEGORY` | 指定一个任务类型代码，可选 `data_export`、`data_import`、`spark_jar`、`py_spark`、`spark_sql`，默认查询全部五种 |
+| `--create-user USER` / `--update-user USER` | 按创建者或修改者账号筛选，默认不限 |
+| `--sort-field FIELD` | 可选 `taskName`、`updateUser`、`updateTime`、`latestRunTime`、`createUser`、`createTime`，默认不指定 |
+| `--sort-order ORDER` | `ascend` 升序或 `descend` 降序，默认不指定 |
+| `--page N` / `--page-size N` | 默认第 1 页、每页 10 条。页码从 1 开始，每页可设为 1 至 200 条 |
+| `--all-business` / `-A` | 查询当前环境的全部租户，需超级管理员或超级管理员只读权限 |
+| `--output` / `-o`、`--agent` | 使用表格、完整响应 JSON 或 Agent 分页 JSON，`--agent` 单独使用 |
+
+### 说明
+
+先选择环境、登录并选择业务。默认查询当前租户。表格完整显示任务 ID，根据任务类型和调度状态代码显示中文或对应名称，时间按北京时间 `YYYY-MM-DD HH:mm:ss` 显示。空值显示 `-`。`--agent` 的 `items` 保留类型和状态原码，`fields` 提供映射，`total` 为全部匹配条数。跨租户结果按 `businessId` 区分。
+
+### 示例
+
+```bash
+ml data-task list
+ml data-task list --name TASK_NAME --exact --category spark_jar
+ml data-task list --create-user USER --sort-field updateTime --sort-order descend
+ml data-task list -A --page 2 --page-size 50 --agent
 ```
