@@ -45,6 +45,10 @@ def go_cli_tree(contract_path=CONTRACT):
     root.commands["service"].add_command(click.Command("metrics", params=[click.Option(["--output", "-o"]), click.Option(["--keep-history"], is_flag=True)]))
     data_task = click.Group("data-task")
     root.add_command(data_task)
+    data_dependency = click.Group("dependency")
+    data_task.add_command(data_dependency)
+    for direction in ("up", "down"):
+        data_dependency.add_command(click.Command(direction, params=[click.Option(["--output", "-o"])]))
     data_task.add_command(click.Command("detail", params=[click.Option(["--output", "-o"])]))
     data_task.add_command(click.Command("list", params=[
         click.Option(["--name"]), click.Option(["--exact"], is_flag=True),

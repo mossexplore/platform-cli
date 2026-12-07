@@ -115,7 +115,15 @@ func TestDataTaskTree(t *testing.T) {
 	t.Setenv("ML_AGENT", "")
 	paths := fixtureConfig(t, t.TempDir(), "https://example.test", "https://access.test", false, "mlops", "")
 	code, out, stderr := run(t, paths, "tree", "--all")
-	if code != 0 || stderr != "" || !strings.Contains(out, "data-task  数据任务\n│   ├── detail  查询数据任务详情和上下游依赖\n│   └── list  分页查询数据任务\n") {
+	want := strings.Join([]string{
+		"data-task  数据任务",
+		"│   ├── dependency  数据任务依赖查询",
+		"│   │   ├── down  查询数据任务的下游依赖",
+		"│   │   └── up  查询数据任务的上游依赖",
+		"│   ├── detail  查询数据任务详情和上下游依赖",
+		"│   └── list  分页查询数据任务",
+	}, "\n")
+	if code != 0 || stderr != "" || !strings.Contains(out, want+"\n") {
 		t.Fatalf("unexpected tree output: exit %d, stderr %q\n%s", code, stderr, out)
 	}
 }

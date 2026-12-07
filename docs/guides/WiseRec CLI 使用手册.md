@@ -103,6 +103,9 @@ ml                                              WiseRec 命令行工具
 │   └── execution                               样本任务执行记录
 │       └── list                                分页查询执行记录
 ├── data-task                                   数据任务
+│   ├── dependency                              数据任务依赖查询
+│   │   ├── down                                查询数据任务的下游依赖
+│   │   └── up                                  查询数据任务的上游依赖
 │   ├── detail                                  查询数据任务详情和上下游依赖
 │   └── list                                    分页查询数据任务
 ├── model                                       模型查询与部署
@@ -2156,4 +2159,33 @@ ml data-task detail TASK_ID --agent
 ml data-task detail TASK_ID
 ml data-task detail TASK_ID --agent
 ml data-task detail TASK_ID -o json
+```
+
+## 数据任务依赖查询
+
+### 命令格式
+
+```text
+ml data-task dependency up TASK_ID [-o table|json]
+ml data-task dependency down TASK_ID [-o table|json]
+```
+
+### 参数与选项
+
+| 参数或选项 | 用途 |
+| --- | --- |
+| `TASK_ID` | 必填，数据任务 ID，可从 `ml data-task list` 获取 |
+| `--output` / `-o` | `table` 显示单张依赖表，`json` 将所查方向的记录放在 `items` |
+| `--agent` | 返回紧凑 JSON，`items` 为所查方向的记录，`fields` 提供字段和枚举说明。单独使用 |
+
+### 说明
+
+登录并选定任务所属业务。用 `up` 查看当前任务直接依赖的任务，用 `down` 查看直接依赖当前任务的任务。单表沿用数据任务详情中的依赖列和文案；没有依赖时提示暂无对应依赖，JSON 的 `items` 返回空数组。需要同时查看基本信息和两个方向时，用 `ml data-task detail TASK_ID`。
+
+### 示例
+
+```bash
+ml data-task dependency up TASK_ID
+ml data-task dependency down TASK_ID --agent
+ml data-task dependency up TASK_ID -o json
 ```

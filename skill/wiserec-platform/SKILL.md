@@ -76,6 +76,8 @@ ml dataset list --name NAME --exact --agent
 ml feature-task list --name NAME --exact --agent
 ml data-task list --name NAME --exact --agent
 ml data-task detail TASK_ID --agent
+ml data-task dependency up TASK_ID --agent
+ml data-task dependency down TASK_ID --agent
 ml webstudio list --status online --agent
 
 # 高频日志下载（历史日志只查一轮，执行实例由 CLI 等待归档；dps-train 未指定角色时默认加 --all）

@@ -1,8 +1,9 @@
 package command
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"slices"
@@ -45,36 +46,20 @@ func newDataTaskDetail(options Options, load loadConfig) *cobra.Command {
 		Long: "查询当前业务下的数据任务详情和直接上下游依赖。传入数据任务 ID。"}
 	outputFlag(cmd)
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
-		payload, err := api.JSON(cmd.Context(), http.MethodPost, dataTaskDetailPath, nil, map[string]any{
-			"version": "1.0",
-			"meta":    map[string]string{"uuid": localstate.NewID()},
-			"data":    map[string]string{"businessId": api.BusinessID(), "taskId": args[0]},
-		})
+		info, payload, err := queryDataTaskInfo(cmd.Context(), api, args[0], cmd.Short)
 		if err != nil {
 			return err
-		}
-		result, err := platform.Result(payload, cmd.Short, false)
-		if err != nil {
-			return err
-		}
-		info := result.Object("data").Object("taskInfo")
-		taskID := strings.TrimSpace(info.Text("taskId"))
-		if taskID == "" {
-			return errors.New("数据任务详情响应缺少有效的 taskInfo.taskId")
 		}
 		out := cmd.OutOrStdout()
 		if !agentMode(cmd) && format == "json" {
 			return output.JSON(out, payload)
 		}
-		up, down, err := dataTaskDependencies(info, taskID)
+		up, down, err := dataTaskDependencies(info)
 		if err != nil {
 			return err
 		}
 		if agentMode(cmd) {
-			fields := agentFields(dataTaskDependencyColumns, agentFields(dataTaskInfoColumns, nil))
-			for key, spec := range dataTaskDependencyEnums {
-				fields[key] = spec.FieldDesc(fields[key])
-			}
+			fields := agentFields(dataTaskInfoColumns, dataTaskDependencyFields())
 			return agentResult(cmd, map[string]any{
 				"taskInfo": agentRecord(info, columnKeys(dataTaskInfoColumns)...),
 				"up":       up, "down": down, "fields": fields,
@@ -85,7 +70,28 @@ func newDataTaskDetail(options Options, load loadConfig) *cobra.Command {
 	return cmd
 }
 
-func dataTaskDependencies(info platform.Record, taskID string) ([]platform.Record, []platform.Record, error) {
+func queryDataTaskInfo(ctx context.Context, api *platform.API, taskID, action string) (platform.Record, json.RawMessage, error) {
+	payload, err := api.JSON(ctx, http.MethodPost, dataTaskDetailPath, nil, map[string]any{
+		"version": "1.0",
+		"meta":    map[string]string{"uuid": localstate.NewID()},
+		"data":    map[string]string{"businessId": api.BusinessID(), "taskId": taskID},
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	result, err := platform.Result(payload, action, false)
+	if err != nil {
+		return nil, nil, err
+	}
+	info := result.Object("data").Object("taskInfo")
+	if strings.TrimSpace(info.Text("taskId")) == "" {
+		return nil, nil, errors.New("数据任务详情响应缺少有效的 taskInfo.taskId")
+	}
+	return info, payload, nil
+}
+
+func dataTaskDependencies(info platform.Record) ([]platform.Record, []platform.Record, error) {
+	taskID := strings.TrimSpace(info.Text("taskId"))
 	up, down := []platform.Record{}, []platform.Record{}
 	config := info.Object("dependConfig")
 	if config == nil && len(info["dependConfig"]) > 0 && string(info["dependConfig"]) != "null" {
@@ -137,14 +143,7 @@ func renderDataTaskDetail(out io.Writer, info platform.Record, up, down []platfo
 		if err := output.WriteSectionHeading(out, section.title, 2, index+1); err != nil {
 			return err
 		}
-		if len(section.rows) == 0 {
-			if _, err := fmt.Fprintln(out, "暂无"+section.title); err != nil {
-				return err
-			}
-			continue
-		}
-		headers, rows := recordTableRows(dataTaskDependencyColumns, section.rows, dataTaskDependencyValue)
-		if err := output.Table(out, headers, rows, len(headers)-1); err != nil {
+		if err := renderDataTaskDependencies(out, section.title, section.rows); err != nil {
 			return err
 		}
 	}
