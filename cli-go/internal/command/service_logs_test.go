@@ -1,6 +1,9 @@
 package command
 
 import (
+	"bufio"
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -8,7 +11,49 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/mossexplore/platform-cli/cli-go/internal/platform"
+	"github.com/spf13/cobra"
 )
+
+func TestRenderServiceLogHosts(t *testing.T) {
+	t.Setenv("COLUMNS", "140")
+	var hosts []platform.Record
+	if err := json.Unmarshal([]byte(`[
+		{"clusterName":"cluster-a","nodeName":"infer-a","nodeHost":"10.0.1.8:8080","hostIp":"10.0.0.12","health_status":"0","create_time":"2026-12-07T01:00:00Z","update_time":"2026-12-07T02:00:00Z"},
+		{"clusterName":"cluster-a","nodeName":"infer-b","health_status":"1"}
+	]`), &hosts); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := renderServiceLogHosts(&out, hosts); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"┏", "编号", "集群", "Pod 名称", "Pod IP", "主机 IP", "状态", "创建时间", "更新时间",
+		"│ 1", "│ 2", "10.0.1.8:8080", "10.0.0.12", "正常", "异常", "2026-12-07 09:00:00", "2026-12-07 10:00:00"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("host table missing %q:\n%s", want, out.String())
+		}
+	}
+}
+
+func TestChooseServiceLogDisplaysTableOnce(t *testing.T) {
+	cmd := &cobra.Command{}
+	var stdout, stderr bytes.Buffer
+	cmd.SetOut(&stdout)
+	cmd.SetErr(&stderr)
+	rows := [][]string{{"1", "run.log", "18432", "2026-12-07 10:06:00"}, {"2", "run.log.1", "32768", "2026-12-07 09:55:00"}}
+	input := bufio.NewReader(strings.NewReader("0\n2\n"))
+	index, err := chooseServiceLog(cmd, input, serviceLogFileHeaders, rows, "日志文件", "--file", true)
+	if err != nil || index != 1 || stdout.Len() != 0 {
+		t.Fatalf("unexpected selection: index=%d err=%v stdout=%q", index, err, stdout.String())
+	}
+	for _, want := range []string{"┏", "文件名称", "大小", "修改时间", "run.log.1", "32768"} {
+		if strings.Count(stderr.String(), want) != 1 {
+			t.Errorf("expected exactly one %q in selection output:\n%s", want, stderr.String())
+		}
+	}
+}
 
 func TestServiceLogSearchRequestTypes(t *testing.T) {
 	for _, tc := range []struct {

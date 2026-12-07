@@ -73,6 +73,7 @@ ml service host log-search SERVICE_ID --pod POD_NAME --cluster-name CLUSTER_NAME
 ```
 
 - `--pod` 与 `--cluster-name` 必须成对提供（CLI 按 Pod 名称和集群查找实例，读取匹配实例的 `infraType`）；未指定时仅唯一主机自动选中，多文件同理需补 `--file`。
+- 交互式 CLI 用编号表格显示主机、日志类别和日志文件。文件选择和 `--list` 的文本表格都显示编号、文件名称、大小、修改时间。
 - `--list` 与正文选项互斥；`-k` 可重复，`-n` 默认 `200`；高级选项：`--search-order tail|head`（默认 `tail`）、`--grep-scope A|B|C`、`--grep-line N`。
 - **`--type` 类别**（无默认值，取决于主机 `infraType`）：
   - `algo`：`run`、`interface`、`interface_manager`、`gc`、`metrics`

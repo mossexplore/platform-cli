@@ -28,6 +28,8 @@ var serviceLogTypes = map[string]struct {
 	"rtc":          {categories: []string{"rtc", "run", "interface", "dcs", "metrics", "gc", "interface_manager", "interface_extend", "engine", "monitor", "catalina", "dmq"}},
 }
 
+var serviceLogFileHeaders = []string{"编号", "文件名称", "大小", "修改时间"}
+
 func newServiceLogs(options Options, load loadConfig) *cobra.Command {
 	cmd := &cobra.Command{Use: "log-search SERVICE_ID", Short: "检索指定主机的业务日志文件", Args: positional(1)}
 	cmd.Long = cmd.Short + "。--type 按主机类型选择："
@@ -80,7 +82,11 @@ func newServiceLogs(options Options, load loadConfig) *cobra.Command {
 		}
 		kind := strings.TrimSpace(*logType)
 		if kind == "" {
-			index, err := chooseServiceLog(cmd, input, types.categories, "日志类别", "--type", interactive)
+			rows := make([][]string, 0, len(types.categories))
+			for index, category := range types.categories {
+				rows = append(rows, []string{strconv.Itoa(index + 1), category})
+			}
+			index, err := chooseServiceLog(cmd, input, []string{"编号", "日志类别"}, rows, "日志类别", "--type", interactive)
 			if err != nil {
 				return err
 			}
@@ -96,17 +102,11 @@ func newServiceLogs(options Options, load loadConfig) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		var names []string
 		var rows [][]string
-		for i, item := range files {
+		for _, item := range files {
 			name := item.Text("fileName")
-			updated := fieldText(item["updateTime"])
-			if strings.Contains(updated, "T") {
-				updated = dateText(item["updateTime"])
-			}
-			rows = append(rows, []string{strconv.Itoa(i + 1), name, fieldText(item["fileSize"]), updated})
 			if *file == "" || *file == name {
-				names = append(names, name)
+				rows = append(rows, []string{strconv.Itoa(len(rows) + 1), name, fieldText(item["fileSize"]), dateText(item["updateTime"])})
 			}
 		}
 		if *list {
@@ -116,7 +116,7 @@ func newServiceLogs(options Options, load loadConfig) *cobra.Command {
 					"updateTime": "更新时间",
 				}, "unpaged", 0, 0, nil))
 			}
-			return output.Table(cmd.OutOrStdout(), []string{"编号", "文件名称", "大小", "修改时间"}, rows)
+			return output.Table(cmd.OutOrStdout(), serviceLogFileHeaders, rows)
 		}
 		if len(files) == 0 && *file == "" {
 			if agentMode(cmd) {
@@ -125,11 +125,11 @@ func newServiceLogs(options Options, load loadConfig) *cobra.Command {
 			_, err := fmt.Fprintln(cmd.ErrOrStderr(), "暂无日志文件")
 			return err
 		}
-		index, err := chooseServiceLog(cmd, input, names, "日志文件", "--file", interactive)
+		index, err := chooseServiceLog(cmd, input, serviceLogFileHeaders, rows, "日志文件", "--file", interactive)
 		if err != nil {
 			return err
 		}
-		name := names[index]
+		name := rows[index][1]
 		if strings.TrimSpace(name) == "" {
 			return errors.New("日志文件缺少有效的 fileName")
 		}
@@ -196,8 +196,8 @@ func serviceLogHost(cmd *cobra.Command, api *platform.API, id, pod, cluster stri
 			return nil, errors.New("主机无法唯一确定，请同时指定 --pod 和 --cluster-name")
 		}
 		fmt.Fprintf(cmd.ErrOrStderr(), "主机列表 · 第 %d 页 · 共 %d 条\n", page, count)
-		for i, item := range items {
-			fmt.Fprintf(cmd.ErrOrStderr(), "%d. %s · %s\n", i+1, item.Text("clusterName"), item.Text("nodeName"))
+		if err := renderServiceLogHosts(cmd.ErrOrStderr(), items); err != nil {
+			return nil, err
 		}
 		fmt.Fprint(cmd.ErrOrStderr(), "输入编号选择，n 下一页，p 上一页，q 退出：")
 		answer, err := input.ReadString('\n')
@@ -221,18 +221,37 @@ func serviceLogHost(cmd *cobra.Command, api *platform.API, id, pod, cluster stri
 	}
 }
 
-func chooseServiceLog(cmd *cobra.Command, input *bufio.Reader, items []string, label, flag string, interactive bool) (int, error) {
-	if len(items) == 0 {
+func renderServiceLogHosts(out io.Writer, hosts []platform.Record) error {
+	columns := []recordColumn{
+		{"集群", "clusterName"}, {"Pod 名称", "nodeName"}, {"Pod IP", "nodeHost"}, {"主机 IP", "hostIp"},
+		{"状态", "health_status"}, {"创建时间", "create_time"}, {"更新时间", "update_time"},
+	}
+	headers, rows := recordTableRows(columns, hosts, serviceValue)
+	headers = append([]string{"编号"}, headers...)
+	const podIPColumn, statusColumn = 3, 5
+	for index, row := range rows {
+		rows[index] = append([]string{strconv.Itoa(index + 1)}, row...)
+	}
+	return output.ColoredTable(out, headers, rows, func(row, column int) string {
+		if column == statusColumn {
+			return serviceHostStatuses.Color(fieldText(hosts[row]["health_status"]))
+		}
+		return ""
+	}, podIPColumn)
+}
+
+func chooseServiceLog(cmd *cobra.Command, input *bufio.Reader, headers []string, rows [][]string, label, flag string, interactive bool) (int, error) {
+	if len(rows) == 0 {
 		return 0, fmt.Errorf("没有可用的%s", label)
 	}
-	if len(items) == 1 {
+	if len(rows) == 1 {
 		return 0, nil
 	}
 	if !interactive {
 		return 0, fmt.Errorf("%s无法唯一确定，请指定 %s", label, flag)
 	}
-	for index, item := range items {
-		fmt.Fprintf(cmd.ErrOrStderr(), "%d. %s\n", index+1, item)
+	if err := output.Table(cmd.ErrOrStderr(), headers, rows); err != nil {
+		return 0, err
 	}
 	for {
 		fmt.Fprint(cmd.ErrOrStderr(), "请选择"+label+"：")
@@ -240,7 +259,7 @@ func chooseServiceLog(cmd *cobra.Command, input *bufio.Reader, items []string, l
 		if err != nil {
 			return 0, silentExit(130)
 		}
-		if value, err := strconv.Atoi(strings.TrimSpace(answer)); err == nil && value >= 1 && value <= len(items) {
+		if value, err := strconv.Atoi(strings.TrimSpace(answer)); err == nil && value >= 1 && value <= len(rows) {
 			return value - 1, nil
 		}
 	}
