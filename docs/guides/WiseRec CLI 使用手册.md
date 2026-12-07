@@ -131,7 +131,7 @@ ml                                              WiseRec 命令行工具
 │   │   ├── mock                                使用样例报文测试指定主机
 │   │   ├── pod-event                           查询指定主机的 Pod 事件，适用于 Go 客户端
 │   │   ├── log-stdout                          查询指定主机的标准输出日志，适用于 Go 客户端
-│   │   └── log-search                          检索指定主机的业务日志文件，Python 客户端使用 service logs
+│   │   └── log-search                          检索指定主机的业务日志文件
 │   └── deployment                              服务部署视图
 │       └── list                                查看指定服务的部署列表
 ├── dataset                                     数据集管理
@@ -899,9 +899,15 @@ Go 客户端的 `mock` 和 `host mock` 支持文档样例中的 JSON 文本、�
 
 `ml service host mock` 先按 `--pod-ip` 查询主机视图，再使用默认文档样例或 `--request-sample-file` 指定的报文测试查到的主机。请求中的 `hostId` 取自该记录的 `nodeId`，`hostAddress` 原样取自 `nodeHost`，不手填主机ID，也不拼接端口。查无主机时提示“目前主机不存在，请检查！”，停止后续调用；匹配多台、查询失败或必要字段缺失时同样停止。表格按每个返回节点分别使用“字段 / 值”两列展示，行顺序为主机名称、机器规格、站点、结果码、耗时(ms)、结果报文，结果报文在最后一行完整展示缩进 JSON。JSON 输出和失败处理同 `mock`；Pod IP 提示写入标准错误，JSON 结果可单独重定向保存。
 
-推荐使用 `ml service host log-search SERVICE_ID`（Go 客户端；Python 客户端为 `ml service logs SERVICE_ID`）。主机以表格展示编号、集群、pod名称、podIP、主机IP、状态、创建时间和更新时间，时间按北京时间显示；每页 10 条，先显示第一页，输入 n/p 按需翻页，输入 q 退出；选中后立即继续，不扫描剩余页。整个服务仅一台主机或仅一个文件时自动选择；类别无默认值，交互时以“编号、日志类别”表格展示，在“请选择日志类别”提示后输入编号，也可通过 `--type` 指定。文件选择仅展示一次文件表格，再输入编号，不重复列出文件名称。自动获取集群，Python 主机自动设置对应请求类型。`infer-python` 支持 run、interface、metrics、engine、ascend、mslite、alarm；`rtc` 支持 rtc、run、interface、dcs、metrics、gc、interface_manager、interface_extend、engine、monitor、catalina、dmq。文件列表和正文使用相同类别。
+推荐使用 `ml service host log-search SERVICE_ID`（Go 客户端；Python 客户端为 `ml service logs SERVICE_ID`）。主机以表格展示编号、集群、pod名称、podIP、主机IP、状态、创建时间和更新时间，时间按北京时间显示；每页 10 条，先显示第一页，输入 n/p 按需翻页，输入 q 退出；选中后立即继续，不扫描剩余页。整个服务仅一台主机或仅一个文件时自动选择；类别无默认值，交互时以“编号、日志类别”表格展示，在“请选择日志类别”提示后输入编号，也可通过 `--type` 指定。文件选择仅展示一次文件表格，再输入编号，不重复列出文件名称。Go CLI 的 `--type` 按主机类型选择，文件列表和正文使用相同类别。
 
-指定 `--pod` 时必须同时提供 `--cluster-name`；仅查询第一页，使用第一条主机的类型，直接查询指定 Pod 和集群，不验证其归属。请确保该服务主机类型一致且 Pod、集群填写正确。
+| 主机类型 | 支持的 `--type` |
+| --- | --- |
+| `algo` | `run`、`interface`、`interface_manager`、`gc`、`metrics` |
+| `infer-python` | `run`、`interface`、`metrics`、`engine`、`ascend`、`mslite`、`alarm` |
+| `rtc` | `rtc`、`run`、`interface`、`dcs`、`metrics`、`gc`、`interface_manager`、`interface_extend`、`engine`、`monitor`、`catalina`、`dmq` |
+
+指定 `--pod` 时必须同时提供 `--cluster-name`。Go CLI 分页查找当前服务下 Pod 名称和集群均匹配的实例，根据该实例的类型查询日志。
 
 非交互环境或指定 `--no-input` 时，选择不唯一会报错并提示补充参数；不默认选择第一台主机。未知主机类型、无匹配主机或文件会报错，文件列表为空时提示暂无日志文件。`--list` 不可与 `--file`、关键词、行数及正文检索选项混用，显式传入默认值也视为冲突；冲突时在请求平台前报错。默认读取末尾 200 行，不持续刷新；日志正文写入标准输出，选择提示和上下文写入标准错误，可将正文重定向保存。
 
@@ -947,6 +953,7 @@ ml service host log-search SERVICE_ID
 ml service host log-search SERVICE_ID -k error -n 500
 ml service host log-search SERVICE_ID --list
 ml service host log-search SERVICE_ID --pod POD_NAME --cluster-name CLUSTER_NAME --type interface --file FILE_NAME --no-input
+ml service host log-search SERVICE_ID --pod POD_NAME --cluster-name CLUSTER_NAME --type interface_manager --list --no-input
 ml service deployment list SERVICE_ID -o json
 ```
 

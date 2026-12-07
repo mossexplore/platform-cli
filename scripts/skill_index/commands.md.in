@@ -90,7 +90,7 @@
 | `ml service host mock SERVICE_ID --pod-ip POD_IP [--request-sample-file PATH] [--transmission-tag 0\|1]` | 先按 Pod IP 查询主机，再使用文档或文件样例测试 | {{confirm}} | 写（无内置确认）：调用一次服务 |
 | `ml service host pod-event [SERVICE_ID] [--pod POD_NAME] [--cluster-name CLUSTER_NAME] [--no-input]` | 查询指定主机的 Pod 事件，支持 `SERVICE_ID` 或 `--pod --cluster-name` 双模式 | {{confirm}} | |
 | `ml service host log-stdout [SERVICE_ID] [--pod POD_NAME] [-c CONTAINER] [--no-input]` | 查询指定主机的标准输出日志，默认 `appcontainer` 并动态校验容器列表 | {{confirm}} | |
-| `ml service host log-search SERVICE_ID --type TYPE [--pod POD] [--cluster-name CLUSTER] [--list \| --file FILE [-k KEY] [-n 200]] --no-input` | 检索指定主机的业务日志文件列表或正文 | {{confirm}} | |
+| `ml service host log-search SERVICE_ID --type TYPE [--pod POD] [--cluster-name CLUSTER] [--list \| --file FILE [-k KEY] [-n 200]] --no-input` | 检索指定主机的业务日志文件列表或正文，`--type` 按 `algo`、`infer-python` 或 `rtc` 主机类型选择 | {{confirm}} | |
 | `ml service deployment list SERVICE_ID` | 部署视图 | {{confirm}} | |
 
 ## 数据集与特征集

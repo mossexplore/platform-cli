@@ -65,16 +65,17 @@ ml service host log-stdout SERVICE_ID --no-input --agent
 
 ## 业务日志检索（`service host log-search`）
 
-非交互环境必加 `--no-input` 并显式指定 `--type`（该命令不支持 `-o json`，加 `--agent` 时 `--list` 返回文件列表 JSON，正文返回 `{"content":"..."}`）：
+非交互环境必加 `--no-input` 并显式指定 `--type`（该命令不支持 `-o json`，加 `--agent` 时 `--list` 返回文件列表 JSON，正文返回 `{"fileName":"...","content":"..."}`）：
 
 ```powershell
-ml service host log-search SERVICE_ID --pod POD_NAME --cluster-name CLUSTER_NAME --type interface --list --no-input --agent
+ml service host log-search SERVICE_ID --pod POD_NAME --cluster-name CLUSTER_NAME --type interface_manager --list --no-input --agent
 ml service host log-search SERVICE_ID --pod POD_NAME --cluster-name CLUSTER_NAME --type interface --file FILE_NAME -k error -n 200 --no-input --agent
 ```
 
-- `--pod` 与 `--cluster-name` 必须成对提供（CLI 从主机列表首条读取 `infraType`）；未指定时仅唯一主机自动选中，多文件同理需补 `--file`。
+- `--pod` 与 `--cluster-name` 必须成对提供（CLI 按 Pod 名称和集群查找实例，读取匹配实例的 `infraType`）；未指定时仅唯一主机自动选中，多文件同理需补 `--file`。
 - `--list` 与正文选项互斥；`-k` 可重复，`-n` 默认 `200`；高级选项：`--search-order tail|head`（默认 `tail`）、`--grep-scope A|B|C`、`--grep-line N`。
-- **`--type` 类别**（无默认值，取决于主机 `infraType`，**禁传 `rtc_python`**）：
+- **`--type` 类别**（无默认值，取决于主机 `infraType`）：
+  - `algo`：`run`、`interface`、`interface_manager`、`gc`、`metrics`
   - `infer-python`：`run`、`interface`、`metrics`、`engine`、`ascend`、`mslite`、`alarm`
   - `rtc`：`rtc`、`run`、`interface`、`dcs`、`metrics`、`gc`、`interface_manager`、`interface_extend`、`engine`、`monitor`、`catalina`、`dmq`
 - 日志可能含敏感信息，仅摘录任务所需片段。

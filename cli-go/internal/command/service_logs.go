@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"slices"
 	"strconv"
@@ -18,13 +19,21 @@ import (
 	"golang.org/x/term"
 )
 
-var serviceLogTypes = map[string][]string{
-	"infer-python": {"run", "interface", "metrics", "engine", "ascend", "mslite", "alarm"},
-	"rtc":          {"rtc", "run", "interface", "dcs", "metrics", "gc", "interface_manager", "interface_extend", "engine", "monitor", "catalina", "dmq"},
+var serviceLogTypes = map[string]struct {
+	requestType string
+	categories  []string
+}{
+	"algo":         {requestType: "predictlite", categories: []string{"run", "interface", "interface_manager", "gc", "metrics"}},
+	"infer-python": {requestType: "rtc_python", categories: []string{"run", "interface", "metrics", "engine", "ascend", "mslite", "alarm"}},
+	"rtc":          {categories: []string{"rtc", "run", "interface", "dcs", "metrics", "gc", "interface_manager", "interface_extend", "engine", "monitor", "catalina", "dmq"}},
 }
 
 func newServiceLogs(options Options, load loadConfig) *cobra.Command {
 	cmd := &cobra.Command{Use: "log-search SERVICE_ID", Short: "检索指定主机的业务日志文件", Args: positional(1)}
+	cmd.Long = cmd.Short + "。--type 按主机类型选择："
+	for _, infra := range slices.Sorted(maps.Keys(serviceLogTypes)) {
+		cmd.Long += "\n" + infra + "：" + strings.Join(serviceLogTypes[infra].categories, "、")
+	}
 	pod := cmd.Flags().String("pod", "", "Pod 名称，须与 --cluster-name 一起传入")
 	cluster := cmd.Flags().String("cluster-name", "", "集群名称，须与 --pod 一起传入")
 	logType := cmd.Flags().String("type", "", "日志类别，例如 interface，具体取值取决于主机类型")
@@ -71,15 +80,15 @@ func newServiceLogs(options Options, load loadConfig) *cobra.Command {
 		}
 		kind := strings.TrimSpace(*logType)
 		if kind == "" {
-			index, err := chooseServiceLog(cmd, input, types, "日志类别", "--type", interactive)
+			index, err := chooseServiceLog(cmd, input, types.categories, "日志类别", "--type", interactive)
 			if err != nil {
 				return err
 			}
-			kind = types[index]
-		} else if !slices.Contains(types, kind) {
+			kind = types.categories[index]
+		} else if !slices.Contains(types.categories, kind) {
 			return fmt.Errorf("该主机不支持日志类别 %s", kind)
 		}
-		result, err := podLogRequest(cmd, api, host, infra, "queryPodAdvanceLogFileList", map[string]string{"type": kind})
+		result, err := podLogRequest(cmd, api, host, types.requestType, "queryPodAdvanceLogFileList", map[string]string{"type": kind})
 		if err != nil {
 			return err
 		}
@@ -125,7 +134,7 @@ func newServiceLogs(options Options, load loadConfig) *cobra.Command {
 			return errors.New("日志文件缺少有效的 fileName")
 		}
 		words := append([]string{}, (*keywords)...)
-		data, err := podLogRequest(cmd, api, host, infra, "queryPodAdvanceLog", map[string]any{
+		data, err := podLogRequest(cmd, api, host, types.requestType, "queryPodAdvanceLog", map[string]any{
 			"type": kind, "keywords": words, "line": *lines, "searchOrder": strings.TrimSpace(*order),
 			"logFileName": name, "grepScope": strings.TrimSpace(*scope), "grepLine": *contextLines,
 		})
@@ -145,33 +154,40 @@ func newServiceLogs(options Options, load loadConfig) *cobra.Command {
 	return cmd
 }
 
-func podLogRequest(cmd *cobra.Command, api *platform.API, host platform.Record, infra, action string, search any) (platform.Record, error) {
+func podLogRequest(cmd *cobra.Command, api *platform.API, host platform.Record, requestType, action string, search any) (platform.Record, error) {
 	if strings.TrimSpace(host.Text("nodeName")) == "" || strings.TrimSpace(host.Text("clusterName")) == "" {
 		return nil, errors.New("主机缺少 Pod 名称或集群名称")
 	}
 	data := map[string]any{"podStatus": 0, "businessId": api.BusinessID(), "podName": host.Text("nodeName"),
 		"clusterName": host.Text("clusterName"), "serviceLogSearch": search, "belongingService": ""}
-	if infra == "infer-python" {
-		data["type"] = "rtc_python"
+	if requestType != "" {
+		data["type"] = requestType
 	}
 	return servicePost(cmd, api, containerPrefix+action, map[string]any{"version": "1.0",
 		"meta": map[string]string{"uuid": localstate.NewID()}, "data": data})
 }
 
 func serviceLogHost(cmd *cobra.Command, api *platform.API, id, pod, cluster string, interactive bool, input *bufio.Reader) (platform.Record, error) {
+	pod, cluster = strings.TrimSpace(pod), strings.TrimSpace(cluster)
 	for page := 1; ; {
 		items, count, err := serviceHosts(cmd, api, id, "", page)
 		if err != nil {
 			return nil, err
 		}
+		if pod != "" {
+			for _, item := range items {
+				if item.Text("nodeName") == pod && item.Text("clusterName") == cluster {
+					return item, nil
+				}
+			}
+			if len(items) == 0 || page*10 >= count {
+				return nil, fmt.Errorf("服务 %s 中未找到集群 %s 的 Pod %s", id, cluster, pod)
+			}
+			page++
+			continue
+		}
 		if len(items) == 0 {
 			return nil, errors.New("主机列表为空")
-		}
-		if pod != "" {
-			record := platform.Record{"infraType": items[0]["infraType"]}
-			_ = record.Put("nodeName", strings.TrimSpace(pod))
-			_ = record.Put("clusterName", strings.TrimSpace(cluster))
-			return record, nil
 		}
 		if count == 1 && len(items) == 1 {
 			return items[0], nil
