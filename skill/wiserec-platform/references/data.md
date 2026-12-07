@@ -13,6 +13,7 @@
 ml data-task list --name NAME --exact --agent
 ml data-task list --category spark_jar --sort-field latestRunTime --sort-order descend --page 2 --page-size 50 --agent
 ml data-task list -A --agent
+ml data-task detail TASK_ID --agent
 ```
 
 - 登录并选定业务后查询。默认当前租户，第 1 页，每页 10 条，最大 200 条。`-A` 仅供超级管理员或超级管理员只读使用，按 `items[].businessId` 区分租户。
@@ -20,6 +21,7 @@ ml data-task list -A --agent
 - `--sort-field` 接受 `taskName`、`updateUser`、`updateTime`、`latestRunTime`、`createUser`、`createTime`。`--sort-order` 接受 `ascend`、`descend`。两者默认不指定。
 - Agent 分页结果的 `items` 保留 `category` 和 `taskStatus` 原码，`fields` 提供映射。时间按北京时间展示。需要接口原始响应时选 `-o json`。
 - 支持颜色的终端在文本表格中用绿色显示调度启动（`START`），用黄色显示调度停止（`STOP`）。
+- 用 `ml data-task detail TASK_ID --agent` 查询当前业务的任务详情。跨租户列表找到的任务需先切换到所属业务。结果的 `taskInfo` 是基本信息，`up` 是当前任务直接依赖的任务，`down` 是直接依赖当前任务的任务，两组记录的 `taskId` 均为关联任务 ID。空列表返回 `[]`，`fields` 提供枚举映射。需要完整响应时用 `-o json`。
 
 ## 数据集
 

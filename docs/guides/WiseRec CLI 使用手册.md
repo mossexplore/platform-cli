@@ -103,6 +103,7 @@ ml                                              WiseRec 命令行工具
 │   └── execution                               样本任务执行记录
 │       └── list                                分页查询执行记录
 ├── data-task                                   数据任务
+│   ├── detail                                  查询数据任务详情和上下游依赖
 │   └── list                                    分页查询数据任务
 ├── model                                       模型查询与部署
 │   ├── list                                    查询当前业务的模型列表
@@ -2124,4 +2125,35 @@ ml data-task list
 ml data-task list --name TASK_NAME --exact --category spark_jar
 ml data-task list --create-user USER --sort-field updateTime --sort-order descend
 ml data-task list -A --page 2 --page-size 50 --agent
+```
+
+## 数据任务详情
+
+### 命令格式
+
+```text
+ml data-task detail TASK_ID [-o table|json]
+ml data-task detail TASK_ID --agent
+```
+
+### 参数与选项
+
+| 参数或选项 | 用途 |
+| --- | --- |
+| `TASK_ID` | 必填，数据任务 ID，可从 `ml data-task list` 获取 |
+| `--output` / `-o` | `table` 显示详情表格，`json` 返回完整接口响应 |
+| `--agent` | 返回紧凑 JSON，包含基本信息 `taskInfo`、上游 `up`、下游 `down` 和字段说明 `fields`。单独使用 |
+
+### 说明
+
+先登录并选定任务所属业务。若从跨租户列表找到任务，先切换到该任务所属业务再查询。
+
+详情展示租户、团队、任务名称和直接上下游依赖。依赖表沿用训练任务依赖表的列和文案。普通依赖的周期步长显示 `-`，DataOps 子数据域仅在关联任务类型为 DataOps 任务时显示。无依赖时提示暂无对应依赖。Agent 输出保留字段原值，没有上游或下游时对应数组为 `[]`。
+
+### 示例
+
+```bash
+ml data-task detail TASK_ID
+ml data-task detail TASK_ID --agent
+ml data-task detail TASK_ID -o json
 ```

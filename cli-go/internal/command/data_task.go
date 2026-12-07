@@ -99,6 +99,6 @@ func newDataTask(options Options, load loadConfig) *cobra.Command {
 	list.Flags().Lookup("category").Usage = "按数据任务类型筛选，默认全部\n" + strings.Join(categories.inputs(), ", ")
 	list.Flags().Lookup("sort-field").Usage = "排序字段，默认不指定\n" + strings.Join(dataTaskSortFields.inputs(), ", ")
 	list.Flags().Lookup("sort-order").Usage = "排序方式，默认不指定\n" + strings.Join(dataTaskSortOrders.inputs(), ", ")
-	group.AddCommand(list)
+	group.AddCommand(list, newDataTaskDetail(options, load))
 	return group
 }
