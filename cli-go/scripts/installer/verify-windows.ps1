@@ -257,19 +257,32 @@ $successVersion = 'SELECT `Text` FROM `Control` WHERE `Dialog_` = ''Installation
 $progressQuery = 'SELECT `Dialog_` FROM `Control` WHERE `Type` = ''ProgressBar'''
 $completionBitmap = 'SELECT `Control` FROM `Control` WHERE `Dialog_` = ''InstallationComplete'' AND `Type` = ''Bitmap'''
 $productNameQuery = 'SELECT `Value` FROM `Property` WHERE `Property` = ''ProductName'''
-$usageTermsText = 'SELECT `Text` FROM `Control` WHERE `Dialog_` = ''ConfirmUsageTerms'' AND `Control` = ''Terms'''
+$usageTermsTitle = 'SELECT `Title` FROM `Dialog` WHERE `Dialog` = ''ConfirmUsageTerms'''
+$usageTermsText = 'SELECT `Text` FROM `Control` WHERE `Dialog_` = ''ConfirmUsageTerms'' AND `Control` = ''{0}'''
 $usageTermsCheckBox = 'SELECT `Property` FROM `Control` WHERE `Dialog_` = ''ConfirmUsageTerms'' AND `Control` = ''Agree'' AND `Type` = ''CheckBox'''
 $usageTermsDecline = 'SELECT `Argument` FROM `ControlEvent` WHERE `Dialog_` = ''ConfirmUsageTerms'' AND `Control_` = ''Decline'' AND `Event` = ''EndDialog'''
-$usageTermsTextExpected = 'CLI&Skill旨在帮助大家提升日常工作效率，请务必规范使用，遵循“谁使用、谁负责”的原则，使用人须对操作结果承担全部责任。严禁滥用工具或将其用于任何违规操作。在结合 Agent 使用时，如无法对 Agent 的执行范围与权限等进行有效约束，请勿启用相关自动化操作。'
+$usageTermsTextExpected = @{
+    ProperUse = '1. 规范使用。WiseRec CLI 与 Skill 用于提高日常工作效率。请在授权范围内使用，严禁滥用工具或将其用于违规操作。'
+    OperatorResponsibility = '2. 操作责任。遵循「谁使用、谁负责」原则。使用人须对操作结果承担全部责任，包括由 Agent 执行的操作。'
+    AgentResponsibility = '3. Agent 使用责任。使用人须在启用自动化前明确并限制 Agent 的操作范围和权限。无法有效约束 Agent 行为时，不得启用自动化。'
+    Agree = '我已阅读并同意遵守上述使用规范'
+    Decline = '不同意并退出'
+    Continue = '继续安装'
+}
 foreach ($package in @($baseline, $replacement, $upgrade)) {
     $productNames = @(Get-MsiValues $package $productNameQuery)
     if ($productNames.Count -ne 1 -or $productNames[0] -cne 'WiseRec CLI') {
         throw "MSI ProductName must be exactly 'WiseRec CLI'. MSI: $package"
     }
-    if ((Get-MsiValues $package $usageTermsText) -cne $usageTermsTextExpected -or
+    if ((Get-MsiValues $package $usageTermsTitle) -cne 'WiseRec CLI 与 Skill 使用规范' -or
         (Get-MsiValues $package $usageTermsCheckBox) -cne 'UsageTermsChecked' -or
         (Get-MsiValues $package $usageTermsDecline) -cne 'Exit') {
         throw "MSI must include the usage terms, an agreement checkbox and an exit action. MSI: $package"
+    }
+    foreach ($control in $usageTermsTextExpected.Keys) {
+        if ((Get-MsiValues $package ($usageTermsText -f $control)) -cne $usageTermsTextExpected[$control]) {
+            throw "MSI usage terms control $control has incorrect text. MSI: $package"
+        }
     }
     $progress = @(Get-MsiValues $package $progressQuery)
     $bitmaps = @(Get-MsiValues $package $completionBitmap)

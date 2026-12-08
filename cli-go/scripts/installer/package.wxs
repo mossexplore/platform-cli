@@ -11,7 +11,7 @@
     <Property Id="WISECLI_REPLACE_SAME_VERSION" Secure="yes" />
     <Property Id="WISECLI_ACCEPT_USAGE_TERMS" Secure="yes" />
     <Launch Condition="WISECLI_ACCEPT_USAGE_TERMS = &quot;1&quot; OR (Installed AND (REMOVE ~= &quot;ALL&quot; OR (REINSTALL AND NOT WISECLI_REPLACE_SAME_VERSION)))"
-            Message="请打开 WiseRec CLI MSI，阅读并同意使用约定后继续安装。静默部署须由部署方确认后显式设置 WISECLI_ACCEPT_USAGE_TERMS=1。" />
+            Message="请打开 WiseRec CLI MSI，阅读并同意使用规范后继续安装。静默部署须由部署方确认后显式设置 WISECLI_ACCEPT_USAGE_TERMS=1。" />
     <Launch Condition="Installed OR NOT WISECLI_SAME_VERSION OR WISECLI_REPLACE_SAME_VERSION = &quot;1&quot;"
             Message="已安装相同版本。请打开此 MSI 并确认卸载旧安装后再继续。" />
     <Launch Condition="Installed OR NOT WISECLI_SAME_VERSION OR (NOT RollbackDisabled AND NOT DISABLEROLLBACK)"
@@ -139,19 +139,23 @@
           </RadioButtonGroup>
         </Control>
       </Dialog>
-      <Dialog Id="ConfirmUsageTerms" Width="340" Height="158" Title="CLI &amp; Skill 使用约定">
-        <Control Id="Decline" Type="PushButton" X="164" Y="130" Width="80" Height="17" Cancel="yes" Text="不同意并退出">
+      <Dialog Id="ConfirmUsageTerms" Width="340" Height="178" Title="WiseRec CLI 与 Skill 使用规范">
+        <Control Id="Decline" Type="PushButton" X="164" Y="149" Width="80" Height="17" Cancel="yes" Text="不同意并退出">
           <Publish Event="EndDialog" Value="Exit" />
         </Control>
-        <Control Id="Continue" Type="PushButton" X="250" Y="130" Width="78" Height="17"
+        <Control Id="Continue" Type="PushButton" X="250" Y="149" Width="78" Height="17"
                  EnableCondition="UsageTermsChecked = &quot;1&quot;" DisableCondition="NOT (UsageTermsChecked = &quot;1&quot;)" Text="继续安装">
           <Publish Property="WISECLI_ACCEPT_USAGE_TERMS" Value="1" Order="1" Condition="UsageTermsChecked = &quot;1&quot;" />
           <Publish Event="EndDialog" Value="Return" Order="2" Condition="UsageTermsChecked = &quot;1&quot;" />
         </Control>
-        <Control Id="Terms" Type="Text" X="12" Y="14" Width="316" Height="78" NoPrefix="yes"
-                 Text="CLI&amp;Skill旨在帮助大家提升日常工作效率，请务必规范使用，遵循“谁使用、谁负责”的原则，使用人须对操作结果承担全部责任。严禁滥用工具或将其用于任何违规操作。在结合 Agent 使用时，如无法对 Agent 的执行范围与权限等进行有效约束，请勿启用相关自动化操作。" />
-        <Control Id="Agree" Type="CheckBox" X="12" Y="101" Width="316" Height="18"
-                 Property="UsageTermsChecked" CheckBoxValue="1" Text="我已阅读并同意遵守以上使用约定" />
+        <Control Id="ProperUse" Type="Text" X="12" Y="12" Width="316" Height="30" NoPrefix="yes"
+                 Text="1. 规范使用。WiseRec CLI 与 Skill 用于提高日常工作效率。请在授权范围内使用，严禁滥用工具或将其用于违规操作。" />
+        <Control Id="OperatorResponsibility" Type="Text" X="12" Y="45" Width="316" Height="30" NoPrefix="yes"
+                 Text="2. 操作责任。遵循「谁使用、谁负责」原则。使用人须对操作结果承担全部责任，包括由 Agent 执行的操作。" />
+        <Control Id="AgentResponsibility" Type="Text" X="12" Y="78" Width="316" Height="32" NoPrefix="yes"
+                 Text="3. Agent 使用责任。使用人须在启用自动化前明确并限制 Agent 的操作范围和权限。无法有效约束 Agent 行为时，不得启用自动化。" />
+        <Control Id="Agree" Type="CheckBox" X="12" Y="120" Width="316" Height="18"
+                 Property="UsageTermsChecked" CheckBoxValue="1" Text="我已阅读并同意遵守上述使用规范" />
       </Dialog>
       <Dialog Id="ConfirmSameVersionReplacement" Width="300" Height="101" Title="WiseRec CLI 同版本重装">
         <Control Id="Cancel" Type="PushButton" X="232" Y="72" Width="56" Height="17" Default="yes" Cancel="yes" Text="取消">

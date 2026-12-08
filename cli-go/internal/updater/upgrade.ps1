@@ -101,7 +101,7 @@ try {
         throw '当前安装版本已变化，请重新执行原命令。'
     }
 
-    [Console]::Error.WriteLine("[信息] 请在 WiseRec Go CLI $targetText 安装窗口中确认使用约定。")
+    [Console]::Error.WriteLine("[信息] 请在 WiseRec Go CLI $targetText 安装窗口中确认使用规范。")
     $msiexec = Join-Path ([Environment]::SystemDirectory) 'msiexec.exe'
     $process = Start-Process -FilePath $msiexec -Wait -PassThru -ArgumentList @(
         '/i', ('"' + $package + '"'), '/qf', '/norestart', '/L*v', ('"' + $log + '"'))
