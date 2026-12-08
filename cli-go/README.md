@@ -105,9 +105,9 @@ go mod verify
 
 ## MSI 安装、升级与卸载
 
-1. 双击 MSI，或通过 `msiexec` 安装。控制面板和 Windows“已安装的应用”中的名称为 **WiseRec CLI**。安装范围为当前用户，程序位于 `%LOCALAPPDATA%\Programs\WiseRecCLIGo\ml.exe`。
+1. 双击 MSI，或通过 `msiexec` 安装。阅读「CLI & Skill 使用约定」并勾选同意后才可继续。选择「不同意并退出」会取消本次安装。控制面板和 Windows“已安装的应用”中的名称为 **WiseRec CLI**。安装范围为当前用户，程序位于 `%LOCALAPPDATA%\Programs\WiseRecCLIGo\ml.exe`。
 2. 如果用户 PATH 中已有旧版 WiseRec Python 安装器注册的入口，MSI 会自动移除该条目并继续安装。旧版程序、配置和登录数据会保留。安装失败回滚时会恢复移除的旧入口。
-3. 检测到同版本时，安装器会先询问是否覆盖。打开重新打包的 MSI 时，选择「卸载并安装」，Windows Installer 会自动移除旧包并安装新包。再次打开已安装的同一份 MSI 时，选择「重新安装」会覆盖重装程序和 Skill。两种操作均保留环境配置和登录数据，点击「取消」会保留现有安装。
+3. 检测到同版本时，安装器会在确认使用约定后询问是否覆盖。打开重新打包的 MSI 时，选择「卸载并安装」，Windows Installer 会自动移除旧包并安装新包。再次打开已安装的同一份 MSI 时，选择「重新安装」会覆盖重装程序和 Skill。两种操作均保留环境配置和登录数据，点击「取消」会保留现有安装。
 4. 安装进度条会显示检查环境、安装 CLI、配置命令和安装 Skill 等阶段。完成窗口会显示安装的 CLI 版本。点击「确定」后，重新打开终端与 Agent，再运行 `where.exe ml`、`ml --version` 和 `ml context --json` 核对入口、版本和配置路径。
 
 系统 PATH 中的冲突由管理员调整。其他工具目录中的 `ml` 需要手动核对，以免删除它们共享的 PATH 条目。PowerShell 别名或函数可用 `Get-Command ml -All` 检查。
@@ -120,7 +120,7 @@ ml context --json
 ml tree --all
 ```
 
-升级或卸载前，结束仍在执行的 Go 命令，并对正在保活的环境运行 `ml auth ping stop`。直接运行更高版本 MSI 即可升级。修复可在 Windows“已安装的应用”中操作，或执行 `msiexec /fa "PATH_TO_INSTALLED_MSI"`。卸载可在同一界面执行，或运行 `msiexec /x "PATH_TO_INSTALLED_MSI"`。静默执行可加 `/qn /norestart /l*v "PATH_TO_LOG"`。CLI 安装完成后分别安装 Skill 和注册 `/ml`。Skill 写入失败时，交互安装会提示「Skill 安装失败」并列出出错目录。`/ml` 写入失败时会提示「/ml 命令注册失败」。各阶段独立执行，CLI 和 PATH 入口可继续使用。可使用上述修复命令重试，也可解压同批便携 ZIP，按下方目录说明手动复制 `agent/` 中的 Skill 和快捷命令。静默安装可从 MSI 日志查看 Skill 安装结果。升级拒绝降级覆盖。卸载移除 MSI 安装的程序、PATH 条目、Skill 和快捷命令，保留两套客户端的配置和登录数据。恢复使用 Python 时先卸载 Go MSI，再恢复 Python PATH 或重跑 Python 安装包。
+升级或卸载前，结束仍在执行的 Go 命令，并对正在保活的环境运行 `ml auth ping stop`。运行更高版本 MSI 并确认使用约定即可升级。旧版 CLI 发起升级时若提示需确认约定，请下载并双击 MSI。修复可在 Windows“已安装的应用”中操作，或执行 `msiexec /fa "PATH_TO_INSTALLED_MSI"`。卸载可在同一界面执行，或运行 `msiexec /x "PATH_TO_INSTALLED_MSI"`。批量静默安装或升级时，部署方先阅读并确认使用约定，再传入 `WISECLI_ACCEPT_USAGE_TERMS=1 /qn /norestart /l*v "PATH_TO_LOG"`。修复和卸载可直接使用 `/qn`。CLI 安装完成后分别安装 Skill 和注册 `/ml`。Skill 写入失败时，交互安装会提示「Skill 安装失败」并列出出错目录。`/ml` 写入失败时会提示「/ml 命令注册失败」。各阶段独立执行，CLI 和 PATH 入口可继续使用。可使用上述修复命令重试，也可解压同批便携 ZIP，按下方目录说明手动复制 `agent/` 中的 Skill 和快捷命令。静默安装可从 MSI 日志查看 Skill 安装结果。升级拒绝降级覆盖。卸载移除 MSI 安装的程序、PATH 条目、Skill 和快捷命令，保留两套客户端的配置和登录数据。恢复使用 Python 时先卸载 Go MSI，再恢复 Python PATH 或重跑 Python 安装包。
 
 MSI 将 Skill 写入 `~/.agents/skills/wiserec-platform` 和 `~/.cac/skills/wiserec-platform`，将 `/ml` 快捷命令写入 `~/.config/opencode/commands/ml.md` 和 `~/.cac/commands/ml.md`。这些位置均相对当前 Windows 用户主目录，安装无需设置 `OPENCODE_CONFIG_DIR`。修复、升级和卸载使用这些固定位置。MSI 在默认目录停用历史 `ml-lab.md` 和旧 Skill 入口。历史自定义目录中的文件由用户自行管理。
 

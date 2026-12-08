@@ -101,10 +101,10 @@ try {
         throw '当前安装版本已变化，请重新执行原命令。'
     }
 
-    [Console]::Error.WriteLine("[信息] 正在安装 WiseRec Go CLI $targetText")
+    [Console]::Error.WriteLine("[信息] 请在 WiseRec Go CLI $targetText 安装窗口中确认使用约定。")
     $msiexec = Join-Path ([Environment]::SystemDirectory) 'msiexec.exe'
     $process = Start-Process -FilePath $msiexec -Wait -PassThru -ArgumentList @(
-        '/i', ('"' + $package + '"'), '/qr', '/norestart', '/L*v', ('"' + $log + '"'))
+        '/i', ('"' + $package + '"'), '/qf', '/norestart', '/L*v', ('"' + $log + '"'))
     switch ($process.ExitCode) {
         0 {
             $installed = & $exe --version
@@ -115,6 +115,9 @@ try {
         }
         3010 {
             [Console]::Error.WriteLine("[提示] 已安装 $targetText，请重启 Windows 后重新执行原命令。")
+        }
+        1602 {
+            [Console]::Error.WriteLine('[信息] 已取消安装升级包。')
         }
         default { throw "Windows Installer 退出码为 $($process.ExitCode)。" }
     }

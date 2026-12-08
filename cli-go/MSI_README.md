@@ -36,6 +36,8 @@
 msiexec /i "wiserec-cli-<版本>-windows-x64.msi"
 ```
 
+安装器首先显示「CLI & Skill 使用约定」。阅读正文并勾选「我已阅读并同意遵守以上使用约定」后，才能点击「继续安装」。选择「不同意并退出」会取消本次安装。
+
 安装完成后：
 - 程序位置：`%LOCALAPPDATA%\Programs\WiseRecCLIGo\ml.exe`
 - 控制面板 / Windows“已安装的应用”显示名称：**WiseRec CLI**
@@ -195,16 +197,16 @@ ml kb file download <KNOWLEDGE_ID>
 
 > 执行升级、修复或卸载前，请先结束正在运行的 `ml` 命令，并对正在保活的环境执行 `ml auth ping stop`。
 
-- **版本升级**：直接双击更高版本的 MSI 覆盖升级，自动保留环境选择与登录态。安装包会拒绝低版本降级覆盖。
+- **版本升级**：直接双击更高版本的 MSI，确认使用约定后继续。若旧版 CLI 发起的升级提示需要确认约定，请下载并双击 MSI 完成升级。升级会保留环境选择与登录态。
 - **同版本重装 / 修复**：
-  - 再次打开同版本 MSI 时，安装器会弹出确认对话框（选择“卸载并安装”或“重新安装”），均会保留环境配置与登录数据。
+  - 再次打开同版本 MSI 时，先确认使用约定，再选择“卸载并安装”或“重新安装”。两种方式均会保留环境配置与登录数据。
   - 也可在 Windows“已安装的应用”中选择修复，或执行：`msiexec /fa "wiserec-cli-<版本>-windows-x64.msi"`。
 - **卸载**：
   - 在 Windows“已安装的应用”中找到 **WiseRec CLI** 点击卸载，或执行：`msiexec /x "wiserec-cli-<版本>-windows-x64.msi"`。
   - 卸载会清理程序文件、用户 `PATH`、Agent Skill 及 `/ml` 快捷命令，但保留本地配置和登录数据。
-- **静默安装与日志记录**（适合批量部署或排障）：
+- **静默安装与日志记录**（适合批量部署或排障）：部署方须先阅读并确认使用约定，再显式传入 `WISECLI_ACCEPT_USAGE_TERMS=1`。
   ```powershell
-  msiexec /i "wiserec-cli-<版本>-windows-x64.msi" /qn /norestart /l*v ".\wiserec-cli-install.log"
+  msiexec /i "wiserec-cli-<版本>-windows-x64.msi" WISECLI_ACCEPT_USAGE_TERMS=1 /qn /norestart /l*v ".\wiserec-cli-install.log"
   ```
 
 ---

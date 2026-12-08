@@ -15,7 +15,10 @@ function Get-Package($Directory, $Extension) {
     return $files[0].FullName
 }
 
-function Invoke-Msi($Mode, $Package, $Operation, $Expected = 0, $Properties = '') {
+function Invoke-Msi($Mode, $Package, $Operation, $Expected = 0, $Properties = '', $AcceptUsageTerms = $true) {
+    if ($Mode -eq '/i' -and $AcceptUsageTerms) {
+        $Properties += ' WISECLI_ACCEPT_USAGE_TERMS=1'
+    }
     $log = Join-Path $Work "$Operation.log"
     $process = Start-Process -FilePath "$env:SystemRoot\System32\msiexec.exe" -Wait -PassThru `
         -ArgumentList "$Mode `"$Package`" /qn /norestart /l*v `"$log`" $Properties"
@@ -64,6 +67,12 @@ function Invoke-AutomaticUpgradeFixture($Package, $Exe, $ExpectedVersion) {
 
     $baselineVersion = (& $Exe --version) -replace '^ml ', ''
     $script = Get-Content -Raw -Encoding UTF8 (Join-Path $PSScriptRoot '../../internal/updater/upgrade.ps1')
+    # Run the production worker headlessly in CI by substituting only the MSI invocation options.
+    $fullUI = "'/qf',"
+    if ([regex]::Matches($script, [regex]::Escape($fullUI)).Count -ne 1) {
+        throw 'Automatic upgrades must request the full MSI UI exactly once.'
+    }
+    $script = $script.Replace($fullUI, "'/qn', 'WISECLI_ACCEPT_USAGE_TERMS=1',")
     $powershell = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell/v1.0/powershell.exe'
     $env:WISECLI_UPGRADE_EXE = $Exe
     $env:WISECLI_UPGRADE_PACKAGE = $download
@@ -248,10 +257,19 @@ $successVersion = 'SELECT `Text` FROM `Control` WHERE `Dialog_` = ''Installation
 $progressQuery = 'SELECT `Dialog_` FROM `Control` WHERE `Type` = ''ProgressBar'''
 $completionBitmap = 'SELECT `Control` FROM `Control` WHERE `Dialog_` = ''InstallationComplete'' AND `Type` = ''Bitmap'''
 $productNameQuery = 'SELECT `Value` FROM `Property` WHERE `Property` = ''ProductName'''
+$usageTermsText = 'SELECT `Text` FROM `Control` WHERE `Dialog_` = ''ConfirmUsageTerms'' AND `Control` = ''Terms'''
+$usageTermsCheckBox = 'SELECT `Property` FROM `Control` WHERE `Dialog_` = ''ConfirmUsageTerms'' AND `Control` = ''Agree'' AND `Type` = ''CheckBox'''
+$usageTermsDecline = 'SELECT `Argument` FROM `ControlEvent` WHERE `Dialog_` = ''ConfirmUsageTerms'' AND `Control_` = ''Decline'' AND `Event` = ''EndDialog'''
+$usageTermsTextExpected = 'CLI&Skill旨在帮助大家提升日常工作效率，请务必规范使用，遵循“谁使用、谁负责”的原则，使用人须对操作结果承担全部责任。严禁滥用工具或将其用于任何违规操作。在结合 Agent 使用时，如无法对 Agent 的执行范围与权限等进行有效约束，请勿启用相关自动化操作。'
 foreach ($package in @($baseline, $replacement, $upgrade)) {
     $productNames = @(Get-MsiValues $package $productNameQuery)
     if ($productNames.Count -ne 1 -or $productNames[0] -cne 'WiseRec CLI') {
         throw "MSI ProductName must be exactly 'WiseRec CLI'. MSI: $package"
+    }
+    if ((Get-MsiValues $package $usageTermsText) -cne $usageTermsTextExpected -or
+        (Get-MsiValues $package $usageTermsCheckBox) -cne 'UsageTermsChecked' -or
+        (Get-MsiValues $package $usageTermsDecline) -cne 'Exit') {
+        throw "MSI must include the usage terms, an agreement checkbox and an exit action. MSI: $package"
     }
     $progress = @(Get-MsiValues $package $progressQuery)
     $bitmaps = @(Get-MsiValues $package $completionBitmap)
@@ -336,6 +354,13 @@ try {
     $pathWithConflict = "$otherPath;$conflict;$savePath"
     [Environment]::SetEnvironmentVariable('Path', $pathWithConflict, 'User')
 
+    $log = Invoke-Msi '/i' $baseline 'install-without-usage-agreement' 1603 '' $false
+    if (-not (Select-String -LiteralPath $log -SimpleMatch 'WISECLI_ACCEPT_USAGE_TERMS=1') -or
+        (Test-Path -LiteralPath $installedExe) -or (Get-ProductState $baselineCode) -ne -1 -or
+        ([Environment]::GetEnvironmentVariable('Path', 'User') -ne $pathWithConflict)) {
+        throw 'Silent installation without agreement must stop before changing the system.'
+    }
+
     $log = Invoke-Msi '/i' $baseline 'unknown-path-conflict' 1603
     if (-not (Select-String -LiteralPath $log -SimpleMatch 'CheckForExistingMl') -or
         ([Environment]::GetEnvironmentVariable('Path', 'User') -ne $pathWithConflict)) {
@@ -406,6 +431,8 @@ try {
 
     $approval = 'WISECLI_REPLACE_SAME_VERSION=1'
     $shortcut = Join-Path $openCode 'commands/ml.md'
+    Invoke-Msi '/i' $baseline 'same-package-without-usage-agreement' 1603 $approval $false | Out-Null
+    Assert-Installed $portable
     Set-Content -LiteralPath $installedExe -Value 'stale executable fixture' -Encoding ascii
     Remove-Item -LiteralPath $shortcut
     Invoke-Msi '/i' $baseline 'same-package-confirmed' 0 $approval | Out-Null
@@ -437,6 +464,8 @@ try {
     }
     Assert-Installed $portableReplacement
 
+    Invoke-Msi '/i' $upgrade 'upgrade-without-usage-agreement' 1603 '' $false | Out-Null
+    Assert-Installed $portableReplacement
     Set-Content -LiteralPath (Join-Path (Split-Path $installedExe) 'config.template.json') -Value 'old template'
     $customOpenCode = Join-Path $Work 'different OpenCode'
     [Environment]::SetEnvironmentVariable('OPENCODE_CONFIG_DIR', $customOpenCode, 'User')
@@ -492,7 +521,7 @@ try {
     if ($PreviousPackages) {
         $previous = Get-Package $PreviousPackages 'msi'
         if ((Get-MsiValues $previous $versionQuery) -ne '1.1.0') { throw 'Wrong Go upgrade baseline' }
-        Invoke-Msi '/i' $previous 'install-previous-go' | Out-Null
+        Invoke-Msi '/i' $previous 'install-previous-go' 0 '' $false | Out-Null
         $installedMsi = $previous
         if ((& $installedExe --version) -ne 'ml 1.1.0') { throw 'Wrong installed Go baseline' }
         Invoke-Msi '/i' $baseline 'upgrade-from-previous-go' | Out-Null
