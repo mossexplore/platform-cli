@@ -51,7 +51,7 @@ func TestLatestContinuousJob(t *testing.T) {
 					if r.Method != http.MethodGet || r.URL.RawQuery != "businessId=business-real" {
 						t.Errorf("unexpected workflow request: %s %s", r.Method, r.URL)
 					}
-					fmt.Fprint(w, `{"result":{"code":0,"data":{"nodes":[{"id":"node","unknown":"kept"}],"edges":[{"source":"node","target":"warm","sourcePort":"bottom2","targetPort":"warm-left","edgeType":"warm","dependCycleType":"T_MINUS_N"}],"stages":[{"id":"stage-model-training","childIds":["node"]}]}}}`)
+					fmt.Fprint(w, `{"result":{"code":0,"data":{"nodes":[{"id":"node","unknown":"kept"}],"edges":[{"source":"node","target":"warm","sourcePort":"bottom2","targetPort":"warm-left","edgeType":"warm","dependCycleType":"T_MINUS_N"},{"source":"node","target":"output","sourcePort":"bottom1","targetPort":"model-left","edgeType":"model","dependCycleType":"FULL_CYCLE"}],"stages":[{"id":"stage-model-training","childIds":["node"]}]}}}`)
 				default:
 					t.Errorf("unexpected endpoint: %s", r.URL)
 					http.NotFound(w, r)
@@ -89,8 +89,9 @@ func TestLatestContinuousJob(t *testing.T) {
 				t.Fatal(out, err)
 			}
 			if tc.wantDetail == 1 && (view.ExperimentJobID != jobID || view.ExperimentName != "demo" ||
-				len(view.Nodes) != 1 || view.Nodes[0].Text("unknown") != "kept" || len(view.Edges) != 1 ||
-				view.Edges[0].Text("targetPort") != "warm-left" || len(view.Stages) != 1) {
+				len(view.Nodes) != 1 || view.Nodes[0].Text("unknown") != "kept" || len(view.Edges) != 2 ||
+				view.Edges[0].Text("targetPort") != "warm-left" || view.Edges[1].Text("targetPort") != "model-left" ||
+				view.Edges[1].Text("edgeType") != "model" || len(view.Stages) != 1) {
 				t.Fatal(out)
 			}
 		})

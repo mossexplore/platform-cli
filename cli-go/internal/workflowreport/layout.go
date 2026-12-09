@@ -61,13 +61,12 @@ type stageView struct {
 type nodeView struct {
 	box
 	ID, Name, Kind, Process, Status, TaskID, JobID, Stage string
-	Ports                                                 map[string]point
+	ports                                                 map[string]point
 }
 
 type edgeView struct {
-	Source, Target, Path, Label string
-	LabelAt                     point
-	Warm                        bool
+	Source, Target, Path, Label, Kind string
+	LabelAt                           point
 }
 
 type Diagram struct {
@@ -127,18 +126,35 @@ func Build(experimentID, experimentName, jobID string, raw json.RawMessage, cycl
 	for group := range grouped {
 		minStageY = min(minStageY, stages[group].Y)
 	}
-	nodes := make(map[string]nodeView, len(graph.Nodes))
-	nextX := 24.0
+	type stageLayout struct {
+		stage stageView
+		cards []nodeView
+	}
+	layouts := make([]stageLayout, 0, len(grouped))
+	var stageWidth, stageHeight float64
 	for _, spec := range stageOrder {
 		group := grouped[spec.id]
 		if len(group) == 0 {
 			continue
 		}
 		data := stages[spec.id]
-		stage, cards := placeStage(spec.title, data, group, nextX, 24+data.Y-minStageY)
+		stage, cards := measureStage(spec.title, data, group)
+		stage.Y = 24 + data.Y - minStageY
+		stageWidth = max(stageWidth, stage.Width)
+		stageHeight = max(stageHeight, stage.Height)
+		layouts = append(layouts, stageLayout{stage: stage, cards: cards})
+	}
+	nodes := make(map[string]nodeView, len(graph.Nodes))
+	nextX := 24.0
+	for _, layout := range layouts {
+		stage := layout.stage
+		stage.X, stage.Width, stage.Height = nextX, stageWidth, stageHeight
 		diagram.Stages = append(diagram.Stages, stage)
-		diagram.Nodes = append(diagram.Nodes, cards...)
-		for _, card := range cards {
+		for _, card := range layout.cards {
+			card.X += stage.X
+			card.Y += stage.Y
+			card.ports = cardPorts(card.box, card.Kind)
+			diagram.Nodes = append(diagram.Nodes, card)
 			nodes[card.ID] = card
 		}
 		nextX += stage.Width + 58
@@ -146,20 +162,24 @@ func Build(experimentID, experimentName, jobID string, raw json.RawMessage, cycl
 		diagram.Height = max(diagram.Height, stage.Y+stage.Height+26)
 	}
 	for _, edge := range graph.Edges {
-		source, fromOK := nodes[edge.Source].Ports[edge.SourcePort]
-		target, toOK := nodes[edge.Target].Ports[edge.TargetPort]
+		source, fromOK := nodes[edge.Source].ports[edge.SourcePort]
+		target, toOK := nodes[edge.Target].ports[edge.TargetPort]
 		if !fromOK || !toOK {
 			diagram.SkippedEdges++
 			continue
 		}
 		path, labelAt := edgeRoute(source, target, edge.SourcePort, edge.TargetPort)
+		kind := ""
+		if edge.EdgeType == "warm" || edge.EdgeType == "model" {
+			kind = edge.EdgeType
+		}
 		diagram.Edges = append(diagram.Edges, edgeView{Source: edge.Source, Target: edge.Target, Path: path,
-			Label: cycleLabels[edge.DependCycleType], LabelAt: labelAt, Warm: edge.EdgeType == "warm"})
+			Label: cycleLabels[edge.DependCycleType], LabelAt: labelAt, Kind: kind})
 	}
 	return diagram, nil
 }
 
-func placeStage(title string, stage graphStage, raw []graphNode, x, y float64) (stageView, []nodeView) {
+func measureStage(title string, stage graphStage, raw []graphNode) (stageView, []nodeView) {
 	absolute, relative := coordinateVotes(stage, raw)
 	// Prefer the global coordinate convention if the samples do not distinguish the two.
 	useGlobal := relative <= absolute
@@ -178,13 +198,13 @@ func placeStage(title string, stage graphStage, raw []graphNode, x, y float64) (
 		minX, minY = min(minX, position.X), min(minY, position.Y)
 		maxX, maxY = max(maxX, position.X+cardWidth), max(maxY, position.Y+cardHeight)
 	}
-	view := stageView{box: box{X: x, Y: y,
+	view := stageView{box: box{
 		Width:  max(stage.Width, maxX-minX+2*stageInset),
 		Height: max(stage.Height, maxY-minY+stageTitle+stageInset)}, Title: title}
 	cards := make([]nodeView, 0, len(raw))
 	for index, node := range raw {
 		position := positions[index]
-		card := nodeView{box: box{X: x + stageInset + position.X - minX, Y: y + stageTitle + position.Y - minY,
+		card := nodeView{box: box{X: stageInset + position.X - minX, Y: stageTitle + position.Y - minY,
 			Width: cardWidth, Height: cardHeight}, ID: node.ID, Name: node.TaskName,
 			Process: node.ProcessType, Status: node.TaskStatus, TaskID: node.TaskID, JobID: node.JobID, Stage: title}
 		switch node.ProcessType {
@@ -204,7 +224,6 @@ func placeStage(title string, stage graphStage, raw []graphNode, x, y float64) (
 		if strings.TrimSpace(card.Name) == "" {
 			card.Name = card.ID
 		}
-		card.Ports = cardPorts(card.box, card.Kind == "warm")
 		cards = append(cards, card)
 	}
 	return view, cards
@@ -229,10 +248,13 @@ func coordinateVotes(stage graphStage, nodes []graphNode) (global, local int) {
 	return global, local
 }
 
-func cardPorts(card box, warm bool) map[string]point {
+func cardPorts(card box, kind string) map[string]point {
 	left, right := point{card.X, card.Y + card.Height/2}, point{card.X + card.Width, card.Y + card.Height/2}
-	if warm {
+	switch kind {
+	case "warm":
 		return map[string]point{"warm-left": left, "warm-right": right}
+	case "output":
+		return map[string]point{"model-left": left, "model-right": right}
 	}
 	ports := map[string]point{"left": left, "right": right}
 	for index := 1; index <= 3; index++ {
@@ -244,42 +266,18 @@ func cardPorts(card box, warm bool) map[string]point {
 }
 
 func edgeRoute(from, to point, fromPort, toPort string) (string, point) {
-	exit, entry := beyondPort(from, fromPort), beyondPort(to, toPort)
-	points := []point{from, exit}
-	switch {
-	case exit.X != from.X && entry.X != to.X:
-		mid := (exit.X + entry.X) / 2
-		points = append(points, point{mid, exit.Y}, point{mid, entry.Y})
-	case exit.Y != from.Y && entry.Y != to.Y:
-		mid := (exit.Y + entry.Y) / 2
-		points = append(points, point{exit.X, mid}, point{entry.X, mid})
-	case exit.X != from.X:
-		mid := (exit.X + entry.X) / 2
-		points = append(points, point{mid, exit.Y}, point{mid, entry.Y})
-	default:
-		mid := (exit.Y + entry.Y) / 2
-		points = append(points, point{exit.X, mid}, point{entry.X, mid})
+	lead := max(12, min(54, math.Hypot(to.X-from.X, to.Y-from.Y)/3))
+	exit, entry := beyondPort(from, fromPort, lead), beyondPort(to, toPort, lead)
+	path := fmt.Sprintf("M%.2f %.2f C%.2f %.2f %.2f %.2f %.2f %.2f", from.X, from.Y, exit.X, exit.Y, entry.X, entry.Y, to.X, to.Y)
+	// The cubic Bézier midpoint uses weights 1/8, 3/8, 3/8, 1/8.
+	labelAt := point{
+		X: (from.X + 3*exit.X + 3*entry.X + to.X) / 8,
+		Y: (from.Y + 3*exit.Y + 3*entry.Y + to.Y) / 8,
 	}
-	points = append(points, entry, to)
-	var path strings.Builder
-	fmt.Fprintf(&path, "M%.2f %.2f", from.X, from.Y)
-	labelAt, longest := exit, 0.0
-	for index := 1; index < len(points); index++ {
-		before, after := points[index-1], points[index]
-		if before == after {
-			continue
-		}
-		fmt.Fprintf(&path, " L%.2f %.2f", after.X, after.Y)
-		if length := math.Abs(after.X-before.X) + math.Abs(after.Y-before.Y); length > longest && index > 1 && index < len(points)-1 {
-			longest = length
-			labelAt = point{(before.X + after.X) / 2, (before.Y + after.Y) / 2}
-		}
-	}
-	return path.String(), labelAt
+	return path, labelAt
 }
 
-func beyondPort(at point, port string) point {
-	const lead = 18
+func beyondPort(at point, port string, lead float64) point {
 	switch {
 	case strings.HasPrefix(port, "top"):
 		return point{at.X, at.Y - lead}

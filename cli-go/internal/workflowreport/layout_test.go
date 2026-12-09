@@ -2,6 +2,7 @@ package workflowreport
 
 import (
 	"bytes"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -10,7 +11,7 @@ func TestWorkflowLayoutAndHTML(t *testing.T) {
 	raw := []byte(`{
 		"stages":[
 			{"id":"stage-model-training","stageId":"training","x":780,"y":65,"width":450,"height":340,"childIds":["train","warm","model"]},
-			{"id":"stage-feature-production","x":0,"y":30,"width":400,"height":320,"childIds":[]},
+			{"id":"stage-feature-production","x":0,"y":30,"width":1000,"height":1000,"childIds":[]},
 			{"id":"stage-sample-generation","stageId":"samples","x":320,"y":30,"width":330,"height":420,"childIds":["sample"]}
 		],
 		"nodes":[
@@ -23,8 +24,8 @@ func TestWorkflowLayoutAndHTML(t *testing.T) {
 		"edges":[
 			{"source":"sample","sourcePort":"right","target":"train","targetPort":"left","dependCycleType":"T_PLUS_N"},
 			{"source":"train","sourcePort":"bottom2","target":"warm","targetPort":"warm-left","edgeType":"warm","dependCycleType":"NORMAL"},
-			{"source":"train","sourcePort":"bottom1","target":"model","targetPort":"top2","dependCycleType":"FULL_CYCLE"},
-			{"source":"train","sourcePort":"top3","target":"sample","targetPort":"bottom3","dependCycleType":"T_MINUS_N"},
+			{"source":"train","sourcePort":"bottom1","target":"model","targetPort":"model-left","edgeType":"model","dependCycleType":"FULL_CYCLE"},
+			{"source":"train","sourcePort":"top3","target":"model","targetPort":"model-right","edgeType":"model","dependCycleType":"T_MINUS_N"},
 			{"source":"train","sourcePort":"bottom1","target":"warm","targetPort":"top2"}
 		]
 	}`)
@@ -38,20 +39,45 @@ func TestWorkflowLayoutAndHTML(t *testing.T) {
 		report.Stages[0].X >= report.Stages[1].X || report.Stages[1].Y-report.Stages[0].Y != 35 {
 		t.Fatal(report.Stages)
 	}
+	for _, stage := range report.Stages {
+		if stage.Width != 462 || stage.Height != 420 {
+			t.Fatalf("unexpected stage size: %+v", stage)
+		}
+	}
+	if report.Stages[0].X+report.Stages[0].Width >= report.Stages[1].X ||
+		report.Width <= report.Stages[1].X+report.Stages[1].Width ||
+		report.Height <= report.Stages[1].Y+report.Stages[1].Height {
+		t.Fatalf("stage spacing or diagram bounds are incorrect: %+v", report.Stages)
+	}
 	if len(report.Nodes) != 4 || report.SkippedNodes != 1 || len(report.Edges) != 4 || report.SkippedEdges != 1 {
 		t.Fatal(report)
 	}
 	sample, warm, training, model := report.Nodes[0], report.Nodes[1], report.Nodes[2], report.Nodes[3]
 	if sample.Process != "流式" || sample.X != report.Stages[0].X+stageInset+16 ||
 		training.Process != "批式" || training.X != report.Stages[1].X+stageInset+30 ||
-		model.Name != "输出" || model.Kind != "output" || len(model.Ports) != 8 ||
-		warm.Name != "预热" || warm.Kind != "warm" || len(warm.Ports) != 2 || warm.Ports["warm-right"].X <= warm.Ports["warm-left"].X {
+		model.Name != "输出" || model.Kind != "output" || len(model.ports) != 2 ||
+		model.ports["model-left"] != (point{model.X, model.Y + model.Height/2}) ||
+		model.ports["model-right"] != (point{model.X + model.Width, model.Y + model.Height/2}) ||
+		warm.Name != "预热" || warm.Kind != "warm" || len(warm.ports) != 2 || warm.ports["warm-right"].X <= warm.ports["warm-left"].X {
 		t.Fatal(report.Nodes)
 	}
-	for i, label := range []string{"T+N", "普通依赖", "全周期", "T-N"} {
-		if report.Edges[i].Label != label || report.Edges[i].Path == "" || report.Edges[i].Warm != (i == 1) {
+	for i, edge := range []struct{ label, kind string }{
+		{"T+N", ""}, {"普通依赖", "warm"}, {"全周期", "model"}, {"T-N", "model"},
+	} {
+		if report.Edges[i].Label != edge.label || !strings.Contains(report.Edges[i].Path, " C") || strings.Contains(report.Edges[i].Path, " L") || report.Edges[i].Kind != edge.kind {
 			t.Fatal(report.Edges)
 		}
+	}
+	for index, port := range []string{"model-left", "model-right"} {
+		target := model.ports[port]
+		if !strings.HasSuffix(report.Edges[2+index].Path, fmt.Sprintf(" %.2f %.2f", target.X, target.Y)) {
+			t.Fatal(report.Edges[2+index])
+		}
+	}
+	from, to := sample.ports["right"], training.ports["left"]
+	if path := report.Edges[0].Path; !strings.HasPrefix(path, fmt.Sprintf("M%.2f %.2f", from.X, from.Y)) ||
+		!strings.HasSuffix(path, fmt.Sprintf(" %.2f %.2f", to.X, to.Y)) {
+		t.Fatal(report.Edges[0])
 	}
 	var html bytes.Buffer
 	if err := Render(&html, report); err != nil {
@@ -60,7 +86,10 @@ func TestWorkflowLayoutAndHTML(t *testing.T) {
 	if strings.Contains(html.String(), "</script><script>unsafe()") {
 		t.Fatal("task name was able to exit the script element")
 	}
-	for _, want := range []string{"最新执行详情", "job-id", "T+N", "全周期", "warm-left", `id="graph"`} {
+	if strings.Contains(html.String(), `"Ports":`) || strings.Contains(html.String(), `"circle"`) {
+		t.Fatal("HTML should not render connection points")
+	}
+	for _, want := range []string{"最新执行详情", "job-id", "T+N", "全周期", "model-arrow", `id="graph"`} {
 		if !strings.Contains(html.String(), want) {
 			t.Errorf("HTML missing %q", want)
 		}

@@ -16,7 +16,7 @@
   }
 
   const defs = add(svg, "defs");
-  for (const [id, color] of [["arrow", "#78a5c9"], ["warm-arrow", "#f9ca70"]]) {
+  for (const [id, color] of [["arrow", "#78a5c9"], ["warm-arrow", "#f9ca70"], ["model-arrow", "#c3a4fd"]]) {
     const marker = add(defs, "marker", {
       id, viewBox: "0 0 10 10", refX: 10, refY: 5,
       markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse"
@@ -28,8 +28,9 @@
     add(svg, "text", {x: stage.X + 17, y: stage.Y + 30, class: "stage-heading"}, stage.Title);
   }
   const edges = diagram.Edges.map(edge => {
-    const path = add(svg, "path", {d: edge.Path, class: edge.Warm ? "edge warm" : "edge",
-      "marker-end": edge.Warm ? "url(#warm-arrow)" : "url(#arrow)"});
+    const marker = edge.Kind ? edge.Kind + "-arrow" : "arrow";
+    const path = add(svg, "path", {d: edge.Path, class: edge.Kind ? "edge " + edge.Kind : "edge",
+      "marker-end": "url(#" + marker + ")"});
     const label = edge.Label && add(svg, "text", {
       x: edge.LabelAt.X, y: edge.LabelAt.Y - 8, "text-anchor": "middle", class: "edge-label"
     }, edge.Label);
@@ -50,9 +51,6 @@
     label.setAttribute("y", node.Y + node.Height / 2 + (node.Process ? 9 : 5) - (lines.length - 1) * 8);
     label.replaceChildren();
     lines.forEach((line, index) => add(label, "tspan", {x: center, dy: index ? 16 : 0}, line));
-    for (const port of Object.values(node.Ports)) {
-      add(group, "circle", {cx: port.X, cy: port.Y, r: 2.6, class: "port"});
-    }
     cards.set(node.ID, group);
     group.addEventListener("click", () => select(node));
     group.addEventListener("keydown", event => {

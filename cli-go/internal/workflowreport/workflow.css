@@ -28,8 +28,10 @@ button:focus-visible { outline: 2px solid #91ddff; outline-offset: 2px; }
 .stage-heading { fill: #b9d4ef; font-size: 17px; font-weight: 650; }
 .edge { fill: none; stroke: #78a5c9; stroke-width: 2; }
 .edge.warm { stroke: #f9ca70; stroke-dasharray: 6 4; }
+.edge.model { stroke: #c3a4fd; }
 .edge.active { stroke: #91e1ff; stroke-width: 3.3; }
 .edge.warm.active { stroke: #ffe3a2; }
+.edge.model.active { stroke: #e1cfff; }
 .edge.muted, .edge-label.muted { opacity: .20; }
 .edge-label { font-size: 12px; font-weight: 600; fill: #e4f1ff; stroke: #142235; stroke-width: 7; stroke-linejoin: round;
   paint-order: stroke fill; dominant-baseline: central; }
@@ -41,9 +43,6 @@ button:focus-visible { outline: 2px solid #91ddff; outline-offset: 2px; }
 .node:focus-visible { outline: none; }
 .node-name { fill: #f0f6ff; font-size: 14px; font-weight: 650; pointer-events: none; }
 .process { fill: #a9dcf9; font-size: 11px; pointer-events: none; }
-.port { fill: #86b7db; opacity: .65; pointer-events: none; }
-.node.output .port { fill: #c3a4fd; }
-.node.warm .port { fill: #f2c26e; }
 .notice { padding: 12px 16px; color: #ffe1a6; }
 .details { margin-top: 14px; padding: 14px 18px; overflow-wrap: anywhere; }
 .details dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 5px 14px; margin: 10px 0 0; }
