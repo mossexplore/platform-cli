@@ -318,7 +318,7 @@ func TestAgentListCommandSchemas(t *testing.T) {
 		{"quality wide-featureset feature-assemble list --set-id s", "sampleDefinitionList", "unpaged"},
 		{"algorithm list", "data.list", "paged"}, {"sample-task list", "taskInfos", "paged"}, {"sample-task list --source new", "data.list", "paged"},
 		{"sample-task execution list task", "jobs", "paged"}, {"sample-task period list task", "instances", "paged"}, {"webstudio list", "envs", "paged"},
-		{"model-build experiment list", "data", "paged"}, {"offline experiment trial list project", "data", "paged"},
+		{"model-build experiment list", "data", "paged"},
 		{"mtp swanboard project list", "data", "paged"}, {"mtp swanboard project namespace list project", "data", "unpaged"},
 		{"mtp swanboard experiment feature list experiment", "data", "paged"}, {"train list", "data.taskInfos", "paged"},
 	} {

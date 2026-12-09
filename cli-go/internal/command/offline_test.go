@@ -12,7 +12,7 @@ import (
 	"github.com/mossexplore/platform-cli/cli-go/internal/localstate"
 )
 
-func TestOfflineExperimentListTrainingColumns(t *testing.T) {
+func TestOfflineExperimentListColumns(t *testing.T) {
 	t.Setenv("ML_AGENT", "")
 	t.Setenv("COLUMNS", "180")
 	const projectID = "0a89125b-1abe-4652-b577-fa4ce85f51f8"
@@ -26,10 +26,9 @@ func TestOfflineExperimentListTrainingColumns(t *testing.T) {
 			}
 			fmt.Fprint(w, `{"allowed":true,"username":"preview-user","environment":"preview"}`)
 		case offlinePrefix + "/project/list":
-			fmt.Fprint(w, `{"result":{"code":0,"total":3,"data":[
-				{"projectId":"`+projectID+`","projectName":"converted","hasContinuousTraining":true,"experimentCount":1,"modelIdentityName":"ranking"},
-				{"projectName":"manual","hasContinuousTraining":false,"experimentCount":0},
-				{"projectName":"legacy","hasContinuousTraining":null}
+			fmt.Fprint(w, `{"result":{"code":0,"total":2,"data":[
+				{"projectId":"`+projectID+`","projectName":"ranking-project","hasContinuousTraining":true,"experimentCount":1,"modelIdentityName":"ranking"},
+				{"projectName":"empty-project","experimentCount":0}
 			]}}`)
 		default:
 			t.Errorf("unexpected endpoint: %s", r.URL.Path)
@@ -46,36 +45,34 @@ func TestOfflineExperimentListTrainingColumns(t *testing.T) {
 	}
 	header := strings.Split(out, "\n")[1]
 	last := -1
-	for _, label := range []string{"实验名称", "是否已转持续训练", "trial数量", "模型身份", "描述"} {
+	for _, label := range []string{"实验名称", "trial数量", "模型身份", "描述"} {
 		position := strings.Index(header, label)
 		if position <= last {
 			t.Fatalf("incorrect column order: %q", header)
 		}
 		last = position
 	}
-	for _, want := range []string{projectID, "│ 是 ", "│ 否 ", "│ 0 ", "ranking"} {
+	for _, want := range []string{projectID, "│ 0 ", "ranking"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("table missing %q:\n%s", want, out)
 		}
 	}
-	if got := offlineExperimentEnums["hasContinuousTraining"].Color("true"); got != "green" {
-		t.Fatalf("converted status color = %q", got)
+	if strings.Contains(header, "是否已转持续训练") {
+		t.Fatalf("obsolete column in header: %q", header)
 	}
 	for _, flags := range [][]string{{"--agent"}, {"-o", "json"}} {
 		code, out, stderr := run(t, paths, append(args, flags...)...)
 		var result struct {
-			Items  []map[string]any
-			Fields map[string]string
+			Items []map[string]any
 		}
-		if code != 0 || stderr != "" || json.Unmarshal([]byte(out), &result) != nil || len(result.Items) != 3 {
+		if code != 0 || stderr != "" || json.Unmarshal([]byte(out), &result) != nil || len(result.Items) != 2 {
 			t.Fatalf("%v failed: %d %q %q", flags, code, out, stderr)
 		}
-		if result.Items[0]["hasContinuousTraining"] != true || result.Items[0]["experimentCount"] != float64(1) ||
-			result.Items[0]["modelIdentityName"] != "ranking" || result.Items[1]["hasContinuousTraining"] != false ||
+		if result.Items[0]["experimentCount"] != float64(1) || result.Items[0]["modelIdentityName"] != "ranking" ||
 			result.Items[1]["experimentCount"] != float64(0) {
 			t.Fatal(out)
 		}
-		if flags[0] == "--agent" && !strings.Contains(result.Fields["hasContinuousTraining"], "true=是, false=否") {
+		if strings.Contains(out, "hasContinuousTraining") {
 			t.Fatal(out)
 		}
 	}
@@ -109,13 +106,18 @@ func TestModelBuildExperimentListRename(t *testing.T) {
 
 	code, tree, stderr := run(t, paths, "tree")
 	for _, want := range []string{
-		"model-build  模型构建\n│   └── experiment  离线实验管理\n│       ├── clone  查询源实验详情并同步克隆，仅修改实验名称\n│       └── list  分页查询离线实验\n",
-		"offline  离线业务管理\n│   └── experiment  离线实验管理\n│       └── trial ",
-		"trial  离线实验 trial 管理\n│           └── list  分页查询某个离线实验下的 trial\n",
+		"model-build  模型构建\n│   ├── continuous  持续训练管理\n│   │   └── list  分页查询持续训练\n│   └── experiment  离线实验管理\n│       ├── clone  查询源实验详情并同步克隆，仅修改实验名称\n│       └── list  分页查询离线实验\n",
 	} {
 		if code != 0 || stderr != "" || !strings.Contains(tree, want) {
 			t.Fatalf("missing command tree entry %q: %d %q\n%s", want, code, stderr, tree)
 		}
+	}
+	if strings.Contains(tree, "offline  离线业务管理") {
+		t.Fatalf("obsolete offline group in command tree:\n%s", tree)
+	}
+	if code, _, stderr := run(t, paths, "offline", "experiment", "trial", "list", "project"); code == 0 ||
+		!strings.Contains(stderr, "trial") {
+		t.Fatalf("removed trial command should fail: %d %q", code, stderr)
 	}
 	legacy := strings.Fields(localstate.LegacyExperimentList)
 	if code, _, stderr := run(t, paths, append(legacy, "--name", "demo")...); code == 0 ||

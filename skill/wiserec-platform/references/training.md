@@ -75,12 +75,19 @@ ml algorithm clone ALGORITHM_ID --name NEW_NAME --version VERSION --yes --agent
 
 ```powershell
 ml model-build experiment list --name NAME --agent
-ml offline experiment trial list PROJECT_ID --agent
 ml model-build experiment clone PROJECT_ID --name NEW_NAME --dry-run --agent
 ml model-build experiment clone PROJECT_ID --name NEW_NAME --yes --agent
 ```
 
 克隆先 `--dry-run` 核对，用户授权后再 `--yes` 提交。
+
+## 持续训练
+
+```powershell
+ml model-build continuous list --name NAME --type streaming --page 1 --page-size 10 --agent
+```
+
+仅在 WiseRec 查询当前业务。支持 `--creator`、`--updater` 和名称筛选，类型只接受 `batch`、`streaming`。默认第 1 页、每页 10 条，最多 100 条。结果在 `items`，类型代码和调度布尔值可按 `fields` 解释。`returnedCount` 是当页实际条数，接口总数和记录矛盾时省略 `total`。需要完整接口响应时用 `-o json`。
 
 ## 训练看板（MTP Swanboard）
 

@@ -19,19 +19,11 @@ import (
 
 const offlinePrefix = "/ai/backend/experiment"
 
-var offlineExperimentEnums = map[string]EnumSpec{
-	"hasContinuousTraining": {
-		{Code: "true", Label: "是", Color: "green"},
-		{Code: "false", Label: "否"},
-	},
-}
-
-func newOffline(options Options, load loadConfig) *cobra.Command {
-	root := &cobra.Command{Use: "offline", Short: "离线业务管理"}
-	experiment := &cobra.Command{Use: "experiment", Short: "离线实验管理"}
-	trial := &cobra.Command{Use: "trial", Short: "离线实验 trial 管理"}
-	trial.AddCommand(newOfflineList(options, load, true))
-	experiment.AddCommand(trial,
+func newOffline() *cobra.Command {
+	root := &cobra.Command{Use: "offline", Short: "离线业务管理", Hidden: true}
+	experiment := &cobra.Command{Use: "experiment", Short: "离线实验管理", Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() }}
+	experiment.AddCommand(
 		retiredOfflineCommand("list", localstate.ModelBuildExperimentList),
 		retiredOfflineCommand("clone", localstate.ModelBuildExperimentClone))
 	root.AddCommand(experiment)
@@ -48,13 +40,14 @@ func retiredOfflineCommand(name, target string) *cobra.Command {
 func newModelBuild(options Options, load loadConfig) *cobra.Command {
 	group := &cobra.Command{Use: "model-build", Short: "模型构建"}
 	experiment := &cobra.Command{Use: "experiment", Short: "离线实验管理"}
-	experiment.AddCommand(newOfflineList(options, load, false), newOfflineClone(options, load))
-	group.AddCommand(experiment)
+	experiment.AddCommand(newOfflineList(options, load), newOfflineClone(options, load))
+	continuous := &cobra.Command{Use: "continuous", Short: "持续训练管理"}
+	continuous.AddCommand(newContinuousTrainingList(options, load))
+	group.AddCommand(continuous, experiment)
 	return group
 }
 
-// The offline project list returns these fields in result.data[]. The trial
-// list uses a different response shape.
+// The offline project list returns these fields in result.data[].
 //
 //	projectId             离线实验唯一 ID
 //	projectName           离线实验名称
@@ -74,9 +67,7 @@ func newModelBuild(options Options, load loadConfig) *cobra.Command {
 //	createTime            创建时间
 //	updateTime            更新时间
 //	experimentCount       trial 数量
-//	hasContinuousTraining 是否已转持续训练（true 为是，false 为否）
-func newOfflineList(options Options, load loadConfig, trial bool) *cobra.Command {
-	use, short, count, route := "list", "分页查询离线实验", 0, offlinePrefix+"/project/list"
+func newOfflineList(options Options, load loadConfig) *cobra.Command {
 	type filter struct{ field, description string }
 	params := map[string]filter{
 		"name":         {"projectName", "按离线实验名称筛选，也可使用 --project-name"},
@@ -86,41 +77,23 @@ func newOfflineList(options Options, load loadConfig, trial bool) *cobra.Command
 		"update-user":  {"updateUser", "按修改者账号筛选"},
 		"team-id":      {"teamId", "按团队 ID 筛选"},
 	}
-	enums := offlineExperimentEnums
-	cols := []recordColumn{{"projectId", "projectId"}, {"实验名称", "projectName"}, {"是否已转持续训练", "hasContinuousTraining"},
+	cols := []recordColumn{{"projectId", "projectId"}, {"实验名称", "projectName"},
 		{"trial数量", "experimentCount"}, {"模型身份", "modelIdentityName"}, {"描述", "description"}, {"创建者", "createUser"},
 		{"修改者", "updateUser"}, {"创建时间", "createTime"}, {"更新时间", "updateTime"}, {"运行配置模板", "configName"}}
-	if trial {
-		use, short, count, route = "list PROJECT_ID", "分页查询某个离线实验下的 trial", 1, offlinePrefix
-		enums = nil
-		params = map[string]filter{
-			"name":      {"experimentNameRef", "按 trial 名称筛选"},
-			"type":      {"experimentType", "按 trial 类型筛选，例如 batch 或 stream"},
-			"creator":   {"creator", "按创建者账号筛选"},
-			"updater":   {"updater", "按修改者账号筛选"},
-			"ai-module": {"aimodule", "按 AI 模块筛选"},
-		}
-		cols = []recordColumn{{"trial名称", "experimentName"}, {"类型", "experimentType"}, {"创建者", "creator"}, {"修改者", "updater"},
-			{"创建时间", "createTime"}, {"更新时间", "updateTime"}, {"调度状态", "cronIntervalStartFlag"}, {"描述", "description"}}
-	}
-	cmd := &cobra.Command{Use: use, Short: short, Args: positional(count), Annotations: map[string]string{"platform": "wiserec"}}
+	cmd := &cobra.Command{Use: "list", Short: "分页查询离线实验", Args: positional(0), Annotations: map[string]string{"platform": "wiserec"}}
 	page, pageSize := pagination(cmd)
 	outputFlag(cmd)
-	if !trial {
-		addAllBusinessFlag(cmd)
-	}
+	addAllBusinessFlag(cmd)
 	for _, flag := range slices.Sorted(maps.Keys(params)) {
 		cmd.Flags().String(flag, "", params[flag].description)
 	}
-	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
+	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, _ []string, api *platform.API, format string) error {
 		if *page < 1 || *pageSize < 1 {
 			return usageError{errors.New("page 和 page-size 必须为正整数")}
 		}
-		if !trial {
-			// Existing server policies may still deny the former path or its group.
-			if err := api.RequireRelatedCommand(cmd.Context(), localstate.LegacyExperimentList); err != nil {
-				return err
-			}
+		// Existing server policies may still deny the former path or its group.
+		if err := api.RequireRelatedCommand(cmd.Context(), localstate.LegacyExperimentList); err != nil {
+			return err
 		}
 		query := url.Values{"businessId": {api.BusinessID()}, "pageIndex": {strconv.Itoa(*page)}, "pageSize": {strconv.Itoa(*pageSize)}}
 		allBusiness := allBusinessRequested(cmd)
@@ -128,9 +101,6 @@ func newOfflineList(options Options, load loadConfig, trial bool) *cobra.Command
 			query.Set("businessId", "ALL")
 		}
 		columns := allBusinessColumns(cols, allBusiness)
-		if trial {
-			query.Set("projectId", args[0])
-		}
 		for flag, filter := range params {
 			if flag == "project-name" && cmd.Flags().Changed("name") {
 				continue
@@ -140,11 +110,11 @@ func newOfflineList(options Options, load loadConfig, trial bool) *cobra.Command
 				query.Set(filter.field, value)
 			}
 		}
-		raw, err := api.JSON(cmd.Context(), http.MethodGet, route, query, nil)
+		raw, err := api.JSON(cmd.Context(), http.MethodGet, offlinePrefix+"/project/list", query, nil)
 		if err != nil {
 			return err
 		}
-		result, err := platform.Result(raw, short, false)
+		result, err := platform.Result(raw, cmd.Short, false)
 		if err != nil {
 			return err
 		}
@@ -153,18 +123,7 @@ func newOfflineList(options Options, load loadConfig, trial bool) *cobra.Command
 			return err
 		}
 		if agentMode(cmd) {
-			var keys []string
-			var extra map[string]string
-			if trial {
-				keys = []string{"experimentId", "projectId"}
-				extra = map[string]string{"experimentId": "trial ID", "projectId": "项目 ID"}
-			}
-			rows := agentRows(items, columns, keys...)
-			fields := agentFields(columns, extra)
-			for key, spec := range enums {
-				spec.describeField(fields, rows, key)
-			}
-			v := output.AgentList(rows, fields, "paged", *page, *pageSize, nil)
+			v := output.AgentList(agentRows(items, columns), agentFields(columns, nil), "paged", *page, *pageSize, nil)
 			if raw := result["total"]; len(raw) > 0 && string(raw) != "null" {
 				v["total"] = raw
 			}
@@ -192,26 +151,7 @@ func newOfflineList(options Options, load loadConfig, trial bool) *cobra.Command
 			}
 			return output.JSON(cmd.OutOrStdout(), map[string]any{"pageIndex": *page, "pageSize": *pageSize, "count": count, "total": total, "items": filtered})
 		}
-		return renderRecordTable(cmd.OutOrStdout(), columns, items, func(row platform.Record, key string) string {
-			if spec, ok := enums[key]; ok {
-				return spec.Label(fieldText(row[key]))
-			}
-			switch key {
-			case "experimentType":
-				if row.Text(key) == "batch" {
-					return "批式"
-				}
-				return "流式"
-			case "cronIntervalStartFlag":
-				switch string(row[key]) {
-				case "true":
-					return "调度开启"
-				case "false":
-					return "调度停止"
-				}
-			}
-			return catalogValue(row, key)
-		}, enums)
+		return renderRecordTable(cmd.OutOrStdout(), columns, items, catalogValue)
 	})
 	return cmd
 }

@@ -19,6 +19,8 @@ def go_cli_tree(contract_path=CONTRACT):
             continue
         parts = line.split("\t")
         path = parts[0].split()
+        if path == ["offline", "experiment", "trial", "list"]:
+            continue
         if path[:2] == ["offline", "experiment"] and path[2:] in (["list"], ["clone"]):
             path[0] = "model-build"
         options = parts[2].split() if len(parts) > 2 else []
@@ -44,6 +46,12 @@ def go_cli_tree(contract_path=CONTRACT):
     for direction in ("up", "down"):
         dependency.add_command(click.Command(direction, params=[click.Option(["--output", "-o"])]))
     root.commands["model"].add_command(click.Command("trace", params=[click.Option(["--output", "-o"])]))
+    continuous = click.Group("continuous")
+    root.commands["model-build"].add_command(continuous)
+    continuous.add_command(click.Command("list", params=[
+        click.Option(["--name"]), click.Option(["--type"]), click.Option(["--creator"]), click.Option(["--updater"]),
+        click.Option(["--page"]), click.Option(["--page-size"]), click.Option(["--output", "-o"]),
+    ]))
     root.commands["service"].add_command(click.Command("metrics", params=[click.Option(["--output", "-o"]), click.Option(["--keep-history"], is_flag=True)]))
     data_task = click.Group("data-task")
     root.add_command(data_task)
