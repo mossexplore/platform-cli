@@ -54,6 +54,9 @@ func TestWorkflowLayoutAndHTML(t *testing.T) {
 		t.Fatal(report)
 	}
 	sample, warm, training, model := report.Nodes[0], report.Nodes[1], report.Nodes[2], report.Nodes[3]
+	if sample.Y != report.Stages[0].Y+42 || training.Y != report.Stages[1].Y+42 || warm.Y-training.Y != 136 {
+		t.Fatalf("unexpected node spacing: sample=%g, training=%g, warm=%g", sample.Y, training.Y, warm.Y)
+	}
 	if sample.Process != "流式" || sample.X != report.Stages[0].X+stageSideInset ||
 		training.Process != "批式" || training.X != report.Stages[1].X+stageSideInset ||
 		model.Name != "输出" || model.Kind != "output" || len(model.ports) != 2 ||

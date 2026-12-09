@@ -12,7 +12,7 @@ const (
 	cardHeight      = 78
 	stageInset      = 20
 	stageSideInset  = 16
-	stageTitle      = 48
+	stageTitle      = 42
 	stageGap        = 32
 	horizontalScale = 0.78
 )
@@ -187,9 +187,8 @@ func measureStage(title string, stage graphStage, raw []graphNode) (stageView, [
 	// Prefer the global coordinate convention if the samples do not distinguish the two.
 	useGlobal := relative <= absolute
 	positions := make([]point, len(raw))
-	minX := math.Inf(1)
-	maxX := math.Inf(-1)
-	var minY, maxY float64
+	minX, minY := math.Inf(1), math.Inf(1)
+	maxX, maxY := math.Inf(-1), math.Inf(-1)
 	for index, node := range raw {
 		position := point{0, float64(index * (cardHeight + 20))}
 		if node.X != nil && node.Y != nil {
