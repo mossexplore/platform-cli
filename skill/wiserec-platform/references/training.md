@@ -85,9 +85,12 @@ ml model-build experiment clone PROJECT_ID --name NEW_NAME --yes --agent
 
 ```powershell
 ml model-build continuous list --name NAME --type streaming --page 1 --page-size 10 --agent
+ml model-build continuous job latest EXPERIMENT_ID --agent
 ```
 
-仅在 WiseRec 查询当前业务。支持 `--creator`、`--updater` 和名称筛选，类型只接受 `batch`、`streaming`。默认第 1 页、每页 10 条，最多 100 条。结果在 `items`，类型代码和调度布尔值可按 `fields` 解释。`returnedCount` 是当页实际条数，接口总数和记录矛盾时省略 `total`。需要完整接口响应时用 `-o json`。
+仅在 WiseRec 查询当前业务。支持 `--creator`、`--updater` 和名称筛选，类型只接受 `batch`、`streaming`。默认第 1 页、每页 10 条，最多 100 条。结果在 `items`，类型代码和调度布尔值可按 `fields` 解释。流量类型 `EXPERIMENT` 为实验流量，`MAIN` 为主流量，空值表示接口未提供。`returnedCount` 是当页实际条数，接口总数和记录矛盾时省略 `total`。需要完整接口响应时用 `-o json`。
+
+用列表返回的 `experimentId` 查询最新执行详情。`--agent` 返回执行 ID 及完整 `nodes`、`edges`、`stages`。连线的 `source` 和 `target` 对应节点 ID，`fields` 提供依赖周期类型的中文映射。默认调用会生成本地 HTML 并打开浏览器，只有用户明确需要报告时才使用该模式。
 
 ## 训练看板（MTP Swanboard）
 

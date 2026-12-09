@@ -20,7 +20,7 @@ func TestPythonCommandContract(t *testing.T) {
 		"auth ping tick": true, "train dependency up": true, "train dependency down": true,
 		"model trace": true, "service metrics": true, "data-task list": true, "data-task detail": true,
 		"data-task dependency up": true, "data-task dependency down": true,
-		"model-build continuous list": true,
+		"model-build continuous list": true, "model-build continuous job latest": true,
 	}
 	root := newRoot(Options{Version: "test"})
 	for _, line := range strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n") {

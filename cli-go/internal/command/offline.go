@@ -19,6 +19,11 @@ import (
 
 const offlinePrefix = "/ai/backend/experiment"
 
+var offlineContinuousTraining = EnumSpec{
+	{Code: "true", Label: "是", Color: "green"},
+	{Code: "false", Label: "否"},
+}
+
 func newOffline() *cobra.Command {
 	root := &cobra.Command{Use: "offline", Short: "离线业务管理", Hidden: true}
 	experiment := &cobra.Command{Use: "experiment", Short: "离线实验管理", Args: cobra.NoArgs,
@@ -42,7 +47,7 @@ func newModelBuild(options Options, load loadConfig) *cobra.Command {
 	experiment := &cobra.Command{Use: "experiment", Short: "离线实验管理"}
 	experiment.AddCommand(newOfflineList(options, load), newOfflineClone(options, load))
 	continuous := &cobra.Command{Use: "continuous", Short: "持续训练管理"}
-	continuous.AddCommand(newContinuousTrainingList(options, load))
+	continuous.AddCommand(newContinuousTrainingList(options, load), newContinuousJob(options, load))
 	group.AddCommand(continuous, experiment)
 	return group
 }
@@ -67,6 +72,7 @@ func newModelBuild(options Options, load loadConfig) *cobra.Command {
 //	createTime            创建时间
 //	updateTime            更新时间
 //	experimentCount       trial 数量
+//	hasContinuousTraining 是否已转持续训练（true 为是，false 为否）
 func newOfflineList(options Options, load loadConfig) *cobra.Command {
 	type filter struct{ field, description string }
 	params := map[string]filter{
@@ -77,7 +83,7 @@ func newOfflineList(options Options, load loadConfig) *cobra.Command {
 		"update-user":  {"updateUser", "按修改者账号筛选"},
 		"team-id":      {"teamId", "按团队 ID 筛选"},
 	}
-	cols := []recordColumn{{"projectId", "projectId"}, {"实验名称", "projectName"},
+	cols := []recordColumn{{"projectId", "projectId"}, {"实验名称", "projectName"}, {"是否已转持续训练", "hasContinuousTraining"},
 		{"trial数量", "experimentCount"}, {"模型身份", "modelIdentityName"}, {"描述", "description"}, {"创建者", "createUser"},
 		{"修改者", "updateUser"}, {"创建时间", "createTime"}, {"更新时间", "updateTime"}, {"运行配置模板", "configName"}}
 	cmd := &cobra.Command{Use: "list", Short: "分页查询离线实验", Args: positional(0), Annotations: map[string]string{"platform": "wiserec"}}
@@ -123,7 +129,10 @@ func newOfflineList(options Options, load loadConfig) *cobra.Command {
 			return err
 		}
 		if agentMode(cmd) {
-			v := output.AgentList(agentRows(items, columns), agentFields(columns, nil), "paged", *page, *pageSize, nil)
+			rows := agentRows(items, columns)
+			fields := agentFields(columns, nil)
+			offlineContinuousTraining.describeField(fields, rows, "hasContinuousTraining")
+			v := output.AgentList(rows, fields, "paged", *page, *pageSize, nil)
 			if raw := result["total"]; len(raw) > 0 && string(raw) != "null" {
 				v["total"] = raw
 			}
@@ -151,7 +160,12 @@ func newOfflineList(options Options, load loadConfig) *cobra.Command {
 			}
 			return output.JSON(cmd.OutOrStdout(), map[string]any{"pageIndex": *page, "pageSize": *pageSize, "count": count, "total": total, "items": filtered})
 		}
-		return renderRecordTable(cmd.OutOrStdout(), columns, items, catalogValue)
+		return renderRecordTable(cmd.OutOrStdout(), columns, items, func(row platform.Record, key string) string {
+			if key == "hasContinuousTraining" {
+				return offlineContinuousTraining.Label(fieldText(row[key]))
+			}
+			return catalogValue(row, key)
+		}, map[string]EnumSpec{"hasContinuousTraining": offlineContinuousTraining})
 	})
 	return cmd
 }

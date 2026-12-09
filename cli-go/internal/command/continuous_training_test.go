@@ -17,7 +17,8 @@ import (
 func TestContinuousTrainingList(t *testing.T) {
 	const id = "12a7b5f9-2352-4a7f-a4a5-efa44fc520be"
 	const row = `{"experimentId":"` + id + `","experimentName":"train-demo","experimentType":"batch","trafficType":"EXPERIMENT","creator":"owner","updater":"editor","createTime":"2026-12-04T09:49:37.000Z","updateTime":"2026-12-04T09:49:44.000Z","cronIntervalStartFlag":true,"description":"","experimentRelation":{"id":"related"},"extra":"retained"}`
-	const streaming = `{"experimentName":"stream","experimentType":"streaming","cronIntervalStartFlag":false}`
+	const streaming = `{"experimentName":"stream","experimentType":"streaming","trafficType":"MAIN","cronIntervalStartFlag":false}`
+	const missingTraffic = `{"experimentName":"no-traffic","trafficType":null}`
 	defaultQuery := func() url.Values {
 		return url.Values{
 			"businessId": {"business-real"}, "pageIndex": {"1"}, "pageSize": {"10"},
@@ -39,7 +40,7 @@ func TestContinuousTrainingList(t *testing.T) {
 		body  string
 		code  int
 	}{
-		{"table without total", nil, defaultQuery(), `"count":2,"total":0,"data":[` + row + "," + streaming + "]", 0},
+		{"table without total", nil, defaultQuery(), `"count":3,"total":0,"data":[` + row + "," + streaming + "," + missingTraffic + "]", 0},
 		{"filtered agent", []string{"--name", "train & demo", "--type", "streaming", "--creator", "owner", "--updater", "editor", "--page", "2", "--page-size", "100", "--agent"}, filtered, `"count":1,"total":103,"data":[` + streaming + "]", 0},
 		{"agent without total", []string{"--agent"}, defaultQuery(), `"count":1,"total":0,"data":[` + row + "]", 0},
 		{"raw", []string{"-o", "json"}, defaultQuery(), `"total":0,"data":[` + row + "]", 0},
@@ -84,9 +85,17 @@ func TestContinuousTrainingList(t *testing.T) {
 			}
 			switch tc.name {
 			case "table without total":
-				for _, want := range []string{id, "持续训练名称", "批式", "流式", "调度启动", "调度停止", "EXPERIMENT", "2026-12-04 17:49:37", "2026-12-04 17:49:44", "related", "本页 2 条"} {
+				for _, want := range []string{id, "持续训练名称", "批式", "流式", "调度启动", "调度停止", "实验流量", "主流量", "no-traffic", "2026-12-04 17:49:37", "2026-12-04 17:49:44", "related", "本页 3 条"} {
 					if !strings.Contains(out, want) {
 						t.Errorf("table missing %q:\n%s", want, out)
+					}
+				}
+				for _, line := range strings.Split(out, "\n") {
+					if strings.Contains(line, "no-traffic") {
+						cells := strings.Split(line, "│")
+						if len(cells) < 5 || strings.TrimSpace(cells[4]) != "-" {
+							t.Fatalf("empty traffic type should render as a dash: %s", line)
+						}
 					}
 				}
 			case "raw":
@@ -106,13 +115,15 @@ func TestContinuousTrainingList(t *testing.T) {
 				}
 				if err := json.Unmarshal([]byte(out), &result); err != nil || result.Items == nil || len(result.Items) != result.ReturnedCount ||
 					!strings.Contains(result.Fields["experimentType"], "streaming=流式") ||
+					!strings.Contains(result.Fields["trafficType"], "EXPERIMENT=实验流量, MAIN=主流量") ||
 					!strings.Contains(result.Fields["cronIntervalStartFlag"], "true=调度启动") {
 					t.Fatal(out, err)
 				}
 				switch tc.name {
 				case "filtered agent":
 					if result.Total == nil || *result.Total != 103 || result.PageIndex != 2 || result.PageSize != 100 ||
-						len(result.Items) != 1 || result.Items[0].Text("experimentType") != "streaming" || string(result.Items[0]["cronIntervalStartFlag"]) != "false" {
+						len(result.Items) != 1 || result.Items[0].Text("experimentType") != "streaming" ||
+						result.Items[0].Text("trafficType") != "MAIN" || string(result.Items[0]["cronIntervalStartFlag"]) != "false" {
 						t.Fatal(out)
 					}
 				case "agent without total":

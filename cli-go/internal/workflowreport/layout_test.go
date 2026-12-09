@@ -1,0 +1,68 @@
+package workflowreport
+
+import (
+	"bytes"
+	"strings"
+	"testing"
+)
+
+func TestWorkflowLayoutAndHTML(t *testing.T) {
+	raw := []byte(`{
+		"stages":[
+			{"id":"stage-model-training","stageId":"training","x":780,"y":65,"width":450,"height":340,"childIds":["train","warm","model"]},
+			{"id":"stage-feature-production","x":0,"y":30,"width":400,"height":320,"childIds":[]},
+			{"id":"stage-sample-generation","stageId":"samples","x":320,"y":30,"width":330,"height":420,"childIds":["sample"]}
+		],
+		"nodes":[
+			{"id":"warm","taskType":"common","category":"warm","taskName":"Warm","parentGroupId":"stage-model-training","x":1010,"y":220},
+			{"id":"train","taskName":"训练</script><script>unsafe()</script>","processType":"BATCH","parentGroupId":"stage-model-training","x":810,"y":84},
+			{"id":"sample","taskName":"样本","processType":"STREAMING","x":16,"y":20},
+			{"id":"model","taskType":"common","category":"model","taskName":"Model","parentGroupId":"training","x":810,"y":205},
+			{"id":"unassigned","taskName":"not shown","parentGroupId":"unknown"}
+		],
+		"edges":[
+			{"source":"sample","sourcePort":"right","target":"train","targetPort":"left","dependCycleType":"T_PLUS_N"},
+			{"source":"train","sourcePort":"bottom2","target":"warm","targetPort":"warm-left","edgeType":"warm","dependCycleType":"NORMAL"},
+			{"source":"train","sourcePort":"bottom1","target":"model","targetPort":"top2","dependCycleType":"FULL_CYCLE"},
+			{"source":"train","sourcePort":"top3","target":"sample","targetPort":"bottom3","dependCycleType":"T_MINUS_N"},
+			{"source":"train","sourcePort":"bottom1","target":"warm","targetPort":"top2"}
+		]
+	}`)
+	report, err := Build("exp-id", "示例", "job-id", raw, map[string]string{
+		"NORMAL": "普通依赖", "T_PLUS_N": "T+N", "T_MINUS_N": "T-N", "FULL_CYCLE": "全周期",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(report.Stages) != 2 || report.Stages[0].Title != "样本生成" || report.Stages[1].Title != "模型训练" ||
+		report.Stages[0].X >= report.Stages[1].X || report.Stages[1].Y-report.Stages[0].Y != 35 {
+		t.Fatal(report.Stages)
+	}
+	if len(report.Nodes) != 4 || report.SkippedNodes != 1 || len(report.Edges) != 4 || report.SkippedEdges != 1 {
+		t.Fatal(report)
+	}
+	sample, warm, training, model := report.Nodes[0], report.Nodes[1], report.Nodes[2], report.Nodes[3]
+	if sample.Process != "流式" || sample.X != report.Stages[0].X+stageInset+16 ||
+		training.Process != "批式" || training.X != report.Stages[1].X+stageInset+30 ||
+		model.Name != "输出" || model.Kind != "output" || len(model.Ports) != 8 ||
+		warm.Name != "预热" || warm.Kind != "warm" || len(warm.Ports) != 2 || warm.Ports["warm-right"].X <= warm.Ports["warm-left"].X {
+		t.Fatal(report.Nodes)
+	}
+	for i, label := range []string{"T+N", "普通依赖", "全周期", "T-N"} {
+		if report.Edges[i].Label != label || report.Edges[i].Path == "" || report.Edges[i].Warm != (i == 1) {
+			t.Fatal(report.Edges)
+		}
+	}
+	var html bytes.Buffer
+	if err := Render(&html, report); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(html.String(), "</script><script>unsafe()") {
+		t.Fatal("task name was able to exit the script element")
+	}
+	for _, want := range []string{"最新执行详情", "job-id", "T+N", "全周期", "warm-left", `id="graph"`} {
+		if !strings.Contains(html.String(), want) {
+			t.Errorf("HTML missing %q", want)
+		}
+	}
+}

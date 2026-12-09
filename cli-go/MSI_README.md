@@ -119,6 +119,7 @@ ml train logs download <TASK_ID> [JOB_ID]
 | `ml algorithm` | 算法仓查询、文件下载（`download`）及按名称/版本克隆（`clone`） | 通用 |
 | `ml model-build experiment` | 分页查询和克隆离线实验 | 搜推广平台 |
 | `ml model-build continuous list` | 分页查询持续训练 | 搜推广平台 |
+| `ml model-build continuous job latest` | 查看持续训练最新执行链路，默认生成 HTML | 搜推广平台 |
 | `ml mtp swanboard` | 训练看板项目、项目空间、实验列表、实验特性/环境/配置查询 | 搜推广平台 |
 
 ### 4. 数据集、特征、样本与质量监控

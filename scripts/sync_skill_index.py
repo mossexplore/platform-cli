@@ -48,6 +48,9 @@ def go_cli_tree(contract_path=CONTRACT):
     root.commands["model"].add_command(click.Command("trace", params=[click.Option(["--output", "-o"])]))
     continuous = click.Group("continuous")
     root.commands["model-build"].add_command(continuous)
+    continuous_job = click.Group("job")
+    continuous.add_command(continuous_job)
+    continuous_job.add_command(click.Command("latest", params=[click.Argument(["experiment_id"])]))
     continuous.add_command(click.Command("list", params=[
         click.Option(["--name"]), click.Option(["--type"]), click.Option(["--creator"]), click.Option(["--updater"]),
         click.Option(["--page"]), click.Option(["--page-size"]), click.Option(["--output", "-o"]),

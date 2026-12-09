@@ -51,6 +51,7 @@ MSI 将正式 Skill 和 `/ml` 安装到上述位置，并停用已知旧入口�
       "ml mtp swanboard experiment inspect*": "allow",
       "ml model-build experiment list*": "allow",
       "ml model-build continuous list*": "allow",
+      "ml model-build continuous job latest * --agent*": "allow",
       "ml model-build experiment clone * --dry-run*": "allow",
       "ml sample-task list*": "allow",
       "ml sample-task period list*": "allow",

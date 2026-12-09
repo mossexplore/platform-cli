@@ -22,6 +22,11 @@ var continuousTrainingTypes = EnumSpec{
 	{Code: "streaming", Label: "流式"},
 }
 
+var continuousTrainingTrafficTypes = EnumSpec{
+	{Code: "EXPERIMENT", Label: "实验流量"},
+	{Code: "MAIN", Label: "主流量"},
+}
+
 var continuousTrainingSchedule = EnumSpec{
 	{Code: "true", Label: "调度启动", Color: "green"},
 	{Code: "false", Label: "调度停止", Color: "yellow"},
@@ -88,6 +93,7 @@ func newContinuousTrainingList(options Options, load loadConfig) *cobra.Command 
 			rows := agentRows(items, continuousTrainingColumns)
 			fields := agentFields(continuousTrainingColumns, nil)
 			continuousTrainingTypes.describeField(fields, rows, "experimentType")
+			continuousTrainingTrafficTypes.describeField(fields, rows, "trafficType")
 			continuousTrainingSchedule.describeField(fields, rows, "cronIntervalStartFlag")
 			return agentResult(cmd, output.AgentList(rows, fields, "paged", *page, *pageSize, total))
 		}
@@ -137,6 +143,8 @@ func continuousTrainingValue(row platform.Record, key string) string {
 	switch key {
 	case "experimentType":
 		return continuousTrainingTypes.Label(fieldText(row[key]))
+	case "trafficType":
+		return continuousTrainingTrafficTypes.Label(fieldText(row[key]))
 	case "cronIntervalStartFlag":
 		return continuousTrainingSchedule.Label(continuousScheduleCode(row))
 	default:

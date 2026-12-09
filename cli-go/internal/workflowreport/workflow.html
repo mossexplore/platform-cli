@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>持续训练 · 最新执行详情</title>
+  <style>{{.CSS}}</style>
+</head>
+<body>
+  <header class="heading">
+    <div>
+      <h1>持续训练 · 最新执行详情</h1>
+      <p class="name">{{if .Diagram.ExperimentName}}{{.Diagram.ExperimentName}}{{else}}{{.Diagram.ExperimentID}}{{end}}</p>
+    </div>
+    <dl class="run">
+      <dt>执行 ID</dt><dd>{{.Diagram.JobID}}</dd>
+    </dl>
+  </header>
+  <main>
+    {{if or .Diagram.SkippedNodes .Diagram.SkippedEdges}}
+    <p class="notice" role="status">跳过 {{.Diagram.SkippedNodes}} 个归属不明确的节点、{{.Diagram.SkippedEdges}} 条端点无法匹配的连线。</p>
+    {{end}}
+    {{if .Diagram.Nodes}}
+    <section class="panel" aria-label="执行链路">
+      <div class="toolbar">
+        <h2>执行链路</h2>
+        <div class="tools" aria-label="画布缩放">
+          <button type="button" id="zoom-out" aria-label="缩小">−</button>
+          <button type="button" id="fit">适应画布</button>
+          <button type="button" id="zoom-in" aria-label="放大">+</button>
+        </div>
+      </div>
+      <svg id="graph" role="group" aria-label="持续训练流程图" preserveAspectRatio="xMidYMin meet"></svg>
+    </section>
+    <section class="details" id="details" aria-live="polite" hidden></section>
+    {{else}}
+    <p class="notice">暂无执行链路</p>
+    {{end}}
+  </main>
+  {{if .Diagram.Nodes}}
+  <script>
+    const diagram = {{.Diagram}};
+    {{.Script}}
+  </script>
+  {{end}}
+</body>
+</html>

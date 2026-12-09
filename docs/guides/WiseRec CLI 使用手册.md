@@ -68,6 +68,8 @@ ml                                              WiseRec 命令行工具
 │           └── inspect                         汇总查看实验信息
 ├── model-build                                 模型构建
 │   ├── continuous                              持续训练管理
+│   │   ├── job                                 持续训练执行记录
+│   │   │   └── latest                          查询持续训练最新执行详情
 │   │   └── list                                分页查询持续训练
 │   └── experiment                              离线实验管理
 │       ├── clone                               查询源实验详情并同步克隆，仅修改实验名称
@@ -640,6 +642,7 @@ ml mtp swanboard experiment inspect EXPERIMENT_ID -o json
 ml model-build experiment list [--all-business] [OPTIONS]
 ml model-build experiment clone PROJECT_ID --name NAME [OPTIONS]
 ml model-build continuous list [OPTIONS]
+ml model-build continuous job latest EXPERIMENT_ID [--agent]
 ```
 
 ### 10.2 参数与选项
@@ -649,7 +652,8 @@ ml model-build continuous list [OPTIONS]
 | `model-build experiment list` | `--page`、`--page-size`、`--name` / `--project-name`、`--description`、`--create-user`、`--update-user`、`--team-id` |
 | `model-build experiment clone` | 必填 `--name`；可选 `--dry-run` 预览、`--yes` / `-y` 跳过确认 |
 | `model-build continuous list` | 可用 `--name`、`--type batch\|streaming`、`--creator`、`--updater` 筛选。`--page` 默认 1，`--page-size` 默认 10，可设为 1 至 100 |
-| 以上命令 | `--output` / `-o` 选择表格或 JSON。`--agent` 输出紧凑 JSON，与 `-o` 二选一 |
+| `model-build continuous job latest` | 必填 `EXPERIMENT_ID`，可从持续训练列表取得。默认生成 HTML，`--agent` 输出结构化链路 |
+| 列表与克隆命令 | `--output` / `-o` 选择表格或 JSON。`--agent` 输出紧凑 JSON，与 `-o` 二选一 |
 
 Go CLI 的离线实验列表支持 `--all-business` / `-A`，默认查询当前业务。跨租户查询需先登录、选定业务，并具有超级管理员或超级管理员只读权限。
 
@@ -657,11 +661,13 @@ Go CLI 的离线实验列表支持 `--all-business` / `-A`，默认查询当前�
 
 离线实验仅支持 WiseRec。全租户结果按所属业务编码区分，JSON 记录也保留该字段。服务端未提供总数时，JSON 的计数可能仅表示本页条数。
 
-`ml model-build experiment list` 查询当前业务的离线实验。实验名称后依次显示「trial数量」和「模型身份」。
+`ml model-build experiment list` 查询当前业务的离线实验。实验名称后依次显示「是否已转持续训练」「trial数量」和「模型身份」。已转持续训练显示绿色「是」，未转显示「否」，空值显示 `-`。`--agent` 和 `-o json` 中的状态保留接口布尔值。
 
 克隆会创建新实验，不复制 trial；默认先预览并询问确认。仅想核对创建内容时使用 `--dry-run`。
 
-`ml model-build continuous list` 查询当前业务的持续训练。先登录并选择业务。表格用北京时间展示创建和更新时间，支持颜色的终端以绿色显示调度启动、黄色显示调度停止。`--agent` 提供字段映射，保留类型代码和接口返回的布尔值。接口总数与当页记录矛盾时，表格只显示当页条数，Agent 输出省略 `total`。`-o json` 返回完整接口响应。
+`ml model-build continuous list` 查询当前业务的持续训练。先登录并选择业务。表格用北京时间展示创建和更新时间，支持颜色的终端以绿色显示调度启动、黄色显示调度停止。流量类型显示为「实验流量」或「主流量」，空值显示 `-`。`--agent` 提供字段映射，保留类型代码和接口返回的布尔值。接口总数与当页记录矛盾时，表格只显示当页条数，Agent 输出省略 `total`。`-o json` 返回完整接口响应。
+
+`ml model-build continuous job latest` 查询当前业务中按开始周期排序的最近一次执行。默认将交互式链路报告保存至 `D:\tmp\cli_continuous_jobs`，默认目录不可用时保存到当前目录。命令打印文件路径并用默认浏览器打开。流程图按固定顺序显示有节点的模块，连线标注依赖周期类型。可缩放、拖动画布并点击节点查看详情。没有执行记录时提示暂无记录。`--agent` 输出执行标识、节点、边和模块。
 
 ### 10.4 示例
 
@@ -674,6 +680,8 @@ ml model-build experiment clone PROJECT_ID --name NAME --dry-run --agent
 ml model-build experiment clone PROJECT_ID --name 训练副本
 ml model-build continuous list
 ml model-build continuous list --name NAME --type batch --creator USER --agent
+ml model-build continuous job latest EXPERIMENT_ID
+ml model-build continuous job latest EXPERIMENT_ID --agent
 ```
 
 ## 11. 训练任务

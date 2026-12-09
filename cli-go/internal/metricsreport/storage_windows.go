@@ -25,16 +25,38 @@ func openWorkingDirectory() (directory, error) {
 }
 
 func openDirectory() (directory, error) {
-	paths := []string{filepath.VolumeName(DirectoryPath) + string(filepath.Separator), filepath.Dir(DirectoryPath), DirectoryPath}
+	closeHandles, err := pinReportDirectory(DirectoryPath)
+	if err != nil {
+		return directory{}, err
+	}
+	lockPath := filepath.Join(DirectoryPath, ".metrics.lock")
+	lock, err := checkedHandle(lockPath, windows.GENERIC_READ|windows.GENERIC_WRITE, 0, windows.OPEN_ALWAYS, false)
+	if err != nil {
+		closeHandles()
+		if errors.Is(err, windows.ERROR_SHARING_VIOLATION) {
+			return directory{}, errors.New("另一个监控报告命令正在处理此目录")
+		}
+		return directory{}, fmt.Errorf("%w %s：%w", errDirectoryUnavailable, lockPath, err)
+	}
+	return directory{path: DirectoryPath, inspect: inspectHistoryFile, remove: func(ctx context.Context, history []historyFile) error {
+		return deleteHistory(ctx, DirectoryPath, history)
+	}, publish: publishReport, close: func() {
+		_ = windows.CloseHandle(lock)
+		closeHandles()
+	}}, nil
+}
+
+func pinReportDirectory(path string) (func(), error) {
+	paths := []string{filepath.VolumeName(path) + string(filepath.Separator), filepath.Dir(path), path}
 	var handles []windows.Handle
 	closeHandles := func() {
 		for i := len(handles) - 1; i >= 0; i-- {
 			_ = windows.CloseHandle(handles[i])
 		}
 	}
-	fail := func(path string, err error) (directory, error) {
+	fail := func(path string, err error) (func(), error) {
 		closeHandles()
-		return directory{}, fmt.Errorf("%w %s：%w", errDirectoryUnavailable, path, err)
+		return nil, fmt.Errorf("%w %s：%w", errDirectoryUnavailable, path, err)
 	}
 	for i, path := range paths {
 		if i > 0 {
@@ -49,19 +71,7 @@ func openDirectory() (directory, error) {
 		handles = append(handles, handle)
 	}
 
-	lockPath := filepath.Join(DirectoryPath, ".metrics.lock")
-	lock, err := checkedHandle(lockPath, windows.GENERIC_READ|windows.GENERIC_WRITE, 0, windows.OPEN_ALWAYS, false)
-	if errors.Is(err, windows.ERROR_SHARING_VIOLATION) {
-		closeHandles()
-		return directory{}, errors.New("另一个监控报告命令正在处理此目录")
-	}
-	if err != nil {
-		return fail(lockPath, err)
-	}
-	handles = append(handles, lock)
-	return directory{path: DirectoryPath, inspect: inspectHistoryFile, remove: func(ctx context.Context, history []historyFile) error {
-		return deleteHistory(ctx, DirectoryPath, history)
-	}, publish: publishReport, close: closeHandles}, nil
+	return closeHandles, nil
 }
 
 // Omitting FILE_SHARE_DELETE keeps each verified directory or file pinned by its handle.

@@ -69,6 +69,7 @@ ml train dependency down TASK_ID --agent
 ml model list --name NAME --exact --agent
 ml model trace MODEL_NAME MODEL_VERSION --agent
 ml model-build continuous list --name NAME --agent
+ml model-build continuous job latest EXPERIMENT_ID --agent
 ml service list --name NAME --exact --agent
 ml service metrics MODEL_NAME --agent
 ml service host list SERVICE_ID --page 1 --page-size 10 --agent

@@ -1,0 +1,152 @@
+package command
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"path/filepath"
+	"strings"
+	"time"
+	"unicode"
+
+	"github.com/mossexplore/platform-cli/cli-go/internal/localstate"
+	"github.com/mossexplore/platform-cli/cli-go/internal/metricsreport"
+	"github.com/mossexplore/platform-cli/cli-go/internal/platform"
+	"github.com/mossexplore/platform-cli/cli-go/internal/workflowreport"
+	"github.com/spf13/cobra"
+)
+
+const continuousJobReportDirectory = `D:\tmp\cli_continuous_jobs`
+
+var continuousDependencyCycles = EnumSpec{
+	{Code: "NORMAL", Label: "普通依赖"},
+	{Code: "T_PLUS_N", Label: "T+N"},
+	{Code: "T_MINUS_N", Label: "T-N"},
+	{Code: "FULL_CYCLE", Label: "全周期"},
+}
+
+type latestContinuousJob struct {
+	ExperimentID    string            `json:"experimentId"`
+	ExperimentName  string            `json:"experimentName"`
+	ExperimentJobID string            `json:"experimentJobId,omitempty"`
+	Nodes           []platform.Record `json:"nodes"`
+	Edges           []platform.Record `json:"edges"`
+	Stages          []platform.Record `json:"stages"`
+	Fields          map[string]string `json:"fields"`
+}
+
+func newContinuousJob(options Options, load loadConfig) *cobra.Command {
+	group := &cobra.Command{Use: "job", Short: "持续训练执行记录"}
+	latest := &cobra.Command{Use: "latest EXPERIMENT_ID", Short: "查询持续训练最新执行详情",
+		Long: "按开始周期倒序查询最近一次执行并生成 HTML 链路报告。使用 --agent 查询结构化链路数据。",
+		Args: positional(1), Annotations: map[string]string{"platform": "wiserec"}}
+	latest.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, _ string) error {
+		ctx := cmd.Context()
+		experimentID := args[0]
+		payload, err := api.JSON(ctx, http.MethodPost, "/ai/backend/pipeline/job/list", nil, map[string]any{
+			"meta": map[string]string{"uuid": localstate.NewID()}, "version": "1.0",
+			"data": map[string]any{
+				"businessId": api.BusinessID(), "experimentId": experimentID, "pageIndex": 1, "pageSize": 1,
+				"sortField": "startPeriod", "sortOrder": "desc", "statusList": []string{"RUNNING", "COMPLETED", "FAILED", "CANCELED"},
+			},
+		})
+		if err != nil {
+			return err
+		}
+		result, err := platform.Result(payload, "查询持续训练最新执行记录", false)
+		if err != nil {
+			return err
+		}
+		items, err := responseRecords(result, "data")
+		if err != nil {
+			return err
+		}
+		view := latestContinuousJob{
+			ExperimentID: experimentID, Nodes: []platform.Record{}, Edges: []platform.Record{}, Stages: []platform.Record{},
+			Fields: map[string]string{"dependCycleType": continuousDependencyCycles.FieldDesc("依赖周期类型")},
+		}
+		if len(items) == 0 {
+			if agentMode(cmd) {
+				return agentResult(cmd, view)
+			}
+			_, err := fmt.Fprintln(cmd.OutOrStdout(), "暂无执行记录")
+			return err
+		}
+		view.ExperimentName = items[0].Text("experimentName")
+		view.ExperimentJobID = strings.TrimSpace(items[0].Text("experimentJobId"))
+		if view.ExperimentJobID == "" {
+			return errors.New("最新执行记录缺少有效的 experimentJobId")
+		}
+		query := url.Values{"businessId": {api.BusinessID()}}
+		payload, err = api.JSON(ctx, http.MethodGet, continuousTrainingListPath+"/job/"+url.PathEscape(view.ExperimentJobID), query, nil)
+		if err != nil {
+			return err
+		}
+		result, err = platform.Result(payload, "查询持续训练执行链路", false)
+		if err != nil {
+			return err
+		}
+		graph := result.Object("data")
+		if graph == nil {
+			return errors.New("执行链路响应缺少有效的 result.data")
+		}
+		for _, list := range []struct {
+			key   string
+			items *[]platform.Record
+		}{{"nodes", &view.Nodes}, {"edges", &view.Edges}, {"stages", &view.Stages}} {
+			value := bytes.TrimSpace(graph[list.key])
+			if len(value) != 0 && string(value) != "null" {
+				*list.items, err = responseRecords(graph, list.key)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		if agentMode(cmd) {
+			return agentResult(cmd, view)
+		}
+		return saveContinuousJobReport(cmd, view, result["data"])
+	})
+	group.AddCommand(latest)
+	return group
+}
+
+func saveContinuousJobReport(cmd *cobra.Command, job latestContinuousJob, graph json.RawMessage) error {
+	labels := make(map[string]string, len(continuousDependencyCycles))
+	for _, cycle := range continuousDependencyCycles {
+		labels[cycle.Code] = cycle.Label
+	}
+	diagram, err := workflowreport.Build(job.ExperimentID, job.ExperimentName, job.ExperimentJobID, graph, labels)
+	if err != nil {
+		return err
+	}
+	id := strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsNumber(r) || r == '-' || r == '_' {
+			return r
+		}
+		return '_'
+	}, job.ExperimentJobID)
+	runes := []rune(id)
+	id = string(runes[:min(len(runes), 64)])
+	filename := "continuous_job_" + id + "_" + time.Now().In(beijing).Format("20060102-150405")
+	path, err := metricsreport.SaveStandaloneHTML(cmd.Context(), continuousJobReportDirectory, filename, func(out io.Writer) error {
+		return workflowreport.Render(out, diagram)
+	})
+	if err != nil {
+		return err
+	}
+	if !strings.EqualFold(filepath.Dir(path), continuousJobReportDirectory) {
+		fmt.Fprintln(cmd.ErrOrStderr(), "[提示] 默认报告目录不可用，已改存到当前目录")
+	}
+	if _, err := fmt.Fprintln(cmd.OutOrStdout(), "已生成持续训练执行链路："+path); err != nil {
+		return err
+	}
+	if err := metricsreport.OpenStandaloneHTML(path); err != nil {
+		fmt.Fprintf(cmd.ErrOrStderr(), "[提示] 无法自动打开浏览器，请手动打开 %s（%v）\n", path, err)
+	}
+	return nil
+}

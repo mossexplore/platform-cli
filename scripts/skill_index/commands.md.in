@@ -44,6 +44,7 @@
 | `ml model-build experiment list [--name NAME] [--create-user USER] [--update-user USER] [--team-id ID] [--page N] [--page-size N]` | 离线实验；列表支持 `-A` | {{confirm}} | |
 | `ml model-build experiment clone PROJECT_ID --name NAME` | 克隆实验，可先 `--dry-run` | {{confirm}} | 创建实验 |
 | `ml model-build continuous list [--name NAME] [--type batch\|streaming] [--creator USER] [--updater USER] [--page N] [--page-size N]` | 分页查询当前业务的持续训练，每页最多 100 条 | {{confirm}} | |
+| `ml model-build continuous job latest EXPERIMENT_ID` | 查询最近一次持续训练的执行链路，`--agent` 返回结构化链路数据 | {{confirm}} | 默认保存并打开本地 HTML |
 | `ml train list [--name NAME] [--exact] [--page N] [--page-size N]` | 训练任务；列表支持 `-A`，`--exact` 精确查，MLOps 每页最大 200 | {{confirm}} | |
 | `ml train detail TASK_ID` | 查询训练任务详情（默认加 `--agent`；需原始完整字段时改用 `-o json`） | {{confirm}} | |
 | `ml sample-task list [--source legacy\|new] [--name NAME] [--creator USER] [--updater USER] [--type TYPE] [--status all\|stopped\|started] [--sort desc] [--page N] [--page-size N]` | 样本任务列表，默认旧任务管理；`--source new` 查询新版并支持 `--sort desc`，可重复按来源传 `--type`，`--status` 仅旧版可用，输出的 `START`/`STOP` 对应筛选值 `started`/`stopped` | {{confirm}} | |
