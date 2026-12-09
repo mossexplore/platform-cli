@@ -2,6 +2,7 @@ package workflowreport
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -40,7 +41,7 @@ func TestWorkflowLayoutAndHTML(t *testing.T) {
 		t.Fatal(report.Stages)
 	}
 	for _, stage := range report.Stages {
-		if stage.Width != 462 || stage.Height != 420 {
+		if stage.Width != 336 || stage.Height != 420 {
 			t.Fatalf("unexpected stage size: %+v", stage)
 		}
 	}
@@ -53,8 +54,8 @@ func TestWorkflowLayoutAndHTML(t *testing.T) {
 		t.Fatal(report)
 	}
 	sample, warm, training, model := report.Nodes[0], report.Nodes[1], report.Nodes[2], report.Nodes[3]
-	if sample.Process != "流式" || sample.X != report.Stages[0].X+stageInset+16 ||
-		training.Process != "批式" || training.X != report.Stages[1].X+stageInset+30 ||
+	if sample.Process != "流式" || sample.X != report.Stages[0].X+stageSideInset ||
+		training.Process != "批式" || training.X != report.Stages[1].X+stageSideInset ||
 		model.Name != "输出" || model.Kind != "output" || len(model.ports) != 2 ||
 		model.ports["model-left"] != (point{model.X, model.Y + model.Height/2}) ||
 		model.ports["model-right"] != (point{model.X + model.Width, model.Y + model.Height/2}) ||
@@ -92,6 +93,33 @@ func TestWorkflowLayoutAndHTML(t *testing.T) {
 	for _, want := range []string{"最新执行详情", "job-id", "T+N", "全周期", "model-arrow", `id="graph"`} {
 		if !strings.Contains(html.String(), want) {
 			t.Errorf("HTML missing %q", want)
+		}
+	}
+}
+
+func TestSixStagesUseCompactNodeBounds(t *testing.T) {
+	var graph graphInput
+	for i, spec := range stageOrder {
+		x, y := float64(i*680+100), 100.0
+		graph.Stages = append(graph.Stages, graphStage{ID: spec.id, X: x - 100, Width: 640, Height: 320})
+		graph.Nodes = append(graph.Nodes, graphNode{ID: spec.id, ParentGroupID: spec.id, X: &x, Y: &y})
+	}
+	raw, err := json.Marshal(graph)
+	if err != nil {
+		t.Fatal(err)
+	}
+	report, err := Build("experiment", "", "job", raw, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(report.Stages) != 6 || report.Width != 1288 {
+		t.Fatalf("expected six compact modules, got %d modules in %g units", len(report.Stages), report.Width)
+	}
+	for i, stage := range report.Stages {
+		node := report.Nodes[i]
+		if stage.Title != stageOrder[i].title || stage.Width != 180 ||
+			node.X != stage.X+stageSideInset || node.X+node.Width != stage.X+stage.Width-stageSideInset {
+			t.Fatalf("module %d and its node do not fit: %+v, %+v", i, stage, node)
 		}
 	}
 }

@@ -8,10 +8,13 @@ import (
 )
 
 const (
-	cardWidth  = 192
-	cardHeight = 78
-	stageInset = 20
-	stageTitle = 48
+	cardWidth       = 148
+	cardHeight      = 78
+	stageInset      = 20
+	stageSideInset  = 16
+	stageTitle      = 48
+	stageGap        = 32
+	horizontalScale = 0.78
 )
 
 var stageOrder = []struct{ id, title string }{
@@ -157,7 +160,7 @@ func Build(experimentID, experimentName, jobID string, raw json.RawMessage, cycl
 			diagram.Nodes = append(diagram.Nodes, card)
 			nodes[card.ID] = card
 		}
-		nextX += stage.Width + 58
+		nextX += stage.Width + stageGap
 		diagram.Width = max(diagram.Width, stage.X+stage.Width+24)
 		diagram.Height = max(diagram.Height, stage.Y+stage.Height+26)
 	}
@@ -184,7 +187,9 @@ func measureStage(title string, stage graphStage, raw []graphNode) (stageView, [
 	// Prefer the global coordinate convention if the samples do not distinguish the two.
 	useGlobal := relative <= absolute
 	positions := make([]point, len(raw))
-	var minX, minY, maxX, maxY float64
+	minX := math.Inf(1)
+	maxX := math.Inf(-1)
+	var minY, maxY float64
 	for index, node := range raw {
 		position := point{0, float64(index * (cardHeight + 20))}
 		if node.X != nil && node.Y != nil {
@@ -196,15 +201,15 @@ func measureStage(title string, stage graphStage, raw []graphNode) (stageView, [
 		}
 		positions[index] = position
 		minX, minY = min(minX, position.X), min(minY, position.Y)
-		maxX, maxY = max(maxX, position.X+cardWidth), max(maxY, position.Y+cardHeight)
+		maxX, maxY = max(maxX, position.X), max(maxY, position.Y+cardHeight)
 	}
 	view := stageView{box: box{
-		Width:  max(stage.Width, maxX-minX+2*stageInset),
+		Width:  (maxX-minX)*horizontalScale + cardWidth + 2*stageSideInset,
 		Height: max(stage.Height, maxY-minY+stageTitle+stageInset)}, Title: title}
 	cards := make([]nodeView, 0, len(raw))
 	for index, node := range raw {
 		position := positions[index]
-		card := nodeView{box: box{X: stageInset + position.X - minX, Y: stageTitle + position.Y - minY,
+		card := nodeView{box: box{X: stageSideInset + (position.X-minX)*horizontalScale, Y: stageTitle + position.Y - minY,
 			Width: cardWidth, Height: cardHeight}, ID: node.ID, Name: node.TaskName,
 			Process: node.ProcessType, Status: node.TaskStatus, TaskID: node.TaskID, JobID: node.JobID, Stage: title}
 		switch node.ProcessType {

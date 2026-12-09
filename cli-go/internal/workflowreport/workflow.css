@@ -7,7 +7,7 @@
   --muted: #a5b7cd;
 }
 * { box-sizing: border-box; }
-body { margin: 0; min-height: 100vh; padding: clamp(16px, 3vw, 48px); }
+body { margin: 0; min-height: 100vh; padding: clamp(16px, 3vw, 48px) clamp(10px, 1.5vw, 24px); }
 .heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 12px 32px; margin-bottom: 24px; }
 h1 { margin: 0; font-size: clamp(24px, 3vw, 40px); letter-spacing: -.025em; }
 .name { margin: 8px 0 0; color: #82d7ff; font-size: 17px; overflow-wrap: anywhere; }
@@ -21,7 +21,7 @@ h2 { margin: 0; font-size: 16px; }
 button { border: 1px solid #36506c; border-radius: 7px; background: #1a2b41; color: inherit; min-height: 33px; min-width: 36px; padding: 4px 10px; font: inherit; cursor: pointer; }
 button:hover { background: #263b56; }
 button:focus-visible { outline: 2px solid #91ddff; outline-offset: 2px; }
-#graph { display: block; width: 100%; height: auto; min-height: 360px; max-height: 72vh; border-radius: 0 0 16px 16px; touch-action: none; cursor: grab;
+#graph { display: block; width: 100%; height: auto; min-height: 360px; border-radius: 0 0 16px 16px; touch-action: none; cursor: grab;
   background: radial-gradient(circle, #2c4058 1px, transparent 1px) 0 0 / 22px 22px, #0c1524; }
 #graph.dragging { cursor: grabbing; }
 .stage-box { fill: #132439; stroke: #344c68; stroke-width: 1.5; }
