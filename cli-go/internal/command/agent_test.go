@@ -103,6 +103,9 @@ func TestAgentRegisteredInvocations(t *testing.T) {
 	root := newRoot(Options{KBSettings: paths.KBSettings, Version: "test"})
 	var visit func(*cobra.Command)
 	visit = func(cmd *cobra.Command) {
+		if cmd.Hidden {
+			return
+		}
 		if cmd.Runnable() {
 			t.Run(cmd.CommandPath(), func(t *testing.T) {
 				args := append([]string{"--agent"}, strings.Fields(cmd.CommandPath())[1:]...)
@@ -315,7 +318,7 @@ func TestAgentListCommandSchemas(t *testing.T) {
 		{"quality wide-featureset feature-assemble list --set-id s", "sampleDefinitionList", "unpaged"},
 		{"algorithm list", "data.list", "paged"}, {"sample-task list", "taskInfos", "paged"}, {"sample-task list --source new", "data.list", "paged"},
 		{"sample-task execution list task", "jobs", "paged"}, {"sample-task period list task", "instances", "paged"}, {"webstudio list", "envs", "paged"},
-		{"offline experiment list", "data", "paged"}, {"offline experiment trial list project", "data", "paged"},
+		{"model-build experiment list", "data", "paged"}, {"offline experiment trial list project", "data", "paged"},
 		{"mtp swanboard project list", "data", "paged"}, {"mtp swanboard project namespace list project", "data", "unpaged"},
 		{"mtp swanboard experiment feature list experiment", "data", "paged"}, {"train list", "data.taskInfos", "paged"},
 	} {

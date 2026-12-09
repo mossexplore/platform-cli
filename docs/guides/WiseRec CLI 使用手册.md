@@ -66,12 +66,14 @@ ml                                              WiseRec 命令行工具
 │           ├── config                          实验配置
 │           │   └── list                        查看配置项
 │           └── inspect                         汇总查看实验信息
-├── offline                                     离线业务
-│   └── experiment                              离线实验
-│       ├── list                                查看实验列表
-│       ├── trial                               实验 Trial
-│       │   └── list                            查看 Trial 列表
-│       └── clone                               克隆实验
+├── model-build                                 模型构建
+│   └── experiment                              离线实验管理
+│       ├── clone                               查询源实验详情并同步克隆，仅修改实验名称
+│       └── list                                分页查询离线实验
+├── offline                                     离线业务管理
+│   └── experiment                              离线实验管理
+│       └── trial                               离线实验 trial 管理
+│           └── list                            分页查询某个离线实验下的 trial
 ├── train                                       训练任务
 │   ├── list                                    查看任务列表
 │   ├── detail                                  查询训练任务详情
@@ -637,18 +639,18 @@ ml mtp swanboard experiment inspect EXPERIMENT_ID -o json
 ### 10.1 命令格式
 
 ```text
-ml offline experiment list [--all-business] [OPTIONS]
+ml model-build experiment list [--all-business] [OPTIONS]
 ml offline experiment trial list PROJECT_ID [OPTIONS]
-ml offline experiment clone PROJECT_ID --name NAME [OPTIONS]
+ml model-build experiment clone PROJECT_ID --name NAME [OPTIONS]
 ```
 
 ### 10.2 参数与选项
 
 | 命令 | 主要选项 |
 | --- | --- |
-| `experiment list` | `--page`、`--page-size`、`--name` / `--project-name`、`--description`、`--create-user`、`--update-user`、`--team-id` |
+| `model-build experiment list` | `--page`、`--page-size`、`--name` / `--project-name`、`--description`、`--create-user`、`--update-user`、`--team-id`、`--agent` |
 | `experiment trial list` | `--page`、`--page-size`、`--name`、`--type`、`--creator`、`--updater`、`--ai-module` |
-| `experiment clone` | 必填 `--name`；可选 `--dry-run` 预览、`--yes` / `-y` 跳过确认 |
+| `model-build experiment clone` | 必填 `--name`；可选 `--dry-run` 预览、`--yes` / `-y` 跳过确认 |
 | 以上命令 | `--output` / `-o` 选择表格或 JSON |
 
 Go CLI 的离线实验列表支持 `--all-business` / `-A`，默认查询当前业务。跨租户查询需先登录、选定业务，并具有超级管理员或超级管理员只读权限。
@@ -657,16 +659,19 @@ Go CLI 的离线实验列表支持 `--all-business` / `-A`，默认查询当前�
 
 离线实验仅支持 WiseRec。全租户结果按所属业务编码区分，JSON 记录也保留该字段。服务端未提供总数时，JSON 的计数可能仅表示本页条数。
 
-`list` 查询当前业务的离线实验，`trial list` 查询某个实验下的 trial。克隆会创建新实验，不复制 trial；默认先预览并询问确认。仅想核对创建内容时使用 `--dry-run`。
+`ml model-build experiment list` 查询当前业务的离线实验。实验名称后依次显示「是否已转持续训练」「trial数量」和「模型身份」。已转持续训练显示「是」，支持颜色的终端用绿色显示。未转显示「否」，空值显示 `-`。`--agent` 和 `-o json` 返回这三列对应的接口字段，持续训练状态保留布尔值。
+
+`trial list` 查询某个实验下的 trial。克隆会创建新实验，不复制 trial；默认先预览并询问确认。仅想核对创建内容时使用 `--dry-run`。
 
 ### 10.4 示例
 
 ```bash
-ml offline experiment list -A --name EXPERIMENT_NAME -o json
-ml offline experiment list --name 训练 --page 1
+ml model-build experiment list -A --name EXPERIMENT_NAME -o json
+ml model-build experiment list --name 训练 --page 1
+ml model-build experiment list --name EXPERIMENT_NAME --agent
 ml offline experiment trial list PROJECT_ID --type batch
-ml offline experiment clone PROJECT_ID --name 训练副本 --dry-run
-ml offline experiment clone PROJECT_ID --name 训练副本
+ml model-build experiment clone PROJECT_ID --name 训练副本 --dry-run
+ml model-build experiment clone PROJECT_ID --name 训练副本
 ```
 
 ## 11. 训练任务

@@ -1,0 +1,211 @@
+package command
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/mossexplore/platform-cli/cli-go/internal/localstate"
+)
+
+func TestOfflineExperimentListTrainingColumns(t *testing.T) {
+	t.Setenv("ML_AGENT", "")
+	t.Setenv("COLUMNS", "180")
+	const projectID = "0a89125b-1abe-4652-b577-fa4ce85f51f8"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assertBusinessHeader(t, r)
+		switch r.URL.Path {
+		case "/cli-permission/api/v1/access/check":
+			body := readRequest(t, r)
+			if body["command"] != "ml "+localstate.ModelBuildExperimentList && body["command"] != "ml "+localstate.LegacyExperimentList {
+				t.Errorf("unexpected access command: %v", body["command"])
+			}
+			fmt.Fprint(w, `{"allowed":true,"username":"preview-user","environment":"preview"}`)
+		case offlinePrefix + "/project/list":
+			fmt.Fprint(w, `{"result":{"code":0,"total":3,"data":[
+				{"projectId":"`+projectID+`","projectName":"converted","hasContinuousTraining":true,"experimentCount":1,"modelIdentityName":"ranking"},
+				{"projectName":"manual","hasContinuousTraining":false,"experimentCount":0},
+				{"projectName":"legacy","hasContinuousTraining":null}
+			]}}`)
+		default:
+			t.Errorf("unexpected endpoint: %s", r.URL.Path)
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	paths := fixtureConfig(t, t.TempDir(), server.URL, server.URL, false, "wiserec", "")
+	saveState(t, paths, server.URL)
+	args := strings.Fields(localstate.ModelBuildExperimentList)
+	code, out, stderr := run(t, paths, args...)
+	if code != 0 || stderr != "" {
+		t.Fatalf("list failed: %d %q %q", code, out, stderr)
+	}
+	header := strings.Split(out, "\n")[1]
+	last := -1
+	for _, label := range []string{"实验名称", "是否已转持续训练", "trial数量", "模型身份", "描述"} {
+		position := strings.Index(header, label)
+		if position <= last {
+			t.Fatalf("incorrect column order: %q", header)
+		}
+		last = position
+	}
+	for _, want := range []string{projectID, "│ 是 ", "│ 否 ", "│ 0 ", "ranking"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("table missing %q:\n%s", want, out)
+		}
+	}
+	if got := offlineExperimentEnums["hasContinuousTraining"].Color("true"); got != "green" {
+		t.Fatalf("converted status color = %q", got)
+	}
+	for _, flags := range [][]string{{"--agent"}, {"-o", "json"}} {
+		code, out, stderr := run(t, paths, append(args, flags...)...)
+		var result struct {
+			Items  []map[string]any
+			Fields map[string]string
+		}
+		if code != 0 || stderr != "" || json.Unmarshal([]byte(out), &result) != nil || len(result.Items) != 3 {
+			t.Fatalf("%v failed: %d %q %q", flags, code, out, stderr)
+		}
+		if result.Items[0]["hasContinuousTraining"] != true || result.Items[0]["experimentCount"] != float64(1) ||
+			result.Items[0]["modelIdentityName"] != "ranking" || result.Items[1]["hasContinuousTraining"] != false ||
+			result.Items[1]["experimentCount"] != float64(0) {
+			t.Fatal(out)
+		}
+		if flags[0] == "--agent" && !strings.Contains(result.Fields["hasContinuousTraining"], "true=是, false=否") {
+			t.Fatal(out)
+		}
+	}
+}
+
+func TestModelBuildExperimentListRename(t *testing.T) {
+	var legacyChecks, projectCalls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/cli-permission/api/v1/access/check":
+			body := readRequest(t, r)
+			switch body["command"] {
+			case "ml " + localstate.ModelBuildExperimentList:
+				fmt.Fprint(w, `{"allowed":true,"username":"preview-user","environment":"preview"}`)
+			case "ml " + localstate.LegacyExperimentList:
+				legacyChecks.Add(1)
+				fmt.Fprint(w, `{"allowed":false,"reason":"COMMAND_DISABLED"}`)
+			default:
+				t.Errorf("unexpected access command: %v", body["command"])
+			}
+		case offlinePrefix + "/project/list":
+			projectCalls.Add(1)
+		default:
+			t.Errorf("unexpected endpoint: %s", r.URL.Path)
+		}
+	}))
+	defer server.Close()
+	paths := fixtureConfig(t, t.TempDir(), server.URL, server.URL, false, "wiserec", "")
+	saveState(t, paths, server.URL)
+	t.Setenv("ML_AGENT", "")
+
+	code, tree, stderr := run(t, paths, "tree")
+	for _, want := range []string{
+		"model-build  模型构建\n│   └── experiment  离线实验管理\n│       ├── clone  查询源实验详情并同步克隆，仅修改实验名称\n│       └── list  分页查询离线实验\n",
+		"offline  离线业务管理\n│   └── experiment  离线实验管理\n│       └── trial ",
+		"trial  离线实验 trial 管理\n│           └── list  分页查询某个离线实验下的 trial\n",
+	} {
+		if code != 0 || stderr != "" || !strings.Contains(tree, want) {
+			t.Fatalf("missing command tree entry %q: %d %q\n%s", want, code, stderr, tree)
+		}
+	}
+	legacy := strings.Fields(localstate.LegacyExperimentList)
+	if code, _, stderr := run(t, paths, append(legacy, "--name", "demo")...); code == 0 ||
+		!strings.Contains(stderr, "ml "+localstate.ModelBuildExperimentList) {
+		t.Fatalf("the former command did not report the new path: %d %q", code, stderr)
+	}
+	code, out, stderr := run(t, paths, strings.Fields(localstate.ModelBuildExperimentList)...)
+	if code == 0 || out != "" || legacyChecks.Load() != 1 || projectCalls.Load() != 0 {
+		t.Fatalf("legacy policy was bypassed: %d %q %q (checks %d, project calls %d)", code, out, stderr, legacyChecks.Load(), projectCalls.Load())
+	}
+	for _, rule := range []string{"ml offline", "ml offline experiment", "ml " + localstate.LegacyExperimentList} {
+		if !localstate.Denied(localstate.ModelBuildExperimentList, []string{rule}) {
+			t.Errorf("legacy policy %q does not cover the renamed path", rule)
+		}
+	}
+}
+
+func TestModelBuildExperimentClone(t *testing.T) {
+	for _, tc := range []struct {
+		name, flag                 string
+		deniedAfterPreview         bool
+		wantLegacyChecks, wantPOST int32
+	}{
+		{"preview", "--dry-run", false, 1, 0},
+		{"clone", "--yes", false, 2, 1},
+		{"legacy denied before write", "--yes", true, 2, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("ML_AGENT", "")
+			var legacyChecks, detailCalls, createCalls atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				assertBusinessHeader(t, r)
+				switch r.URL.Path {
+				case "/cli-permission/api/v1/access/check":
+					body := readRequest(t, r)
+					switch body["command"] {
+					case "ml " + localstate.ModelBuildExperimentClone:
+					case "ml " + localstate.LegacyExperimentClone:
+						if legacyChecks.Add(1) == 2 && tc.deniedAfterPreview {
+							fmt.Fprint(w, `{"allowed":false,"reason":"COMMAND_DISABLED"}`)
+							return
+						}
+					default:
+						t.Errorf("unexpected access command: %v", body["command"])
+					}
+					fmt.Fprint(w, `{"allowed":true,"username":"preview-user","environment":"preview"}`)
+				case offlinePrefix + "/project/source":
+					detailCalls.Add(1)
+					if r.Method != http.MethodGet || r.URL.Query().Get("businessId") != "business-real" {
+						t.Errorf("unexpected detail request: %s %s", r.Method, r.URL)
+					}
+					fmt.Fprint(w, `{"result":{"code":0,"data":{"projectId":"source","projectName":"source-name","businessId":"business-real","configName":"source-config"}}}`)
+				case offlinePrefix + "/project":
+					createCalls.Add(1)
+					body := readRequest(t, r)
+					data, _ := body["data"].(map[string]any)
+					if r.Method != http.MethodPost || data["projectName"] != "copy" || data["businessId"] != "business-real" || data["configName"] != "source-config" {
+						t.Errorf("unexpected create request: %s %v", r.Method, body)
+					}
+					fmt.Fprint(w, `{"result":{"code":0,"data":{"projectId":"new-project"}}}`)
+				default:
+					t.Errorf("unexpected endpoint: %s", r.URL.Path)
+					http.NotFound(w, r)
+				}
+			}))
+			defer server.Close()
+			paths := fixtureConfig(t, t.TempDir(), server.URL, server.URL, false, "wiserec", "")
+			saveState(t, paths, server.URL)
+			args := []string{"source", "--name", "copy", tc.flag, "--agent"}
+			legacy := append(strings.Fields(localstate.LegacyExperimentClone), args...)
+			if code, _, stderr := run(t, paths, legacy...); code == 0 ||
+				!strings.Contains(stderr, "ml "+localstate.ModelBuildExperimentClone) {
+				t.Fatalf("missing clone migration message: %d %q", code, stderr)
+			}
+			code, out, stderr := run(t, paths, append(strings.Fields(localstate.ModelBuildExperimentClone), args...)...)
+			if legacyChecks.Load() != tc.wantLegacyChecks || detailCalls.Load() != 1 || createCalls.Load() != tc.wantPOST {
+				t.Fatalf("unexpected requests: legacy checks %d, details %d, creates %d", legacyChecks.Load(), detailCalls.Load(), createCalls.Load())
+			}
+			if tc.deniedAfterPreview {
+				if code == 0 || out != "" || !strings.Contains(stderr, "服务端拒绝命令") {
+					t.Fatalf("legacy rejection did not stop cloning: %d %q %q", code, out, stderr)
+				}
+				return
+			}
+			if code != 0 || stderr != "" || !json.Valid([]byte(out)) || !strings.Contains(out, `"projectName":"copy"`) {
+				t.Fatalf("clone failed: %d %q %q", code, out, stderr)
+			}
+		})
+	}
+	if !localstate.Denied(localstate.ModelBuildExperimentClone, []string{"ml " + localstate.LegacyExperimentClone}) {
+		t.Fatal("legacy clone policy did not cover the renamed command")
+	}
+}

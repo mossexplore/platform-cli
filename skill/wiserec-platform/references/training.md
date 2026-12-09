@@ -74,10 +74,10 @@ ml algorithm clone ALGORITHM_ID --name NEW_NAME --version VERSION --yes --agent
 ## 离线实验
 
 ```powershell
-ml offline experiment list --name NAME --agent
+ml model-build experiment list --name NAME --agent
 ml offline experiment trial list PROJECT_ID --agent
-ml offline experiment clone PROJECT_ID --name NEW_NAME --dry-run --agent
-ml offline experiment clone PROJECT_ID --name NEW_NAME --yes --agent
+ml model-build experiment clone PROJECT_ID --name NEW_NAME --dry-run --agent
+ml model-build experiment clone PROJECT_ID --name NEW_NAME --yes --agent
 ```
 
 克隆先 `--dry-run` 核对，用户授权后再 `--yes` 提交。

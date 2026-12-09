@@ -19,6 +19,8 @@ def go_cli_tree(contract_path=CONTRACT):
             continue
         parts = line.split("\t")
         path = parts[0].split()
+        if path[:2] == ["offline", "experiment"] and path[2:] in (["list"], ["clone"]):
+            path[0] = "model-build"
         options = parts[2].split() if len(parts) > 2 else []
         # These service host list options are only available in Go.
         if path == ["service", "host", "list"]:

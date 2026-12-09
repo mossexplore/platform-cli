@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mossexplore/platform-cli/cli-go/internal/localstate"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )
@@ -27,6 +28,12 @@ func TestPythonCommandContract(t *testing.T) {
 			t.Fatalf("invalid Python command fixture row %q", line)
 		}
 		manager, options, _ := strings.Cut(metadata, "\t")
+		if path == localstate.LegacyExperimentList {
+			path = localstate.ModelBuildExperimentList
+		}
+		if path == localstate.LegacyExperimentClone {
+			path = localstate.ModelBuildExperimentClone
+		}
 		expected[path] = true
 		pieces := strings.Fields(path)
 		cmd, rest, err := root.Find(pieces)

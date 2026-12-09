@@ -267,10 +267,25 @@ func (p Profile) PublicEndpoint() string {
 	return endpoint.String()
 }
 
+const (
+	ModelBuildExperimentList  = "model-build experiment list"
+	ModelBuildExperimentClone = "model-build experiment clone"
+	LegacyExperimentList      = "offline experiment list"
+	LegacyExperimentClone     = "offline experiment clone"
+)
+
 func Denied(path string, rules []string) bool {
+	var legacyPath string
+	switch path {
+	case ModelBuildExperimentList:
+		legacyPath = LegacyExperimentList
+	case ModelBuildExperimentClone:
+		legacyPath = LegacyExperimentClone
+	}
 	for _, rule := range rules {
 		rule = strings.TrimPrefix(rule, "ml ")
-		if path == rule || strings.HasPrefix(path, rule+" ") {
+		if path == rule || strings.HasPrefix(path, rule+" ") ||
+			(legacyPath != "" && (legacyPath == rule || strings.HasPrefix(legacyPath, rule+" "))) {
 			return true
 		}
 	}
