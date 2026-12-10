@@ -22,35 +22,80 @@
     }
     return Math.min(width, maxWidth);
   }
-  function positionEdgeLabel(label, arrow, edge) {
-    const padding = 6;
-    const box = label.getBBox();
-    const arrowBox = arrow.getBBox();
-    const overlapsArrow = box.x < arrowBox.x + arrowBox.width + padding &&
-      box.x + box.width + padding > arrowBox.x &&
-      box.y < arrowBox.y + arrowBox.height + padding && box.y + box.height + padding > arrowBox.y;
-    const narrowGap = edge.LabelGap > 0 && label.getComputedTextLength() + 9 > edge.LabelGap;
-    if (!narrowGap && !overlapsArrow) return;
+  const labelPadding = 5;
+  const labelObstacles = [];
+  let graphHeight = diagram.Height;
+  function blockLabelArea(x, y, width, height) {
+    labelObstacles.push({
+      left: x - labelPadding, right: x + width + labelPadding,
+      top: y - labelPadding, bottom: y + height + labelPadding
+    });
+  }
+  for (const node of diagram.Nodes) blockLabelArea(node.X, node.Y, node.Width, node.Height);
 
-    const top = narrowGap ? Math.min(arrowBox.y, edge.LabelTop) : arrowBox.y;
-    const bottom = narrowGap ? Math.max(arrowBox.y + arrowBox.height, edge.LabelBottom) : arrowBox.y + arrowBox.height;
-    const above = top - padding - box.height;
-    const offset = (above >= 0 ? above : bottom + padding) - box.y;
-    label.setAttribute("y", edge.LabelAt.Y - 8 + offset);
+  function nearestFreePosition(origin, min, max, blocked) {
+    let start = min;
+    let best;
+    function consider(end) {
+      if (start > end) return;
+      const position = Math.min(Math.max(origin, start), end);
+      if (best === undefined || Math.abs(position - origin) < Math.abs(best - origin)) best = position;
+    }
+    blocked.sort((a, b) => a[0] - b[0]);
+    for (const [left, right] of blocked) {
+      consider(Math.min(left, max));
+      start = Math.max(start, right);
+      if (start > max) return best;
+    }
+    consider(max);
+    return best;
+  }
+
+  function positionEdgeLabel(label, edge) {
+    const box = label.getBBox();
+    const x = Math.min(Math.max(box.x, labelPadding), diagram.Width - box.width - labelPadding);
+    const y = Math.min(Math.max(box.y, labelPadding), graphHeight - box.height - labelPadding);
+    const verticalBlocks = [];
+    const horizontalBlocks = [];
+    for (const obstacle of labelObstacles) {
+      if (x < obstacle.right && x + box.width > obstacle.left) {
+        verticalBlocks.push([obstacle.top - box.height, obstacle.bottom]);
+      }
+      if (y < obstacle.bottom && y + box.height > obstacle.top) {
+        horizontalBlocks.push([obstacle.left - box.width, obstacle.right]);
+      }
+    }
+    const freeY = nearestFreePosition(y, labelPadding, graphHeight - box.height - labelPadding, verticalBlocks);
+    const freeX = nearestFreePosition(x, labelPadding, diagram.Width - box.width - labelPadding, horizontalBlocks);
+    let left = x;
+    let top = y;
+    if (freeY !== undefined && (freeX === undefined || Math.abs(freeY - y) <= Math.abs(freeX - x))) {
+      top = freeY;
+    } else if (freeX !== undefined) {
+      left = freeX;
+    } else {
+      top = graphHeight;
+      graphHeight = top + box.height + labelPadding;
+    }
+    label.setAttribute("x", edge.LabelAt.X + left - box.x);
+    label.setAttribute("y", edge.LabelAt.Y - 8 + top - box.y);
+    blockLabelArea(left, top, box.width, box.height);
   }
 
   for (const stage of diagram.Stages) {
     rect(svg, stage, "stage-box");
-    add(svg, "text", {x: stage.X + 17, y: stage.Y + 30, class: "stage-heading"}, stage.Title);
+    const heading = add(svg, "text", {x: stage.X + 17, y: stage.Y + 30, class: "stage-heading"}, stage.Title);
+    const box = heading.getBBox();
+    blockLabelArea(box.x, box.y, box.width, box.height);
   }
   const edges = diagram.Edges.map(edge => {
     const group = add(svg, "g", {class: edge.Kind ? "edge " + edge.Kind : "edge"});
     add(group, "path", {d: edge.Path, class: "edge-line"});
-    const arrow = add(group, "path", {d: edge.Arrow, class: "edge-arrow"});
+    add(group, "path", {d: edge.Arrow, class: "edge-arrow"});
     const label = edge.Label && add(svg, "text", {
       x: edge.LabelAt.X, y: edge.LabelAt.Y - 8, "text-anchor": "middle", class: "edge-label"
     }, edge.Label);
-    if (label) positionEdgeLabel(label, arrow, edge);
+    if (label) positionEdgeLabel(label, edge);
     return {edge, group, label};
   });
 
@@ -119,7 +164,7 @@
     }
   }
 
-  const initial = {x: 0, y: 0, width: diagram.Width, height: diagram.Height};
+  const initial = {x: 0, y: 0, width: diagram.Width, height: graphHeight};
   let view = {...initial};
   svg.style.aspectRatio = initial.width + " / " + initial.height;
   function draw() {

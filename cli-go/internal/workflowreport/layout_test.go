@@ -115,8 +115,6 @@ func TestSixStagesUseCompactNodeBounds(t *testing.T) {
 		if wantWidths[i] == 648 {
 			farX := x + 420
 			graph.Nodes = append(graph.Nodes, graphNode{ID: spec.id + "-right", ParentGroupID: spec.id, X: &farX, Y: &y})
-			graph.Edges = append(graph.Edges, graphEdge{Source: spec.id, Target: spec.id + "-right",
-				SourcePort: "right", TargetPort: "left", DependCycleType: "NORMAL"})
 		} else {
 			nearX, lowerY := x+12, y+100
 			graph.Nodes = append(graph.Nodes, graphNode{ID: spec.id + "-lower", ParentGroupID: spec.id, X: &nearX, Y: &lowerY})
@@ -126,7 +124,7 @@ func TestSixStagesUseCompactNodeBounds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	report, err := Build("experiment", "", "job", raw, map[string]string{"NORMAL": "普通依赖"}, nil)
+	report, err := Build("experiment", "", "job", raw, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,12 +139,6 @@ func TestSixStagesUseCompactNodeBounds(t *testing.T) {
 		}
 		if wantWidths[i] == 648 && (second.X-first.X != cardWidth+cardColumnGap || second.Y != first.Y) {
 			t.Fatalf("module %d should contain two adjacent columns: %+v, %+v", i, first, second)
-		}
-	}
-	for _, edge := range report.Edges {
-		if edge.LabelGap != cardColumnGap || edge.LabelTop != report.Stages[0].Y+stageTitle ||
-			edge.LabelBottom != edge.LabelTop+cardHeight {
-			t.Fatalf("the label should use the available width between columns: %+v", edge)
 		}
 	}
 }
