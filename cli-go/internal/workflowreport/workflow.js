@@ -107,9 +107,13 @@
     add(group, "title", {}, node.Name);
     if (node.Process) add(group, "text", {x: node.X + 9, y: node.Y + 16, class: "process"}, node.Process);
     const showExecution = node.Kind === "";
-    const label = add(group, "text", {"text-anchor": "start", class: "node-name"});
-    const x = node.X + 12;
-    const textCenter = node.Y + (node.Height - (showExecution ? 20 : 0) + (node.Process ? 18 : 0)) / 2 + 4;
+    const label = add(group, "text", {
+      "text-anchor": showExecution ? "start" : "middle",
+      "dominant-baseline": showExecution ? "auto" : "central",
+      class: "node-name"
+    });
+    const x = node.X + (showExecution ? 12 : node.Width / 2);
+    const textCenter = node.Y + node.Height / 2 + (showExecution ? (node.Process ? 3 : -6) : 0);
     node.NameLines.forEach((line, index) => {
       const y = textCenter + (index - (node.NameLines.length - 1) / 2) * 18;
       const span = add(label, "tspan", {x, y}, line);

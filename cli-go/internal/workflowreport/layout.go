@@ -13,6 +13,7 @@ import (
 const (
 	cardWidth             = 296
 	cardHeight            = 78
+	specialCardRatio      = 1.5
 	nameLineHeight        = 18
 	nameLineLimit         = 40
 	nameLineWidth         = 32
@@ -164,6 +165,10 @@ func Build(experimentID, experimentName, jobID string, raw json.RawMessage, edge
 		for _, card := range layout.cards {
 			card.X += stage.X
 			card.Y += stage.Y
+			if card.Kind != "" {
+				card.Width = card.Height * specialCardRatio
+				card.X += (cardWidth - card.Width) / 2
+			}
 			if statusLabel != nil {
 				card.StatusLabel = statusLabel(card.Status)
 			}

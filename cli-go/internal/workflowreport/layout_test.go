@@ -57,6 +57,10 @@ func TestWorkflowLayoutAndHTML(t *testing.T) {
 		t.Fatal(report)
 	}
 	sample, warm, training, model := report.Nodes[0], report.Nodes[1], report.Nodes[2], report.Nodes[3]
+	if model.Width != 117 || warm.Width != 117 || sample.Width != cardWidth ||
+		model.X+model.Width/2 != training.X+training.Width/2 {
+		t.Fatalf("unexpected special node size or alignment: %+v %+v", model, warm)
+	}
 	if sample.Y != report.Stages[0].Y+58 || training.Y != report.Stages[1].Y+58 || warm.Y-training.Y != 136 {
 		t.Fatalf("unexpected node spacing: sample=%g, training=%g, warm=%g", sample.Y, training.Y, warm.Y)
 	}
@@ -193,7 +197,8 @@ func TestWorkflowSwitch(t *testing.T) {
 		t.Fatal(report, err)
 	}
 	node := report.Nodes[0]
-	if node.Kind != "switch" || node.Name != "Switch" || node.Process != "" || len(node.ports) != 4 {
+	if node.Kind != "switch" || node.Name != "Switch" || node.Process != "" || len(node.ports) != 4 ||
+		node.Width != 117 || node.Height != 78 {
 		t.Fatal(node)
 	}
 	for _, port := range []struct {
