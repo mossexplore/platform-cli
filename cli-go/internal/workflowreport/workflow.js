@@ -259,4 +259,11 @@
   svg.addEventListener("pointerup", stopDrag);
   svg.addEventListener("pointercancel", stopDrag);
   draw();
+
+  let first = diagram.Nodes[0];
+  for (const node of diagram.Nodes) {
+    if (node.Stage !== first.Stage) break;
+    if (node.Y < first.Y || (node.Y === first.Y && node.X < first.X)) first = node;
+  }
+  select(first ?? diagram.Outputs[0]);
 })();
