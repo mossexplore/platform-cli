@@ -44,12 +44,12 @@
     rect(group, node, "card");
     add(group, "title", {}, node.Name);
     if (node.Process) add(group, "text", {x: node.X + 9, y: node.Y + 16, class: "process"}, node.Process);
-    const label = add(group, "text", {"text-anchor": "middle", class: "node-name"});
-    const center = node.X + node.Width / 2;
+    const label = add(group, "text", {"text-anchor": "start", class: "node-name"});
+    const x = node.X + 12;
     const textCenter = node.Y + (node.Height - 20 + (node.Process ? 18 : 0)) / 2 + 4;
     node.NameLines.forEach((line, index) => {
       const y = textCenter + (index - (node.NameLines.length - 1) / 2) * 14;
-      const span = add(label, "tspan", {x: center, y}, line);
+      const span = add(label, "tspan", {x, y}, line);
       fitText(span, node.Width - 24);
     });
     const footerY = node.Y + node.Height - 10;

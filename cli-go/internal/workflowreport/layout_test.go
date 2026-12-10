@@ -18,8 +18,8 @@ func TestWorkflowLayoutAndHTML(t *testing.T) {
 		],
 		"nodes":[
 			{"id":"warm","taskType":"common","category":"warm","taskName":"Warm","parentGroupId":"stage-model-training","x":1010,"y":220},
-			{"id":"train","taskName":"训练</script><script>unsafe()</script>","processType":"BATCH","parentGroupId":"stage-model-training","x":810,"y":84},
-			{"id":"sample","taskName":"样本","processType":"STREAMING","period":"20261210","taskStatus":"RUNNING","x":16,"y":20},
+			{"id":"train","taskName":"训练</script><script>unsafe()</script>","processType":"Batch","parentGroupId":"stage-model-training","x":810,"y":84},
+			{"id":"sample","taskName":"样本","processType":"streaming","period":"20261210","taskStatus":"RUNNING","x":16,"y":20},
 			{"id":"model","taskType":"common","category":"model","taskName":"Model","parentGroupId":"training","x":810,"y":205},
 			{"id":"unassigned","taskName":"not shown","parentGroupId":"unknown"}
 		],
@@ -57,7 +57,7 @@ func TestWorkflowLayoutAndHTML(t *testing.T) {
 		t.Fatal(report)
 	}
 	sample, warm, training, model := report.Nodes[0], report.Nodes[1], report.Nodes[2], report.Nodes[3]
-	if sample.Y != report.Stages[0].Y+86 || training.Y != report.Stages[1].Y+86 || warm.Y-training.Y != 136 {
+	if sample.Y != report.Stages[0].Y+58 || training.Y != report.Stages[1].Y+58 || warm.Y-training.Y != 136 {
 		t.Fatalf("unexpected node spacing: sample=%g, training=%g, warm=%g", sample.Y, training.Y, warm.Y)
 	}
 	if sample.Process != "流式" || sample.Period != "20261210" || sample.StatusLabel != "执行中" || sample.X != report.Stages[0].X+stageSideInset ||

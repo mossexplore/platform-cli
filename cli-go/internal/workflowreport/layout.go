@@ -17,7 +17,7 @@ const (
 	nameLineLimit   = 40
 	stageInset      = 20
 	stageSideInset  = 16
-	stageTitle      = 30 + 4*nameLineHeight
+	stageTitle      = 30 + 2*nameLineHeight
 	stageGap        = 32
 	horizontalScale = 1.56
 )
@@ -222,7 +222,7 @@ func measureStage(title string, stage graphStage, raw []graphNode) (stageView, [
 		card := nodeView{box: box{X: stageSideInset + (position.X-minX)*horizontalScale, Y: stageTitle + position.Y - minY,
 			Width: cardWidth, Height: cardHeight}, ID: node.ID, Name: node.TaskName,
 			Process: node.ProcessType, Status: node.TaskStatus, Period: node.Period, TaskID: node.TaskID, JobID: node.JobID, Stage: title}
-		switch node.ProcessType {
+		switch strings.ToUpper(node.ProcessType) {
 		case "BATCH":
 			card.Process = "批式"
 		case "STREAMING":
