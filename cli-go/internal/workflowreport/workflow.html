@@ -20,7 +20,10 @@
     {{if or .Diagram.SkippedNodes .Diagram.SkippedEdges}}
     <p class="notice" role="status">跳过 {{.Diagram.SkippedNodes}} 个归属不明确的节点、{{.Diagram.SkippedEdges}} 条端点无法匹配的连线。</p>
     {{end}}
-    {{if .Diagram.Nodes}}
+    {{if .Diagram.UnlinkedOutputs}}
+    <p class="notice" role="status">无法确认 {{.Diagram.UnlinkedOutputs}} 张模型输出卡片对应的输出节点。</p>
+    {{end}}
+    {{if or .Diagram.Nodes .Diagram.Outputs}}
     <section class="panel" aria-label="执行链路">
       <div class="toolbar">
         <h2>执行链路</h2>
@@ -37,7 +40,7 @@
     <p class="notice">暂无执行链路</p>
     {{end}}
   </main>
-  {{if .Diagram.Nodes}}
+  {{if or .Diagram.Nodes .Diagram.Outputs}}
   <script>
     const diagram = {{.Diagram}};
     {{.Script}}

@@ -16,18 +16,19 @@ func TestLatestContinuousJob(t *testing.T) {
 	const experimentID = "129defc9-4d32-42f6-9cf4-79fe96ceb767"
 	const jobID = "1796745671b2976fee-78dc-402f-aa48-0ac155b97b32"
 	for _, tc := range []struct {
-		name, records string
-		agent         bool
-		wantDetail    int32
+		name, records, outputs string
+		agent                  bool
+		wantDetail             int32
 	}{
-		{"agent graph", `[{"experimentJobId":"` + jobID + `","experimentName":"demo"}]`, true, 1},
-		{"agent no job", "[]", true, 0},
-		{"plain no job", "[]", false, 0},
-		{"invalid job", `[{"experimentJobId":""}]`, true, 0},
+		{"agent graph", `[{"experimentJobId":"` + jobID + `","experimentName":"demo"}]`, `[{"modelName":"demo-model","modelVersion":"20261210-000000","extra":{"kept":true}}]`, true, 1},
+		{"agent graph with no output", `[{"experimentJobId":"` + jobID + `","experimentName":"demo"}]`, "[]", true, 1},
+		{"agent no job", "[]", "[]", true, 0},
+		{"plain no job", "[]", "[]", false, 0},
+		{"invalid job", `[{"experimentJobId":""}]`, "[]", true, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("ML_AGENT", "")
-			var traceCalls atomic.Int32
+			var traceCalls, outputCalls atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				assertBusinessHeader(t, r)
 				switch r.URL.Path {
@@ -53,6 +54,14 @@ func TestLatestContinuousJob(t *testing.T) {
 						t.Errorf("unexpected workflow request: %s %s", r.Method, r.URL)
 					}
 					fmt.Fprint(w, `{"result":{"code":0,"data":{"nodes":[{"id":"node","unknown":"kept","period":"20261210","taskStatus":"COMPLETED"}],"edges":[{"source":"node","target":"warm","sourcePort":"bottom2","targetPort":"warm-left","edgeType":"warm","dependCycleType":"T_MINUS_N"},{"source":"node","target":"output","sourcePort":"bottom1","targetPort":"model-left","edgeType":"model","dependCycleType":"FULL_CYCLE"}],"stages":[{"id":"stage-model-training","childIds":["node"]}]}}}`)
+				case continuousOutputPath:
+					outputCalls.Add(1)
+					query := r.URL.Query()
+					if traceCalls.Load() != 1 || r.Method != http.MethodGet || len(query) != 2 ||
+						query.Get("businessId") != "business-real" || query.Get("runId") != jobID {
+						t.Errorf("unexpected output status request: %s %s", r.Method, r.URL)
+					}
+					fmt.Fprintf(w, `{"result":{"code":0,"data":%s,"total":0}}`, tc.outputs)
 				default:
 					t.Errorf("unexpected endpoint: %s", r.URL)
 					http.NotFound(w, r)
@@ -66,8 +75,8 @@ func TestLatestContinuousJob(t *testing.T) {
 				args = append(args, "--agent")
 			}
 			code, out, stderr := run(t, paths, args...)
-			if traceCalls.Load() != tc.wantDetail {
-				t.Fatalf("unexpected workflow calls: %d (%s)", traceCalls.Load(), stderr)
+			if traceCalls.Load() != tc.wantDetail || outputCalls.Load() != tc.wantDetail {
+				t.Fatalf("unexpected workflow or output calls: %d, %d (%s)", traceCalls.Load(), outputCalls.Load(), stderr)
 			}
 			if tc.name == "invalid job" {
 				if code == 0 || !strings.Contains(stderr, "experimentJobId") {
@@ -86,9 +95,14 @@ func TestLatestContinuousJob(t *testing.T) {
 			}
 			var view latestContinuousJob
 			if err := json.Unmarshal([]byte(out), &view); err != nil || view.ExperimentID != experimentID ||
-				view.Nodes == nil || view.Edges == nil || view.Stages == nil || !strings.Contains(view.Fields["dependCycleType"], "T_MINUS_N=T-N") ||
+				view.Nodes == nil || view.Edges == nil || view.Stages == nil || view.Outputs == nil || !strings.Contains(view.Fields["dependCycleType"], "T_MINUS_N=T-N") ||
 				!strings.Contains(view.Fields["edgeType"], "primary=主") || !strings.Contains(view.Fields["edgeType"], "standby=备") ||
 				!strings.Contains(view.Fields["taskStatus"], "COMPLETED=执行完成") {
+				t.Fatal(out, err)
+			}
+			var expected []json.RawMessage
+			if err := json.Unmarshal([]byte(tc.outputs), &expected); err != nil || len(view.Outputs) != len(expected) ||
+				(len(expected) > 0 && string(view.Outputs[0]["extra"]) != `{"kept":true}`) {
 				t.Fatal(out, err)
 			}
 			if tc.wantDetail == 1 && (view.ExperimentJobID != jobID || view.ExperimentName != "demo" ||

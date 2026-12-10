@@ -49,13 +49,14 @@ type latestContinuousJob struct {
 	Nodes           []platform.Record `json:"nodes"`
 	Edges           []platform.Record `json:"edges"`
 	Stages          []platform.Record `json:"stages"`
+	Outputs         []platform.Record `json:"outputs"`
 	Fields          map[string]string `json:"fields"`
 }
 
 func newContinuousJob(options Options, load loadConfig) *cobra.Command {
 	group := &cobra.Command{Use: "job", Short: "持续训练执行记录"}
 	latest := &cobra.Command{Use: "latest [EXPERIMENT_ID]", Short: "查询持续训练最新执行详情",
-		Long:        "按持续训练 ID 或完整名称查询最近一次执行，默认生成 HTML 链路报告。使用 --agent 查询结构化链路数据。名称重名时列出候选，请改用持续训练 ID。",
+		Long:        "按持续训练 ID 或完整名称查询最近一次执行及模型输出，默认生成 HTML 链路报告。使用 --agent 查询结构化链路和原始输出数据。名称重名时列出候选，请改用持续训练 ID。",
 		Example:     "  ml model-build continuous job latest EXPERIMENT_ID\n  ml model-build continuous job latest --name \"持续训练名称\" --agent",
 		Annotations: map[string]string{"platform": "wiserec"}}
 	name := latest.Flags().String("name", "", "按当前租户内的完整持续训练名称查询，与持续训练 ID 二选一")
@@ -110,11 +111,13 @@ func newContinuousJob(options Options, load loadConfig) *cobra.Command {
 			return err
 		}
 		view := latestContinuousJob{
-			ExperimentID: experimentID, Nodes: []platform.Record{}, Edges: []platform.Record{}, Stages: []platform.Record{},
+			ExperimentID: experimentID, Nodes: []platform.Record{}, Edges: []platform.Record{}, Stages: []platform.Record{}, Outputs: []platform.Record{},
 			Fields: map[string]string{
 				"dependCycleType": continuousDependencyCycles.FieldDesc("依赖周期类型"),
 				"edgeType":        continuousSwitchEdges.FieldDesc("Switch 主备连线类型"),
 				"taskStatus":      continuousNodeStatuses.FieldDesc("任务状态"),
+				"outputs":         "模型输出原始记录，包含发布状态和服务状态",
+				"outputs.publishStatus.deployInfo.result": continuousPublishStatuses.FieldDesc("发布状态"),
 			},
 		}
 		if len(items) == 0 {
@@ -154,6 +157,10 @@ func newContinuousJob(options Options, load loadConfig) *cobra.Command {
 				}
 			}
 		}
+		view.Outputs, err = queryContinuousOutputs(ctx, api, view.ExperimentJobID)
+		if err != nil {
+			return err
+		}
 		if agentMode(cmd) {
 			return agentResult(cmd, view)
 		}
@@ -192,6 +199,7 @@ func saveContinuousJobReport(cmd *cobra.Command, job latestContinuousJob, graph 
 	if err != nil {
 		return err
 	}
+	diagram.AddModelOutputs(continuousModelOutputs(job.Outputs))
 	id := strings.Map(func(r rune) rune {
 		if unicode.IsLetter(r) || unicode.IsNumber(r) || r == '-' || r == '_' {
 			return r

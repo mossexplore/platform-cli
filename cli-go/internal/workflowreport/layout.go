@@ -88,12 +88,14 @@ type Diagram struct {
 	Stages                              []stageView
 	Nodes                               []nodeView
 	Edges                               []edgeView
+	Outputs                             []outputCardView
 	SkippedNodes, SkippedEdges          int
+	UnlinkedOutputs                     int
 }
 
 func Build(experimentID, experimentName, jobID string, raw json.RawMessage, edgeLabels map[string]string, statusLabel func(string) string) (Diagram, error) {
 	diagram := Diagram{ExperimentID: experimentID, ExperimentName: experimentName, JobID: jobID,
-		Width: 360, Height: 190, Stages: []stageView{}, Nodes: []nodeView{}, Edges: []edgeView{}}
+		Width: 360, Height: 190, Stages: []stageView{}, Nodes: []nodeView{}, Edges: []edgeView{}, Outputs: []outputCardView{}}
 	var graph graphInput
 	if err := json.Unmarshal(raw, &graph); err != nil {
 		return diagram, fmt.Errorf("解析执行链路失败：%w", err)

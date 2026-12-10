@@ -32,6 +32,7 @@
     });
   }
   for (const node of diagram.Nodes) blockLabelArea(node.X, node.Y, node.Width, node.Height);
+  for (const output of diagram.Outputs) blockLabelArea(output.X, output.Y, output.Width, output.Height);
 
   function nearestFreePosition(origin, min, max, blocked) {
     let start = min;
@@ -88,6 +89,12 @@
     const box = heading.getBBox();
     blockLabelArea(box.x, box.y, box.width, box.height);
   }
+  if (diagram.Outputs.length) {
+    const first = diagram.Outputs[0];
+    const heading = add(svg, "text", {x: first.X, y: first.Y - 16, class: "stage-heading"}, "模型输出");
+    const box = heading.getBBox();
+    blockLabelArea(box.x, box.y, box.width, box.height);
+  }
   const edges = diagram.Edges.map(edge => {
     const group = add(svg, "g", {class: edge.Kind ? "edge " + edge.Kind : "edge"});
     add(group, "path", {d: edge.Path, class: "edge-line"});
@@ -136,6 +143,19 @@
         select(node);
       }
     });
+  }
+  for (const output of diagram.Outputs) {
+    const group = add(svg, "g", {class: "model-output-card", role: "group", "aria-label": "模型输出"});
+    rect(group, output, "model-output-box");
+    let y = output.Y + 22;
+    for (const row of output.Rows) {
+      add(group, "text", {x: output.X + 14, y, class: "model-output-field"}, row.Label);
+      for (const line of row.Lines) {
+        const value = add(group, "text", {x: output.X + 104, y, class: "model-output-value " + row.Color}, line);
+        fitText(value, output.Width - 118);
+        y += 18;
+      }
+    }
   }
 
   let selected;
