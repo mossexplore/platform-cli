@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -96,6 +97,111 @@ func TestLatestContinuousJob(t *testing.T) {
 				view.Edges[0].Text("targetPort") != "warm-left" || view.Edges[1].Text("targetPort") != "model-left" ||
 				view.Edges[1].Text("edgeType") != "model" || len(view.Stages) != 1) {
 				t.Fatal(out)
+			}
+		})
+	}
+}
+
+func TestLatestContinuousJobByName(t *testing.T) {
+	const name = "Train & demo"
+	const firstID = "129defc9-4d32-42f6-9cf4-79fe96ceb767"
+	const secondID = "30e89169-6102-4c91-965b-eae5d6a3f185"
+	fuzzy := `{"experimentId":"fuzzy","experimentName":"train & demo"}`
+	noID := `{"experimentName":"Train & demo"}`
+	first := `{"experimentId":"` + firstID + `","experimentName":"Train & demo","experimentType":"batch","trafficType":"MAIN","cronIntervalStartFlag":true}`
+	second := `{"experimentId":"` + secondID + `","experimentName":"Train & demo","experimentType":"streaming","trafficType":"EXPERIMENT","cronIntervalStartFlag":false}`
+	filledPage := `[` + first + strings.Repeat(","+fuzzy, continuousTrainingMaxPageSize-1) + `]`
+	for _, tc := range []struct {
+		title            string
+		pages            []string
+		total, code      int
+		agent            bool
+		wantJob          int32
+		wantOut, wantErr string
+	}{
+		{"unique on second page", []string{`[` + strings.TrimSuffix(strings.Repeat(fuzzy+",", continuousTrainingMaxPageSize), ",") + `]`, `[` + first + `]`}, 0, 0, true, 1, firstID, ""},
+		{"empty", []string{`[]`}, 0, 1, false, 0, "", "未找到持续训练信息"},
+		{"different case and missing ID", []string{`[` + fuzzy + "," + noID + `]`}, 2, 1, false, 0, "", "未找到持续训练信息"},
+		{"multiple in table", []string{filledPage, `[` + first + "," + second + `]`}, 102, 1, false, 0, "链路关系", "找到多个同名的持续训练，请指定持续训练 ID"},
+		{"multiple in JSON", []string{`[` + first + "," + second + `]`}, 2, 1, true, 0, `"returnedCount":2`, "找到多个同名的持续训练，请指定持续训练 ID"},
+		{"duplicate page", []string{filledPage, filledPage}, 0, 1, true, 0, "", "分页结果不完整或重复"},
+	} {
+		t.Run(tc.title, func(t *testing.T) {
+			t.Setenv("ML_AGENT", "")
+			var listCalls, jobCalls, accessCalls atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				assertBusinessHeader(t, r)
+				switch r.URL.Path {
+				case "/cli-permission/api/v1/access/check":
+					if accessCalls.Add(1) == 1 {
+						assertAccess(t, w, r, "ml model-build continuous job latest")
+					} else {
+						assertAccess(t, w, r, "ml model-build continuous list")
+					}
+				case continuousTrainingListPath:
+					page := int(listCalls.Add(1))
+					q := r.URL.Query()
+					if page > len(tc.pages) || r.Method != http.MethodGet || q.Get("businessId") != "business-real" ||
+						q.Get("experimentNameRef") != name || q.Get("pageIndex") != strconv.Itoa(page) ||
+						q.Get("pageSize") != strconv.Itoa(continuousTrainingMaxPageSize) || accessCalls.Load() != 2 {
+						t.Errorf("unexpected continuous list request: %s %s", r.Method, r.URL)
+						http.NotFound(w, r)
+						return
+					}
+					fmt.Fprintf(w, `{"result":{"code":0,"data":%s,"total":%d}}`, tc.pages[page-1], tc.total)
+				case "/ai/backend/pipeline/job/list":
+					jobCalls.Add(1)
+					body := readRequest(t, r)
+					data, _ := body["data"].(map[string]any)
+					if data["experimentId"] != firstID {
+						t.Errorf("incorrect experiment ID: %v", data)
+					}
+					fmt.Fprint(w, `{"result":{"code":0,"data":[]}}`)
+				default:
+					t.Errorf("unexpected endpoint: %s", r.URL)
+					http.NotFound(w, r)
+				}
+			}))
+			defer server.Close()
+			paths := fixtureConfig(t, t.TempDir(), server.URL, server.URL, false, "wiserec", "")
+			saveState(t, paths, server.URL)
+			args := []string{"model-build", "continuous", "job", "latest", "--name", name}
+			if tc.agent {
+				args = append(args, "--agent")
+			}
+			code, out, stderr := run(t, paths, args...)
+			if code != tc.code || !strings.Contains(out, tc.wantOut) || !strings.Contains(stderr, tc.wantErr) ||
+				(tc.wantOut == "" && out != "") || listCalls.Load() != int32(len(tc.pages)) || jobCalls.Load() != tc.wantJob {
+				t.Fatalf("code %d, stdout %q, stderr %q, list calls %d, job calls %d", code, out, stderr, listCalls.Load(), jobCalls.Load())
+			}
+			if strings.Contains(tc.title, "multiple") {
+				for _, value := range []string{firstID, secondID, "批式", "流式"} {
+					if !strings.Contains(out, value) {
+						t.Fatalf("candidate output missing %q: %s", value, out)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestLatestContinuousJobSelectorArguments(t *testing.T) {
+	for _, tc := range []struct {
+		title, wantError string
+		args             []string
+	}{
+		{"missing selector", "必须且只能提供一个", nil},
+		{"both selectors", "必须且只能提供一个", []string{"id", "--name", "demo"}},
+		{"blank name", "--name 不能为空", []string{"--name", " "}},
+	} {
+		t.Run(tc.title, func(t *testing.T) {
+			cmd := newContinuousJob(Options{}, nil).Commands()[0]
+			if err := cmd.ParseFlags(tc.args); err != nil {
+				t.Fatal(err)
+			}
+			err := cmd.Args(cmd, cmd.Flags().Args())
+			if err == nil || !strings.Contains(err.Error(), tc.wantError) {
+				t.Fatalf("unexpected argument validation: %v", err)
 			}
 		})
 	}

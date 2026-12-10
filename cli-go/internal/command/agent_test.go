@@ -138,6 +138,8 @@ func TestAgentRegisteredInvocations(t *testing.T) {
 					args = append(args, "tenant")
 				case "ml auth ping tick":
 					args = append(args, "--capabilities")
+				case "ml model-build continuous job latest":
+					args = append(args, "--name", "fixture")
 				}
 				var result, diagnostic bytes.Buffer
 				code = Run(context.Background(), Options{Args: args, Version: "test", Stdout: &result, Stderr: &diagnostic, KBSettings: paths.KBSettings, Paths: func() (localstate.Paths, error) { return localstate.Paths{}, errors.New("fixture unavailable") }})

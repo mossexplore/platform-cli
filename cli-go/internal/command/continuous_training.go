@@ -1,9 +1,11 @@
 package command
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -70,11 +72,10 @@ func newContinuousTrainingList(options Options, load loadConfig) *cobra.Command 
 			}
 			apiType = filter.APICode
 		}
-		query := url.Values{
-			"businessId": {api.BusinessID()}, "pageIndex": {strconv.Itoa(*page)}, "pageSize": {strconv.Itoa(*pageSize)},
-			"experimentNameRef": {*name}, "experimentType": {apiType}, "creator": {*creator}, "updater": {*updater},
-			"projectId": {""}, "aimodule": {""},
-		}
+		query := continuousTrainingQuery(api.BusinessID(), *name, *page, *pageSize)
+		query.Set("experimentType", apiType)
+		query.Set("creator", *creator)
+		query.Set("updater", *updater)
 		raw, err := api.JSON(cmd.Context(), http.MethodGet, continuousTrainingListPath, query, nil)
 		if err != nil {
 			return err
@@ -90,12 +91,7 @@ func newContinuousTrainingList(options Options, load loadConfig) *cobra.Command 
 		total := continuousTrainingTotal(result["total"], *page, *pageSize, len(items))
 		out := cmd.OutOrStdout()
 		if agentMode(cmd) {
-			rows := agentRows(items, continuousTrainingColumns)
-			fields := agentFields(continuousTrainingColumns, nil)
-			continuousTrainingTypes.describeField(fields, rows, "experimentType")
-			continuousTrainingTrafficTypes.describeField(fields, rows, "trafficType")
-			continuousTrainingSchedule.describeField(fields, rows, "cronIntervalStartFlag")
-			return agentResult(cmd, output.AgentList(rows, fields, "paged", *page, *pageSize, total))
+			return agentResult(cmd, continuousTrainingAgentList(items, "paged", *page, *pageSize, total))
 		}
 		if format == "json" {
 			return output.JSON(out, raw)
@@ -104,13 +100,7 @@ func newContinuousTrainingList(options Options, load loadConfig) *cobra.Command 
 			_, err := fmt.Fprintln(out, "暂无持续训练记录")
 			return err
 		}
-		headers, rows := recordTableRows(continuousTrainingColumns, items, continuousTrainingValue)
-		if err := output.ColoredTable(out, headers, rows, func(row, column int) string {
-			if continuousTrainingColumns[column].key == "cronIntervalStartFlag" {
-				return continuousTrainingSchedule.Color(continuousScheduleCode(items[row]))
-			}
-			return ""
-		}); err != nil {
+		if err := renderContinuousTrainingTable(out, items); err != nil {
 			return err
 		}
 		if total != nil {
@@ -121,6 +111,77 @@ func newContinuousTrainingList(options Options, load loadConfig) *cobra.Command 
 		return err
 	})
 	return cmd
+}
+
+func continuousTrainingQuery(businessID, name string, page, size int) url.Values {
+	return url.Values{
+		"businessId": {businessID}, "pageIndex": {strconv.Itoa(page)}, "pageSize": {strconv.Itoa(size)},
+		"experimentNameRef": {name}, "experimentType": {""}, "creator": {""}, "updater": {""},
+		"projectId": {""}, "aimodule": {""},
+	}
+}
+
+func findContinuousTrainingByName(ctx context.Context, api *platform.API, name string) ([]platform.Record, error) {
+	if err := api.RequireRelatedCommand(ctx, "model-build continuous list"); err != nil {
+		return nil, err
+	}
+	const size = continuousTrainingMaxPageSize
+	query := continuousTrainingQuery(api.BusinessID(), name, 1, size)
+	var matches []platform.Record
+	seenIDs := make(map[string]bool)
+	seenPages := make(map[string]bool)
+	var returned int
+	for page := 1; ; page++ {
+		query.Set("pageIndex", strconv.Itoa(page))
+		raw, err := api.JSON(ctx, http.MethodGet, continuousTrainingListPath, query, nil)
+		if err != nil {
+			return nil, err
+		}
+		result, err := platform.Result(raw, "查询持续训练列表", false)
+		if err != nil {
+			return nil, err
+		}
+		rows, err := responseRecords(result, "data")
+		if err != nil {
+			return nil, err
+		}
+		total := continuousTrainingTotal(result["total"], page, size, len(rows))
+		pageData := string(result["data"])
+		if seenPages[pageData] || (len(rows) == 0 && total != nil && returned < *total) {
+			return nil, errors.New("持续训练列表分页结果不完整或重复，无法确认唯一的持续训练")
+		}
+		seenPages[pageData] = true
+		for _, row := range rows {
+			id := strings.TrimSpace(row.Text("experimentId"))
+			if row.Text("experimentName") == name && id != "" && !seenIDs[id] {
+				seenIDs[id] = true
+				matches = append(matches, row)
+			}
+		}
+		returned += len(rows)
+		if (total != nil && returned >= *total) || (total == nil && len(rows) < size) {
+			return matches, nil
+		}
+	}
+}
+
+func continuousTrainingAgentList(items []platform.Record, mode string, page, size int, total *int) map[string]any {
+	rows := agentRows(items, continuousTrainingColumns)
+	fields := agentFields(continuousTrainingColumns, nil)
+	continuousTrainingTypes.describeField(fields, rows, "experimentType")
+	continuousTrainingTrafficTypes.describeField(fields, rows, "trafficType")
+	continuousTrainingSchedule.describeField(fields, rows, "cronIntervalStartFlag")
+	return output.AgentList(rows, fields, mode, page, size, total)
+}
+
+func renderContinuousTrainingTable(out io.Writer, items []platform.Record) error {
+	headers, rows := recordTableRows(continuousTrainingColumns, items, continuousTrainingValue)
+	return output.ColoredTable(out, headers, rows, func(row, column int) string {
+		if continuousTrainingColumns[column].key == "cronIntervalStartFlag" {
+			return continuousTrainingSchedule.Color(continuousScheduleCode(items[row]))
+		}
+		return ""
+	})
 }
 
 func continuousTrainingTotal(raw json.RawMessage, page, pageSize, returned int) *int {

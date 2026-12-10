@@ -15,6 +15,7 @@ import (
 
 	"github.com/mossexplore/platform-cli/cli-go/internal/localstate"
 	"github.com/mossexplore/platform-cli/cli-go/internal/metricsreport"
+	"github.com/mossexplore/platform-cli/cli-go/internal/output"
 	"github.com/mossexplore/platform-cli/cli-go/internal/platform"
 	"github.com/mossexplore/platform-cli/cli-go/internal/workflowreport"
 	"github.com/spf13/cobra"
@@ -53,12 +54,43 @@ type latestContinuousJob struct {
 
 func newContinuousJob(options Options, load loadConfig) *cobra.Command {
 	group := &cobra.Command{Use: "job", Short: "持续训练执行记录"}
-	latest := &cobra.Command{Use: "latest EXPERIMENT_ID", Short: "查询持续训练最新执行详情",
-		Long: "按开始周期倒序查询最近一次执行并生成 HTML 链路报告。使用 --agent 查询结构化链路数据。",
-		Args: positional(1), Annotations: map[string]string{"platform": "wiserec"}}
+	latest := &cobra.Command{Use: "latest [EXPERIMENT_ID]", Short: "查询持续训练最新执行详情",
+		Long:        "按持续训练 ID 或完整名称查询最近一次执行，默认生成 HTML 链路报告。使用 --agent 查询结构化链路数据。名称重名时列出候选，请改用持续训练 ID。",
+		Example:     "  ml model-build continuous job latest EXPERIMENT_ID\n  ml model-build continuous job latest --name \"持续训练名称\" --agent",
+		Annotations: map[string]string{"platform": "wiserec"}}
+	name := latest.Flags().String("name", "", "按当前租户内的完整持续训练名称查询，与持续训练 ID 二选一")
+	latest.Args = func(cmd *cobra.Command, args []string) error {
+		if !cmd.Flags().Changed("name") && len(args) == 1 {
+			return positional(1)(cmd, args)
+		}
+		if !cmd.Flags().Changed("name") || len(args) != 0 {
+			return usageError{errors.New("请指定持续训练 ID 或 --name，二者必须且只能提供一个")}
+		}
+		*name = strings.TrimSpace(*name)
+		if *name == "" {
+			return usageError{errors.New("--name 不能为空")}
+		}
+		return nil
+	}
 	latest.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, _ string) error {
 		ctx := cmd.Context()
-		experimentID := args[0]
+		var experimentID string
+		if len(args) == 1 {
+			experimentID = args[0]
+		} else {
+			candidates, err := findContinuousTrainingByName(ctx, api, *name)
+			if err != nil {
+				return err
+			}
+			switch len(candidates) {
+			case 0:
+				return errors.New("未找到持续训练信息")
+			case 1:
+				experimentID = strings.TrimSpace(candidates[0].Text("experimentId"))
+			default:
+				return reportContinuousTrainingCandidates(cmd, candidates)
+			}
+		}
 		payload, err := api.JSON(ctx, http.MethodPost, "/ai/backend/pipeline/job/list", nil, map[string]any{
 			"meta": map[string]string{"uuid": localstate.NewID()}, "version": "1.0",
 			"data": map[string]any{
@@ -129,6 +161,23 @@ func newContinuousJob(options Options, load loadConfig) *cobra.Command {
 	})
 	group.AddCommand(latest)
 	return group
+}
+
+func reportContinuousTrainingCandidates(cmd *cobra.Command, candidates []platform.Record) error {
+	if err := output.WriteErrorLine(cmd.ErrOrStderr(), "找到多个同名的持续训练，请指定持续训练 ID"); err != nil {
+		return err
+	}
+	var err error
+	if agentMode(cmd) {
+		total := len(candidates)
+		err = agentResult(cmd, continuousTrainingAgentList(candidates, "unpaged", 0, 0, &total))
+	} else {
+		err = renderContinuousTrainingTable(cmd.OutOrStdout(), candidates)
+	}
+	if err != nil {
+		return err
+	}
+	return silentExit(1)
 }
 
 func saveContinuousJobReport(cmd *cobra.Command, job latestContinuousJob, graph json.RawMessage) error {
