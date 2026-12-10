@@ -70,10 +70,20 @@ func newContinuousJob(options Options, load loadConfig) *cobra.Command {
 	group := &cobra.Command{Use: "job", Short: "持续训练执行记录"}
 	latest := &cobra.Command{Use: "latest [EXPERIMENT_ID]", Short: "查询持续训练最新执行详情",
 		Long:        "按持续训练 ID 或完整名称查询最近一次执行及模型输出，默认生成 HTML 链路报告。使用 --agent 查询结构化链路和原始输出数据。名称重名时列出候选，请改用持续训练 ID。",
-		Example:     "  ml model-build continuous job latest EXPERIMENT_ID\n  ml model-build continuous job latest --name \"持续训练名称\" --agent",
+		Example:     "  ml model-build continuous job latest EXPERIMENT_ID\n  ml model-build continuous job latest EXPERIMENT_ID --output-dir \"./执行报告\"\n  ml model-build continuous job latest --name \"持续训练名称\" --agent",
 		Annotations: map[string]string{"platform": "wiserec"}}
 	name := latest.Flags().String("name", "", "按当前租户内的完整持续训练名称查询，与持续训练 ID 二选一")
+	outputDir := latest.Flags().String("output-dir", "", "HTML 报告保存目录，未指定时用默认目录。仅用于 HTML 输出")
+	_ = latest.MarkFlagDirname("output-dir")
 	latest.Args = func(cmd *cobra.Command, args []string) error {
+		if cmd.Flags().Changed("output-dir") {
+			if strings.TrimSpace(*outputDir) == "" {
+				return usageError{errors.New("--output-dir 不能为空")}
+			}
+			if agentRequested(cmd) {
+				return usageError{errors.New("--output-dir 仅用于生成 HTML，不能与 --agent 同时使用")}
+			}
+		}
 		if !cmd.Flags().Changed("name") && len(args) == 1 {
 			return positional(1)(cmd, args)
 		}
@@ -177,7 +187,7 @@ func newContinuousJob(options Options, load loadConfig) *cobra.Command {
 		if agentMode(cmd) {
 			return agentResult(cmd, view)
 		}
-		return saveContinuousJobReport(cmd, view, result["data"])
+		return saveContinuousJobReport(cmd, view, result["data"], *outputDir)
 	})
 	group.AddCommand(latest)
 	return group
@@ -200,7 +210,7 @@ func reportContinuousTrainingCandidates(cmd *cobra.Command, candidates []platfor
 	return silentExit(1)
 }
 
-func saveContinuousJobReport(cmd *cobra.Command, job latestContinuousJob, graph json.RawMessage) error {
+func saveContinuousJobReport(cmd *cobra.Command, job latestContinuousJob, graph json.RawMessage, outputDir string) error {
 	labels := make(map[string]string, len(continuousDependencyCycles)+len(continuousSwitchEdges))
 	for _, cycle := range continuousDependencyCycles {
 		labels[cycle.Code] = cycle.Label
@@ -225,13 +235,20 @@ func saveContinuousJobReport(cmd *cobra.Command, job latestContinuousJob, graph 
 	runes := []rune(id)
 	id = string(runes[:min(len(runes), 64)])
 	filename := "continuous_job_" + id + "_" + time.Now().In(beijing).Format("20060102-150405")
-	path, err := metricsreport.SaveStandaloneHTML(cmd.Context(), continuousJobReportDirectory, filename, func(out io.Writer) error {
+	render := func(out io.Writer) error {
 		return workflowreport.Render(out, diagram)
-	})
+	}
+	save := metricsreport.SaveStandaloneHTMLInDirectory
+	directory := outputDir
+	if directory == "" {
+		directory = continuousJobReportDirectory
+		save = metricsreport.SaveStandaloneHTML
+	}
+	path, err := save(cmd.Context(), directory, filename, render)
 	if err != nil {
 		return err
 	}
-	if !strings.EqualFold(filepath.Dir(path), continuousJobReportDirectory) {
+	if outputDir == "" && !strings.EqualFold(filepath.Dir(path), continuousJobReportDirectory) {
 		fmt.Fprintln(cmd.ErrOrStderr(), "[提示] 默认报告目录不可用，已改存到当前目录")
 	}
 	if _, err := fmt.Fprintln(cmd.OutOrStdout(), "已生成持续训练执行链路："+path); err != nil {

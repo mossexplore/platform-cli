@@ -11,10 +11,7 @@ import (
 
 // SaveStandaloneHTML saves a report without managing other files in its directory.
 func SaveStandaloneHTML(ctx context.Context, preferred, base string, render func(io.Writer) error) (string, error) {
-	if base == "" || base == "." || base == ".." || filepath.Base(base) != base {
-		return "", errors.New("HTML 报告文件名无效")
-	}
-	if err := ctx.Err(); err != nil {
+	if err := validateStandaloneHTML(ctx, base); err != nil {
 		return "", err
 	}
 	closeDir, err := pinStandaloneDirectory(preferred)
@@ -35,6 +32,32 @@ func SaveStandaloneHTML(ctx context.Context, preferred, base string, render func
 		return "", fmt.Errorf("无法保存 HTML 报告：%w", errors.Join(err, fallbackErr))
 	}
 	return path, nil
+}
+
+// SaveStandaloneHTMLInDirectory saves a report into the requested directory only.
+func SaveStandaloneHTMLInDirectory(ctx context.Context, directory, base string, render func(io.Writer) error) (string, error) {
+	if err := validateStandaloneHTML(ctx, base); err != nil {
+		return "", err
+	}
+	dir, err := filepath.Abs(directory)
+	if err != nil {
+		return "", fmt.Errorf("无法定位 HTML 报告目录 %q：%w", directory, err)
+	}
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return "", fmt.Errorf("无法创建 HTML 报告目录 %q：%w", dir, err)
+	}
+	path, err := writeStandaloneHTML(ctx, dir, base, render)
+	if err != nil {
+		return "", fmt.Errorf("无法将 HTML 报告保存到 %q：%w", dir, err)
+	}
+	return path, nil
+}
+
+func validateStandaloneHTML(ctx context.Context, base string) error {
+	if base == "" || base == "." || base == ".." || filepath.Base(base) != base {
+		return errors.New("HTML 报告文件名无效")
+	}
+	return ctx.Err()
 }
 
 func writeStandaloneHTML(ctx context.Context, dir, base string, render func(io.Writer) error) (string, error) {

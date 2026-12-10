@@ -642,7 +642,7 @@ ml mtp swanboard experiment inspect EXPERIMENT_ID -o json
 ml model-build experiment list [--all-business] [OPTIONS]
 ml model-build experiment clone PROJECT_ID --name NAME [OPTIONS]
 ml model-build continuous list [OPTIONS]
-ml model-build continuous job latest (EXPERIMENT_ID | --name NAME) [--agent]
+ml model-build continuous job latest (EXPERIMENT_ID | --name NAME) [--output-dir DIR] [--agent]
 ```
 
 ### 10.2 参数与选项
@@ -652,7 +652,7 @@ ml model-build continuous job latest (EXPERIMENT_ID | --name NAME) [--agent]
 | `model-build experiment list` | `--page`、`--page-size`、`--name` / `--project-name`、`--description`、`--create-user`、`--update-user`、`--team-id` |
 | `model-build experiment clone` | 必填 `--name`；可选 `--dry-run` 预览、`--yes` / `-y` 跳过确认 |
 | `model-build continuous list` | 可用 `--name`、`--type batch\|streaming`、`--creator`、`--updater` 筛选。`--page` 默认 1，`--page-size` 默认 10，可设为 1 至 100 |
-| `model-build continuous job latest` | `EXPERIMENT_ID` 与 `--name NAME` 二选一。默认生成 HTML，`--agent` 输出结构化链路和模型输出，重名时返回候选 |
+| `model-build continuous job latest` | `EXPERIMENT_ID` 与 `--name NAME` 二选一。默认生成 HTML。用 `--output-dir DIR` 指定报告目录，或用 `--agent` 查询结构化链路和模型输出。两项不能同时使用。重名时返回候选 |
 | 列表与克隆命令 | `--output` / `-o` 选择表格或 JSON。`--agent` 输出紧凑 JSON，与 `-o` 二选一 |
 
 Go CLI 的离线实验列表支持 `--all-business` / `-A`，默认查询当前业务。跨租户查询需先登录、选定业务，并具有超级管理员或超级管理员只读权限。
@@ -667,7 +667,7 @@ Go CLI 的离线实验列表支持 `--all-business` / `-A`，默认查询当前�
 
 `ml model-build continuous list` 查询当前业务的持续训练。先登录并选择业务。表格用北京时间展示创建和更新时间，支持颜色的终端以绿色显示调度启动、黄色显示调度停止。流量类型显示为「实验流量」或「主流量」，空值显示 `-`。`--agent` 提供字段映射，保留类型代码和接口返回的布尔值。接口总数与当页记录矛盾时，表格只显示当页条数，Agent 输出省略 `total`。`-o json` 返回完整接口响应。
 
-`ml model-build continuous job latest` 查询当前业务中按开始周期排序的最近一次执行。用 `--name` 时需有持续训练列表查询权限，按完整名称精确匹配。没有匹配时提示「未找到持续训练信息」。多个同名记录会按持续训练列表格式输出候选，此时请改用 ID。默认将交互式链路报告保存至 `D:\tmp\cli_continuous_jobs`，默认目录不可用时保存到当前目录。命令打印文件路径并用默认浏览器打开。流程图按固定顺序显示有节点的模块，模块按节点列数取宽，同列数的模块等宽，打开时按窗口宽度显示整排模块，节点内的任务名称完整显示，每行最多 40 个字符。普通节点底部显示最新周期和中文任务状态。执行中为蓝色，等待和排队中为黄色，执行完成为绿色，失败和超时为红色。曲线箭头标注依赖周期类型，标签横排显示，并自动避开节点，节点边上的连接点隐藏。指向输出节点的模型连线用紫色显示，连接节点左侧或右侧。Switch 节点用蓝色虚线框显示，主备连线分别标注「主」和「备」。报告打开时默认选中最左侧模块中最上方的节点，并在画布下方显示详情。可缩放、拖动画布并点击其他节点切换详情。有模型输出时，右侧卡片展示模型名称、版本、MEP 模型名、发布状态、服务名称和服务状态，过长的值会自动换行。虚线箭头从输出节点指向对应卡片。点击右侧卡片可在画布下方查看完整信息，点击「输出」节点可查看它关联的所有卡片详情。没有模型输出时仍展示执行链路，无法确认归属的卡片会显示提示。没有执行记录时提示暂无记录。`--agent` 输出执行标识、节点、边、模块和 `outputs` 原始输出记录。
+`ml model-build continuous job latest` 查询当前业务中按开始周期排序的最近一次执行。用 `--name` 时需有持续训练列表查询权限，按完整名称精确匹配。没有匹配时提示「未找到持续训练信息」。多个同名记录会按持续训练列表格式输出候选，此时请改用 ID。默认将交互式链路报告保存至 `D:\tmp\cli_continuous_jobs`，默认目录不可用时保存到当前目录。用 `--output-dir` 可指定绝对或相对目录，缺失的目录会自动创建，指定目录不可用时会报错。命令打印文件路径并用默认浏览器打开。流程图按固定顺序显示有节点的模块，模块按节点列数取宽，同列数的模块等宽，打开时按窗口宽度显示整排模块，节点内的任务名称完整显示，每行最多 40 个字符。普通节点底部显示最新周期和中文任务状态。执行中为蓝色，等待和排队中为黄色，执行完成为绿色，失败和超时为红色。曲线箭头标注依赖周期类型，标签横排显示，并自动避开节点，节点边上的连接点隐藏。指向输出节点的模型连线用紫色显示，连接节点左侧或右侧。Switch 节点用蓝色虚线框显示，主备连线分别标注「主」和「备」。报告打开时默认选中最左侧模块中最上方的节点，并在画布下方显示详情。可缩放、拖动画布并点击其他节点切换详情。有模型输出时，右侧卡片展示模型名称、版本、MEP 模型名、发布状态、服务名称和服务状态，过长的值会自动换行。虚线箭头从输出节点指向对应卡片。点击右侧卡片可在画布下方查看完整信息，点击「输出」节点可查看它关联的所有卡片详情。没有模型输出时仍展示执行链路，无法确认归属的卡片会显示提示。没有执行记录时提示暂无记录。`--agent` 输出执行标识、节点、边、模块和 `outputs` 原始输出记录。
 
 ### 10.4 示例
 
@@ -683,6 +683,7 @@ ml model-build continuous list --name NAME --type batch --creator USER --agent
 ml model-build continuous job latest EXPERIMENT_ID
 ml model-build continuous job latest EXPERIMENT_ID --agent
 ml model-build continuous job latest --name "持续训练名称"
+ml model-build continuous job latest EXPERIMENT_ID --output-dir "./执行报告"
 ```
 
 ## 11. 训练任务

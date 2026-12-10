@@ -201,6 +201,7 @@ func TestLatestContinuousJobByName(t *testing.T) {
 }
 
 func TestLatestContinuousJobSelectorArguments(t *testing.T) {
+	t.Setenv("ML_AGENT", "")
 	for _, tc := range []struct {
 		title, wantError string
 		args             []string
@@ -208,6 +209,7 @@ func TestLatestContinuousJobSelectorArguments(t *testing.T) {
 		{"missing selector", "必须且只能提供一个", nil},
 		{"both selectors", "必须且只能提供一个", []string{"id", "--name", "demo"}},
 		{"blank name", "--name 不能为空", []string{"--name", " "}},
+		{"blank directory", "--output-dir 不能为空", []string{"id", "--output-dir", " "}},
 	} {
 		t.Run(tc.title, func(t *testing.T) {
 			cmd := newContinuousJob(Options{}, nil).Commands()[0]
@@ -219,5 +221,14 @@ func TestLatestContinuousJobSelectorArguments(t *testing.T) {
 				t.Fatalf("unexpected argument validation: %v", err)
 			}
 		})
+	}
+}
+
+func TestLatestContinuousJobOutputDirWithAgent(t *testing.T) {
+	t.Setenv("ML_AGENT", "")
+	paths := fixtureConfig(t, t.TempDir(), "https://platform.example.test", "", false, "wiserec", "")
+	code, out, stderr := run(t, paths, "model-build", "continuous", "job", "latest", "id", "--output-dir", "reports", "--agent")
+	if code != 2 || out != "" || !strings.Contains(stderr, "--output-dir 仅用于生成 HTML，不能与 --agent 同时使用") {
+		t.Fatalf("unexpected agent option validation: %d, %q, %q", code, out, stderr)
 	}
 }
