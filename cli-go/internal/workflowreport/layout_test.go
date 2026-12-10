@@ -19,7 +19,7 @@ func TestWorkflowLayoutAndHTML(t *testing.T) {
 		"nodes":[
 			{"id":"warm","taskType":"common","category":"warm","taskName":"Warm","parentGroupId":"stage-model-training","x":1010,"y":220},
 			{"id":"train","taskName":"训练</script><script>unsafe()</script>","processType":"Batch","parentGroupId":"stage-model-training","x":810,"y":84},
-			{"id":"sample","taskName":"样本","processType":"streaming","period":"20261210","taskStatus":"RUNNING","x":16,"y":20},
+			{"id":"sample","taskName":"样本","processType":"StReAm","period":"20261210","taskStatus":"RUNNING","x":16,"y":20},
 			{"id":"model","taskType":"common","category":"model","taskName":"Model","parentGroupId":"training","x":810,"y":205},
 			{"id":"unassigned","taskName":"not shown","parentGroupId":"unknown"}
 		],

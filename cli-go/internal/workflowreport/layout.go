@@ -246,7 +246,7 @@ func measureStage(title string, stage graphStage, raw []graphNode) (stageView, [
 		switch strings.ToUpper(node.ProcessType) {
 		case "BATCH":
 			card.Process = "批式"
-		case "STREAMING":
+		case "STREAM", "STREAMING":
 			card.Process = "流式"
 		}
 		if node.TaskType == "common" {
