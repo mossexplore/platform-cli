@@ -43,8 +43,8 @@ func TestWorkflowLayoutAndHTML(t *testing.T) {
 		report.Stages[0].X >= report.Stages[1].X || report.Stages[1].Y-report.Stages[0].Y != 35 {
 		t.Fatal(report.Stages)
 	}
-	for _, stage := range report.Stages {
-		if stage.Width != 640 || stage.Height != 420 {
+	for index, stage := range report.Stages {
+		if stage.Width != []float64{328, 648}[index] || stage.Height != 420 {
 			t.Fatalf("unexpected stage size: %+v", stage)
 		}
 	}
@@ -107,27 +107,45 @@ func TestWorkflowLayoutAndHTML(t *testing.T) {
 
 func TestSixStagesUseCompactNodeBounds(t *testing.T) {
 	var graph graphInput
+	wantWidths := []float64{328, 328, 648, 328, 648, 328}
 	for i, spec := range stageOrder {
 		x, y := float64(i*680+100), 100.0
 		graph.Stages = append(graph.Stages, graphStage{ID: spec.id, X: x - 100, Width: 640, Height: 320})
 		graph.Nodes = append(graph.Nodes, graphNode{ID: spec.id, ParentGroupID: spec.id, X: &x, Y: &y})
+		if wantWidths[i] == 648 {
+			farX := x + 420
+			graph.Nodes = append(graph.Nodes, graphNode{ID: spec.id + "-right", ParentGroupID: spec.id, X: &farX, Y: &y})
+			graph.Edges = append(graph.Edges, graphEdge{Source: spec.id, Target: spec.id + "-right",
+				SourcePort: "right", TargetPort: "left", DependCycleType: "NORMAL"})
+		} else {
+			nearX, lowerY := x+12, y+100
+			graph.Nodes = append(graph.Nodes, graphNode{ID: spec.id + "-lower", ParentGroupID: spec.id, X: &nearX, Y: &lowerY})
+		}
 	}
 	raw, err := json.Marshal(graph)
 	if err != nil {
 		t.Fatal(err)
 	}
-	report, err := Build("experiment", "", "job", raw, nil, nil)
+	report, err := Build("experiment", "", "job", raw, map[string]string{"NORMAL": "普通依赖"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(report.Stages) != 6 || report.Width != 2176 {
+	if len(report.Stages) != 6 || report.Width != 2816 {
 		t.Fatalf("expected six compact modules, got %d modules in %g units", len(report.Stages), report.Width)
 	}
 	for i, stage := range report.Stages {
-		node := report.Nodes[i]
-		if stage.Title != stageOrder[i].title || stage.Width != 328 ||
-			node.X != stage.X+stageSideInset || node.X+node.Width != stage.X+stage.Width-stageSideInset {
-			t.Fatalf("module %d and its node do not fit: %+v, %+v", i, stage, node)
+		first, second := report.Nodes[2*i], report.Nodes[2*i+1]
+		if stage.Title != stageOrder[i].title || stage.Width != wantWidths[i] ||
+			first.X != stage.X+stageSideInset || second.X+second.Width != stage.X+stage.Width-stageSideInset {
+			t.Fatalf("module %d and its nodes do not fit: %+v, %+v, %+v", i, stage, first, second)
+		}
+		if wantWidths[i] == 648 && (second.X-first.X != cardWidth+cardColumnGap || second.Y != first.Y) {
+			t.Fatalf("module %d should contain two adjacent columns: %+v, %+v", i, first, second)
+		}
+	}
+	for _, edge := range report.Edges {
+		if edge.LabelAt.Y != report.Stages[0].Y+stageTitle {
+			t.Fatalf("the label should sit above the narrow column gap: %+v", edge)
 		}
 	}
 }
@@ -149,7 +167,7 @@ func TestWorkflowShowsFullTaskName(t *testing.T) {
 		t.Fatal(err)
 	}
 	long, following := report.Nodes[0], report.Nodes[1]
-	if len(long.NameLines) <= 3 || strings.Join(long.NameLines, "") != name || len(long.NameLines[0]) != 40 {
+	if len(long.NameLines) <= 3 || strings.Join(long.NameLines, "") != name || len(long.NameLines[0]) != nameLineWidth {
 		t.Fatalf("task name was not fully wrapped: %q", long.NameLines)
 	}
 	for _, line := range long.NameLines {

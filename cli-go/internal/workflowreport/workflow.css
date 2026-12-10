@@ -43,9 +43,9 @@ button:focus-visible { outline: 2px solid #91ddff; outline-offset: 2px; }
 .node.switch .card { fill: #163d66; stroke: #79baff; stroke-dasharray: 6 4; }
 .node.selected .card, .node:focus-visible .card { stroke: #91e1ff; stroke-width: 3; }
 .node:focus-visible { outline: none; }
-.node-name { fill: #f0f6ff; font: 600 11px ui-monospace, monospace; white-space: pre; pointer-events: none; }
-.process { fill: #a9dcf9; font-size: 11px; pointer-events: none; }
-.node-period, .node-status { fill: #a5b7cd; font-size: 11px; pointer-events: none; }
+.node-name { fill: #f0f6ff; font: 600 14px ui-monospace, monospace; white-space: pre; pointer-events: none; }
+.process { fill: #a9dcf9; font-size: 13px; pointer-events: none; }
+.node-period, .node-status { fill: #a5b7cd; font-size: 13px; pointer-events: none; }
 .node-status { font-weight: 650; }
 .node-status[data-status="RUNNING"] { fill: #82cfff; }
 .node-status[data-status="COMPLETED"] { fill: #8ee5aa; }

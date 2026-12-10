@@ -11,15 +11,17 @@ import (
 )
 
 const (
-	cardWidth       = 296
-	cardHeight      = 78
-	nameLineHeight  = 14
-	nameLineLimit   = 40
-	stageInset      = 20
-	stageSideInset  = 16
-	stageTitle      = 30 + 2*nameLineHeight
-	stageGap        = 32
-	horizontalScale = 1.56
+	cardWidth             = 296
+	cardHeight            = 78
+	nameLineHeight        = 18
+	nameLineLimit         = 40
+	nameLineWidth         = 32
+	stageInset            = 20
+	stageSideInset        = 16
+	stageTitle            = 58
+	stageGap              = 32
+	sourceColumnTolerance = 96
+	cardColumnGap         = 24
 )
 
 var stageOrder = []struct{ id, title string }{
@@ -141,7 +143,7 @@ func Build(experimentID, experimentName, jobID string, raw json.RawMessage, edge
 		cards []nodeView
 	}
 	layouts := make([]stageLayout, 0, len(grouped))
-	var stageWidth, stageHeight float64
+	var stageHeight float64
 	for _, spec := range stageOrder {
 		group := grouped[spec.id]
 		if len(group) == 0 {
@@ -150,7 +152,6 @@ func Build(experimentID, experimentName, jobID string, raw json.RawMessage, edge
 		data := stages[spec.id]
 		stage, cards := measureStage(spec.title, data, group)
 		stage.Y = 24 + data.Y - minStageY
-		stageWidth = max(stageWidth, stage.Width)
 		stageHeight = max(stageHeight, stage.Height)
 		layouts = append(layouts, stageLayout{stage: stage, cards: cards})
 	}
@@ -158,7 +159,7 @@ func Build(experimentID, experimentName, jobID string, raw json.RawMessage, edge
 	nextX := 24.0
 	for _, layout := range layouts {
 		stage := layout.stage
-		stage.X, stage.Width, stage.Height = nextX, stageWidth, stageHeight
+		stage.X, stage.Height = nextX, stageHeight
 		diagram.Stages = append(diagram.Stages, stage)
 		for _, card := range layout.cards {
 			card.X += stage.X
@@ -175,8 +176,9 @@ func Build(experimentID, experimentName, jobID string, raw json.RawMessage, edge
 		diagram.Height = max(diagram.Height, stage.Y+stage.Height+26)
 	}
 	for _, edge := range graph.Edges {
-		source, fromOK := nodes[edge.Source].ports[edge.SourcePort]
-		target, toOK := nodes[edge.Target].ports[edge.TargetPort]
+		from, to := nodes[edge.Source], nodes[edge.Target]
+		source, fromOK := from.ports[edge.SourcePort]
+		target, toOK := to.ports[edge.TargetPort]
 		if !fromOK || !toOK {
 			diagram.SkippedEdges++
 			continue
@@ -190,6 +192,11 @@ func Build(experimentID, experimentName, jobID string, raw json.RawMessage, edge
 		case "primary", "standby":
 			label = edgeLabels[edge.EdgeType]
 		}
+		if label != "" && source.Y == target.Y && math.Abs(source.X-target.X) == cardColumnGap &&
+			(strings.HasSuffix(edge.SourcePort, "right") && strings.HasSuffix(edge.TargetPort, "left") ||
+				strings.HasSuffix(edge.SourcePort, "left") && strings.HasSuffix(edge.TargetPort, "right")) {
+			labelAt.Y = min(from.Y, to.Y)
+		}
 		diagram.Edges = append(diagram.Edges, edgeView{Source: edge.Source, Target: edge.Target, Path: path, Arrow: arrow,
 			Label: label, LabelAt: labelAt, Kind: kind})
 	}
@@ -202,9 +209,8 @@ func measureStage(title string, stage graphStage, raw []graphNode) (stageView, [
 	useGlobal := relative <= absolute
 	positions := make([]point, len(raw))
 	minX, minY := math.Inf(1), math.Inf(1)
-	maxX := math.Inf(-1)
 	for index, node := range raw {
-		position := point{0, float64(index * (cardHeight + 20))}
+		position := point{math.Inf(1), float64(index * (cardHeight + 20))}
 		if node.X != nil && node.Y != nil {
 			position = point{*node.X, *node.Y}
 			if useGlobal {
@@ -214,12 +220,20 @@ func measureStage(title string, stage graphStage, raw []graphNode) (stageView, [
 		}
 		positions[index] = position
 		minX, minY = min(minX, position.X), min(minY, position.Y)
-		maxX = max(maxX, position.X)
 	}
+	if math.IsInf(minX, 1) {
+		minX = 0
+	}
+	for index := range positions {
+		if math.IsInf(positions[index].X, 1) {
+			positions[index].X = minX
+		}
+	}
+	columns, columnCount := compactColumns(positions)
 	cards := make([]nodeView, 0, len(raw))
 	for index, node := range raw {
 		position := positions[index]
-		card := nodeView{box: box{X: stageSideInset + (position.X-minX)*horizontalScale, Y: stageTitle + position.Y - minY,
+		card := nodeView{box: box{X: float64(stageSideInset + columns[index]*(cardWidth+cardColumnGap)), Y: stageTitle + position.Y - minY,
 			Width: cardWidth, Height: cardHeight}, ID: node.ID, Name: node.TaskName,
 			Process: node.ProcessType, Status: node.TaskStatus, Period: node.Period, TaskID: node.TaskID, JobID: node.JobID, Stage: title}
 		switch strings.ToUpper(node.ProcessType) {
@@ -247,9 +261,29 @@ func measureStage(title string, stage graphStage, raw []graphNode) (stageView, [
 	}
 	maxY := separateCards(cards)
 	view := stageView{box: box{
-		Width:  (maxX-minX)*horizontalScale + cardWidth + 2*stageSideInset,
+		Width:  float64(2*stageSideInset + columnCount*cardWidth + (columnCount-1)*cardColumnGap),
 		Height: max(stage.Height, maxY+stageInset)}, Title: title}
 	return view, cards
+}
+
+func compactColumns(positions []point) ([]int, int) {
+	order := make([]int, len(positions))
+	for i := range order {
+		order[i] = i
+	}
+	sort.Slice(order, func(i, j int) bool { return positions[order[i]].X < positions[order[j]].X })
+	columns := make([]int, len(positions))
+	column, startX := 0, positions[order[0]].X
+	for _, index := range order {
+		x := positions[index].X
+		// A large gap still delimits one adjacent column in the report.
+		if x-startX >= sourceColumnTolerance {
+			column++
+			startX = x
+		}
+		columns[index] = column
+	}
+	return columns, column + 1
 }
 
 func wrapTaskName(name string) []string {
@@ -258,7 +292,7 @@ func wrapTaskName(name string) []string {
 		start, chars, width := 0, 0, 0
 		for i, char := range paragraph {
 			charWidth := runewidth.RuneWidth(char)
-			if chars == nameLineLimit || width+charWidth > nameLineLimit {
+			if chars == nameLineLimit || width+charWidth > nameLineWidth {
 				lines = append(lines, paragraph[start:i])
 				start, chars, width = i, 0, 0
 			}
@@ -277,15 +311,13 @@ func separateCards(cards []nodeView) float64 {
 	}
 	sort.SliceStable(order, func(i, j int) bool { return cards[order[i]].Y < cards[order[j]].Y })
 	var bottom float64
-	for i, index := range order {
+	columnBottoms := make(map[float64]float64)
+	for _, index := range order {
 		card := &cards[index]
-		for _, previous := range order[:i] {
-			other := cards[previous]
-			if card.X < other.X+other.Width && other.X < card.X+card.Width {
-				card.Y = max(card.Y, other.Y+other.Height+12)
-			}
-		}
-		bottom = max(bottom, card.Y+card.Height)
+		card.Y = max(card.Y, columnBottoms[card.X])
+		cardBottom := card.Y + card.Height
+		columnBottoms[card.X] = cardBottom + 12
+		bottom = max(bottom, cardBottom)
 	}
 	return bottom
 }

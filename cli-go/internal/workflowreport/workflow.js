@@ -48,7 +48,7 @@
     const x = node.X + 12;
     const textCenter = node.Y + (node.Height - 20 + (node.Process ? 18 : 0)) / 2 + 4;
     node.NameLines.forEach((line, index) => {
-      const y = textCenter + (index - (node.NameLines.length - 1) / 2) * 14;
+      const y = textCenter + (index - (node.NameLines.length - 1) / 2) * 18;
       const span = add(label, "tspan", {x, y}, line);
       fitText(span, node.Width - 24);
     });
