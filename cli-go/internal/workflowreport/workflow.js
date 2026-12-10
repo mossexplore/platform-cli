@@ -34,6 +34,10 @@
     const label = edge.Label && add(svg, "text", {
       x: edge.LabelAt.X, y: edge.LabelAt.Y - 8, "text-anchor": "middle", class: "edge-label"
     }, edge.Label);
+    if (label && edge.LabelGap > 0 && label.getComputedTextLength() + 9 > edge.LabelGap) {
+      label.classList.add("vertical");
+      label.setAttribute("y", edge.LabelAt.Y);
+    }
     return {edge, group, label};
   });
 

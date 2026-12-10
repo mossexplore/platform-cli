@@ -79,6 +79,7 @@ type nodeView struct {
 type edgeView struct {
 	Source, Target, Path, Arrow, Label, Kind string
 	LabelAt                                  point
+	LabelGap                                 float64
 }
 
 type Diagram struct {
@@ -176,9 +177,8 @@ func Build(experimentID, experimentName, jobID string, raw json.RawMessage, edge
 		diagram.Height = max(diagram.Height, stage.Y+stage.Height+26)
 	}
 	for _, edge := range graph.Edges {
-		from, to := nodes[edge.Source], nodes[edge.Target]
-		source, fromOK := from.ports[edge.SourcePort]
-		target, toOK := to.ports[edge.TargetPort]
+		source, fromOK := nodes[edge.Source].ports[edge.SourcePort]
+		target, toOK := nodes[edge.Target].ports[edge.TargetPort]
 		if !fromOK || !toOK {
 			diagram.SkippedEdges++
 			continue
@@ -192,15 +192,20 @@ func Build(experimentID, experimentName, jobID string, raw json.RawMessage, edge
 		case "primary", "standby":
 			label = edgeLabels[edge.EdgeType]
 		}
-		if label != "" && source.Y == target.Y && math.Abs(source.X-target.X) == cardColumnGap &&
-			(strings.HasSuffix(edge.SourcePort, "right") && strings.HasSuffix(edge.TargetPort, "left") ||
-				strings.HasSuffix(edge.SourcePort, "left") && strings.HasSuffix(edge.TargetPort, "right")) {
-			labelAt.Y = min(from.Y, to.Y)
-		}
 		diagram.Edges = append(diagram.Edges, edgeView{Source: edge.Source, Target: edge.Target, Path: path, Arrow: arrow,
-			Label: label, LabelAt: labelAt, Kind: kind})
+			Label: label, LabelAt: labelAt, LabelGap: edgeLabelGap(source, target, edge.SourcePort, edge.TargetPort), Kind: kind})
 	}
 	return diagram, nil
+}
+
+func edgeLabelGap(from, to point, fromPort, toPort string) float64 {
+	if strings.HasSuffix(fromPort, "right") && strings.HasSuffix(toPort, "left") {
+		return max(0, to.X-from.X)
+	}
+	if strings.HasSuffix(fromPort, "left") && strings.HasSuffix(toPort, "right") {
+		return max(0, from.X-to.X)
+	}
+	return 0
 }
 
 func measureStage(title string, stage graphStage, raw []graphNode) (stageView, []nodeView) {
