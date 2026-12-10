@@ -22,6 +22,28 @@
     }
     return Math.min(width, maxWidth);
   }
+  function positionEdgeLabel(label, arrow, edge) {
+    const padding = 6;
+    const arrowBox = arrow.getBBox();
+    const overlapsArrow = box => box.x < arrowBox.x + arrowBox.width + padding &&
+      box.x + box.width + padding > arrowBox.x &&
+      box.y < arrowBox.y + arrowBox.height + padding && box.y + box.height + padding > arrowBox.y;
+    const narrowGap = edge.LabelGap > 0 && label.getComputedTextLength() + 9 > edge.LabelGap;
+    if (!narrowGap && !overlapsArrow(label.getBBox())) return;
+
+    label.classList.add("vertical");
+    const y = edge.LabelAt.Y;
+    label.setAttribute("y", y);
+    const box = label.getBBox();
+    if (!overlapsArrow(box)) return;
+
+    const above = arrowBox.y - padding - box.y - box.height;
+    const below = arrowBox.y + arrowBox.height + padding - box.y;
+    const aboveFits = box.y + above >= 0;
+    const belowFits = box.y + box.height + below <= diagram.Height;
+    const shift = aboveFits && (!belowFits || -above <= below) ? above : below;
+    label.setAttribute("y", y + shift);
+  }
 
   for (const stage of diagram.Stages) {
     rect(svg, stage, "stage-box");
@@ -30,14 +52,11 @@
   const edges = diagram.Edges.map(edge => {
     const group = add(svg, "g", {class: edge.Kind ? "edge " + edge.Kind : "edge"});
     add(group, "path", {d: edge.Path, class: "edge-line"});
-    add(group, "path", {d: edge.Arrow, class: "edge-arrow"});
+    const arrow = add(group, "path", {d: edge.Arrow, class: "edge-arrow"});
     const label = edge.Label && add(svg, "text", {
       x: edge.LabelAt.X, y: edge.LabelAt.Y - 8, "text-anchor": "middle", class: "edge-label"
     }, edge.Label);
-    if (label && edge.LabelGap > 0 && label.getComputedTextLength() + 9 > edge.LabelGap) {
-      label.classList.add("vertical");
-      label.setAttribute("y", edge.LabelAt.Y);
-    }
+    if (label) positionEdgeLabel(label, arrow, edge);
     return {edge, group, label};
   });
 

@@ -91,7 +91,7 @@ ml model-build continuous job latest --name "持续训练名称" --agent
 
 仅在 WiseRec 查询当前业务。支持 `--creator`、`--updater` 和名称筛选，类型只接受 `batch`、`streaming`。默认第 1 页、每页 10 条，最多 100 条。结果在 `items`，类型代码和调度布尔值可按 `fields` 解释。流量类型 `EXPERIMENT` 为实验流量，`MAIN` 为主流量，空值表示接口未提供。`returnedCount` 是当页实际条数，接口总数和记录矛盾时省略 `total`。需要完整接口响应时用 `-o json`。
 
-用列表返回的 `experimentId` 或 `--name` 指定的完整持续训练名称查询最新执行详情，两者二选一。按名称查询需有持续训练列表查询权限。若找不到持续训练，命令报错并结束。若有多个同名候选，`--agent` 按持续训练列表格式返回 `items` 与 `fields`，请核对后改用候选 ID。查到执行链路时，`--agent` 返回执行 ID 及完整 `nodes`、`edges`、`stages`。连线的 `source` 和 `target` 对应节点 ID，`fields` 提供依赖周期类型和任务状态的中文映射。HTML 在节点底部展示 `period` 和 `taskStatus`。输出节点使用 `model-left` 和 `model-right`，指向输出节点的专用连线类型为 `model`。Switch 节点的连接点为 `switch-top`、`switch-bottom`、`switch-left` 和 `switch-right`，`fields.edgeType` 提供 `primary`（主）和 `standby`（备）的显示映射。默认调用会生成本地 HTML 并打开浏览器，流程图只展示有节点的模块，模块按节点列数取宽，同列数的模块等宽，打开时按窗口宽度显示整排模块，节点内的任务名称完整显示，每行最多 40 个字符，曲线箭头标注依赖周期类型，横向空间不足时标签改为竖排。只有用户明确需要报告时才使用该模式。
+用列表返回的 `experimentId` 或 `--name` 指定的完整持续训练名称查询最新执行详情，两者二选一。按名称查询需有持续训练列表查询权限。若找不到持续训练，命令报错并结束。若有多个同名候选，`--agent` 按持续训练列表格式返回 `items` 与 `fields`，请核对后改用候选 ID。查到执行链路时，`--agent` 返回执行 ID 及完整 `nodes`、`edges`、`stages`。连线的 `source` 和 `target` 对应节点 ID，`fields` 提供依赖周期类型和任务状态的中文映射。HTML 在节点底部展示 `period` 和 `taskStatus`。输出节点使用 `model-left` 和 `model-right`，指向输出节点的专用连线类型为 `model`。Switch 节点的连接点为 `switch-top`、`switch-bottom`、`switch-left` 和 `switch-right`，`fields.edgeType` 提供 `primary`（主）和 `standby`（备）的显示映射。默认调用会生成本地 HTML 并打开浏览器，流程图只展示有节点的模块，模块按节点列数取宽，同列数的模块等宽，打开时按窗口宽度显示整排模块，节点内的任务名称完整显示，每行最多 40 个字符，曲线箭头标注依赖周期类型，标签放不下或会遮挡箭头时改为竖排。只有用户明确需要报告时才使用该模式。
 
 ## 训练看板（MTP Swanboard）
 
