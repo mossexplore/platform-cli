@@ -21,7 +21,7 @@
     <p class="notice" role="status">跳过 {{.Diagram.SkippedNodes}} 个归属不明确的节点、{{.Diagram.SkippedEdges}} 条端点无法匹配的连线。</p>
     {{end}}
     {{if .Diagram.UnlinkedOutputs}}
-    <p class="notice" role="status">无法确认 {{.Diagram.UnlinkedOutputs}} 张模型输出卡片对应的输出节点。</p>
+    <p class="notice" role="status">无法确认 {{.Diagram.UnlinkedOutputs}} 张卡片对应的「输出」节点。</p>
     {{end}}
     {{if or .Diagram.Nodes .Diagram.Outputs}}
     <section class="panel" aria-label="执行链路">

@@ -89,12 +89,6 @@
     const box = heading.getBBox();
     blockLabelArea(box.x, box.y, box.width, box.height);
   }
-  if (diagram.Outputs.length) {
-    const first = diagram.Outputs[0];
-    const heading = add(svg, "text", {x: first.X, y: first.Y - 16, class: "stage-heading"}, "模型输出");
-    const box = heading.getBBox();
-    blockLabelArea(box.x, box.y, box.width, box.height);
-  }
   const edges = diagram.Edges.map(edge => {
     const group = add(svg, "g", {class: edge.Kind ? "edge " + edge.Kind : "edge"});
     add(group, "path", {d: edge.Path, class: "edge-line"});
@@ -107,6 +101,16 @@
   });
 
   const cards = new Map();
+  function registerCard(card, group) {
+    cards.set(card, group);
+    group.addEventListener("click", () => select(card));
+    group.addEventListener("keydown", event => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        select(card);
+      }
+    });
+  }
   for (const node of diagram.Nodes) {
     const group = add(svg, "g", {class: "node " + node.Kind, tabindex: "0", role: "button",
       "aria-label": node.Name, "aria-pressed": "false"});
@@ -135,39 +139,43 @@
       const period = add(group, "text", {x: node.X + 10, y: footerY, class: "node-period"}, "最新周期：" + (node.Period || "-"));
       fitText(period, node.Width - statusWidth - 30);
     }
-    cards.set(node.ID, group);
-    group.addEventListener("click", () => select(node));
-    group.addEventListener("keydown", event => {
-      if (event.key === "Enter" || event.key === " ") {
-        event.preventDefault();
-        select(node);
-      }
-    });
+    registerCard(node, group);
   }
   for (const output of diagram.Outputs) {
-    const group = add(svg, "g", {class: "model-output-card", role: "group", "aria-label": "模型输出"});
+    const group = add(svg, "g", {class: "node model-output-card", tabindex: "0", role: "button",
+      "aria-label": output.Name, "aria-pressed": "false"});
     rect(group, output, "model-output-box");
     let y = output.Y + 22;
     for (const row of output.Rows) {
-      add(group, "text", {x: output.X + 14, y, class: "model-output-field"}, row.Label);
+      add(group, "text", {x: output.X + 12, y, class: "model-output-field"}, row.Label);
       for (const line of row.Lines) {
-        const value = add(group, "text", {x: output.X + 104, y, class: "model-output-value " + row.Color}, line);
-        fitText(value, output.Width - 118);
+        const value = add(group, "text", {x: output.X + 86, y, class: "model-output-value " + row.Color}, line);
+        fitText(value, output.Width - 98);
         y += 18;
       }
     }
+    registerCard(output, group);
   }
 
+  function showOutputDetails(output, heading) {
+    add(details, heading, {}, output.Name);
+    const list = add(details, "dl", {class: "output-details"});
+    for (const row of output.Rows) {
+      add(list, "dt", {}, row.Label);
+      add(list, "dd", {}, row.Value);
+    }
+  }
   let selected;
-  function select(node) {
-    selected = node && selected?.ID !== node.ID ? node : undefined;
-    for (const [id, group] of cards) {
-      const active = id === selected?.ID;
+  function select(card) {
+    selected = card !== selected ? card : undefined;
+    for (const [item, group] of cards) {
+      const active = item === selected;
       group.classList.toggle("selected", active);
       group.setAttribute("aria-pressed", String(active));
     }
     for (const {edge, group, label} of edges) {
-      const active = !!selected && (edge.Source === selected.ID || edge.Target === selected.ID);
+      const active = !!selected && (selected.Rows ? edge.OutputIndex === selected.Index :
+        edge.Source === selected.ID || edge.Target === selected.ID);
       group.classList.toggle("active", active);
       group.classList.toggle("muted", !!selected && !active);
       if (label) label.classList.toggle("muted", !!selected && !active);
@@ -175,6 +183,10 @@
     details.hidden = !selected;
     details.replaceChildren();
     if (!selected) return;
+    if (selected.Rows) {
+      showOutputDetails(selected, "h2");
+      return;
+    }
     add(details, "h2", {}, selected.Name);
     const list = add(details, "dl");
     const execution = selected.Kind === "" ? {最新周期: selected.Period, 状态: selected.StatusLabel || selected.Status} : {};
@@ -185,6 +197,11 @@
       if (!value) continue;
       add(list, "dt", {}, label);
       add(list, "dd", {}, value);
+    }
+    if (selected.Kind === "output") {
+      for (const output of diagram.Outputs) {
+        if (output.SourceID === selected.ID) showOutputDetails(output, "h3");
+      }
     }
   }
 

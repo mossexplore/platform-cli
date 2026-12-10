@@ -80,6 +80,7 @@ type nodeView struct {
 type edgeView struct {
 	Source, Target, Path, Arrow, Label, Kind string
 	LabelAt                                  point
+	OutputIndex                              int `json:",omitempty"`
 }
 
 type Diagram struct {
@@ -288,12 +289,16 @@ func compactColumns(positions []point) ([]int, int) {
 }
 
 func wrapTaskName(name string) []string {
+	return wrapCardText(name, nameLineWidth)
+}
+
+func wrapCardText(name string, lineWidth int) []string {
 	var lines []string
 	for _, paragraph := range strings.Split(strings.ReplaceAll(name, "\r\n", "\n"), "\n") {
 		start, chars, width := 0, 0, 0
 		for i, char := range paragraph {
 			charWidth := runewidth.RuneWidth(char)
-			if chars == nameLineLimit || width+charWidth > nameLineWidth {
+			if chars == nameLineLimit || width+charWidth > lineWidth {
 				lines = append(lines, paragraph[start:i])
 				start, chars, width = i, 0, 0
 			}

@@ -13,18 +13,21 @@ type ModelOutput struct {
 
 type outputCardView struct {
 	box
-	Rows []outputRow
+	Index          int
+	Name, SourceID string
+	Rows           []outputRow
 }
 
 type outputRow struct {
-	Label, Color string
-	Lines        []string
+	Label, Value, Color string
+	Lines               []string
 }
 
 const (
-	outputCardWidth   = 408
+	outputCardWidth   = 2 * specialCardRatio * cardHeight
 	outputCardSpacing = 18
 	outputRowHeight   = 18
+	outputLineWidth   = 20
 )
 
 // AddModelOutputs appends the output cards to the right of the existing workflow.
@@ -44,22 +47,26 @@ func (diagram *Diagram) AddModelOutputs(outputs []ModelOutput) {
 	if len(diagram.Nodes) > 0 {
 		x = diagram.Width + 48
 	}
-	y := 62.0
+	y := float64(24 + stageTitle)
 	for _, output := range outputs {
 		card := makeOutputCard(x, y, output)
-		diagram.Outputs = append(diagram.Outputs, card)
+		card.Index = len(diagram.Outputs) + 1
 		sourceID := output.OutputNodeID
 		if sourceID == "" && len(ports) == 1 {
 			sourceID = soleID
 		}
 		source, linked := ports[sourceID]
 		if linked {
+			card.SourceID = sourceID
 			target := point{card.X, card.Y + card.Height/2}
 			path, arrow, _ := edgeRoute(source, target, "model-right", "left")
-			diagram.Edges = append(diagram.Edges, edgeView{Source: sourceID, Path: path, Arrow: arrow, Kind: "model-output"})
+			diagram.Edges = append(diagram.Edges, edgeView{
+				Source: sourceID, Path: path, Arrow: arrow, Kind: "model-output", OutputIndex: card.Index,
+			})
 		} else {
 			diagram.UnlinkedOutputs++
 		}
+		diagram.Outputs = append(diagram.Outputs, card)
 		y += card.Height + outputCardSpacing
 	}
 	diagram.Width = max(diagram.Width, x+outputCardWidth+24)
@@ -68,6 +75,10 @@ func (diagram *Diagram) AddModelOutputs(outputs []ModelOutput) {
 
 func makeOutputCard(x, y float64, output ModelOutput) outputCardView {
 	card := outputCardView{box: box{X: x, Y: y, Width: outputCardWidth, Height: 24}}
+	card.Name = strings.TrimSpace(strings.TrimSpace(output.ModelName) + " " + strings.TrimSpace(output.ModelVersion))
+	if card.Name == "" {
+		card.Name = "输出详情"
+	}
 	for _, field := range []struct{ label, value, color string }{
 		{"模型名称", output.ModelName, ""},
 		{"模型版本", output.ModelVersion, ""},
@@ -80,8 +91,8 @@ func makeOutputCard(x, y float64, output ModelOutput) outputCardView {
 		if strings.TrimSpace(value) == "" {
 			value = "-"
 		}
-		lines := wrapTaskName(value)
-		card.Rows = append(card.Rows, outputRow{Label: field.label, Color: field.color, Lines: lines})
+		lines := wrapCardText(value, outputLineWidth)
+		card.Rows = append(card.Rows, outputRow{Label: field.label, Value: value, Color: field.color, Lines: lines})
 		card.Height += float64(len(lines) * outputRowHeight)
 	}
 	return card
