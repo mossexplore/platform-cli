@@ -85,7 +85,8 @@ func TestLatestContinuousJob(t *testing.T) {
 			}
 			var view latestContinuousJob
 			if err := json.Unmarshal([]byte(out), &view); err != nil || view.ExperimentID != experimentID ||
-				view.Nodes == nil || view.Edges == nil || view.Stages == nil || !strings.Contains(view.Fields["dependCycleType"], "T_MINUS_N=T-N") {
+				view.Nodes == nil || view.Edges == nil || view.Stages == nil || !strings.Contains(view.Fields["dependCycleType"], "T_MINUS_N=T-N") ||
+				!strings.Contains(view.Fields["edgeType"], "primary=主") || !strings.Contains(view.Fields["edgeType"], "standby=备") {
 				t.Fatal(out, err)
 			}
 			if tc.wantDetail == 1 && (view.ExperimentJobID != jobID || view.ExperimentName != "demo" ||

@@ -81,7 +81,7 @@ type Diagram struct {
 	SkippedNodes, SkippedEdges          int
 }
 
-func Build(experimentID, experimentName, jobID string, raw json.RawMessage, cycleLabels map[string]string) (Diagram, error) {
+func Build(experimentID, experimentName, jobID string, raw json.RawMessage, edgeLabels map[string]string) (Diagram, error) {
 	diagram := Diagram{ExperimentID: experimentID, ExperimentName: experimentName, JobID: jobID,
 		Width: 360, Height: 190, Stages: []stageView{}, Nodes: []nodeView{}, Edges: []edgeView{}}
 	var graph graphInput
@@ -173,11 +173,15 @@ func Build(experimentID, experimentName, jobID string, raw json.RawMessage, cycl
 		}
 		path, labelAt := edgeRoute(source, target, edge.SourcePort, edge.TargetPort)
 		kind := ""
-		if edge.EdgeType == "warm" || edge.EdgeType == "model" {
+		label := edgeLabels[edge.DependCycleType]
+		switch edge.EdgeType {
+		case "warm", "model":
 			kind = edge.EdgeType
+		case "primary", "standby":
+			label = edgeLabels[edge.EdgeType]
 		}
 		diagram.Edges = append(diagram.Edges, edgeView{Source: edge.Source, Target: edge.Target, Path: path,
-			Label: cycleLabels[edge.DependCycleType], LabelAt: labelAt, Kind: kind})
+			Label: label, LabelAt: labelAt, Kind: kind})
 	}
 	return diagram, nil
 }
@@ -223,6 +227,8 @@ func measureStage(title string, stage graphStage, raw []graphNode) (stageView, [
 				card.Kind, card.Name, card.Process = "output", "输出", ""
 			case "warm":
 				card.Kind, card.Name, card.Process = "warm", "预热", ""
+			case "switch":
+				card.Kind, card.Name, card.Process = "switch", "Switch", ""
 			}
 		}
 		if strings.TrimSpace(card.Name) == "" {
@@ -259,6 +265,12 @@ func cardPorts(card box, kind string) map[string]point {
 		return map[string]point{"warm-left": left, "warm-right": right}
 	case "output":
 		return map[string]point{"model-left": left, "model-right": right}
+	case "switch":
+		centerX := card.X + card.Width/2
+		return map[string]point{
+			"switch-top": {centerX, card.Y}, "switch-bottom": {centerX, card.Y + card.Height},
+			"switch-left": left, "switch-right": right,
+		}
 	}
 	ports := map[string]point{"left": left, "right": right}
 	for index := 1; index <= 3; index++ {
@@ -282,6 +294,7 @@ func edgeRoute(from, to point, fromPort, toPort string) (string, point) {
 }
 
 func beyondPort(at point, port string, lead float64) point {
+	port = strings.TrimPrefix(port, "switch-")
 	switch {
 	case strings.HasPrefix(port, "top"):
 		return point{at.X, at.Y - lead}

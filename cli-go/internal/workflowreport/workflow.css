@@ -39,6 +39,7 @@ button:focus-visible { outline: 2px solid #91ddff; outline-offset: 2px; }
 .card { fill: #1b334c; stroke: #5384a8; stroke-width: 1.5; }
 .node.output .card { fill: #34274d; stroke: #c3a4fd; stroke-dasharray: 6 4; }
 .node.warm .card { fill: #44351c; stroke: #f2c26e; stroke-dasharray: 6 4; }
+.node.switch .card { fill: #163d66; stroke: #79baff; stroke-dasharray: 6 4; }
 .node.selected .card, .node:focus-visible .card { stroke: #91e1ff; stroke-width: 3; }
 .node:focus-visible { outline: none; }
 .node-name { fill: #f0f6ff; font-size: 14px; font-weight: 650; pointer-events: none; }

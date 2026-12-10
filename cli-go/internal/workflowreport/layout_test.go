@@ -126,3 +126,55 @@ func TestSixStagesUseCompactNodeBounds(t *testing.T) {
 		}
 	}
 }
+
+func TestWorkflowSwitch(t *testing.T) {
+	raw := json.RawMessage(`{
+		"nodes":[
+			{"id":"switch","taskName":"Switch","taskType":"common","category":"switch","processType":"BATCH","parentGroupId":"stage-model-training","x":250,"y":200},
+			{"id":"task","parentGroupId":"stage-model-training","x":0,"y":0}
+		],
+		"edges":[
+			{"source":"task","sourcePort":"bottom2","target":"switch","targetPort":"switch-top","edgeType":"primary","dependCycleType":"NORMAL"},
+			{"source":"switch","sourcePort":"switch-bottom","target":"task","targetPort":"top2","edgeType":"standby"},
+			{"source":"switch","sourcePort":"switch-left","target":"task","targetPort":"right"},
+			{"source":"task","sourcePort":"left","target":"switch","targetPort":"switch-right"}
+		]
+	}`)
+	report, err := Build("exp-id", "", "job-id", raw, map[string]string{
+		"primary": "主", "standby": "备", "NORMAL": "普通依赖",
+	})
+	if err != nil || len(report.Nodes) != 2 || len(report.Edges) != 4 {
+		t.Fatal(report, err)
+	}
+	node := report.Nodes[0]
+	if node.Kind != "switch" || node.Name != "Switch" || node.Process != "" || len(node.ports) != 4 {
+		t.Fatal(node)
+	}
+	for _, port := range []struct {
+		name string
+		at   point
+		out  point
+	}{
+		{"switch-top", point{node.X + node.Width/2, node.Y}, point{0, -12}},
+		{"switch-bottom", point{node.X + node.Width/2, node.Y + node.Height}, point{0, 12}},
+		{"switch-left", point{node.X, node.Y + node.Height/2}, point{-12, 0}},
+		{"switch-right", point{node.X + node.Width, node.Y + node.Height/2}, point{12, 0}},
+	} {
+		if node.ports[port.name] != port.at ||
+			beyondPort(port.at, port.name, 12) != (point{port.at.X + port.out.X, port.at.Y + port.out.Y}) {
+			t.Fatalf("incorrect switch port: %s", port.name)
+		}
+	}
+	if report.Edges[0].Label != "主" || report.Edges[1].Label != "备" {
+		t.Fatal(report.Edges)
+	}
+	var html bytes.Buffer
+	if err := Render(&html, report); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(html.String(), ".node.switch .card") ||
+		!strings.Contains(html.String(), `"Kind":"switch"`) ||
+		!strings.Contains(html.String(), `"Label":"主"`) || !strings.Contains(html.String(), `"Label":"备"`) {
+		t.Fatal("HTML is missing the switch node style or edge labels")
+	}
+}

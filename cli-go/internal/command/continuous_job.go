@@ -29,6 +29,11 @@ var continuousDependencyCycles = EnumSpec{
 	{Code: "FULL_CYCLE", Label: "全周期"},
 }
 
+var continuousSwitchEdges = EnumSpec{
+	{Code: "primary", Label: "主"},
+	{Code: "standby", Label: "备"},
+}
+
 type latestContinuousJob struct {
 	ExperimentID    string            `json:"experimentId"`
 	ExperimentName  string            `json:"experimentName"`
@@ -67,7 +72,10 @@ func newContinuousJob(options Options, load loadConfig) *cobra.Command {
 		}
 		view := latestContinuousJob{
 			ExperimentID: experimentID, Nodes: []platform.Record{}, Edges: []platform.Record{}, Stages: []platform.Record{},
-			Fields: map[string]string{"dependCycleType": continuousDependencyCycles.FieldDesc("依赖周期类型")},
+			Fields: map[string]string{
+				"dependCycleType": continuousDependencyCycles.FieldDesc("依赖周期类型"),
+				"edgeType":        continuousSwitchEdges.FieldDesc("Switch 主备连线类型"),
+			},
 		}
 		if len(items) == 0 {
 			if agentMode(cmd) {
@@ -116,9 +124,12 @@ func newContinuousJob(options Options, load loadConfig) *cobra.Command {
 }
 
 func saveContinuousJobReport(cmd *cobra.Command, job latestContinuousJob, graph json.RawMessage) error {
-	labels := make(map[string]string, len(continuousDependencyCycles))
+	labels := make(map[string]string, len(continuousDependencyCycles)+len(continuousSwitchEdges))
 	for _, cycle := range continuousDependencyCycles {
 		labels[cycle.Code] = cycle.Label
+	}
+	for _, edge := range continuousSwitchEdges {
+		labels[edge.Code] = edge.Label
 	}
 	diagram, err := workflowreport.Build(job.ExperimentID, job.ExperimentName, job.ExperimentJobID, graph, labels)
 	if err != nil {
