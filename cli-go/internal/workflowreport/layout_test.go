@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func TestWorkflowLayoutAndHTML(t *testing.T) {
@@ -41,7 +42,7 @@ func TestWorkflowLayoutAndHTML(t *testing.T) {
 		t.Fatal(report.Stages)
 	}
 	for _, stage := range report.Stages {
-		if stage.Width != 336 || stage.Height != 420 {
+		if stage.Width != 640 || stage.Height != 420 {
 			t.Fatalf("unexpected stage size: %+v", stage)
 		}
 	}
@@ -115,15 +116,45 @@ func TestSixStagesUseCompactNodeBounds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(report.Stages) != 6 || report.Width != 1288 {
+	if len(report.Stages) != 6 || report.Width != 2176 {
 		t.Fatalf("expected six compact modules, got %d modules in %g units", len(report.Stages), report.Width)
 	}
 	for i, stage := range report.Stages {
 		node := report.Nodes[i]
-		if stage.Title != stageOrder[i].title || stage.Width != 180 ||
+		if stage.Title != stageOrder[i].title || stage.Width != 328 ||
 			node.X != stage.X+stageSideInset || node.X+node.Width != stage.X+stage.Width-stageSideInset {
 			t.Fatalf("module %d and its node do not fit: %+v, %+v", i, stage, node)
 		}
+	}
+}
+
+func TestWorkflowShowsFullTaskName(t *testing.T) {
+	name := strings.Repeat("a", 41) + strings.Repeat("模型", 45) + " complete"
+	x, top, next := 0.0, 0.0, 98.0
+	stageID := "stage-model-training"
+	graph := graphInput{Nodes: []graphNode{
+		{ID: "long", TaskName: name, ParentGroupID: stageID, X: &x, Y: &top},
+		{ID: "next", ParentGroupID: stageID, X: &x, Y: &next},
+	}}
+	raw, err := json.Marshal(graph)
+	if err != nil {
+		t.Fatal(err)
+	}
+	report, err := Build("example", "", "job", raw, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	long, following := report.Nodes[0], report.Nodes[1]
+	if len(long.NameLines) <= 3 || strings.Join(long.NameLines, "") != name || len(long.NameLines[0]) != 40 {
+		t.Fatalf("task name was not fully wrapped: %q", long.NameLines)
+	}
+	for _, line := range long.NameLines {
+		if utf8.RuneCountInString(line) > 40 {
+			t.Fatalf("line exceeds 40 characters: %q", line)
+		}
+	}
+	if long.Height <= cardHeight || following.Y <= long.Y+long.Height || report.Stages[0].Y+report.Stages[0].Height <= following.Y+following.Height {
+		t.Fatalf("the expanded node or its following node does not fit: %+v %+v", long, following)
 	}
 }
 

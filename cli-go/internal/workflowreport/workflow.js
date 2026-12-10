@@ -46,11 +46,16 @@
     if (node.Process) add(group, "text", {x: node.X + 9, y: node.Y + 16, class: "process"}, node.Process);
     const label = add(group, "text", {"text-anchor": "middle", class: "node-name"});
     const center = node.X + node.Width / 2;
-    const maxLines = node.Process ? 2 : 3;
-    const lines = wrap(label, node.Name, node.Width - 24, maxLines);
-    label.setAttribute("y", node.Y + node.Height / 2 + (node.Process ? 9 : 5) - (lines.length - 1) * 8);
-    label.replaceChildren();
-    lines.forEach((line, index) => add(label, "tspan", {x: center, dy: index ? 16 : 0}, line));
+    const textCenter = node.Y + (node.Height + (node.Process ? 18 : 0)) / 2 + 4;
+    node.NameLines.forEach((line, index) => {
+      const y = textCenter + (index - (node.NameLines.length - 1) / 2) * 14;
+      const span = add(label, "tspan", {x: center, y}, line);
+      const textWidth = node.Width - 24;
+      if (span.getComputedTextLength() > textWidth) {
+        span.setAttribute("textLength", textWidth);
+        span.setAttribute("lengthAdjust", "spacingAndGlyphs");
+      }
+    });
     cards.set(node.ID, group);
     group.addEventListener("click", () => select(node));
     group.addEventListener("keydown", event => {
@@ -59,28 +64,6 @@
         select(node);
       }
     });
-  }
-
-  function wrap(element, text, width, maxLines) {
-    const chars = Array.from(text);
-    const lines = [];
-    let line = "";
-    for (const [index, char] of chars.entries()) {
-      const lastLine = lines.length === maxLines - 1;
-      const remainder = lastLine && index < chars.length - 1;
-      element.textContent = line + char + (remainder ? "…" : "");
-      if (line && element.getComputedTextLength() > width) {
-        if (lastLine) {
-          lines.push(line + "…");
-          return lines;
-        }
-        lines.push(line);
-        line = char;
-      } else {
-        line += char;
-      }
-    }
-    return [...lines, line];
   }
 
   let selected;

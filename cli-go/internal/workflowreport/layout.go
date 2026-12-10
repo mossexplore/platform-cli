@@ -4,17 +4,22 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"sort"
 	"strings"
+
+	"github.com/mattn/go-runewidth"
 )
 
 const (
-	cardWidth       = 148
+	cardWidth       = 296
 	cardHeight      = 78
+	nameLineHeight  = 14
+	nameLineLimit   = 40
 	stageInset      = 20
 	stageSideInset  = 16
 	stageTitle      = 42
 	stageGap        = 32
-	horizontalScale = 0.78
+	horizontalScale = 1.56
 )
 
 var stageOrder = []struct{ id, title string }{
@@ -64,6 +69,7 @@ type stageView struct {
 type nodeView struct {
 	box
 	ID, Name, Kind, Process, Status, TaskID, JobID, Stage string
+	NameLines                                             []string
 	ports                                                 map[string]point
 }
 
@@ -192,7 +198,7 @@ func measureStage(title string, stage graphStage, raw []graphNode) (stageView, [
 	useGlobal := relative <= absolute
 	positions := make([]point, len(raw))
 	minX, minY := math.Inf(1), math.Inf(1)
-	maxX, maxY := math.Inf(-1), math.Inf(-1)
+	maxX := math.Inf(-1)
 	for index, node := range raw {
 		position := point{0, float64(index * (cardHeight + 20))}
 		if node.X != nil && node.Y != nil {
@@ -204,11 +210,8 @@ func measureStage(title string, stage graphStage, raw []graphNode) (stageView, [
 		}
 		positions[index] = position
 		minX, minY = min(minX, position.X), min(minY, position.Y)
-		maxX, maxY = max(maxX, position.X), max(maxY, position.Y+cardHeight)
+		maxX = max(maxX, position.X)
 	}
-	view := stageView{box: box{
-		Width:  (maxX-minX)*horizontalScale + cardWidth + 2*stageSideInset,
-		Height: max(stage.Height, maxY-minY+stageTitle+stageInset)}, Title: title}
 	cards := make([]nodeView, 0, len(raw))
 	for index, node := range raw {
 		position := positions[index]
@@ -234,9 +237,53 @@ func measureStage(title string, stage graphStage, raw []graphNode) (stageView, [
 		if strings.TrimSpace(card.Name) == "" {
 			card.Name = card.ID
 		}
+		card.NameLines = wrapTaskName(card.Name)
+		card.Height = max(cardHeight, float64(32+len(card.NameLines)*nameLineHeight))
 		cards = append(cards, card)
 	}
+	maxY := separateCards(cards)
+	view := stageView{box: box{
+		Width:  (maxX-minX)*horizontalScale + cardWidth + 2*stageSideInset,
+		Height: max(stage.Height, maxY+stageInset)}, Title: title}
 	return view, cards
+}
+
+func wrapTaskName(name string) []string {
+	var lines []string
+	for _, paragraph := range strings.Split(strings.ReplaceAll(name, "\r\n", "\n"), "\n") {
+		start, chars, width := 0, 0, 0
+		for i, char := range paragraph {
+			charWidth := runewidth.RuneWidth(char)
+			if chars == nameLineLimit || width+charWidth > nameLineLimit {
+				lines = append(lines, paragraph[start:i])
+				start, chars, width = i, 0, 0
+			}
+			chars++
+			width += charWidth
+		}
+		lines = append(lines, paragraph[start:])
+	}
+	return lines
+}
+
+func separateCards(cards []nodeView) float64 {
+	order := make([]int, len(cards))
+	for i := range order {
+		order[i] = i
+	}
+	sort.SliceStable(order, func(i, j int) bool { return cards[order[i]].Y < cards[order[j]].Y })
+	var bottom float64
+	for i, index := range order {
+		card := &cards[index]
+		for _, previous := range order[:i] {
+			other := cards[previous]
+			if card.X < other.X+other.Width && other.X < card.X+card.Width {
+				card.Y = max(card.Y, other.Y+other.Height+12)
+			}
+		}
+		bottom = max(bottom, card.Y+card.Height)
+	}
+	return bottom
 }
 
 func coordinateVotes(stage graphStage, nodes []graphNode) (global, local int) {

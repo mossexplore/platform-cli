@@ -42,7 +42,7 @@ button:focus-visible { outline: 2px solid #91ddff; outline-offset: 2px; }
 .node.switch .card { fill: #163d66; stroke: #79baff; stroke-dasharray: 6 4; }
 .node.selected .card, .node:focus-visible .card { stroke: #91e1ff; stroke-width: 3; }
 .node:focus-visible { outline: none; }
-.node-name { fill: #f0f6ff; font-size: 14px; font-weight: 650; pointer-events: none; }
+.node-name { fill: #f0f6ff; font: 600 11px ui-monospace, monospace; white-space: pre; pointer-events: none; }
 .process { fill: #a9dcf9; font-size: 11px; pointer-events: none; }
 .notice { padding: 12px 16px; color: #ffe1a6; }
 .details { margin-top: 14px; padding: 14px 18px; overflow-wrap: anywhere; }
