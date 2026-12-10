@@ -9,7 +9,7 @@ import (
 func TestRenderMermaidKeepsWorkflowRelationships(t *testing.T) {
 	raw := []byte(`{
 		"nodes":[
-			{"id":"taskA","taskName":"同名任务","parentGroupId":"stage-sample-generation","taskStatus":"RUNNING"},
+			{"id":"taskA","taskName":"同名任务","parentGroupId":"stage-sample-generation","processType":"batch","period":"2026-12-10 09:00","taskStatus":"RUNNING"},
 			{"id":"taskB","taskName":"同名任务","parentGroupId":"stage-model-training"},
 			{"id":"model","taskType":"common","category":"model","parentGroupId":"stage-model-training"},
 			{"id":"warm","taskType":"common","category":"warm","parentGroupId":"stage-model-training"},
@@ -46,8 +46,11 @@ func TestRenderMermaidKeepsWorkflowRelationships(t *testing.T) {
 		"```mermaid\nflowchart LR",
 		`subgraph stage_1 ["样本生成"]`,
 		`subgraph stage_2 ["模型训练"]`,
-		`task_1["同名任务 · 执行中"]`,
-		`task_2["同名任务"]`,
+		`task_1["同名任务<br/>#91;批式#93;<br/>#91;最新周期：2026-12-10 09:00#93;<br/>#91;执行中#93;"]`,
+		`task_2["同名任务<br/>#91;-#93;<br/>#91;最新周期：-#93;<br/>#91;-#93;"]`,
+		`task_3["输出"]`,
+		`task_4["预热"]`,
+		`task_5["Switch"]`,
 		`task_1 -->|"普通依赖"| task_2`,
 		`task_2 -->|"全周期"| task_3`,
 		`task_2 -. "T+N" .-> task_4`,

@@ -72,16 +72,27 @@ func writeMermaidGraph(text *strings.Builder, diagram Diagram) {
 }
 
 func mermaidNodeLabel(node nodeView) string {
-	parts := []string{mermaidText(node.Name)}
-	if node.Kind == "" {
-		if node.Process != "" {
-			parts = append(parts, mermaidText(node.Process))
-		}
-		if node.StatusLabel != "" && node.StatusLabel != "-" {
-			parts = append(parts, mermaidText(node.StatusLabel))
-		}
+	name := mermaidText(node.Name)
+	if node.Kind != "" {
+		return name
 	}
-	return strings.Join(parts, " · ")
+	status := node.StatusLabel
+	if status == "" {
+		status = node.Status
+	}
+	return strings.Join([]string{
+		name,
+		mermaidBracket(node.Process, ""),
+		mermaidBracket(node.Period, "最新周期："),
+		mermaidBracket(status, ""),
+	}, "<br/>")
+}
+
+func mermaidBracket(value, prefix string) string {
+	if strings.TrimSpace(value) == "" {
+		value = "-"
+	}
+	return mermaidText("[" + prefix + value + "]")
 }
 
 func mermaidText(value string) string {

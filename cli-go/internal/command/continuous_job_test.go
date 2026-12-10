@@ -95,6 +95,7 @@ func TestLatestContinuousJob(t *testing.T) {
 			}
 			if tc.mermaid {
 				if !strings.HasPrefix(out, "```mermaid\nflowchart LR\n") || !strings.Contains(out, "mermaid-model") ||
+					!strings.Contains(out, "<br/>#91;最新周期：20261210#93;<br/>#91;执行完成#93;") ||
 					!strings.Contains(out, "归属未确认") || strings.Contains(out, "已生成持续训练执行链路") {
 					t.Fatal(out)
 				}
