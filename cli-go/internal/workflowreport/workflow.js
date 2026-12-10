@@ -61,21 +61,24 @@
     rect(group, node, "card");
     add(group, "title", {}, node.Name);
     if (node.Process) add(group, "text", {x: node.X + 9, y: node.Y + 16, class: "process"}, node.Process);
+    const showExecution = node.Kind === "";
     const label = add(group, "text", {"text-anchor": "start", class: "node-name"});
     const x = node.X + 12;
-    const textCenter = node.Y + (node.Height - 20 + (node.Process ? 18 : 0)) / 2 + 4;
+    const textCenter = node.Y + (node.Height - (showExecution ? 20 : 0) + (node.Process ? 18 : 0)) / 2 + 4;
     node.NameLines.forEach((line, index) => {
       const y = textCenter + (index - (node.NameLines.length - 1) / 2) * 18;
       const span = add(label, "tspan", {x, y}, line);
       fitText(span, node.Width - 24);
     });
-    const footerY = node.Y + node.Height - 10;
-    const status = add(group, "text", {
-      x: node.X + node.Width - 10, y: footerY, "text-anchor": "end", class: "node-status", "data-status": node.Status
-    }, node.StatusLabel || node.Status || "-");
-    const statusWidth = fitText(status, node.Width / 3);
-    const period = add(group, "text", {x: node.X + 10, y: footerY, class: "node-period"}, "最新周期：" + (node.Period || "-"));
-    fitText(period, node.Width - statusWidth - 30);
+    if (showExecution) {
+      const footerY = node.Y + node.Height - 10;
+      const status = add(group, "text", {
+        x: node.X + node.Width - 10, y: footerY, "text-anchor": "end", class: "node-status", "data-status": node.Status
+      }, node.StatusLabel || node.Status || "-");
+      const statusWidth = fitText(status, node.Width / 3);
+      const period = add(group, "text", {x: node.X + 10, y: footerY, class: "node-period"}, "最新周期：" + (node.Period || "-"));
+      fitText(period, node.Width - statusWidth - 30);
+    }
     cards.set(node.ID, group);
     group.addEventListener("click", () => select(node));
     group.addEventListener("keydown", event => {
@@ -105,8 +108,9 @@
     if (!selected) return;
     add(details, "h2", {}, selected.Name);
     const list = add(details, "dl");
+    const execution = selected.Kind === "" ? {最新周期: selected.Period, 状态: selected.StatusLabel || selected.Status} : {};
     for (const [label, value] of Object.entries({
-      模块: selected.Stage, 类型: selected.Process, 最新周期: selected.Period, 状态: selected.StatusLabel || selected.Status,
+      模块: selected.Stage, 类型: selected.Process, ...execution,
       "节点 ID": selected.ID, "任务 ID": selected.TaskID, "作业 ID": selected.JobID
     })) {
       if (!value) continue;
