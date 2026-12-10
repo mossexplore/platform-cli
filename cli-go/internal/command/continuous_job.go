@@ -34,6 +34,13 @@ var continuousSwitchEdges = EnumSpec{
 	{Code: "standby", Label: "备"},
 }
 
+var continuousNodeStatuses = EnumSpec{
+	{Code: "RUNNING", Label: "执行中"},
+	{Code: "COMPLETED", Label: "执行完成"},
+	{Code: "SKIP", Label: "跳过"},
+	{Code: "INIT", Label: "初始状态"},
+}
+
 type latestContinuousJob struct {
 	ExperimentID    string            `json:"experimentId"`
 	ExperimentName  string            `json:"experimentName"`
@@ -75,6 +82,7 @@ func newContinuousJob(options Options, load loadConfig) *cobra.Command {
 			Fields: map[string]string{
 				"dependCycleType": continuousDependencyCycles.FieldDesc("依赖周期类型"),
 				"edgeType":        continuousSwitchEdges.FieldDesc("Switch 主备连线类型"),
+				"taskStatus":      continuousNodeStatuses.FieldDesc("任务状态"),
 			},
 		}
 		if len(items) == 0 {
@@ -131,7 +139,7 @@ func saveContinuousJobReport(cmd *cobra.Command, job latestContinuousJob, graph 
 	for _, edge := range continuousSwitchEdges {
 		labels[edge.Code] = edge.Label
 	}
-	diagram, err := workflowreport.Build(job.ExperimentID, job.ExperimentName, job.ExperimentJobID, graph, labels)
+	diagram, err := workflowreport.Build(job.ExperimentID, job.ExperimentName, job.ExperimentJobID, graph, labels, continuousNodeStatuses.Label)
 	if err != nil {
 		return err
 	}

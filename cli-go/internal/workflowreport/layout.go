@@ -17,7 +17,7 @@ const (
 	nameLineLimit   = 40
 	stageInset      = 20
 	stageSideInset  = 16
-	stageTitle      = 42
+	stageTitle      = 30 + 4*nameLineHeight
 	stageGap        = 32
 	horizontalScale = 1.56
 )
@@ -39,7 +39,7 @@ type graphInput struct {
 
 type graphNode struct {
 	ID, JobID, TaskID, TaskName, TaskType, Category, ParentGroupID string
-	ProcessType, TaskStatus                                        string
+	ProcessType, TaskStatus, Period                                string
 	X, Y                                                           *float64
 }
 
@@ -69,13 +69,14 @@ type stageView struct {
 type nodeView struct {
 	box
 	ID, Name, Kind, Process, Status, TaskID, JobID, Stage string
+	Period, StatusLabel                                   string
 	NameLines                                             []string
 	ports                                                 map[string]point
 }
 
 type edgeView struct {
-	Source, Target, Path, Label, Kind string
-	LabelAt                           point
+	Source, Target, Path, Arrow, Label, Kind string
+	LabelAt                                  point
 }
 
 type Diagram struct {
@@ -87,7 +88,7 @@ type Diagram struct {
 	SkippedNodes, SkippedEdges          int
 }
 
-func Build(experimentID, experimentName, jobID string, raw json.RawMessage, edgeLabels map[string]string) (Diagram, error) {
+func Build(experimentID, experimentName, jobID string, raw json.RawMessage, edgeLabels map[string]string, statusLabel func(string) string) (Diagram, error) {
 	diagram := Diagram{ExperimentID: experimentID, ExperimentName: experimentName, JobID: jobID,
 		Width: 360, Height: 190, Stages: []stageView{}, Nodes: []nodeView{}, Edges: []edgeView{}}
 	var graph graphInput
@@ -162,6 +163,9 @@ func Build(experimentID, experimentName, jobID string, raw json.RawMessage, edge
 		for _, card := range layout.cards {
 			card.X += stage.X
 			card.Y += stage.Y
+			if statusLabel != nil {
+				card.StatusLabel = statusLabel(card.Status)
+			}
 			card.ports = cardPorts(card.box, card.Kind)
 			diagram.Nodes = append(diagram.Nodes, card)
 			nodes[card.ID] = card
@@ -177,7 +181,7 @@ func Build(experimentID, experimentName, jobID string, raw json.RawMessage, edge
 			diagram.SkippedEdges++
 			continue
 		}
-		path, labelAt := edgeRoute(source, target, edge.SourcePort, edge.TargetPort)
+		path, arrow, labelAt := edgeRoute(source, target, edge.SourcePort, edge.TargetPort)
 		kind := ""
 		label := edgeLabels[edge.DependCycleType]
 		switch edge.EdgeType {
@@ -186,7 +190,7 @@ func Build(experimentID, experimentName, jobID string, raw json.RawMessage, edge
 		case "primary", "standby":
 			label = edgeLabels[edge.EdgeType]
 		}
-		diagram.Edges = append(diagram.Edges, edgeView{Source: edge.Source, Target: edge.Target, Path: path,
+		diagram.Edges = append(diagram.Edges, edgeView{Source: edge.Source, Target: edge.Target, Path: path, Arrow: arrow,
 			Label: label, LabelAt: labelAt, Kind: kind})
 	}
 	return diagram, nil
@@ -217,7 +221,7 @@ func measureStage(title string, stage graphStage, raw []graphNode) (stageView, [
 		position := positions[index]
 		card := nodeView{box: box{X: stageSideInset + (position.X-minX)*horizontalScale, Y: stageTitle + position.Y - minY,
 			Width: cardWidth, Height: cardHeight}, ID: node.ID, Name: node.TaskName,
-			Process: node.ProcessType, Status: node.TaskStatus, TaskID: node.TaskID, JobID: node.JobID, Stage: title}
+			Process: node.ProcessType, Status: node.TaskStatus, Period: node.Period, TaskID: node.TaskID, JobID: node.JobID, Stage: title}
 		switch node.ProcessType {
 		case "BATCH":
 			card.Process = "批式"
@@ -238,7 +242,7 @@ func measureStage(title string, stage graphStage, raw []graphNode) (stageView, [
 			card.Name = card.ID
 		}
 		card.NameLines = wrapTaskName(card.Name)
-		card.Height = max(cardHeight, float64(32+len(card.NameLines)*nameLineHeight))
+		card.Height = max(cardHeight, float64(50+len(card.NameLines)*nameLineHeight))
 		cards = append(cards, card)
 	}
 	maxY := separateCards(cards)
@@ -328,16 +332,24 @@ func cardPorts(card box, kind string) map[string]point {
 	return ports
 }
 
-func edgeRoute(from, to point, fromPort, toPort string) (string, point) {
+func edgeRoute(from, to point, fromPort, toPort string) (string, string, point) {
 	lead := max(12, min(54, math.Hypot(to.X-from.X, to.Y-from.Y)/3))
 	exit, entry := beyondPort(from, fromPort, lead), beyondPort(to, toPort, lead)
-	path := fmt.Sprintf("M%.2f %.2f C%.2f %.2f %.2f %.2f %.2f %.2f", from.X, from.Y, exit.X, exit.Y, entry.X, entry.Y, to.X, to.Y)
+	tip := beyondPort(to, toPort, 3)
+	path := fmt.Sprintf("M%.2f %.2f C%.2f %.2f %.2f %.2f %.2f %.2f", from.X, from.Y, exit.X, exit.Y, entry.X, entry.Y, tip.X, tip.Y)
+	// Keep a solid shaft under the chevron so dashed curves also meet the arrow.
+	base := beyondPort(to, toPort, 10)
+	shaft := beyondPort(to, toPort, 12)
+	dx, dy := (entry.X-to.X)/lead, (entry.Y-to.Y)/lead
+	arrow := fmt.Sprintf("M%.2f %.2f L%.2f %.2f M%.2f %.2f L%.2f %.2f L%.2f %.2f",
+		shaft.X, shaft.Y, tip.X, tip.Y,
+		base.X-4*dy, base.Y+4*dx, tip.X, tip.Y, base.X+4*dy, base.Y-4*dx)
 	// The cubic Bézier midpoint uses weights 1/8, 3/8, 3/8, 1/8.
 	labelAt := point{
-		X: (from.X + 3*exit.X + 3*entry.X + to.X) / 8,
-		Y: (from.Y + 3*exit.Y + 3*entry.Y + to.Y) / 8,
+		X: (from.X + 3*exit.X + 3*entry.X + tip.X) / 8,
+		Y: (from.Y + 3*exit.Y + 3*entry.Y + tip.Y) / 8,
 	}
-	return path, labelAt
+	return path, arrow, labelAt
 }
 
 func beyondPort(at point, port string, lead float64) point {

@@ -19,7 +19,7 @@ func TestWorkflowLayoutAndHTML(t *testing.T) {
 		"nodes":[
 			{"id":"warm","taskType":"common","category":"warm","taskName":"Warm","parentGroupId":"stage-model-training","x":1010,"y":220},
 			{"id":"train","taskName":"训练</script><script>unsafe()</script>","processType":"BATCH","parentGroupId":"stage-model-training","x":810,"y":84},
-			{"id":"sample","taskName":"样本","processType":"STREAMING","x":16,"y":20},
+			{"id":"sample","taskName":"样本","processType":"STREAMING","period":"20261210","taskStatus":"RUNNING","x":16,"y":20},
 			{"id":"model","taskType":"common","category":"model","taskName":"Model","parentGroupId":"training","x":810,"y":205},
 			{"id":"unassigned","taskName":"not shown","parentGroupId":"unknown"}
 		],
@@ -33,6 +33,8 @@ func TestWorkflowLayoutAndHTML(t *testing.T) {
 	}`)
 	report, err := Build("exp-id", "示例", "job-id", raw, map[string]string{
 		"NORMAL": "普通依赖", "T_PLUS_N": "T+N", "T_MINUS_N": "T-N", "FULL_CYCLE": "全周期",
+	}, func(status string) string {
+		return map[string]string{"RUNNING": "执行中"}[status]
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -55,10 +57,10 @@ func TestWorkflowLayoutAndHTML(t *testing.T) {
 		t.Fatal(report)
 	}
 	sample, warm, training, model := report.Nodes[0], report.Nodes[1], report.Nodes[2], report.Nodes[3]
-	if sample.Y != report.Stages[0].Y+42 || training.Y != report.Stages[1].Y+42 || warm.Y-training.Y != 136 {
+	if sample.Y != report.Stages[0].Y+86 || training.Y != report.Stages[1].Y+86 || warm.Y-training.Y != 136 {
 		t.Fatalf("unexpected node spacing: sample=%g, training=%g, warm=%g", sample.Y, training.Y, warm.Y)
 	}
-	if sample.Process != "流式" || sample.X != report.Stages[0].X+stageSideInset ||
+	if sample.Process != "流式" || sample.Period != "20261210" || sample.StatusLabel != "执行中" || sample.X != report.Stages[0].X+stageSideInset ||
 		training.Process != "批式" || training.X != report.Stages[1].X+stageSideInset ||
 		model.Name != "输出" || model.Kind != "output" || len(model.ports) != 2 ||
 		model.ports["model-left"] != (point{model.X, model.Y + model.Height/2}) ||
@@ -74,12 +76,14 @@ func TestWorkflowLayoutAndHTML(t *testing.T) {
 		}
 	}
 	for index, port := range []string{"model-left", "model-right"} {
-		target := model.ports[port]
-		if !strings.HasSuffix(report.Edges[2+index].Path, fmt.Sprintf(" %.2f %.2f", target.X, target.Y)) {
-			t.Fatal(report.Edges[2+index])
+		tip := beyondPort(model.ports[port], port, 3)
+		edge := report.Edges[2+index]
+		if !strings.HasSuffix(edge.Path, fmt.Sprintf(" %.2f %.2f", tip.X, tip.Y)) ||
+			!strings.Contains(edge.Arrow, fmt.Sprintf(" L%.2f %.2f", tip.X, tip.Y)) {
+			t.Fatal(edge)
 		}
 	}
-	from, to := sample.ports["right"], training.ports["left"]
+	from, to := sample.ports["right"], beyondPort(training.ports["left"], "left", 3)
 	if path := report.Edges[0].Path; !strings.HasPrefix(path, fmt.Sprintf("M%.2f %.2f", from.X, from.Y)) ||
 		!strings.HasSuffix(path, fmt.Sprintf(" %.2f %.2f", to.X, to.Y)) {
 		t.Fatal(report.Edges[0])
@@ -94,7 +98,7 @@ func TestWorkflowLayoutAndHTML(t *testing.T) {
 	if strings.Contains(html.String(), `"Ports":`) || strings.Contains(html.String(), `"circle"`) {
 		t.Fatal("HTML should not render connection points")
 	}
-	for _, want := range []string{"最新执行详情", "job-id", "T+N", "全周期", "model-arrow", `id="graph"`} {
+	for _, want := range []string{"最新执行详情", "job-id", "T+N", "全周期", "edge-arrow", "最新周期", "执行中", `id="graph"`} {
 		if !strings.Contains(html.String(), want) {
 			t.Errorf("HTML missing %q", want)
 		}
@@ -112,7 +116,7 @@ func TestSixStagesUseCompactNodeBounds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	report, err := Build("experiment", "", "job", raw, nil)
+	report, err := Build("experiment", "", "job", raw, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +144,7 @@ func TestWorkflowShowsFullTaskName(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	report, err := Build("example", "", "job", raw, nil)
+	report, err := Build("example", "", "job", raw, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,7 +177,7 @@ func TestWorkflowSwitch(t *testing.T) {
 	}`)
 	report, err := Build("exp-id", "", "job-id", raw, map[string]string{
 		"primary": "主", "standby": "备", "NORMAL": "普通依赖",
-	})
+	}, nil)
 	if err != nil || len(report.Nodes) != 2 || len(report.Edges) != 4 {
 		t.Fatal(report, err)
 	}

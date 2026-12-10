@@ -14,27 +14,27 @@
   function rect(parent, box, classname) {
     return add(parent, "rect", {x: box.X, y: box.Y, width: box.Width, height: box.Height, rx: 9, class: classname});
   }
-
-  const defs = add(svg, "defs");
-  for (const [id, color] of [["arrow", "#78a5c9"], ["warm-arrow", "#f9ca70"], ["model-arrow", "#c3a4fd"]]) {
-    const marker = add(defs, "marker", {
-      id, viewBox: "0 0 10 10", refX: 10, refY: 5,
-      markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse"
-    });
-    add(marker, "path", {d: "M0 0L10 5L0 10Z", fill: color});
+  function fitText(element, maxWidth) {
+    const width = element.getComputedTextLength();
+    if (width > maxWidth) {
+      element.setAttribute("textLength", maxWidth);
+      element.setAttribute("lengthAdjust", "spacingAndGlyphs");
+    }
+    return Math.min(width, maxWidth);
   }
+
   for (const stage of diagram.Stages) {
     rect(svg, stage, "stage-box");
     add(svg, "text", {x: stage.X + 17, y: stage.Y + 30, class: "stage-heading"}, stage.Title);
   }
   const edges = diagram.Edges.map(edge => {
-    const marker = edge.Kind ? edge.Kind + "-arrow" : "arrow";
-    const path = add(svg, "path", {d: edge.Path, class: edge.Kind ? "edge " + edge.Kind : "edge",
-      "marker-end": "url(#" + marker + ")"});
+    const group = add(svg, "g", {class: edge.Kind ? "edge " + edge.Kind : "edge"});
+    add(group, "path", {d: edge.Path, class: "edge-line"});
+    add(group, "path", {d: edge.Arrow, class: "edge-arrow"});
     const label = edge.Label && add(svg, "text", {
       x: edge.LabelAt.X, y: edge.LabelAt.Y - 8, "text-anchor": "middle", class: "edge-label"
     }, edge.Label);
-    return {edge, path, label};
+    return {edge, group, label};
   });
 
   const cards = new Map();
@@ -46,16 +46,19 @@
     if (node.Process) add(group, "text", {x: node.X + 9, y: node.Y + 16, class: "process"}, node.Process);
     const label = add(group, "text", {"text-anchor": "middle", class: "node-name"});
     const center = node.X + node.Width / 2;
-    const textCenter = node.Y + (node.Height + (node.Process ? 18 : 0)) / 2 + 4;
+    const textCenter = node.Y + (node.Height - 20 + (node.Process ? 18 : 0)) / 2 + 4;
     node.NameLines.forEach((line, index) => {
       const y = textCenter + (index - (node.NameLines.length - 1) / 2) * 14;
       const span = add(label, "tspan", {x: center, y}, line);
-      const textWidth = node.Width - 24;
-      if (span.getComputedTextLength() > textWidth) {
-        span.setAttribute("textLength", textWidth);
-        span.setAttribute("lengthAdjust", "spacingAndGlyphs");
-      }
+      fitText(span, node.Width - 24);
     });
+    const footerY = node.Y + node.Height - 10;
+    const status = add(group, "text", {
+      x: node.X + node.Width - 10, y: footerY, "text-anchor": "end", class: "node-status", "data-status": node.Status
+    }, node.StatusLabel || node.Status || "-");
+    const statusWidth = fitText(status, node.Width / 3);
+    const period = add(group, "text", {x: node.X + 10, y: footerY, class: "node-period"}, "最新周期：" + (node.Period || "-"));
+    fitText(period, node.Width - statusWidth - 30);
     cards.set(node.ID, group);
     group.addEventListener("click", () => select(node));
     group.addEventListener("keydown", event => {
@@ -74,10 +77,10 @@
       group.classList.toggle("selected", active);
       group.setAttribute("aria-pressed", String(active));
     }
-    for (const {edge, path, label} of edges) {
+    for (const {edge, group, label} of edges) {
       const active = !!selected && (edge.Source === selected.ID || edge.Target === selected.ID);
-      path.classList.toggle("active", active);
-      path.classList.toggle("muted", !!selected && !active);
+      group.classList.toggle("active", active);
+      group.classList.toggle("muted", !!selected && !active);
       if (label) label.classList.toggle("muted", !!selected && !active);
     }
     details.hidden = !selected;
@@ -86,7 +89,7 @@
     add(details, "h2", {}, selected.Name);
     const list = add(details, "dl");
     for (const [label, value] of Object.entries({
-      模块: selected.Stage, 类型: selected.Process, 状态: selected.Status,
+      模块: selected.Stage, 类型: selected.Process, 最新周期: selected.Period, 状态: selected.StatusLabel || selected.Status,
       "节点 ID": selected.ID, "任务 ID": selected.TaskID, "作业 ID": selected.JobID
     })) {
       if (!value) continue;
