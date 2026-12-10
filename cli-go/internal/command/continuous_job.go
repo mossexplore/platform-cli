@@ -36,10 +36,23 @@ var continuousSwitchEdges = EnumSpec{
 }
 
 var continuousNodeStatuses = EnumSpec{
-	{Code: "RUNNING", Label: "执行中"},
-	{Code: "COMPLETED", Label: "执行完成"},
-	{Code: "SKIP", Label: "跳过"},
-	{Code: "INIT", Label: "初始状态"},
+	{Code: "INIT", Label: "初始状态", Color: "gray"},
+	{Code: "RUNNING", Label: "执行中", Color: "blue"},
+	{Code: "WAIT", Label: "等待中", Color: "yellow"},
+	{Code: "COMPLETED", Label: "执行完成", Color: "green"},
+	{Code: "FAILED", Label: "执行失败", Color: "red"},
+	{Code: "DEP_FALSE", Label: "依赖不满足", Color: "yellow"},
+	{Code: "SKIP", Label: "跳过", Color: "yellow"},
+	{Code: "CANCELED", Label: "执行取消", Color: "gray"},
+	{Code: "TIMEOUT", Label: "超时", Color: "red"},
+	{Code: "LACK_RESOURCE", Label: "资源不足", Color: "yellow"},
+	{Code: "QUEUE", Label: "排队中", Color: "yellow"},
+	{Code: "QUEUE_TIMEOUT", Label: "排队失败", Color: "red"},
+	{Code: "APPLY_FOR_RESOURCE", Label: "等待中", Color: "yellow"},
+	{Code: "WAIT_FOR_QUOTA_QUEUE", Label: "等待中", Color: "yellow"},
+	{Code: "QUOTA_WAIT_TIMEOUT", Label: "配额等待失败", Color: "red"},
+	{Code: "FORCE_STOP", Label: "强制停止", Color: "red"},
+	{Code: "TERMINATING", Label: "停止中", Color: "blue"},
 }
 
 type latestContinuousJob struct {
@@ -195,7 +208,10 @@ func saveContinuousJobReport(cmd *cobra.Command, job latestContinuousJob, graph 
 	for _, edge := range continuousSwitchEdges {
 		labels[edge.Code] = edge.Label
 	}
-	diagram, err := workflowreport.Build(job.ExperimentID, job.ExperimentName, job.ExperimentJobID, graph, labels, continuousNodeStatuses.Label)
+	diagram, err := workflowreport.Build(job.ExperimentID, job.ExperimentName, job.ExperimentJobID, graph, labels,
+		func(code string) workflowreport.StatusStyle {
+			return workflowreport.StatusStyle{Label: continuousNodeStatuses.Label(code), Color: continuousNodeStatuses.Color(code)}
+		})
 	if err != nil {
 		return err
 	}

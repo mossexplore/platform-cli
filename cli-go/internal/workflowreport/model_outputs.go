@@ -2,13 +2,9 @@ package workflowreport
 
 import "strings"
 
-type OutputStatus struct {
-	Label, Color string
-}
-
 type ModelOutput struct {
 	ModelName, ModelVersion, TargetModelName, ServiceName, OutputNodeID string
-	PublishStatus, ServiceStatus                                        OutputStatus
+	PublishStatus, ServiceStatus                                        StatusStyle
 }
 
 type outputCardView struct {

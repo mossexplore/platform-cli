@@ -20,8 +20,8 @@ func TestModelOutputsLinkFromOutputNode(t *testing.T) {
 	}
 	name := strings.Repeat("model-name-", 8)
 	report.AddModelOutputs([]ModelOutput{
-		{ModelName: name, ModelVersion: "v1", PublishStatus: OutputStatus{Label: "成功", Color: "green"}},
-		{ModelName: "model-b", ModelVersion: "v2", ServiceStatus: OutputStatus{Label: "全部失败", Color: "red"}},
+		{ModelName: name, ModelVersion: "v1", PublishStatus: StatusStyle{Label: "成功", Color: "green"}},
+		{ModelName: "model-b", ModelVersion: "v2", ServiceStatus: StatusStyle{Label: "全部失败", Color: "red"}},
 	})
 	if len(report.Outputs) != 2 || len(report.Edges) != 2 || report.UnlinkedOutputs != 0 {
 		t.Fatal(report)

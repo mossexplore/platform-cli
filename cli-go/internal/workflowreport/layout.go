@@ -64,6 +64,10 @@ type point struct {
 	X, Y float64
 }
 
+type StatusStyle struct {
+	Label, Color string
+}
+
 type stageView struct {
 	box
 	Title string
@@ -72,7 +76,7 @@ type stageView struct {
 type nodeView struct {
 	box
 	ID, Name, Kind, Process, Status, TaskID, JobID, Stage string
-	Period, StatusLabel                                   string
+	Period, StatusLabel, StatusColor                      string
 	NameLines                                             []string
 	ports                                                 map[string]point
 }
@@ -94,7 +98,7 @@ type Diagram struct {
 	UnlinkedOutputs                     int
 }
 
-func Build(experimentID, experimentName, jobID string, raw json.RawMessage, edgeLabels map[string]string, statusLabel func(string) string) (Diagram, error) {
+func Build(experimentID, experimentName, jobID string, raw json.RawMessage, edgeLabels map[string]string, styleStatus func(string) StatusStyle) (Diagram, error) {
 	diagram := Diagram{ExperimentID: experimentID, ExperimentName: experimentName, JobID: jobID,
 		Width: 360, Height: 190, Stages: []stageView{}, Nodes: []nodeView{}, Edges: []edgeView{}, Outputs: []outputCardView{}}
 	var graph graphInput
@@ -172,8 +176,9 @@ func Build(experimentID, experimentName, jobID string, raw json.RawMessage, edge
 				card.Width = card.Height * specialCardRatio
 				card.X += (cardWidth - card.Width) / 2
 			}
-			if statusLabel != nil {
-				card.StatusLabel = statusLabel(card.Status)
+			if styleStatus != nil {
+				style := styleStatus(card.Status)
+				card.StatusLabel, card.StatusColor = style.Label, style.Color
 			}
 			card.ports = cardPorts(card.box, card.Kind)
 			diagram.Nodes = append(diagram.Nodes, card)

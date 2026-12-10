@@ -133,7 +133,7 @@
     if (showExecution) {
       const footerY = node.Y + node.Height - 10;
       const status = add(group, "text", {
-        x: node.X + node.Width - 10, y: footerY, "text-anchor": "end", class: "node-status", "data-status": node.Status
+        x: node.X + node.Width - 10, y: footerY, "text-anchor": "end", class: "node-status " + node.StatusColor
       }, node.StatusLabel || node.Status || "-");
       const statusWidth = fitText(status, node.Width / 3);
       const period = add(group, "text", {x: node.X + 10, y: footerY, class: "node-period"}, "最新周期：" + (node.Period || "-"));

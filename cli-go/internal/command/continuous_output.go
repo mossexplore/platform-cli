@@ -73,7 +73,7 @@ func continuousModelOutputs(rows []platform.Record) []workflowreport.ModelOutput
 			card := base
 			card.TargetModelName = deploy.Text("targetModelName")
 			code := deploy.Text("result")
-			card.PublishStatus = workflowreport.OutputStatus{Label: continuousPublishStatuses.Label(code), Color: continuousPublishStatuses.Color(code)}
+			card.PublishStatus = workflowreport.StatusStyle{Label: continuousPublishStatuses.Label(code), Color: continuousPublishStatuses.Color(code)}
 			if id := strings.TrimSpace(deploy.Text("outputNodeId")); id != "" {
 				card.OutputNodeID = id
 			}
@@ -100,14 +100,14 @@ func firstContinuousServiceEvent(service platform.Record) platform.Record {
 	return events[0]
 }
 
-func continuousServiceStatus(event platform.Record) workflowreport.OutputStatus {
+func continuousServiceStatus(event platform.Record) workflowreport.StatusStyle {
 	message := event.Text("msgType")
 	code := fieldText(event["updateStatus"])
 	if message == "" || code == "-" {
-		return workflowreport.OutputStatus{}
+		return workflowreport.StatusStyle{}
 	}
 	if _, err := strconv.Atoi(code); err != nil {
-		return workflowreport.OutputStatus{Label: message + " (" + code + ")"}
+		return workflowreport.StatusStyle{Label: message + " (" + code + ")"}
 	}
 	var option EnumOption
 	switch message {
@@ -125,7 +125,7 @@ func continuousServiceStatus(event platform.Record) workflowreport.OutputStatus 
 		}
 	}
 	if option.Label == "" {
-		return workflowreport.OutputStatus{Label: message + " (" + code + ")"}
+		return workflowreport.StatusStyle{Label: message + " (" + code + ")"}
 	}
-	return workflowreport.OutputStatus{Label: option.Label, Color: option.Color}
+	return workflowreport.StatusStyle{Label: option.Label, Color: option.Color}
 }

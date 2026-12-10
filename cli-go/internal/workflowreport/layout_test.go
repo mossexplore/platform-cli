@@ -33,8 +33,8 @@ func TestWorkflowLayoutAndHTML(t *testing.T) {
 	}`)
 	report, err := Build("exp-id", "示例", "job-id", raw, map[string]string{
 		"NORMAL": "普通依赖", "T_PLUS_N": "T+N", "T_MINUS_N": "T-N", "FULL_CYCLE": "全周期",
-	}, func(status string) string {
-		return map[string]string{"RUNNING": "执行中"}[status]
+	}, func(status string) StatusStyle {
+		return map[string]StatusStyle{"RUNNING": {Label: "执行中", Color: "blue"}}[status]
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -64,7 +64,7 @@ func TestWorkflowLayoutAndHTML(t *testing.T) {
 	if sample.Y != report.Stages[0].Y+58 || training.Y != report.Stages[1].Y+58 || warm.Y-training.Y != 136 {
 		t.Fatalf("unexpected node spacing: sample=%g, training=%g, warm=%g", sample.Y, training.Y, warm.Y)
 	}
-	if sample.Process != "流式" || sample.Period != "20261210" || sample.StatusLabel != "执行中" || sample.X != report.Stages[0].X+stageSideInset ||
+	if sample.Process != "流式" || sample.Period != "20261210" || sample.StatusLabel != "执行中" || sample.StatusColor != "blue" || sample.X != report.Stages[0].X+stageSideInset ||
 		training.Process != "批式" || training.X != report.Stages[1].X+stageSideInset ||
 		model.Name != "输出" || model.Kind != "output" || len(model.ports) != 2 ||
 		model.ports["model-left"] != (point{model.X, model.Y + model.Height/2}) ||

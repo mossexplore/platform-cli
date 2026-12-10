@@ -15,6 +15,7 @@ import (
 func TestLatestContinuousJob(t *testing.T) {
 	const experimentID = "129defc9-4d32-42f6-9cf4-79fe96ceb767"
 	const jobID = "1796745671b2976fee-78dc-402f-aa48-0ac155b97b32"
+	const statusFields = "任务状态（INIT=初始状态, RUNNING=执行中, WAIT=等待中, COMPLETED=执行完成, FAILED=执行失败, DEP_FALSE=依赖不满足, SKIP=跳过, CANCELED=执行取消, TIMEOUT=超时, LACK_RESOURCE=资源不足, QUEUE=排队中, QUEUE_TIMEOUT=排队失败, APPLY_FOR_RESOURCE=等待中, WAIT_FOR_QUOTA_QUEUE=等待中, QUOTA_WAIT_TIMEOUT=配额等待失败, FORCE_STOP=强制停止, TERMINATING=停止中）"
 	for _, tc := range []struct {
 		name, records, outputs string
 		agent                  bool
@@ -97,7 +98,7 @@ func TestLatestContinuousJob(t *testing.T) {
 			if err := json.Unmarshal([]byte(out), &view); err != nil || view.ExperimentID != experimentID ||
 				view.Nodes == nil || view.Edges == nil || view.Stages == nil || view.Outputs == nil || !strings.Contains(view.Fields["dependCycleType"], "T_MINUS_N=T-N") ||
 				!strings.Contains(view.Fields["edgeType"], "primary=主") || !strings.Contains(view.Fields["edgeType"], "standby=备") ||
-				!strings.Contains(view.Fields["taskStatus"], "COMPLETED=执行完成") {
+				view.Fields["taskStatus"] != statusFields {
 				t.Fatal(out, err)
 			}
 			var expected []json.RawMessage
