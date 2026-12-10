@@ -37,7 +37,7 @@ metadata:
 
 ## 调用铁律
 
-- **默认统一 `--agent`**：所有查询与业务命令**默认加 `--agent`** 获取紧凑 JSON（**严禁与 `-o`/`--output`/`--json` 同传**，否则退出码 2）。列表顶层 `fields` 说明字段含义、单位和适用的枚举映射。回复用户时优先使用记录中的后端展示字段（如 `taskStateCn`），缺失时用 `fields` 映射，再回退到原码。调用命令时按命令参数规则传值。仅在明确需要原始全量字段或未截断长描述时，才去掉 `--agent` 改用 `-o json`。宿主设 `ML_AGENT=1` 时可省略 `--agent`。
+- **默认统一 `--agent`**：除下方持续训练执行详情的显示规则外，查询与业务命令**默认加 `--agent`** 获取紧凑 JSON（**严禁与 `-o`/`--output`/`--json` 同传**，否则退出码 2）。列表顶层 `fields` 说明字段含义、单位和适用的枚举映射。回复用户时优先使用记录中的后端展示字段（如 `taskStateCn`），缺失时用 `fields` 映射，再回退到原码。调用命令时按命令参数规则传值。仅在明确需要原始全量字段或未截断长描述时，才去掉 `--agent` 改用 `-o json`。宿主设 `ML_AGENT=1` 时可省略 `--agent`。
 - **禁止无故前置帮助查询**：直接按下方速查卡片与 [commands.md](references/commands.md) 的签名调用，**不要先跑 `--help`（或 `-h`）或 `ml tree`**。若返回退出码 2 且 stderr 含 `[用法]`/`[选项]`（确认非 `jupyter` 的 `status=LOST`），直接按提示修正，勿将 `LOST` 当作参数错重跑。
 - `[错误]` 及其正文写入 stderr。支持配色的终端将整条错误显示为红色，重定向或设置 `NO_COLOR` 时显示纯文本。
 - **按名称查询与跨租户兜底（必须严格按顺序）**：
@@ -69,8 +69,8 @@ ml train dependency down TASK_ID --agent
 ml model list --name NAME --exact --agent
 ml model trace MODEL_NAME MODEL_VERSION --agent
 ml model-build continuous list --name NAME --agent
-ml model-build continuous job latest EXPERIMENT_ID --agent
-ml model-build continuous job latest --name NAME --agent
+ml model-build continuous job latest EXPERIMENT_ID --agent=false
+ml model-build continuous job latest --name NAME --agent=false
 ml service list --name NAME --exact --agent
 ml service metrics MODEL_NAME --agent
 ml service host list SERVICE_ID --page 1 --page-size 10 --agent
@@ -87,7 +87,7 @@ ml webstudio list --status online --agent
 ml train logs download TASK_ID JOB_ID --directory 'D:\logs' --agent
 ```
 
-用户要在对话中查看持续训练执行链路图时，运行 `ml model-build continuous job latest EXPERIMENT_ID --mermaid`，原样展示 CLI 输出的 Mermaid 代码块和归属提示。分析链路数据时使用 `--agent`。
+**持续训练执行详情默认用 HTML**。用户要查看执行详情或链路图时，运行 `ml model-build continuous job latest EXPERIMENT_ID --agent=false`，使用 CLI 的默认目录并打开报告。仅当用户明确要求 Mermaid 图时使用 `--mermaid`，原样展示代码块和归属提示。明确要求分析链路或读取结构化数据时使用 `--agent`。
 
 ## 按任务按需读取参考
 
