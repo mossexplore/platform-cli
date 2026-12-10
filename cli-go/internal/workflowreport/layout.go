@@ -79,7 +79,7 @@ type nodeView struct {
 type edgeView struct {
 	Source, Target, Path, Arrow, Label, Kind string
 	LabelAt                                  point
-	LabelGap                                 float64
+	LabelGap, LabelTop, LabelBottom          float64
 }
 
 type Diagram struct {
@@ -177,8 +177,9 @@ func Build(experimentID, experimentName, jobID string, raw json.RawMessage, edge
 		diagram.Height = max(diagram.Height, stage.Y+stage.Height+26)
 	}
 	for _, edge := range graph.Edges {
-		source, fromOK := nodes[edge.Source].ports[edge.SourcePort]
-		target, toOK := nodes[edge.Target].ports[edge.TargetPort]
+		from, to := nodes[edge.Source], nodes[edge.Target]
+		source, fromOK := from.ports[edge.SourcePort]
+		target, toOK := to.ports[edge.TargetPort]
 		if !fromOK || !toOK {
 			diagram.SkippedEdges++
 			continue
@@ -193,7 +194,8 @@ func Build(experimentID, experimentName, jobID string, raw json.RawMessage, edge
 			label = edgeLabels[edge.EdgeType]
 		}
 		diagram.Edges = append(diagram.Edges, edgeView{Source: edge.Source, Target: edge.Target, Path: path, Arrow: arrow,
-			Label: label, LabelAt: labelAt, LabelGap: edgeLabelGap(source, target, edge.SourcePort, edge.TargetPort), Kind: kind})
+			Label: label, LabelAt: labelAt, LabelGap: edgeLabelGap(source, target, edge.SourcePort, edge.TargetPort),
+			LabelTop: min(from.Y, to.Y), LabelBottom: max(from.Y+from.Height, to.Y+to.Height), Kind: kind})
 	}
 	return diagram, nil
 }

@@ -24,25 +24,19 @@
   }
   function positionEdgeLabel(label, arrow, edge) {
     const padding = 6;
+    const box = label.getBBox();
     const arrowBox = arrow.getBBox();
-    const overlapsArrow = box => box.x < arrowBox.x + arrowBox.width + padding &&
+    const overlapsArrow = box.x < arrowBox.x + arrowBox.width + padding &&
       box.x + box.width + padding > arrowBox.x &&
       box.y < arrowBox.y + arrowBox.height + padding && box.y + box.height + padding > arrowBox.y;
     const narrowGap = edge.LabelGap > 0 && label.getComputedTextLength() + 9 > edge.LabelGap;
-    if (!narrowGap && !overlapsArrow(label.getBBox())) return;
+    if (!narrowGap && !overlapsArrow) return;
 
-    label.classList.add("vertical");
-    const y = edge.LabelAt.Y;
-    label.setAttribute("y", y);
-    const box = label.getBBox();
-    if (!overlapsArrow(box)) return;
-
-    const above = arrowBox.y - padding - box.y - box.height;
-    const below = arrowBox.y + arrowBox.height + padding - box.y;
-    const aboveFits = box.y + above >= 0;
-    const belowFits = box.y + box.height + below <= diagram.Height;
-    const shift = aboveFits && (!belowFits || -above <= below) ? above : below;
-    label.setAttribute("y", y + shift);
+    const top = narrowGap ? Math.min(arrowBox.y, edge.LabelTop) : arrowBox.y;
+    const bottom = narrowGap ? Math.max(arrowBox.y + arrowBox.height, edge.LabelBottom) : arrowBox.y + arrowBox.height;
+    const above = top - padding - box.height;
+    const offset = (above >= 0 ? above : bottom + padding) - box.y;
+    label.setAttribute("y", edge.LabelAt.Y - 8 + offset);
   }
 
   for (const stage of diagram.Stages) {

@@ -34,9 +34,8 @@ button:focus-visible { outline: 2px solid #91ddff; outline-offset: 2px; }
 .edge.warm.active { stroke: #ffe3a2; }
 .edge.model.active { stroke: #e1cfff; }
 .edge.muted, .edge-label.muted { opacity: .20; }
-.edge-label { font-size: 12px; font-weight: 600; fill: #e4f1ff; stroke: #142235; stroke-width: 7; stroke-linejoin: round;
+.edge-label { font-size: 11px; font-weight: 600; fill: #e4f1ff; stroke: #142235; stroke-width: 6; stroke-linejoin: round;
   paint-order: stroke fill; dominant-baseline: central; }
-.edge-label.vertical { writing-mode: vertical-rl; text-orientation: upright; }
 .node { cursor: pointer; }
 .card { fill: #1b334c; stroke: #5384a8; stroke-width: 1.5; }
 .node.output .card { fill: #34274d; stroke: #c3a4fd; stroke-dasharray: 6 4; }

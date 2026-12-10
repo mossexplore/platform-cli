@@ -144,7 +144,8 @@ func TestSixStagesUseCompactNodeBounds(t *testing.T) {
 		}
 	}
 	for _, edge := range report.Edges {
-		if edge.LabelGap != cardColumnGap {
+		if edge.LabelGap != cardColumnGap || edge.LabelTop != report.Stages[0].Y+stageTitle ||
+			edge.LabelBottom != edge.LabelTop+cardHeight {
 			t.Fatalf("the label should use the available width between columns: %+v", edge)
 		}
 	}
