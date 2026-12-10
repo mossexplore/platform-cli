@@ -81,7 +81,7 @@ func (d *VersionDenial) MSIUpgradeURL() (string, error) {
 		return "", errors.New("MSI 下载地址必须使用 HTTPS")
 	}
 	if !d.verifiedAccessDenial {
-		return "", errors.New("自动升级地址须由经证书验证的 HTTPS 权限服务返回，可运行 ml access status --diagnose 核对")
+		return "", errors.New("自动升级地址须由经证书验证的 HTTPS 权限服务返回，可运行 ml access status --diagnose 检查证书来源和连接状态")
 	}
 	// Preserve the exact signed OBS path and query. A fragment is local to the
 	// client and older links may still carry a digest there.

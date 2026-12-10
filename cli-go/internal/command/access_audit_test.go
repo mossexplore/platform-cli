@@ -9,6 +9,37 @@ import (
 	"testing"
 )
 
+func TestAccessStatusDiagnosticsHideServiceAddress(t *testing.T) {
+	for _, status := range []int{http.StatusOK, http.StatusForbidden} {
+		t.Run(fmt.Sprint(status), func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(status)
+				fmt.Fprintln(w, `{"allowed":true,"username":"preview-user","environment":"preview"}`)
+			}))
+			defer server.Close()
+			const origin = "https://platform.example.test"
+			paths := fixtureConfig(t, t.TempDir(), origin, server.URL, false, "wiserec", "")
+			saveState(t, paths, origin)
+
+			for _, flags := range [][]string{nil, {"--agent"}} {
+				code, out, stderr := run(t, paths, append([]string{"access", "status", "--diagnose"}, flags...)...)
+				if (code == 0) != (status == http.StatusOK) {
+					t.Fatalf("unexpected exit code %d for HTTP %d: %s", code, status, stderr)
+				}
+				if strings.Contains(out+stderr, strings.TrimPrefix(server.URL, "http://")) ||
+					strings.Contains(out+stderr, "/cli-permission") {
+					t.Fatalf("diagnostics disclosed the service address: stdout=%q stderr=%q", out, stderr)
+				}
+				for _, field := range []string{"证书来源：", "请求耗时：", fmt.Sprintf("HTTP 状态：%d", status)} {
+					if !strings.Contains(stderr, field) {
+						t.Errorf("missing %q in diagnostics: %q", field, stderr)
+					}
+				}
+			}
+		})
+	}
+}
+
 func TestAccessAuditPreservesCompleteConfigArgument(t *testing.T) {
 	config := `--customize-config={"token":"` + strings.Repeat("fixture-value", 6000) + `"}`
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

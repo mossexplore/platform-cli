@@ -33,7 +33,7 @@ var installerScript string
 
 var upgradePackageName = regexp.MustCompile(`^wiserec-cli-[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?-windows-x64\.msi$`)
 
-func Offer(ctx context.Context, in io.Reader, out, stderr io.Writer, paths func() (localstate.Paths, error), format string, denial *platform.VersionDenial) {
+func Offer(ctx context.Context, in io.Reader, out, stderr io.Writer, paths func() (localstate.Paths, error), format string, denial *platform.VersionDenial, hideDownloadURL bool) {
 	if denial.UpgradeURL == "" || !terminal(in) || !terminal(out) || !terminal(stderr) {
 		return
 	}
@@ -72,7 +72,7 @@ func Offer(ctx context.Context, in io.Reader, out, stderr io.Writer, paths func(
 	if answer = strings.ToLower(strings.TrimSpace(answer)); answer != "y" && answer != "yes" {
 		return
 	}
-	if err := stageUpgrade(ctx, state, executable, stderr, denial, downloadURL); err != nil {
+	if err := stageUpgrade(ctx, state, executable, stderr, denial, downloadURL, hideDownloadURL); err != nil {
 		_ = output.WriteErrorLine(stderr, "自动升级未完成： "+err.Error())
 	}
 }
@@ -100,7 +100,7 @@ func installedExecutable() (string, error) {
 	return installed, nil
 }
 
-func stageUpgrade(ctx context.Context, paths localstate.Paths, executable string, stderr io.Writer, denial *platform.VersionDenial, downloadURL string) error {
+func stageUpgrade(ctx context.Context, paths localstate.Paths, executable string, stderr io.Writer, denial *platform.VersionDenial, downloadURL string, hideDownloadURL bool) error {
 	systemDir, err := windows.GetSystemDirectory()
 	if err != nil {
 		return errors.New("无法定位 Windows PowerShell")
@@ -126,7 +126,11 @@ func stageUpgrade(ctx context.Context, paths localstate.Paths, executable string
 		"WISECLI_UPGRADE_LOCK=" + filepath.Join(paths.Dir, "upgrade-go.lock"),
 	}
 
-	fmt.Fprintf(stderr, "[信息] 正在下载 MSI 安装包：%s\n", downloadURL)
+	if hideDownloadURL {
+		fmt.Fprintln(stderr, "[信息] 正在下载 MSI 安装包")
+	} else {
+		fmt.Fprintf(stderr, "[信息] 正在下载 MSI 安装包：%s\n", downloadURL)
+	}
 	var lastProgress time.Time
 	err = platform.DownloadUpgradeMSI(ctx, downloadURL, packagePath, func(received, total int64) {
 		if time.Since(lastProgress) < 500*time.Millisecond && received != total {

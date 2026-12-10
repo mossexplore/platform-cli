@@ -52,4 +52,4 @@
 代理与 CA 来源独立（`use_env_proxy: false` 不忽略证书环境变量）。部分 Agent 会向子进程注入 `SSL_CERT_FILE` / `SSL_CERT_DIR`，导致普通终端成功而 Agent 证书校验失败，勿误判为代理或权限拒绝。
 
 - `ca_source` 可选：`certifi`（随包默认，忽略环境 CA）、`env`（优先 `SSL_CERT_FILE` 再 `SSL_CERT_DIR`）、`custom`（需配绝对路径 `ca_file`）。
-- 仅通过 `ml access status --diagnose --agent` 核对并向用户报告；由用户/管理员修改配置，**禁止关闭证书校验或擅自改环境/系统证书**。
+- 运行 `ml access status --diagnose --agent`，从 stderr 核对证书来源、请求耗时和收到响应时的 HTTP 状态。诊断输出隐藏权限服务地址，由管理员核对服务地址和证书链。保持证书校验开启。

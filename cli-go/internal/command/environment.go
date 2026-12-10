@@ -214,7 +214,7 @@ func newUser(options Options, load loadConfig) *cobra.Command {
 func newAccess(options Options, load loadConfig) *cobra.Command {
 	group := &cobra.Command{Use: "access", Short: "检查 CLI 在线访问授权"}
 	status := &cobra.Command{Use: "status", Short: "实时检查当前平台账号及环境的访问授权", Args: positional(0)}
-	diagnose := status.Flags().Bool("diagnose", false, "显示权限请求配置和耗时，不输出凭据")
+	diagnose := status.Flags().Bool("diagnose", false, "显示证书来源、请求耗时和 HTTP 状态，隐藏服务地址和凭据")
 	status.RunE = func(cmd *cobra.Command, args []string) error {
 		paths, cfg, err := load()
 		if err != nil {

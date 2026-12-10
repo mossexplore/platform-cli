@@ -14,7 +14,7 @@
   {"path":"auth ping stop","usage":"[OPTIONS]","intro":"停止当前环境的自动保活。","options":[{"label":"--help","description":["Show this message and exit."]}]},
   {"path":"auth ping status","usage":"[OPTIONS]","intro":"只读查看自动保活状态。","options":[{"label":"--help","description":["Show this message and exit."]}]},
   {"path":"access","usage":"[OPTIONS] COMMAND [ARGS]...","intro":"检查 CLI 在线访问授权","options":[{"label":"--help","description":["Show this message and exit."]}],"children":["status"]},
-  {"path":"access status","usage":"[OPTIONS]","intro":"实时检查当前平台账号及环境的访问授权。","options":[{"label":"--diagnose","description":["显示权限请求连接、耗时和有限响应头，不输出凭据"]},{"label":"--help","description":["Show this message and exit."]}]},
+  {"path":"access status","usage":"[OPTIONS]","intro":"实时检查当前平台账号及环境的访问授权。","options":[{"label":"--diagnose","description":["显示证书来源、请求耗时和 HTTP 状态，隐藏服务地址和凭据"]},{"label":"--help","description":["Show this message and exit."]}]},
   {"path":"business","usage":"[OPTIONS] COMMAND [ARGS]...","intro":"管理部门、租户和团队","options":[{"label":"--help","description":["Show this message and exit."]}],"children":["list","show","use","refresh"]},
   {"path":"business list","usage":"[OPTIONS]","intro":"显示当前环境可见的部门、租户和团队目录。","options":[{"label":"--help","description":["Show this message and exit."]}]},
   {"path":"business show","usage":"[OPTIONS]","intro":"显示当前租户或团队上下文。","options":[{"label":"--help","description":["Show this message and exit."]}]},

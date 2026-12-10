@@ -53,7 +53,7 @@ func (s Session) requireAccess(ctx context.Context, metadata *invocation, profil
 	status, payload, err := requestJSON(ctx, client, http.MethodPost, base+"/api/v1/access/check",
 		body, metadata.headers(businessID), "权限服务")
 	if s.Diagnostic != nil {
-		fmt.Fprintf(s.Diagnostic, "权限服务：%s\n请求耗时：%d ms\n", base, time.Since(requestStart).Milliseconds())
+		fmt.Fprintf(s.Diagnostic, "请求耗时：%d ms\n", time.Since(requestStart).Milliseconds())
 		if status != 0 {
 			fmt.Fprintf(s.Diagnostic, "HTTP 状态：%d\n", status)
 		}

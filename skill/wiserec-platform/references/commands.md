@@ -21,7 +21,7 @@
 | `ml auth status` | 本地认证状态、剩余有效时长和保活提示 | | |
 | `ml auth ping start` / `stop` / `status` | 启动终端保活或恢复已登记的 Harness 插件；同一环境插件优先，终端待命；停止作用于当前环境，查看状态只读 | | 本地进程与会话登记 |
 | `ml auth ping tick --capabilities` / `ml auth ping tick --json` | 检查插件兼容性或由宿主执行单次探活；结果含状态及已知的环境、续期时间和请求 ID，Agent 不调用 `--json` | | `--json` 可能续期当前会话 |
-| `ml access status [--diagnose]` | 检查 CLI 访问授权 | | |
+| `ml access status [--diagnose]` | 检查 CLI 访问授权 | | 诊断信息写入 stderr，隐藏权限服务地址 |
 | `ml business list` / `ml business show` | 业务候选 / 当前业务 | | |
 | `ml business TENANT_ID` / `ml business use TENANT_ID` / `ml business use --tenant ID` | 直接选择租户；`use` 可加 `--team ID` 或 `--department ID` | | 本地配置 |
 | `ml business refresh` | 打开 Edge 刷新业务目录 | | 本地配置 |
