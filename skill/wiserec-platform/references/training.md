@@ -87,11 +87,14 @@ ml model-build experiment clone PROJECT_ID --name NEW_NAME --yes --agent
 ml model-build continuous list --name NAME --type streaming --page 1 --page-size 10 --agent
 ml model-build continuous job latest EXPERIMENT_ID --agent
 ml model-build continuous job latest --name "持续训练名称" --agent
+ml model-build continuous job latest --name "持续训练名称" --mermaid
 ```
 
 仅在 WiseRec 查询当前业务。支持 `--creator`、`--updater` 和名称筛选，类型只接受 `batch`、`streaming`。默认第 1 页、每页 10 条，最多 100 条。结果在 `items`，类型代码和调度布尔值可按 `fields` 解释。流量类型 `EXPERIMENT` 为实验流量，`MAIN` 为主流量，空值表示接口未提供。`returnedCount` 是当页实际条数，接口总数和记录矛盾时省略 `total`。需要完整接口响应时用 `-o json`。
 
 用列表返回的 `experimentId` 或 `--name` 指定的完整持续训练名称查询最新执行详情，两者二选一。按名称查询需有持续训练列表查询权限。若找不到持续训练，命令报错并结束。若有多个同名候选，`--agent` 按持续训练列表格式返回 `items` 与 `fields`，请核对后改用候选 ID。查到执行链路时，`--agent` 返回执行 ID 及完整 `nodes`、`edges`、`stages`，以及接口原始模型输出记录 `outputs`。连线的 `source` 和 `target` 对应节点 ID，`fields` 提供依赖周期类型和任务状态的中文映射，Agent 可用 `fields.taskStatus` 解析 `nodes[].taskStatus` 原码。HTML 在普通节点底部展示 `period` 和 `taskStatus`。输出节点使用 `model-left` 和 `model-right`，指向输出节点的专用连线类型为 `model`。Switch 节点的连接点为 `switch-top`、`switch-bottom`、`switch-left` 和 `switch-right`，`fields.edgeType` 提供 `primary`（主）和 `standby`（备）的显示映射。默认调用会生成本地 HTML 并打开浏览器，自动选中最左侧模块中最上方的节点并显示详情。流程图只展示有节点的模块，模块按节点列数取宽，同列数的模块等宽，打开时按窗口宽度显示整排模块，节点内的任务名称完整显示，每行最多 40 个字符，曲线箭头标注依赖周期类型，标签横排显示，并自动避开节点。存在模型输出时，图右侧展示发布和服务状态，从「输出」节点用虚线箭头关联卡片。卡片中的长值会自动换行。点击单张卡片可查看完整信息，点击「输出」节点可查看它关联的所有卡片详情。无法确认关联的输出仍展示卡片。只有用户明确需要 HTML 报告时才使用该模式。代用户生成报告时省略 `--output-dir`，让 CLI 使用默认目录 `D:\tmp\cli_continuous_jobs`，不可用时由 CLI 保存到当前目录。用户指定目录时用 `--output-dir DIR`。如果当前环境默认启用了结构化输出，使用 `--agent=false` 生成 HTML。
+
+用户希望直接在对话中看图时，使用 `--mermaid`。将 CLI 输出的 Mermaid 代码块和归属提示原样展示。`--mermaid` 与 `--agent`、`--output-dir` 互斥。若用户需要 Agent 分析结构化数据，则调用 `--agent`。
 
 ## 训练看板（MTP Swanboard）
 

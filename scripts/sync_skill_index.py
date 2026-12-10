@@ -52,6 +52,7 @@ def go_cli_tree(contract_path=CONTRACT):
     continuous.add_command(continuous_job)
     continuous_job.add_command(click.Command("latest", params=[
         click.Argument(["experiment_id"], required=False), click.Option(["--name"]), click.Option(["--output-dir"]),
+        click.Option(["--mermaid"], is_flag=True),
     ]))
     continuous.add_command(click.Command("list", params=[
         click.Option(["--name"]), click.Option(["--type"]), click.Option(["--creator"]), click.Option(["--updater"]),

@@ -82,9 +82,14 @@ type nodeView struct {
 }
 
 type edgeView struct {
-	Source, Target, Path, Arrow, Label, Kind string
-	LabelAt                                  point
-	OutputIndex                              int `json:",omitempty"`
+	linkView
+	Path, Arrow string
+	LabelAt     point
+	OutputIndex int `json:",omitempty"`
+}
+
+type linkView struct {
+	Source, Target, Label, Kind string
 }
 
 type Diagram struct {
@@ -96,6 +101,8 @@ type Diagram struct {
 	Outputs                             []outputCardView
 	SkippedNodes, SkippedEdges          int
 	UnlinkedOutputs                     int
+	links                               []linkView
+	unresolvedLinks                     int
 }
 
 func Build(experimentID, experimentName, jobID string, raw json.RawMessage, edgeLabels map[string]string, styleStatus func(string) StatusStyle) (Diagram, error) {
@@ -189,23 +196,29 @@ func Build(experimentID, experimentName, jobID string, raw json.RawMessage, edge
 		diagram.Height = max(diagram.Height, stage.Y+stage.Height+26)
 	}
 	for _, edge := range graph.Edges {
-		source, fromOK := nodes[edge.Source].ports[edge.SourcePort]
-		target, toOK := nodes[edge.Target].ports[edge.TargetPort]
+		from, hasSource := nodes[edge.Source]
+		to, hasTarget := nodes[edge.Target]
+		if !hasSource || !hasTarget {
+			diagram.unresolvedLinks++
+			diagram.SkippedEdges++
+			continue
+		}
+		link := linkView{Source: edge.Source, Target: edge.Target, Label: edgeLabels[edge.DependCycleType]}
+		switch edge.EdgeType {
+		case "warm", "model":
+			link.Kind = edge.EdgeType
+		case "primary", "standby":
+			link.Label = edgeLabels[edge.EdgeType]
+		}
+		diagram.links = append(diagram.links, link)
+		source, fromOK := from.ports[edge.SourcePort]
+		target, toOK := to.ports[edge.TargetPort]
 		if !fromOK || !toOK {
 			diagram.SkippedEdges++
 			continue
 		}
 		path, arrow, labelAt := edgeRoute(source, target, edge.SourcePort, edge.TargetPort)
-		kind := ""
-		label := edgeLabels[edge.DependCycleType]
-		switch edge.EdgeType {
-		case "warm", "model":
-			kind = edge.EdgeType
-		case "primary", "standby":
-			label = edgeLabels[edge.EdgeType]
-		}
-		diagram.Edges = append(diagram.Edges, edgeView{Source: edge.Source, Target: edge.Target, Path: path, Arrow: arrow,
-			Label: label, LabelAt: labelAt, Kind: kind})
+		diagram.Edges = append(diagram.Edges, edgeView{linkView: link, Path: path, Arrow: arrow, LabelAt: labelAt})
 	}
 	return diagram, nil
 }

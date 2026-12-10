@@ -69,13 +69,17 @@ type latestContinuousJob struct {
 func newContinuousJob(options Options, load loadConfig) *cobra.Command {
 	group := &cobra.Command{Use: "job", Short: "持续训练执行记录"}
 	latest := &cobra.Command{Use: "latest [EXPERIMENT_ID]", Short: "查询持续训练最新执行详情",
-		Long:        "按持续训练 ID 或完整名称查询最近一次执行及模型输出，默认生成 HTML 链路报告。使用 --agent 查询结构化链路和原始输出数据。名称重名时列出候选，请改用持续训练 ID。",
-		Example:     "  ml model-build continuous job latest EXPERIMENT_ID\n  ml model-build continuous job latest EXPERIMENT_ID --output-dir \"./执行报告\"\n  ml model-build continuous job latest --name \"持续训练名称\" --agent",
+		Long:        "按持续训练 ID 或完整名称查询最近一次执行及模型输出，默认生成 HTML 链路报告。使用 --mermaid 输出 Markdown 流程图，或使用 --agent 查询结构化链路和原始输出数据。名称重名时列出候选，请改用持续训练 ID。",
+		Example:     "  ml model-build continuous job latest EXPERIMENT_ID\n  ml model-build continuous job latest EXPERIMENT_ID --output-dir \"./执行报告\"\n  ml model-build continuous job latest --name \"持续训练名称\" --mermaid\n  ml model-build continuous job latest --name \"持续训练名称\" --agent",
 		Annotations: map[string]string{"platform": "wiserec"}}
 	name := latest.Flags().String("name", "", "按当前租户内的完整持续训练名称查询，与持续训练 ID 二选一")
 	outputDir := latest.Flags().String("output-dir", "", "HTML 报告保存目录，未指定时用默认目录。仅用于 HTML 输出")
+	mermaid := latest.Flags().Bool("mermaid", false, "输出 Markdown Mermaid 流程图，不生成 HTML")
 	_ = latest.MarkFlagDirname("output-dir")
 	latest.Args = func(cmd *cobra.Command, args []string) error {
+		if *mermaid && (agentRequested(cmd) || cmd.Flags().Changed("output-dir")) {
+			return usageError{errors.New("--mermaid 不能与 --agent 或 --output-dir 同时使用")}
+		}
 		if cmd.Flags().Changed("output-dir") {
 			if strings.TrimSpace(*outputDir) == "" {
 				return usageError{errors.New("--output-dir 不能为空")}
@@ -187,7 +191,14 @@ func newContinuousJob(options Options, load loadConfig) *cobra.Command {
 		if agentMode(cmd) {
 			return agentResult(cmd, view)
 		}
-		return saveContinuousJobReport(cmd, view, result["data"], *outputDir)
+		diagram, err := buildContinuousJobDiagram(view, result["data"])
+		if err != nil {
+			return err
+		}
+		if *mermaid {
+			return workflowreport.RenderMermaid(cmd.OutOrStdout(), diagram)
+		}
+		return saveContinuousJobReport(cmd, diagram, *outputDir)
 	})
 	group.AddCommand(latest)
 	return group
@@ -210,7 +221,7 @@ func reportContinuousTrainingCandidates(cmd *cobra.Command, candidates []platfor
 	return silentExit(1)
 }
 
-func saveContinuousJobReport(cmd *cobra.Command, job latestContinuousJob, graph json.RawMessage, outputDir string) error {
+func buildContinuousJobDiagram(job latestContinuousJob, graph json.RawMessage) (workflowreport.Diagram, error) {
 	labels := make(map[string]string, len(continuousDependencyCycles)+len(continuousSwitchEdges))
 	for _, cycle := range continuousDependencyCycles {
 		labels[cycle.Code] = cycle.Label
@@ -223,15 +234,19 @@ func saveContinuousJobReport(cmd *cobra.Command, job latestContinuousJob, graph 
 			return workflowreport.StatusStyle{Label: continuousNodeStatuses.Label(code), Color: continuousNodeStatuses.Color(code)}
 		})
 	if err != nil {
-		return err
+		return diagram, err
 	}
 	diagram.AddModelOutputs(continuousModelOutputs(job.Outputs))
+	return diagram, nil
+}
+
+func saveContinuousJobReport(cmd *cobra.Command, diagram workflowreport.Diagram, outputDir string) error {
 	id := strings.Map(func(r rune) rune {
 		if unicode.IsLetter(r) || unicode.IsNumber(r) || r == '-' || r == '_' {
 			return r
 		}
 		return '_'
-	}, job.ExperimentJobID)
+	}, diagram.JobID)
 	runes := []rune(id)
 	id = string(runes[:min(len(runes), 64)])
 	filename := "continuous_job_" + id + "_" + time.Now().In(beijing).Format("20060102-150405")

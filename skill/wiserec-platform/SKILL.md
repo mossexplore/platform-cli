@@ -87,6 +87,8 @@ ml webstudio list --status online --agent
 ml train logs download TASK_ID JOB_ID --directory 'D:\logs' --agent
 ```
 
+用户要在对话中查看持续训练执行链路图时，运行 `ml model-build continuous job latest EXPERIMENT_ID --mermaid`，原样展示 CLI 输出的 Mermaid 代码块和归属提示。分析链路数据时使用 `--agent`。
+
 ## 按任务按需读取参考
 
 仅在涉及以下细分流程或出错排障时按需读取，不预先通读全部：

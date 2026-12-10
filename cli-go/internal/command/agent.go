@@ -15,6 +15,12 @@ func agentRequested(cmd *cobra.Command) bool {
 		enabled, _ := flags.GetBool("agent")
 		return enabled
 	}
+	if flags.Changed("mermaid") {
+		enabled, _ := flags.GetBool("mermaid")
+		if enabled {
+			return false
+		}
+	}
 	return os.Getenv("ML_AGENT") == "1" && !flags.Changed("output") && !flags.Changed("json")
 }
 

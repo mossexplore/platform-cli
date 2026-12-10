@@ -18,14 +18,15 @@ func TestLatestContinuousJob(t *testing.T) {
 	const statusFields = "任务状态（INIT=初始状态, RUNNING=执行中, WAIT=等待中, COMPLETED=执行完成, FAILED=执行失败, DEP_FALSE=依赖不满足, SKIP=跳过, CANCELED=执行取消, TIMEOUT=超时, LACK_RESOURCE=资源不足, QUEUE=排队中, QUEUE_TIMEOUT=排队失败, APPLY_FOR_RESOURCE=等待中, WAIT_FOR_QUOTA_QUEUE=等待中, QUOTA_WAIT_TIMEOUT=配额等待失败, FORCE_STOP=强制停止, TERMINATING=停止中）"
 	for _, tc := range []struct {
 		name, records, outputs string
-		agent                  bool
+		agent, mermaid         bool
 		wantDetail             int32
 	}{
-		{"agent graph", `[{"experimentJobId":"` + jobID + `","experimentName":"demo"}]`, `[{"modelName":"demo-model","modelVersion":"20261210-000000","extra":{"kept":true}}]`, true, 1},
-		{"agent graph with no output", `[{"experimentJobId":"` + jobID + `","experimentName":"demo"}]`, "[]", true, 1},
-		{"agent no job", "[]", "[]", true, 0},
-		{"plain no job", "[]", "[]", false, 0},
-		{"invalid job", `[{"experimentJobId":""}]`, "[]", true, 0},
+		{"agent graph", `[{"experimentJobId":"` + jobID + `","experimentName":"demo"}]`, `[{"modelName":"demo-model","modelVersion":"20261210-000000","extra":{"kept":true}}]`, true, false, 1},
+		{"agent graph with no output", `[{"experimentJobId":"` + jobID + `","experimentName":"demo"}]`, "[]", true, false, 1},
+		{"mermaid graph", `[{"experimentJobId":"` + jobID + `","experimentName":"demo"}]`, `[{"modelName":"mermaid-model","modelVersion":"v1"}]`, false, true, 1},
+		{"agent no job", "[]", "[]", true, false, 0},
+		{"plain no job", "[]", "[]", false, false, 0},
+		{"invalid job", `[{"experimentJobId":""}]`, "[]", true, false, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("ML_AGENT", "")
@@ -75,6 +76,10 @@ func TestLatestContinuousJob(t *testing.T) {
 			if tc.agent {
 				args = append(args, "--agent")
 			}
+			if tc.mermaid {
+				t.Setenv("ML_AGENT", "1")
+				args = append(args, "--mermaid")
+			}
 			code, out, stderr := run(t, paths, args...)
 			if traceCalls.Load() != tc.wantDetail || outputCalls.Load() != tc.wantDetail {
 				t.Fatalf("unexpected workflow or output calls: %d, %d (%s)", traceCalls.Load(), outputCalls.Load(), stderr)
@@ -87,6 +92,13 @@ func TestLatestContinuousJob(t *testing.T) {
 			}
 			if code != 0 || stderr != "" {
 				t.Fatalf("command failed: %d %q %q", code, out, stderr)
+			}
+			if tc.mermaid {
+				if !strings.HasPrefix(out, "```mermaid\nflowchart LR\n") || !strings.Contains(out, "mermaid-model") ||
+					!strings.Contains(out, "归属未确认") || strings.Contains(out, "已生成持续训练执行链路") {
+					t.Fatal(out)
+				}
+				return
 			}
 			if !tc.agent {
 				if strings.TrimSpace(out) != "暂无执行记录" {
@@ -230,5 +242,17 @@ func TestLatestContinuousJobOutputDirWithAgent(t *testing.T) {
 	code, out, stderr := run(t, paths, "model-build", "continuous", "job", "latest", "id", "--output-dir", "reports", "--agent")
 	if code != 2 || out != "" || !strings.Contains(stderr, "--output-dir 仅用于生成 HTML，不能与 --agent 同时使用") {
 		t.Fatalf("unexpected agent option validation: %d, %q, %q", code, out, stderr)
+	}
+}
+
+func TestLatestContinuousJobMermaidConflicts(t *testing.T) {
+	t.Setenv("ML_AGENT", "")
+	paths := fixtureConfig(t, t.TempDir(), "https://platform.example.test", "", false, "wiserec", "")
+	for _, other := range [][]string{{"--agent"}, {"--output-dir", "reports"}} {
+		args := append([]string{"model-build", "continuous", "job", "latest", "id", "--mermaid"}, other...)
+		code, out, stderr := run(t, paths, args...)
+		if code != 2 || out != "" || !strings.Contains(stderr, "--mermaid 不能与 --agent 或 --output-dir 同时使用") {
+			t.Fatalf("unexpected Mermaid option validation: %d, %q, %q", code, out, stderr)
+		}
 	}
 }

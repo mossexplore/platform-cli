@@ -57,7 +57,7 @@ func (diagram *Diagram) AddModelOutputs(outputs []ModelOutput) {
 			target := point{card.X, card.Y + card.Height/2}
 			path, arrow, _ := edgeRoute(source, target, "model-right", "left")
 			diagram.Edges = append(diagram.Edges, edgeView{
-				Source: sourceID, Path: path, Arrow: arrow, Kind: "model-output", OutputIndex: card.Index,
+				linkView: linkView{Source: sourceID, Kind: "model-output"}, Path: path, Arrow: arrow, OutputIndex: card.Index,
 			})
 		} else {
 			diagram.UnlinkedOutputs++
