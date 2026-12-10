@@ -54,10 +54,10 @@ button:focus-visible { outline: 2px solid #91ddff; outline-offset: 2px; }
 .node-status[data-status="COMPLETED"] { fill: #8ee5aa; }
 .node-status[data-status="SKIP"] { fill: #ffd27e; }
 .node-status[data-status="INIT"] { fill: #bdc8da; }
-.model-output-box { fill: #211f39; stroke: #9f87d4; stroke-width: 1.5; }
-.model-output-card.selected .model-output-box, .model-output-card:focus-visible .model-output-box { stroke: #e1cfff; stroke-width: 3; }
-.model-output-field { fill: #bbabd9; font-size: 12px; }
-.model-output-value { fill: #eee7fa; font-size: 13px; white-space: pre; }
+.model-output-box { fill: #15383b; stroke: #4d8580; stroke-width: 1.5; }
+.model-output-card.selected .model-output-box, .model-output-card:focus-visible .model-output-box { stroke: #83c5bb; stroke-width: 3; }
+.model-output-field { fill: #a6ccc4; font-size: 12px; }
+.model-output-value { fill: #e4f3f0; font-size: 13px; white-space: pre; }
 .model-output-value.green { fill: #8ee5aa; }
 .model-output-value.red { fill: #ff9eaa; }
 .model-output-value.blue { fill: #82cfff; }
