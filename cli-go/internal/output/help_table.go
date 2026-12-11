@@ -7,7 +7,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/mattn/go-runewidth"
 )
@@ -317,12 +316,9 @@ func wrapHelp(text string, width int, fold bool) []string {
 }
 
 func helpFit(text string, width int, fold bool) string {
-	trimmed := strings.TrimRight(text, " \t")
-	if excess := utf8.RuneCountInString(text) - width; excess > 0 {
-		text = text[:len(text)-min(excess, len(text)-len(trimmed))]
-	}
+	text = strings.TrimRight(text, " \t")
 	if helpCells.StringWidth(text) <= width {
-		return strings.TrimRight(text, " \t")
+		return text
 	}
 	if fold {
 		return helpCells.Truncate(text, width, "")

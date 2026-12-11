@@ -37,13 +37,14 @@ func newTrainTaskList(options Options, load loadConfig) *cobra.Command {
 	addAllBusinessFlag(cmd)
 	addExactFlag(cmd)
 	flags := cmd.Flags()
-	flags.Lookup(allBusinessFlag).Usage = "查询当前环境全部租户\n需超管或超管只读权限"
-	name := flags.String("name", "", "按任务名称模糊查询\n配合 --exact 可精确查询\n兼容传入 '名称,名称' 可精确查询")
-	statuses := flags.StringArray("status", nil, "按状态筛选，可重复指定\n默认查询全部状态\n"+trainTaskStatusFilters.labeledInputs())
-	taskID := flags.String("task-id", "", "按训练任务 ID 筛选，默认不筛选")
-	jobID := flags.String("job-id", "", "按工作实例 ID（作业 ID）筛选，默认不筛选")
-	sortField := flags.String("sort-field", "", "排序字段，默认由平台决定\n"+trainTaskSortFields.labeledInputs())
-	sortOrder := flags.String("sort-order", "", "排序方式，默认由平台决定\n"+listSortOrders.labeledInputs())
+	flags.Lookup(allBusinessFlag).Usage = "全租户，需超管或只读超管"
+	flags.Lookup("exact").Usage = "精确匹配 --name"
+	name := flags.String("name", "", "按任务名称模糊查询")
+	statuses := flags.StringArray("status", nil, "按状态筛选，可重复\n"+trainTaskStatusFilters.labeledInputs())
+	taskID := flags.String("task-id", "", "按任务 ID 筛选")
+	jobID := flags.String("job-id", "", "按工作实例 ID 筛选")
+	sortField := flags.String("sort-field", "", "排序字段（默认按平台）\n"+trainTaskSortFields.labeledInputs())
+	sortOrder := flags.String("sort-order", "", "排序方式（默认按平台）\n"+listSortOrders.labeledInputs())
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		if err := positional(0)(cmd, args); err != nil {
 			return err

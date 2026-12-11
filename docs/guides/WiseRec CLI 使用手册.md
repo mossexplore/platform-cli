@@ -736,6 +736,8 @@ ml train config update TASK_ID --customize-config VALUE
 
 Go CLI 的训练任务列表支持 `--all-business` / `-A`，默认查询当前业务。跨租户查询需先登录、选定业务，并具有超级管理员或超级管理员只读权限。
 
+`ml train list --help` 在各选项的用途下方列出状态和排序的可选值。终端较窄时，可选值会自动换行。
+
 ### 11.3 说明
 
 WiseRec 和 MLOps 均可跨租户查询训练任务，表格追加业务编码。

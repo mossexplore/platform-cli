@@ -103,9 +103,9 @@ func (options filterOptions) inputs() []string {
 func (options filterOptions) labeledInputs() string {
 	labels := make([]string, 0, len(options))
 	for _, option := range options {
-		labels = append(labels, option.Input+" （"+option.Label+"）")
+		labels = append(labels, option.Input+" "+option.Label)
 	}
-	return strings.Join(labels, "\n")
+	return strings.Join(labels, ", ")
 }
 
 func (spec EnumSpec) allFilters() filterOptions {

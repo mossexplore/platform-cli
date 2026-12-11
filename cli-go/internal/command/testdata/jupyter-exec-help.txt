@@ -17,7 +17,7 @@
 │ --timeout            FLOAT       程序执行时… │
 │                      RANGE       [default:   │
 │                      [x>=0.1]    60]         │
-│ --startup-…          FLOAT       等待 Kerne… │
+│ --startup-…          FLOAT       等待 Kernel │
 │                      RANGE       就绪的时限… │
 │                      [x>=0.1]    [default:   │
 │                                  60]         │
@@ -25,7 +25,7 @@
 │                      RANGE       各自保留的… │
 │                      [1<=x<=104  [default:   │
 │                      85760]      1048576]    │
-│ --kernel             TEXT        远端 Pytho… │
+│ --kernel             TEXT        远端 Python │
 │                                  Kernel 名称 │
 │ --output     -o      TEXT        输出格式为  │
 │                                  text 或     │
