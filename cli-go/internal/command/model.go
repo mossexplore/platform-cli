@@ -28,7 +28,7 @@ func modelListDefaults() map[string]any {
 func newModel(options Options, load loadConfig) *cobra.Command {
 	group := &cobra.Command{Use: "model", Short: "模型查询与部署"}
 	list := catalogQuery{
-		route: modelPrefix + "queryList", command: "list", summary: "查询当前业务的模型列表", paged: true, allowAllBusiness: true, allowExactName: true,
+		route: modelPrefix + "queryList", command: "list", summary: "查询当前业务的模型列表", paged: true, maxPage: 200, allowAllBusiness: true, allowExactName: true,
 		nameHelp: "按模型名称筛选，配合 --exact 可精确查询", strings: []string{"name", "team-id"}, nullable: []string{"type", "owner"},
 		fixed: modelListDefaults(), assign: map[string]string{"name": "modelName", "team-id": "teamId", "type": "modelType", "owner": "owner"},
 		body: withBusiness, items: "models", total: "count", preserve: true, optionalCode: true, empty: "暂无模型",

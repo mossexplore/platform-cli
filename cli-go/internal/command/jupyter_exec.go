@@ -28,11 +28,11 @@ func newJupyterExec(options Options, load loadConfig) *cobra.Command {
 	}
 	cwd := cmd.Flags().String("cwd", "", "相对 Jupyter 根目录的远端目录")
 	kernel := cmd.Flags().String("kernel", "", "远端 Python Kernel 名称")
-	timeout := cmd.Flags().Float64("timeout", 60, "执行时限秒数")
-	startup := cmd.Flags().Float64("startup-timeout", 60, "Kernel 等待秒数")
+	timeout := cmd.Flags().Float64("timeout", 60, "程序执行时限，单位为秒")
+	startup := cmd.Flags().Float64("startup-timeout", 60, "等待 Kernel 就绪的时限，单位为秒")
 	limit := cmd.Flags().Int("max-output", 1048576, "stdout 和 stderr 各自保留的最大字节数")
 	format := cmd.Flags().StringP("output", "o", "text", "输出格式为 text 或 json")
-	cmd.Flags().String("studio-id", "", "Web Studio 实例 ID")
+	cmd.Flags().String("studio-id", "", jupyterStudioIDHelp)
 	run := withJupyter(options, load, func(cmd *cobra.Command, args []string, client *jupyter.Client, format string) error {
 		if !validSeconds(*timeout) || !validSeconds(*startup) || *limit < 1 || *limit > 10485760 {
 			return usageError{errors.New("timeout、startup-timeout 或 max-output 超出范围")}
@@ -106,7 +106,7 @@ func newTerminalConnect(options Options, load loadConfig, create bool) *cobra.Co
 		name, short, size = "open", "创建并连接远程终端", 0
 	}
 	cmd := &cobra.Command{Use: name, Short: short, Args: positional(size)}
-	cmd.Flags().String("studio-id", "", "Web Studio 实例 ID")
+	cmd.Flags().String("studio-id", "", jupyterStudioIDHelp)
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		in, inOK := cmd.InOrStdin().(*os.File)
 		out, outOK := cmd.OutOrStdout().(*os.File)
@@ -143,7 +143,7 @@ func newJupyterNotebook(options Options, load loadConfig) *cobra.Command {
 	timeout := run.Flags().Float64("timeout", 600, "全部单元格执行时限秒数")
 	startup := run.Flags().Float64("startup-timeout", 60, "Kernel 等待秒数")
 	run.Flags().StringP("output", "o", "text", "输出格式为 text 或 json")
-	run.Flags().String("studio-id", "", "Web Studio 实例 ID")
+	run.Flags().String("studio-id", "", jupyterStudioIDHelp)
 	run.RunE = withJupyter(options, load, func(cmd *cobra.Command, args []string, client *jupyter.Client, format string) error {
 		if !strings.EqualFold(filepath.Ext(args[0]), ".ipynb") {
 			return usageError{errors.New("输入必须为 .ipynb 文件")}

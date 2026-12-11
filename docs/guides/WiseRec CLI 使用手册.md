@@ -295,12 +295,13 @@ ml COMMAND [ARGS] --agent
 
 | 选项 | 用途 |
 | --- | --- |
-| `--help` / `-h` | 显示命令帮助；可放在各级命令后 |
+| `--help` / `-h` | 放在各级命令后查看帮助。也可用 `ml help COMMAND`，其中 `COMMAND` 可以是多级子命令 |
 | `--show-completion` | 输出当前 shell 的补全脚本 |
 | `--install-completion` | 为当前用户的 shell 安装补全，重新打开终端后生效 |
 | `ml tree` | 显示当前环境支持的命令；`--all` 查看全部命令，无需登录或选择业务 |
 | `--output` / `-o` | 部分查询命令支持 `table` 或 `json`，以对应命令帮助为准 |
 | `--agent` | 启用 Agent 精简输出 |
+| `--page`、`--page-size` | 分页列表的查询页码和每页条数。页码从 1 开始，默认 1。每页条数的范围和默认值见各命令的 `--help` |
 
 `--agent` 启用精简输出，也可由宿主设置 `ML_AGENT=1`。显式传入 `-o`、`--output` 或 `--json` 时，使用该命令指定的格式。显式启用 `--agent` 与这些格式选项同传会以退出码 2 报错。`--agent=false` 可覆盖环境变量。向 `jupyter exec` 传程序参数时，把 CLI 选项放在 `--` 之前。
 
@@ -608,10 +609,10 @@ ml mtp swanboard experiment inspect EXPERIMENT_ID
 
 | 命令 | 主要选项 |
 | --- | --- |
-| `project list` | `--page`、`--page-size`、`--team-id`、`--creator` |
+| `project list` | `--page`、`--page-size`（1 至 100，默认 10）、`--team-id`、`--creator` |
 | `project namespace list` | `--team-id` |
 | `project experiment list` | `--team-id` |
-| `experiment feature list` | `--page`、`--page-size` |
+| `experiment feature list` | `--page`、`--page-size`（1 至 100，默认 10） |
 | `experiment metrics` | 可重复使用 `--tag` 指定指标；不传时查询 `loss` 和 `accuracy` |
 | 以上查询命令 | 均可使用 `--output` / `-o` 选择表格或 JSON |
 
@@ -649,7 +650,7 @@ ml model-build continuous job latest (EXPERIMENT_ID | --name NAME) [--output-dir
 
 | 命令 | 主要选项 |
 | --- | --- |
-| `model-build experiment list` | `--page`、`--page-size`、`--name` / `--project-name`、`--description`、`--create-user`、`--update-user`、`--team-id` |
+| `model-build experiment list` | `--page`、`--page-size`（1 至 100，默认 10）、`--name` / `--project-name`、`--description`、`--create-user`、`--update-user`、`--team-id` |
 | `model-build experiment clone` | 必填 `--name`；可选 `--dry-run` 预览、`--yes` / `-y` 跳过确认 |
 | `model-build continuous list` | 可用 `--name`、`--type batch\|streaming`、`--creator`、`--updater` 筛选。`--page` 默认 1，`--page-size` 默认 10，可设为 1 至 100 |
 | `model-build continuous job latest` | `EXPERIMENT_ID` 与 `--name NAME` 二选一。默认生成 HTML。`--output-dir DIR` 指定报告目录，`--mermaid` 输出 Markdown 流程图，`--agent` 输出结构化链路和模型输出。三项互斥。重名时返回候选 |
@@ -716,7 +717,7 @@ ml train config update TASK_ID --customize-config VALUE
 
 | 命令 | 主要参数与选项 |
 | --- | --- |
-| `list` | `--name`、`--page`、`--page-size`、`--output` / `-o` |
+| `list` | 可用 `--name` 筛选。`--page` 默认 1，`--page-size` 默认 10，可设为 1 至 200。可选 `--output` / `-o` |
 | `detail` | 必填 `TASK_ID`；可选 `--output` / `-o` |
 | `dependency up`、`dependency down` | 必填训练任务 ID `TASK_ID`。可选 `--output` / `-o` 或 `--agent`。固定查询第 1 页，每页 1000 条 |
 | `instance list`、`history list` | 必填 `TASK_ID`；`--page` 默认 1，`--page-size` 默认 10，可设为 1 至 200；可选 `--output` / `-o` |
@@ -741,7 +742,7 @@ WiseRec 和 MLOps 均可跨租户查询训练任务，表格追加业务编码�
 
 `dependency up` 查询上游依赖，`dependency down` 查询下游任务。用 `train list` 获取当前业务中的任务 ID。CLI 按该 ID 核对依赖方向，表格显示关系另一端的任务 ID、名称和类型，以及当页匹配条数和接口总数。两个 ID 列单行完整显示，空值显示 `-`。依赖类型按 `0` 至 `3` 依次显示普通依赖、全周期依赖、T-N依赖和 T+N依赖。「是否忽略错误」将 `false` 显示为“不忽略错误”，将 `true` 显示为“忽略错误”。`-o json` 保留完整接口响应。`--agent` 的 `items` 仅包含当页匹配关系，`depTaskId`、`depTaskName`、`depTaskClass` 表示关联任务，`fields` 提供文案映射。
 
-`list` 的 `--name` 默认按名称模糊查询，配合 `--exact` 可精确查询（仍兼容传入 `'名称,名称'`）；`--page` 默认 1，`--page-size` 默认 10，MLOps 每页最多 200 条。查询成功且总数为 0 时，表格提示“暂无训练任务”，JSON 返回 `count: 0` 和 `items: []`。列表时间按北京时间展示，大小从字节转换为 B、K、M、G，JSON 保留原始数值和额外字段。
+`list` 的 `--name` 默认按名称模糊查询，配合 `--exact` 可精确查询（仍兼容传入 `'名称,名称'`）。查询成功且总数为 0 时，表格提示“暂无训练任务”，JSON 返回 `count: 0` 和 `items: []`。列表时间按北京时间展示，大小从字节转换为 B、K、M、G，JSON 保留原始数值和额外字段。
 
 `detail` 按任务 ID 查询。表格按 1 至 7 编号，依次展示基本信息、数据集、输出引用、组合配置引用、特征集引用、参数和自定义参数。数据集和样本配置引用取自首个样本，输出引用列出输出目录和输出名称。时间按北京时间显示。自定义参数为 JSON 时缩进展示，普通文本按行显示。支持配色的终端以粗体亮青色显示标题，重定向或设置 `NO_COLOR` 时保留纯文本编号。使用 `-o json` 获取完整原始详情。
 
@@ -785,7 +786,7 @@ Go 客户端下载日志 ZIP 时优先使用当前终端的 `HTTPS_PROXY`，其�
 
 ```bash
 ml train list -A --name TASK_NAME
-ml train list --name demo
+ml train list --name TASK_NAME --page 2 --page-size 50
 ml train detail TASK_ID
 ml train detail TASK_ID -o json
 ml train instance list TASK_ID --page 2 --page-size 20
@@ -830,7 +831,7 @@ ml algorithm clone SOURCE_ID --name NAME --version VERSION [--yes]
 
 | 命令 | 主要参数与选项 |
 | --- | --- |
-| `list` | `--page`、`--page-size`、`--name` / `--algorithm-name`、`--exact`（按名称精确查询，需配合名称参数）、`--bucket-name`、`--output` / `-o` |
+| `list` | `--page`、`--page-size`（1 至 100，默认 10）、`--name` / `--algorithm-name`、`--exact`（按名称精确查询，需配合名称参数）、`--bucket-name`、`--output` / `-o` |
 | `download` | 必填 `ALGORITHM_ID`；可选 `--file PATH` |
 | `clone` | 必填 `SOURCE_ID`、`--name NAME`、`--version VERSION`；可选 `--yes` / `-y` |
 
@@ -876,7 +877,7 @@ ml service deployment list SERVICE_ID [-o table|json]
 
 | 命令 | 主要参数与选项 |
 | --- | --- |
-| `list` | `--page`、`--page-size`；可用 `--name` / `--service-name`、`--exact`（按名称精确查询，需配合名称参数）、`--model-name`、`--model-version` 筛选；可选 `--output` / `-o` |
+| `list` | `--page`、`--page-size`（1 至 200，默认 10）。可用 `--name` / `--service-name`、`--exact`（按名称精确查询，需配合名称参数）、`--model-name`、`--model-version` 筛选。可选 `--output` / `-o` |
 | `metrics` | 必填模型名称 `MODEL_NAME`，可选模型版本 `MODEL_VERSION`，默认 `1.0.0`。`--output` / `-o` 支持 `html`（默认）、`table`、`json`。`--agent` 以紧凑 JSON 输出完整接口响应。`--keep-history` 仅用于 HTML 输出，达到 10 份时保留历史并继续生成 |
 | `mock` | 必填 `SERVICE_ID`；`--transmission-tag` 默认 `0`，表示不调用透传接口，设为 `1` 表示调用透传接口，仅支持这两个整数；`--output` / `-o` 支持 `table`、`json`，默认沿用当前环境输出配置 |
 | `mock`、`host mock` | 可选 `--request-sample-file PATH` 读取本地 UTF-8 JSON 文件，兼容 BOM；不传则使用服务文档中的请求样例 |
@@ -996,7 +997,7 @@ ml dataset files upload DATASET_ID LOCAL_FILE [--dir REMOTE_DIR] [--timeout SECO
 
 | 命令 | 主要参数与选项 |
 | --- | --- |
-| `list` | `--page`、`--page-size`；可用 `--name` / `--dataset-name`、`--exact`（按名称精确查询，需配合名称参数）、`--create-user`、`--update-user`、`--bucket-name` 筛选；可选 `--output` / `-o` |
+| `list` | `--page`、`--page-size`（1 至 200，默认 10）。可用 `--name` / `--dataset-name`、`--exact`（按名称精确查询，需配合名称参数）、`--create-user`、`--update-user`、`--bucket-name` 筛选。可选 `--output` / `-o` |
 | `detail` | 必填 `DATASET_ID`；可选 `--output` / `-o` |
 | `files list` | 必填 `DATASET_ID`；`--dir` 默认 `/`；可选 `--output` / `-o` |
 | `files upload` | 必填 `DATASET_ID`、`LOCAL_FILE`；`--dir` 默认 `/`；`--timeout` 默认 1800 秒，限制单次网络操作等待时间；可选 `--output` / `-o` |
@@ -1045,7 +1046,7 @@ ml featureset model config SET_ID
 
 | 命令 | 主要参数与选项 |
 | --- | --- |
-| `wide list`、`model list` | `--name`、`--page`、`--page-size`、`--output` / `-o` |
+| `wide list`、`model list` | `--name`、`--page`、`--page-size`（1 至 200，默认 10）、`--output` / `-o` |
 | `wide config`、`model config` | 必填 `SET_ID`；直接输出 JSON |
 | `wide export`、`model export` | 必填 `SET_ID`；`--lang` 默认 `zh_cn`，可选 `en_us`；`--file PATH` 指定文件路径；`--output` / `-o` 默认 `text`，可选 `json` |
 
@@ -1087,13 +1088,14 @@ ml jupyter terminal close NAME [--studio-id ENV_ID]
 | 参数或选项 | 用途 |
 | --- | --- |
 | `SOURCE` | 要执行的本地 `.ipynb` Notebook 文件 |
+| `NAME` | `terminal attach` 与 `terminal close` 使用的终端名称，可从 `ml jupyter terminal list` 获取 |
 | `--download DIR` | Notebook 结果保存位置，默认 `results` |
 | `--kernel NAME` | 指定 Kernel |
 | `--cwd DIR` | 指定远程工作目录 |
 | `--timeout SECONDS` | 代码执行时限，默认 600 秒 |
 | `--startup-timeout SECONDS` | Kernel 启动等待时限，默认 60 秒 |
 | `--output` / `-o` | Notebook 摘要使用 `text` 或 `json` |
-| `--studio-id ENV_ID` | 临时指定 Web Studio 实例，不改变默认选择 |
+| `--studio-id ENV_ID` | 在 Web Studio 模式下临时指定实例，省略时使用默认实例 |
 
 ### 16.3 说明
 
@@ -1128,7 +1130,7 @@ ml webstudio stop ENV_ID
 
 | 命令 | 主要参数与选项 |
 | --- | --- |
-| `list` | `--page`、`--page-size`、`--name`、`--status`、`--relator`、`--env-id`、`--business-id`、`--output` / `-o` |
+| `list` | `--page`、`--page-size`（1 至 100，默认 10）。`--name` 按实例名称模糊查询，`--status`、`--relator`、`--env-id` 分别按状态、关联方和实例 ID 筛选。`--business-id` 须与当前业务一致。`--output` / `-o` 选择 `table` 或 `json`，默认 `table` |
 | `login` | 必填实例 ID `ENV_ID`；`--refresh` 显式强制重新建立连接，普通登录同样获取新凭据 |
 | `start`、`stop` | 必填实例 ID `ENV_ID` |
 | `show` | 无参数 |
@@ -1190,7 +1192,7 @@ ml jupyter files delete PATH [OPTIONS]
 | `TARGET_DIR` | 已有远端目录；复制后的文件名以输出的 path 为准 |
 | `--from-file LOCAL` / `--stdin` | 写入 UTF-8 文本，二选一；stdin 从标准输入读取至 EOF |
 | `--overwrite` | write、upload、download 允许覆盖已有文件，默认不覆盖 |
-| `--start-line N` / `--end-line N` | read 的行范围，含首尾；起始行默认 1 |
+| `--start-line N` / `--end-line N` | `read` 的行范围，包含首尾两行。起始行默认 1，省略结束行时读到文件末尾 |
 | `--output text\|json` / `-o` | 默认 text；Agent 使用 json |
 | `--studio-id ENV_ID` | 临时指定 Web Studio 实例，默认使用已选实例 |
 
@@ -1244,7 +1246,7 @@ ml jupyter exec [OPTIONS] -- PROGRAM [ARGS...]
 | `PROGRAM [ARGS...]` | 远端程序及参数；放在 `--` 后，不隐式解释 Shell |
 | `--cwd PATH` | 已有远端目录，相对 Jupyter 根目录；默认根目录 |
 | `--timeout SECONDS` | 程序运行时限，默认 60 秒，最小 0.1 秒 |
-| `--startup-timeout SECONDS` | Kernel 就绪等待时限，默认 60 秒 |
+| `--startup-timeout SECONDS` | Kernel 就绪等待时限，默认 60 秒，最小 0.1 秒 |
 | `--kernel NAME` | Python Kernel 名称，默认使用当前环境配置 |
 | `--max-output BYTES` | stdout/stderr 各自保留的字节上限，默认 1048576，最大 10485760 |
 | `--output text\|json` / `-o` | 默认 text 为缩进 JSON；json 为单行结构化结果 |
@@ -1295,7 +1297,7 @@ ml model trace MODEL_NAME [MODEL_VERSION] [-o table|json]
 | 命令 | 参数或选项 | 用途 |
 | --- | --- | --- |
 | `list` | `--page PAGE` | 页码，默认 1，最小 1 |
-| `list` | `--page-size SIZE` | 每页条数，默认 10，最小 1 |
+| `list` | `--page-size SIZE` | 每页条数，范围 1 至 200，默认 10 |
 | `list` | `--name NAME` | 模型名称条件，默认空字符串（配合 `--exact` 精确查询） |
 | `list` | `--exact` | 按名称精确查询，需配合 `--name` 使用 |
 | `list` | `--type TYPE` | 模型类型条件，未指定时不限制 |
@@ -1411,7 +1413,7 @@ ml resource template detail RESOURCE_TEMPLATE_ID [--output table|json]
 
 | 命令 | 参数或选项 | 用途 |
 | --- | --- | --- |
-| `list` | `--page`、`--page-size` | 默认第 1 页、每页 10 条，均须为正整数 |
+| `list` | `--page`、`--page-size` | 默认第 1 页、每页 10 条，每页可设为 1 至 200 条 |
 | `list` | `--name` | 模板名称条件，默认空字符串 |
 | `list` | `--env` | 模板所属环境条件，默认不筛选，不切换 CLI 连接环境 |
 | `list` | `--framework-name` | 推理框架包名称条件，默认空字符串 |
@@ -1463,7 +1465,7 @@ ml deployment template detail DEPLOY_TEMPLATE_ID [--output table|json]
 
 | 命令 | 参数或选项 | 用途 |
 | --- | --- | --- |
-| `list` | `--page`、`--page-size` | 默认第 1 页、每页 10 条，均须为正整数 |
+| `list` | `--page`、`--page-size` | 默认第 1 页、每页 10 条，每页可设为 1 至 200 条 |
 | `list` | `--name` | 部署模板名称条件，未指定时不筛选 |
 | `list` | `--framework-name` | 推理框架包名称条件，默认空字符串 |
 | `list` | `--env` | 模板所属环境条件，默认不筛选，不切换 CLI 连接环境 |
@@ -1596,7 +1598,7 @@ ml feature-task list [--name TEXT] [--category TYPE] [--create-user USER] [--pag
 | `--category TYPE` | `dpp-all` | 按任务类型查询，使用下表中的原始值 |
 | `--create-user USER` | 空 | 按创建者查询 |
 | `--page INTEGER` | `1` | 查询页码，必须为正整数 |
-| `--page-size INTEGER` | `10` | 每页条数，必须为正整数 |
+| `--page-size INTEGER` | `10` | 每页条数，范围 1 至 200 |
 | `--output`、`-o` | 当前环境配置 | `table` 或 `json` |
 
 ### 说明
@@ -1682,7 +1684,7 @@ ml feature-task execution list TASK_ID [--page INTEGER] [--page-size INTEGER] [-
 | --- | --- | --- |
 | `TASK_ID` | 必填 | 特征任务 ID |
 | `--page` | `1` | 正整数页码 |
-| `--page-size` | `10` | 每页条数，正整数 |
+| `--page-size` | `10` | 每页条数，范围 1 至 200 |
 | `--include-history` | 不开启 | 包含历史执行实例 |
 | `--output`、`-o` | 当前环境配置 | `table` 或 `json` |
 
@@ -1747,7 +1749,7 @@ ml sample-task list [--source legacy|new] [--page PAGE] [--page-size SIZE] [--na
 | --- | --- |
 | `--source` | 默认 `legacy`，查询“任务管理”；`new` 查询“任务管理（新）” |
 | `--page` | 正整数，默认第 1 页 |
-| `--page-size` | 正整数，默认每页 10 条 |
+| `--page-size` | 范围 1 至 50，默认每页 10 条 |
 | `--name` | 可选任务名称 |
 | `--creator` / `--updater` | 可选创建者、修改者 |
 | `--type` | 可重复指定类型，使用下表或 `--help` 中对应来源的枚举值 |
@@ -1817,7 +1819,7 @@ ml sample-task period list TASK_ID [--page PAGE] [--page-size SIZE] [--start-tim
 | --- | --- |
 | `TASK_ID` | 必填，样本任务 ID |
 | `--page` | 正整数，默认 1 |
-| `--page-size` | 正整数，默认 20 |
+| `--page-size` | 范围 1 至 100，默认 20 |
 | `--start-time` / `--end-time` | 可选周期日期边界，按北京时间输入 `YYYY-MM-DD HH:mm:ss`；可只指定一端 |
 | `--state` | 可重复指定运行状态，默认不限状态，可用值见下表或 `--help` |
 | `--output` / `-o` | `table` 或 `json`，默认使用当前环境配置 |
@@ -1869,7 +1871,7 @@ ml sample-task execution list TASK_ID [--page PAGE] [--page-size SIZE] [--includ
 | --- | --- |
 | `TASK_ID` | 必填，样本任务 ID |
 | `--page` | 正整数，默认 1 |
-| `--page-size` | 正整数，默认 10 |
+| `--page-size` | 范围 1 至 200，默认 10 |
 | `--include-history` | 包含历史实例，默认关闭 |
 | `--output` / `-o` | `table` 或 `json`，默认使用当前环境配置 |
 
@@ -2055,6 +2057,8 @@ ml kb file download KNOWLEDGE_ID --kb NAME_OR_ID [--file LOCAL_PATH]
 ### 参数与选项
 
 `--kb` 接受可见库的名称或 ID。省略时使用默认库，仅有一个可见库时可自动选择。页码从 1 开始，每页默认 20 条、最多 50 条。搜索默认返回 5 条、最多 20 条。通过 `-o json` 获取结构化结果。
+
+`search` 的 `QUERY` 是检索已发布页面的关键词。`page show` 的 `SLUG` 可从页面列表或搜索结果获取。
 
 `file list` 默认从第 1 页开始，每页最多扫描 50 个知识条目，默认 20 个。加 `--all` 可自动翻页，不能同时指定 `--page`；保留同名文件的独立条目。`file download` 必须指定 `--kb` 和列表中的知识条目 ID，可用 `--file` 指定保存路径，父目录须已存在。
 

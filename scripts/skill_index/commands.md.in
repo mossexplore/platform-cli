@@ -3,6 +3,7 @@
 本表列出全部命令、常用选项与副作用。**业务与查询命令直接按签名加 `--agent` 调用，不要预先执行 `--help`**（宿主协议 `auth ping tick` 与禁止的交互终端除外；`jupyter exec` 须把 `--agent` 放在 `--` 之前；严禁 `--agent` 与 `-o`/`--json` 同传；仅需原始全量字段时改用 `-o json`）。遇到用法错误（退出码 2 且 stderr 含 `[用法]`/`[选项]`）时按提示直接修正；`jupyter exec` 的退出码 2 也可能表示 `LOST`，不可当参数错重跑。
 
 - **平台与跨租户**：WiseRec/MLOps 均支持 `train` 和 `feature-task`，`algorithm` 仅 WiseRec 支持；标有 `-A` 的列表支持 `--all-business`（需超管或超管只读权限；用户要求查全租户，或当前租户查不到且确认为超管角色时均可自动加 `-A` 兜底，命中其他租户须标出 `businessId` 并在后续操作前核对业务）。
+- **分页**：支持 `--page` 和 `--page-size` 的命令从第 1 页开始，默认每页 10 条。样本任务周期和知识库分页默认每页 20 条。每页条数须为正整数，并遵守下表中对应命令的上限。
 - **确认与副作用**：“确认”列为“是”表示 CLI 内置确认（用户授权后传 `--yes`）。**只要有远端副作用，即使无内置确认也须先核对授权、执行后核验。**
 
 ## 会话、业务与本地记录
@@ -33,30 +34,30 @@
 
 | 命令 | 用途 | 确认 | 副作用 |
 | --- | --- | --- | --- |
-| `ml mtp swanboard project list [--team-id ID] [--creator USER] [--page N] [--page-size N]` | 训练看板项目；列表支持 `-A` | {{confirm}} | |
+| `ml mtp swanboard project list [--team-id ID] [--creator USER] [--page N] [--page-size N]` | 训练看板项目；列表支持 `-A`，每页最多 100 条 | {{confirm}} | |
 | `ml mtp swanboard project namespace list PROJECT_ID [--team-id ID]` | 项目空间 | {{confirm}} | |
 | `ml mtp swanboard project experiment list PROJECT_ID NAMESPACE_ID [--team-id ID]` | 空间下的实验 | {{confirm}} | |
-| `ml mtp swanboard experiment feature list EXPERIMENT_ID [--page N] [--page-size N]` | 实验特性 | {{confirm}} | |
+| `ml mtp swanboard experiment feature list EXPERIMENT_ID [--page N] [--page-size N]` | 实验特性，每页最多 100 条 | {{confirm}} | |
 | `ml mtp swanboard experiment environment get EXPERIMENT_ID` | 实验环境 | {{confirm}} | |
 | `ml mtp swanboard experiment metrics EXPERIMENT_ID [--tag NAME]` | 指标统计，`--tag` 可重复 | {{confirm}} | |
 | `ml mtp swanboard experiment config list EXPERIMENT_ID` | 实验配置 | {{confirm}} | |
 | `ml mtp swanboard experiment inspect EXPERIMENT_ID` | 一次查询特性、环境、指标和配置 | {{confirm}} | |
-| `ml model-build experiment list [--name NAME] [--create-user USER] [--update-user USER] [--team-id ID] [--page N] [--page-size N]` | 离线实验；列表支持 `-A` | {{confirm}} | |
+| `ml model-build experiment list [--name NAME] [--create-user USER] [--update-user USER] [--team-id ID] [--page N] [--page-size N]` | 离线实验；列表支持 `-A`，每页最多 100 条 | {{confirm}} | |
 | `ml model-build experiment clone PROJECT_ID --name NAME` | 克隆实验，可先 `--dry-run` | {{confirm}} | 创建实验 |
 | `ml model-build continuous list [--name NAME] [--type batch\|streaming] [--creator USER] [--updater USER] [--page N] [--page-size N]` | 分页查询当前业务的持续训练，每页最多 100 条 | {{confirm}} | |
 | `ml model-build continuous job latest EXPERIMENT_ID [--output-dir DIR]` / `ml model-build continuous job latest --name NAME [--mermaid]` | 按 ID 或完整名称查询最近一次持续训练的执行链路和模型输出，`--agent` 返回链路与原始输出记录或同名候选 | {{confirm}} | 查看执行详情或链路图默认保存并打开本地 HTML。明确要求 Mermaid 图时用 `--mermaid` 输出 Markdown |
-| `ml train list [--name NAME] [--exact] [--page N] [--page-size N]` | 训练任务；列表支持 `-A`，`--exact` 精确查，MLOps 每页最大 200 | {{confirm}} | |
+| `ml train list [--name NAME] [--exact] [--page N] [--page-size N]` | 训练任务。列表支持 `-A`，`--exact` 精确查，每页最多 200 条 | {{confirm}} | |
 | `ml train detail TASK_ID` | 查询训练任务详情（默认加 `--agent`；需原始完整字段时改用 `-o json`） | {{confirm}} | |
-| `ml sample-task list [--source legacy\|new] [--name NAME] [--creator USER] [--updater USER] [--type TYPE] [--status all\|stopped\|started] [--sort desc] [--page N] [--page-size N]` | 样本任务列表，默认旧任务管理；`--source new` 查询新版并支持 `--sort desc`，可重复按来源传 `--type`，`--status` 仅旧版可用，输出的 `START`/`STOP` 对应筛选值 `started`/`stopped` | {{confirm}} | |
-| `ml sample-task period list TASK_ID [--start-time TIME] [--end-time TIME] [--state STATE] [--page N] [--page-size N]` | 新旧任务共用，支持分页、北京时间范围及重复 `--state`，可用值见 `--help` | {{confirm}} | |
-| `ml sample-task execution list TASK_ID [--include-history] [--page N] [--page-size N]` | 新旧样本任务共用执行记录查询，无需 `--source` | {{confirm}} | |
+| `ml sample-task list [--source legacy\|new] [--name NAME] [--creator USER] [--updater USER] [--type TYPE] [--status all\|stopped\|started] [--sort desc] [--page N] [--page-size N]` | 样本任务列表，默认旧任务管理；`--source new` 查询新版并支持 `--sort desc`，可重复按来源传 `--type`，`--status` 仅旧版可用，输出的 `START`/`STOP` 对应筛选值 `started`/`stopped`，每页最多 50 条 | {{confirm}} | |
+| `ml sample-task period list TASK_ID [--start-time TIME] [--end-time TIME] [--state STATE] [--page N] [--page-size N]` | 新旧任务共用，支持分页、北京时间范围及重复 `--state`，可用值见 `--help`，每页最多 100 条 | {{confirm}} | |
+| `ml sample-task execution list TASK_ID [--include-history] [--page N] [--page-size N]` | 新旧样本任务共用执行记录查询，无需 `--source`，每页最多 200 条 | {{confirm}} | |
 | `ml data-task list [--name NAME] [--exact] [--category CATEGORY] [--create-user USER] [--update-user USER] [--sort-field FIELD] [--sort-order ORDER] [--page N] [--page-size N] [-A]` | 数据任务列表，默认查当前租户全部类型，支持 `-A`，每页最多 200 条 | {{confirm}} | |
 | `ml data-task detail TASK_ID [-o table\|json]` | 查询当前业务的数据任务详情和直接上下游依赖，`--agent` 的依赖在 `up` 和 `down` | {{confirm}} | |
 | `ml data-task dependency up TASK_ID [-o table\|json]` | 查询当前业务的数据任务直接上游依赖，`--agent` 记录在 `items` | {{confirm}} | |
 | `ml data-task dependency down TASK_ID [-o table\|json]` | 查询当前业务的数据任务直接下游依赖，`--agent` 记录在 `items` | {{confirm}} | |
-| `ml train instance list TASK_ID [--page N] [--page-size N]` | 分页查询当前运行中/排队中的执行实例（`runningTime` 单位为分钟；周期任务默认按 `periodDate`、非周期按 `createTime` 升序） | {{confirm}} | |
+| `ml train instance list TASK_ID [--page N] [--page-size N]` | 分页查询当前运行中/排队中的执行实例（`runningTime` 单位为分钟；周期任务默认按 `periodDate`、非周期按 `createTime` 升序），每页最多 200 条 | {{confirm}} | |
 | `ml train dependency up TASK_ID [-o json]` / `down TASK_ID [-o json]` | 按当前任务 ID 核对上游依赖或下游任务，固定查询首页，每页 1000 条 | {{confirm}} | |
-| `ml train history list TASK_ID [--latest-flag true\|all] [--status STATUS]... [--sort-field FIELD] [--sort-order ascend\|descend] [--page N] [--page-size N]` | 分页查询历史已执行的执行记录；默认仅查最新实例且降序（周期任务按 `periodDate`、非周期按 `createTime`），`all` 包含历史实例；`--status` 支持 `COMPLETED`/`FAILED`/`TIMEOUT`/`CANCELED`（输出的 `LACK_RESOURCE` 不可用于筛选），`--sort-field` 支持 `fileSize`/`checkTime`/`statusTime` 及 `createTime`（非周期）/`periodDate`（周期） | {{confirm}} | |
+| `ml train history list TASK_ID [--latest-flag true\|all] [--status STATUS]... [--sort-field FIELD] [--sort-order ascend\|descend] [--page N] [--page-size N]` | 分页查询历史已执行的执行记录；默认仅查最新实例且降序（周期任务按 `periodDate`、非周期按 `createTime`），`all` 包含历史实例；`--status` 支持 `COMPLETED`/`FAILED`/`TIMEOUT`/`CANCELED`（输出的 `LACK_RESOURCE` 不可用于筛选），`--sort-field` 支持 `fileSize`/`checkTime`/`statusTime` 及 `createTime`（非周期）/`periodDate`（周期），每页最多 200 条 | {{confirm}} | |
 | `ml train history detail TASK_ID JOB_ID` | 在最新实例的执行记录中查询作业及分布式角色详情 | {{confirm}} | |
 | `ml train logs download TASK_ID [JOB_ID] [--type log\|plog] [--directory DIR] [--role-job-id ID] [--all] [--wait\|--no-wait] [--poll-interval SECONDS] [--wait-timeout SECONDS] [--retry]` | 最新或指定作业日志；历史只读查询一轮，执行实例提交一次归档并默认每 30 秒复查。归档失败后经用户确认，显式 JOB_ID 配合 --retry 重新下载整个作业 | {{confirm}} | 本地文件；执行实例按作业提交一次归档请求 |
 | `ml train history logs download TASK_ID JOB_ID [--type log\|plog] [--directory DIR] [--role-job-id ROLE_JOB_ID]` | 按任务和作业 ID 下载执行记录日志，普通日志未就绪时自动提交归档；仅分布式训练传 `--role-job-id`（必填） | {{confirm}} | 条件性写：平台日志归档及本地文件 |
@@ -67,7 +68,7 @@
 | `ml train clone TASK_ID --name NAME` | 复制任务 | {{confirm}} | 写：创建任务 |
 | `ml train config export TASK_ID [--file PATH]` | 导出 YAML 配置 | {{confirm}} | 本地文件 |
 | `ml train config update TASK_ID --customize-config VALUE` | 更新自定义参数 | {{confirm}} | 写（无内置确认）：修改任务 |
-| `ml algorithm list [--name NAME] [--exact] [--bucket-name BUCKET] [--page N] [--page-size N]` | 算法仓；列表支持 `-A`，`--exact` 精确查 | {{confirm}} | |
+| `ml algorithm list [--name NAME] [--exact] [--bucket-name BUCKET] [--page N] [--page-size N]` | 算法仓；列表支持 `-A`，`--exact` 精确查，每页最多 100 条 | {{confirm}} | |
 | `ml algorithm download ALGORITHM_ID [--file PATH]` | 下载算法仓 ZIP | {{confirm}} | 本地文件 |
 | `ml algorithm clone ALGORITHM_ID --name NAME --version VERSION` | 克隆算法仓 | {{confirm}} | 创建算法仓 |
 
@@ -77,17 +78,17 @@
 
 | 命令 | 用途 | 确认 | 副作用 |
 | --- | --- | --- | --- |
-| `ml component-pkg clodeye-pkg list [--wise-eye-service-id ID] [--module-name NAME] [--domain DOMAIN] [--source ""\|aiexplore\|aiexploreForPipeline] [--version FILE_VERSION] [--page N] [--page-size N] [--no-input]` | 查询云眼候选或软件包，来源使用 `envType` 原值。终端无参可编号选择来源，带参省略来源时默认生产 | {{confirm}} | |
+| `ml component-pkg clodeye-pkg list [--wise-eye-service-id ID] [--module-name NAME] [--domain DOMAIN] [--source ""\|aiexplore\|aiexploreForPipeline] [--version FILE_VERSION] [--page N] [--page-size N] [--no-input]` | 查询云眼候选或软件包，来源使用 `envType` 原值。终端无参可编号选择来源，带参省略来源时默认生产。软件包列表每页最多 200 条 | {{confirm}} | |
 | `ml component-pkg import --name NAME --version COMPONENT_VERSION --type java\|python\|mix --service-id ID --module-name NAME --domain DOMAIN --file-version FILE_VERSION --sha256 SHA256 [--source SOURCE] [--enabled BOOL] [--description TEXT] [--dry-run]` | 终端可直接启动交互导入。Agent 传齐参数并先预览，授权后传 `--yes`；`--enabled` 仅 Java 可传 | {{confirm}} | 创建组件包 |
-| `ml component-pkg list [--name NAME] [--version COMPONENT_VERSION] [--type java\|python\|mix] [--page N] [--page-size N]` | 查询组件包，默认 Java，支持 `-A` | {{confirm}} | |
-| `ml model list [--name NAME] [--exact] [--type TYPE] [--owner USER] [--team-id ID] [--page N] [--page-size N]` | 当前业务的模型；列表支持 `-A`，`--exact` 精确查 | {{confirm}} | |
+| `ml component-pkg list [--name NAME] [--version COMPONENT_VERSION] [--type java\|python\|mix] [--page N] [--page-size N]` | 查询组件包，默认 Java，支持 `-A`，每页最多 200 条 | {{confirm}} | |
+| `ml model list [--name NAME] [--exact] [--type TYPE] [--owner USER] [--team-id ID] [--page N] [--page-size N]` | 当前业务的模型；列表支持 `-A`，`--exact` 精确查，每页最多 200 条 | {{confirm}} | |
 | `ml model detail MODEL_ID` | 模型详情 | {{confirm}} | |
 | `ml model source MODEL_ID [--train-task]` | 按模型 ID 查询输出版本及关联训练任务 | {{confirm}} | |
 | `ml model trace MODEL_NAME [MODEL_VERSION] [-o json]` | 按模型名称和版本汇总来源、训练详情及任务上下游依赖 | {{confirm}} | |
 | `ml model deploy MODEL_ID --template DEPLOY_TEMPLATE_ID [--dry-run] [--service-timeout MS] [--execute-limit N]` | 部署为服务，先 `--dry-run` 预览 | {{confirm}} | 创建服务 |
-| `ml resource template list [--name NAME] [--env ENV] [--page N] [--page-size N]` / `detail RESOURCE_TEMPLATE_ID` | 资源模板；列表支持 `-A` | {{confirm}} | |
-| `ml deployment template list [--name NAME] [--env ENV] [--page N] [--page-size N]` / `detail DEPLOY_TEMPLATE_ID` | 部署模板；列表支持 `-A` | {{confirm}} | |
-| `ml service list [--name NAME] [--exact] [--model-name NAME] [--model-version VER] [--page N] [--page-size N]` | 服务；列表支持 `-A`，`--exact` 精确查 | {{confirm}} | |
+| `ml resource template list [--name NAME] [--env ENV] [--page N] [--page-size N]` / `detail RESOURCE_TEMPLATE_ID` | 资源模板；列表支持 `-A`，每页最多 200 条 | {{confirm}} | |
+| `ml deployment template list [--name NAME] [--env ENV] [--page N] [--page-size N]` / `detail DEPLOY_TEMPLATE_ID` | 部署模板；列表支持 `-A`，每页最多 200 条 | {{confirm}} | |
+| `ml service list [--name NAME] [--exact] [--model-name NAME] [--model-version VER] [--page N] [--page-size N]` | 服务；列表支持 `-A`，`--exact` 精确查，每页最多 200 条 | {{confirm}} | |
 | `ml service metrics MODEL_NAME [MODEL_VERSION] [-o html\|table\|json] [--keep-history]` | 查当前业务最近 24 小时的服务监控，默认模型版本为 `1.0.0`，`--agent` 输出完整接口响应 | {{confirm}} | 默认写入报告并打开浏览器。默认目录达到上限时两次确认清理，回退到当前目录或加 `--keep-history` 时跳过清理 |
 | `ml service mock SERVICE_ID [--request-sample-file PATH] [--transmission-tag 0\|1]` | 使用文档或 JSON 文件样例测试服务，默认不调用透传接口 | {{confirm}} | 写（无内置确认）：调用一次服务 |
 | `ml service host list SERVICE_ID [--status STATUS] [--cluster-name CLUSTER_NAME] [--pod-ip IP] [--page N] [--page-size N]` | 按状态、集群名称或 Pod IP 分页查询主机，每页最多 200 条，表格以中文和颜色标识状态 | {{confirm}} | |
@@ -103,14 +104,14 @@
 
 | 命令 | 用途 | 确认 | 副作用 |
 | --- | --- | --- | --- |
-| `ml dataset list [--name NAME] [--exact] [--create-user USER] [--update-user USER] [--bucket-name BUCKET] [--page N] [--page-size N]` / `ml dataset detail DATASET_ID` | 数据集列表 / 详情；列表支持 `-A`，`--exact` 精确查 | {{confirm}} | |
+| `ml dataset list [--name NAME] [--exact] [--create-user USER] [--update-user USER] [--bucket-name BUCKET] [--page N] [--page-size N]` / `ml dataset detail DATASET_ID` | 数据集列表 / 详情；列表支持 `-A`，`--exact` 精确查，每页最多 200 条 | {{confirm}} | |
 | `ml dataset files list DATASET_ID [--dir /]` | 数据集内部目录 | {{confirm}} | |
 | `ml dataset files upload DATASET_ID LOCAL_FILE [--dir /]` | 追加单个文件 | {{confirm}} | 写（无内置确认）：上传文件 |
-| `ml feature-task list [--name NAME] [--exact] [--category CAT] [--create-user USER] [--page N] [--page-size N]` | 当前业务的特征任务列表，`--exact` 精确查，默认 `--category dpp-all` | {{confirm}} | |
+| `ml feature-task list [--name NAME] [--exact] [--category CAT] [--create-user USER] [--page N] [--page-size N]` | 当前业务的特征任务列表，`--exact` 精确查，默认 `--category dpp-all`，每页最多 200 条 | {{confirm}} | |
 | `ml feature-task detail TASK_ID` | 查询特征任务详情 | {{confirm}} | |
-| `ml feature-task execution list TASK_ID [--include-history] [--page N] [--page-size N]` | 分页查询执行记录，Agent 的 `fields.status` 提供状态映射 | {{confirm}} | |
+| `ml feature-task execution list TASK_ID [--include-history] [--page N] [--page-size N]` | 分页查询执行记录，Agent 的 `fields.status` 提供状态映射，每页最多 200 条 | {{confirm}} | |
 | `ml feature-task execution logs search JOB_ID [--start-line 1] [--end-line 2000] [--keyword KEY] [--scope A\|B\|C] [--scope-lines N]` | 日志搜索（加 `--agent` 返回紧凑 JSON，默认原样文本） | {{confirm}} | |
-| `ml featureset wide list [--name NAME] [--page N] [--page-size N]` / `ml featureset model list [--name NAME] [--page N] [--page-size N]` | 宽表 / 模型特征集 | {{confirm}} | |
+| `ml featureset wide list [--name NAME] [--page N] [--page-size N]` / `ml featureset model list [--name NAME] [--page N] [--page-size N]` | 宽表 / 模型特征集，每页最多 200 条 | {{confirm}} | |
 | `ml featureset wide config SET_ID` / `ml featureset model config SET_ID` | 特征集配置 | {{confirm}} | |
 | `ml featureset wide export SET_ID [--lang zh_cn\|en_us] [--file PATH]` / `ml featureset model export SET_ID [--lang zh_cn\|en_us] [--file PATH]` | 导出特征 CSV，重名自动编号 | {{confirm}} | 本地文件 |
 
@@ -124,8 +125,8 @@
 | `ml quality wide-featureset list [--name NAME] [--page N] [--page-size N]` | 质量监控宽表特征集分页查询（每页 1–100） | {{confirm}} | |
 | `ml quality wide-featureset feature-assemble list --set-id SET_ID` | 特征装配样本定义列表，不分页 | {{confirm}} | |
 | `ml quality wide-featureset label-assemble list --set-id SET_ID` | 标签装配样本定义列表，不分页 | {{confirm}} | |
-| `ml quality wide-featureset feature-assemble feature list --set-id SET_ID --definition-id DEFINITION_ID [--page N] [--page-size N]` | 特征装配样本定义下的特征分页查询 | {{confirm}} | |
-| `ml quality wide-featureset label-assemble feature list --set-id SET_ID --definition-id DEFINITION_ID [--page N] [--page-size N]` | 标签装配样本定义下的特征分页查询 | {{confirm}} | |
+| `ml quality wide-featureset feature-assemble feature list --set-id SET_ID --definition-id DEFINITION_ID [--page N] [--page-size N]` | 特征装配样本定义下的特征分页查询，每页最多 100 条 | {{confirm}} | |
+| `ml quality wide-featureset label-assemble feature list --set-id SET_ID --definition-id DEFINITION_ID [--page N] [--page-size N]` | 标签装配样本定义下的特征分页查询，每页最多 100 条 | {{confirm}} | |
 
 ## Web Studio 与 Jupyter
 
@@ -133,17 +134,17 @@
 
 | 命令 | 用途 | 确认 | 副作用 |
 | --- | --- | --- | --- |
-| `ml webstudio list [--name NAME] [--status online\|...] [--env-id ID] [--page N] [--page-size N]` | 实例列表；列表支持 `-A` | {{confirm}} | |
+| `ml webstudio list [--name NAME] [--status STATUS] [--relator RELATOR] [--env-id ID] [--business-id ID] [--page N] [--page-size N]` | 实例列表，每页最多 100 条。支持 `-A`，与 `--business-id` 互斥 | {{confirm}} | |
 | `ml webstudio show` | 默认实例绑定与缓存，不代表实时状态 | {{confirm}} | |
 | `ml webstudio login ENV_ID [--refresh]` | 建立连接并设为默认实例 | {{confirm}} | 本地缓存 |
 | `ml webstudio start ENV_ID` | 启动实例 | {{confirm}} | 写（无内置确认）：启动实例 |
 | `ml webstudio stop ENV_ID` | 停止实例，可能中断运行中的任务 | {{confirm}} | 高危（无内置确认）：停止实例 |
 | `ml jupyter doctor` | 检查 Kernel 与终端管理接口 | {{confirm}} | |
-| `ml jupyter files list` / `stat` / `read` | 列目录 / 元数据 / 读文本 | {{confirm}} | |
+| `ml jupyter files list [PATH]` / `stat PATH` / `read PATH [--start-line N] [--end-line N]` | 列目录 / 元数据 / 读文本。省略结束行时读到文件末尾 | {{confirm}} | |
 | `ml jupyter files write` | 写入获准的现有源码原文，Agent 调用前须展示合规提示 | {{confirm}} | 写入远端文件，操作纳入审计 |
 | `ml jupyter files mkdir` / `upload` / `move` / `copy` | 建目录、上传、移动、复制 | {{confirm}} | 写（无内置确认）：远端文件 |
 | `ml jupyter files delete PATH` | 立即删除，无确认 | {{confirm}} | 高危（无内置确认）：删除远端文件 |
-| `ml jupyter files download REMOTE LOCAL` | 下载单文件 | {{confirm}} | 本地文件 |
+| `ml jupyter files download REMOTE LOCAL [--overwrite]` | 下载单文件。使用 `--overwrite` 可覆盖已有本地文件 | {{confirm}} | 本地文件 |
 | `ml jupyter exec --cwd PATH -- PROGRAM [ARGS...]` | 非交互执行远端程序 | {{confirm}} | 写（无内置确认）：远端进程 |
 | `ml jupyter notebook run SOURCE` | 执行本地 Notebook | {{confirm}} | 写（无内置确认）：远端执行、本地结果 |
 | `ml jupyter terminal list` | 列出远程终端 | {{confirm}} | |
@@ -156,9 +157,9 @@
 | 命令 | 用途 | 确认 | 副作用 |
 | --- | --- | --- | --- |
 | `ml kb list` | 列出可见库 | {{confirm}} | 只读，记录准入及查询审计 |
-| `ml kb page list --kb KB_ID` | 浏览已发布页面 | {{confirm}} | 只读 |
+| `ml kb page list [--kb KB_ID] [--page N] [--page-size N]` | 分页浏览已发布页面，每页最多 50 条 | {{confirm}} | 只读 |
 | `ml kb search QUERY --kb KB_ID` | 按字面关键词搜索 | {{confirm}} | 只读 |
 | `ml kb page show SLUG --kb KB_ID` | 读取有界预览与来源 | {{confirm}} | 只读 |
-| `ml kb file list [--kb KB_ID] [--all]` | 分页或全量列出获授权知识库的原文件 | {{confirm}} | 只读，记录准入及查询审计 |
+| `ml kb file list [--kb KB_ID] [--page N \| --all] [--page-size N]` | 分页或全量列出获授权知识库的原文件，每页最多扫描 50 个知识条目 | {{confirm}} | 只读，记录准入及查询审计 |
 | `ml kb file download KNOWLEDGE_ID --kb KB_ID [--file PATH]` | 下载获授权知识库的原文件 | {{confirm}} | 写入本地文件，同名自动加序号，记录下载审计 |
 <!-- KB_END -->

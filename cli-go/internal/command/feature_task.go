@@ -20,7 +20,7 @@ func newFeatureTask(options Options, load loadConfig) *cobra.Command {
 	fixed := defaultFields("taskType scene subScene cronFlag depTask teamId noRunDays updateUser trainEngine trainMode distFramework region scope subDataZoneId",
 		"", "noticeTime jobStatus taskTags tags reverseTaskTags reverseTags")
 	fixed["taskType1"], fixed["private"], fixed["running"] = "ALL", false, false
-	list := catalogQuery{route: taskPrefix + "queryList", command: "list", summary: "分页查询当前业务下的特征任务", paged: true, allowExactName: true,
+	list := catalogQuery{route: taskPrefix + "queryList", command: "list", summary: "分页查询当前业务下的特征任务", paged: true, maxPage: 200, allowExactName: true,
 		nameHelp: "按特征任务名称筛选，配合 --exact 可精确查询", strings: []string{"name", "category", "create-user"}, defaults: map[string]string{"category": "dpp-all"},
 		fixed: fixed, assign: map[string]string{"name": "taskName", "category": "category", "create-user": "createUser"},
 		body: func(body map[string]any, cmd *cobra.Command, args []string, api *platform.API) (any, error) {
@@ -54,7 +54,7 @@ func newFeatureTask(options Options, load loadConfig) *cobra.Command {
 	})
 	executions := &cobra.Command{Use: "execution", Short: "特征任务执行记录"}
 	executionList := catalogQuery{route: "/ai/backend/dpp/featuretask/queryScheduleTaskList", command: "list TASK_ID",
-		summary: "分页查询特征任务的执行记录", paged: true, args: 1,
+		summary: "分页查询特征任务的执行记录", paged: true, maxPage: 200, args: 1,
 		body: func(body map[string]any, cmd *cobra.Command, args []string, _ *platform.API) (any, error) {
 			history, _ := cmd.Flags().GetBool("include-history")
 			body["taskId"], body["source"], body["latestFlag"] = args[0], "history", "true"

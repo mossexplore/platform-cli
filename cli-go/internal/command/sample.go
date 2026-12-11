@@ -45,7 +45,8 @@ func newSampleList(options Options, load loadConfig) *cobra.Command {
 	cmd := &cobra.Command{Use: "list", Short: "分页查询样本任务，默认使用旧任务管理", Args: positional(0),
 		Annotations: map[string]string{"platform": "wiserec"}}
 	source := cmd.Flags().String("source", "legacy", "legacy 或 new")
-	page, size := pagination(cmd)
+	const maxPageSize = 50
+	page, size := pagination(cmd, 10, maxPageSize)
 	name := cmd.Flags().String("name", "", "按任务名称查询")
 	creator := cmd.Flags().String("creator", "", "按创建者查询")
 	updater := cmd.Flags().String("updater", "", "按修改者查询")
@@ -57,8 +58,11 @@ func newSampleList(options Options, load loadConfig) *cobra.Command {
 	outputFlag(cmd)
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, _ []string, api *platform.API, format string) error {
 		legacy := *source == "legacy"
-		if (!legacy && *source != "new") || *page < 1 || *size < 1 {
-			return usageError{errors.New("source 或分页参数无效")}
+		if !legacy && *source != "new" {
+			return usageError{errors.New("source 必须为 legacy 或 new")}
+		}
+		if err := validatePagination(*page, *size, maxPageSize); err != nil {
+			return err
 		}
 		if legacy && cmd.Flags().Changed("sort") || !legacy && cmd.Flags().Changed("status") {
 			return usageError{errors.New("旧版不支持 --sort，新版不支持 --status")}
@@ -172,12 +176,11 @@ func newSampleExecution(options Options, load loadConfig, periods bool) *cobra.C
 		help = "分页查询样本任务的执行周期"
 	}
 	cmd := &cobra.Command{Use: "list TASK_ID", Short: help, Args: positional(1), Annotations: map[string]string{"platform": "wiserec"}}
-	page := cmd.Flags().Int("page", 1, "查询页码")
-	defaultSize := 10
+	defaultSize, maxPageSize := 10, 200
 	if periods {
-		defaultSize = 20
+		defaultSize, maxPageSize = 20, 100
 	}
-	size := cmd.Flags().Int("page-size", defaultSize, "每页条数")
+	page, size := pagination(cmd, defaultSize, maxPageSize)
 	var start, end string
 	var states []string
 	var history bool
@@ -190,8 +193,8 @@ func newSampleExecution(options Options, load loadConfig, periods bool) *cobra.C
 	}
 	outputFlag(cmd)
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
-		if *page < 1 || *size < 1 {
-			return usageError{errors.New("分页参数须为正整数")}
+		if err := validatePagination(*page, *size, maxPageSize); err != nil {
+			return err
 		}
 		body := map[string]any{"pageIndex": *page, "pageSize": *size, "taskId": args[0]}
 		var request any = body

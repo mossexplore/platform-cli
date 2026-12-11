@@ -19,13 +19,13 @@ func newKBFiles(options Options, load loadConfig, cfg localstate.KnowledgeBase) 
 	group := &cobra.Command{Use: "file", Short: "查询和下载知识库原始文件"}
 	list := &cobra.Command{Use: "list", Short: "列出知识库原始文件", Args: positional(0)}
 	kb := list.Flags().String("kb", cfg.Default, "知识库名称或 ID")
-	page := list.Flags().Int("page", 1, "页码")
-	size := list.Flags().Int("page-size", 20, "每页扫描的知识条目数（1–50）")
+	page, size := pagination(list, 20, kbMaxPageSize)
+	list.Flags().Lookup("page-size").Usage = "每页扫描的知识条目数"
 	all := list.Flags().Bool("all", false, "自动翻页列出全部原始文件")
 	format := list.Flags().StringP("output", "o", "table", "输出格式为 table 或 json")
 	list.MarkFlagsMutuallyExclusive("page", "all")
 	list.RunE = func(cmd *cobra.Command, _ []string) error {
-		if *page < 1 || *size < 1 || *size > 50 {
+		if *page < 1 || *size < 1 || *size > kbMaxPageSize {
 			return errors.New("页码或每页条数无效")
 		}
 		if *format != "table" && *format != "json" {

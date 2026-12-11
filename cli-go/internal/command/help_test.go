@@ -108,6 +108,34 @@ func TestHelpLayout(t *testing.T) {
 	}
 }
 
+func TestPaginationHelpUsesCurrentFlags(t *testing.T) {
+	t.Setenv("TERMINAL_WIDTH", "160")
+	paths := kbPaths(t)
+	for _, tc := range []struct{ path, sizeHelp string }{
+		{"train list", "[1<=x<=200] 每页条数 [default: 10]"},
+		{"quality feature list", "[1<=x<=100] 每页条数 [default: 10]"},
+		{"webstudio list", "[1<=x<=100] 每页条数 [default: 10]"},
+		{"kb file list", "[1<=x<=50] 每页扫描的知识条目数 [default: 20]"},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			code, out, stderr := run(t, paths, append(strings.Fields(tc.path), "--help")...)
+			if code != 0 || stderr != "" {
+				t.Fatalf("help failed: %d %s", code, stderr)
+			}
+			var options []string
+			for _, line := range strings.Split(out, "\n") {
+				line = strings.Join(strings.Fields(strings.Trim(line, "│ ")), " ")
+				if strings.HasPrefix(line, "--page ") || strings.HasPrefix(line, "--page-size ") {
+					options = append(options, line)
+				}
+			}
+			if strings.Join(options, "\n") != "--page INTEGER RANGE [x>=1] 查询页码 [default: 1]\n--page-size INTEGER RANGE "+tc.sizeHelp {
+				t.Fatalf("unexpected pagination options: %q", options)
+			}
+		})
+	}
+}
+
 func trimHelpPadding(help string) string {
 	lines := strings.Split(help, "\n")
 	for i, line := range lines {

@@ -56,15 +56,15 @@ func newCloudEyePackageList(options Options, load loadConfig) *cobra.Command {
 	query := cloudEyeQuery{}
 	cmd := &cobra.Command{Use: "list", Short: "查询可导入的云眼软件包", Args: positional(0)}
 	bindCloudEyeQuery(cmd, &query, "wise-eye-service-id", "version")
-	page, size := pagination(cmd)
-	cmd.Flags().Lookup("page-size").Usage += "，最多 200 条"
+	const maxPageSize = 200
+	page, size := pagination(cmd, 10, maxPageSize)
 	noInput := cmd.Flags().Bool("no-input", false, "禁止交互选择，缺少筛选条件时返回候选")
 	cmd.Long = "在终端中无参数运行可按序号选择服务、模块、领域和来源。带参数查询时，省略 --source 直接使用生产；省略 --version 查询所有版本。使用 --agent 或 --no-input 时，缺少服务、模块或领域将返回相应候选。--agent 与 -o 互斥。"
 	cmd.Example = "ml component-pkg clodeye-pkg list\nml component-pkg clodeye-pkg list --wise-eye-service-id SERVICE_ID --module-name MODULE_NAME --domain DOMAIN --source aiexplore --agent"
 	outputFlag(cmd)
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, _ []string, api *platform.API, format string) error {
-		if *page < 1 || *size < 1 || *size > 200 {
-			return usageError{errors.New("--page 必须为正整数，--page-size 必须在 1 至 200 之间")}
+		if *page < 1 || *size < 1 || *size > maxPageSize {
+			return usageError{fmt.Errorf("--page 必须为正整数，--page-size 必须在 1 至 %d 之间", maxPageSize)}
 		}
 		interactive := !*noInput && format != "json" && componentInteractive(cmd)
 		if !interactive && query.service == "" && (query.module != "" || query.domain != "") {

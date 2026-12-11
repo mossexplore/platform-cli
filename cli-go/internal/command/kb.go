@@ -14,6 +14,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
+const kbMaxPageSize = 50
+
 func newKB(options Options, load loadConfig, cfg localstate.KnowledgeBase) *cobra.Command {
 	root := &cobra.Command{Use: "kb", Short: "查询共享 Wiki 知识库"}
 	pages := &cobra.Command{Use: "page", Short: "浏览 Wiki 页面"}
@@ -24,14 +26,14 @@ func newKB(options Options, load loadConfig, cfg localstate.KnowledgeBase) *cobr
 	}{{"list", "list", "列出可见知识库", root}, {"search QUERY", "search", "按关键词检索已发布页面", root}, {"list", "pages", "浏览知识库页面目录", pages}, {"show SLUG", "page", "查看 Wiki 页面预览及来源", pages}} {
 		route := spec.route
 		var kb, format string
-		var page, size, limit int
+		var page, size *int
+		var limit int
 		leaf := &cobra.Command{Use: spec.use, Short: spec.short, Args: cobra.ExactArgs(len(strings.Fields(spec.use)) - 1)}
 		if route != "list" {
 			leaf.Flags().StringVar(&kb, "kb", cfg.Default, "知识库名称或 ID")
 		}
 		if route == "pages" {
-			leaf.Flags().IntVar(&page, "page", 1, "页码")
-			leaf.Flags().IntVar(&size, "page-size", 20, "每页条数（1–50）")
+			page, size = pagination(leaf, 20, kbMaxPageSize)
 		}
 		if route == "search" {
 			leaf.Flags().IntVar(&limit, "limit", 5, "结果条数（1–20）")
@@ -51,11 +53,11 @@ func newKB(options Options, load loadConfig, cfg localstate.KnowledgeBase) *cobr
 			}
 			switch route {
 			case "pages":
-				if page < 1 || size < 1 || size > 50 {
+				if *page < 1 || *size < 1 || *size > kbMaxPageSize {
 					return errors.New("页码或每页条数无效")
 				}
-				q.Set("page", strconv.Itoa(page))
-				q.Set("page_size", strconv.Itoa(size))
+				q.Set("page", strconv.Itoa(*page))
+				q.Set("page_size", strconv.Itoa(*size))
 			case "page":
 				q.Set("slug", args[0])
 			case "search":

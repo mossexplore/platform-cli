@@ -32,7 +32,6 @@ func newTrain(options Options, load loadConfig) *cobra.Command {
 		}, trainTaskColumns, "暂无训练任务")
 	addAllBusinessFlag(list)
 	addExactFlag(list)
-	list.Flags().Lookup("page-size").Usage += "，MLOps 最多 200 条"
 	list.Flags().String("name", "", "按任务名称查询；配合 --exact 可精确查询")
 	instanceList := trainListCommand("list TASK_ID", "分页查询训练任务执行实例", 1, options, load,
 		func(ctx context.Context, api *platform.API, _ *cobra.Command, args []string, page, size int) (platform.Page, string, string, error) {
@@ -158,7 +157,7 @@ type queryTrainPage func(context.Context, *platform.API, *cobra.Command, []strin
 
 func trainListCommand(use, short string, argsCount int, options Options, load loadConfig, query queryTrainPage, cols []recordColumn, empty string) *cobra.Command {
 	cmd := &cobra.Command{Use: use, Short: short, Args: positional(argsCount)}
-	page, size := pagination(cmd)
+	page, size := pagination(cmd, 10, platform.TrainMaxPageSize)
 	outputFlag(cmd)
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
 		result, heading, taskType, err := query(cmd.Context(), api, cmd, args, *page, *size)

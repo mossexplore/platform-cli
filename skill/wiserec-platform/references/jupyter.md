@@ -6,6 +6,8 @@
 
 ## 连接与选择实例
 
+`webstudio list` 每页最多 100 条。
+
 ```powershell
 ml webstudio show --agent                  # 查看默认实例缓存（不代表实时状态）
 ml webstudio list --status online --agent  # 查在线实例，取 envId（支持 -A）
@@ -25,7 +27,7 @@ ml webstudio start ENV_ID --agent          # 启动实例（约 15 秒返回，�
 | --- | --- |
 | `files list [PATH]` | 列一层目录（不递归）；返回 `path`、`fields`、`items` |
 | `files stat PATH` | 类型、大小、时间、可写性（不含正文） |
-| `files read PATH [--start-line N] [--end-line N]` | 读 UTF-8 文本（行号从 1 起含首尾），正文在顶层 `content` |
+| `files read PATH [--start-line N] [--end-line N]` | 读取 UTF-8 文本，行号从 1 开始并包含首尾两行。省略结束行时读到文件末尾，正文在顶层 `content` |
 | `files write PATH --from-file LOCAL [--overwrite]` | 原样写入获准的现有 UTF-8 源码，调用前在会话展示合规提示（Windows 优先 `--from-file`，避免 `--stdin` 编码问题） |
 | `files mkdir PATH` | 建一层目录，父目录须存在 |
 | `files upload LOCAL REMOTE [--overwrite]` | 上传单文件（含二进制），`REMOTE` 含目标文件名 |
@@ -49,7 +51,7 @@ ml jupyter exec --cwd workspace --agent -- sh -c 'pwd && ls -la'
 
 - **语法**：CLI 选项（含 `--agent`、`--cwd`）必须放在 `--` 之前，`PROGRAM [ARGS...]` 在 `--` 之后；需管道/重定向时显式 `sh -c`（注意 PowerShell 与远端 sh 两层引号）。
 - **隔离与限制**：每次使用独立 Kernel（不继承上次 `cd`/`export` 或 Notebook 变量），标准输入关闭；stdout/stderr 各自默认上限 1 MiB（`--max-output`），超出标 `truncated`；结束/超时清理进程组，不用于常驻后台服务。
-- **工具等待超时**：`--startup-timeout`（默认 60s）+ `--timeout`（默认 60s）+ 至少 60s 余量。
+- **工具等待超时**：`--startup-timeout` 等待 Kernel 就绪，`--timeout` 限制程序执行时长。两项默认各为 60 秒，工具等待需额外留至少 60 秒。
 - **状态与退出码**（`--agent` 结果字段在顶层；`exit_code` 可能为空，以 `status`/`remote_state` 为准；`cleanup_errors` 非空时报告 `kernel_id`）：
 
 | `status` | 退出码 | 处理 |

@@ -107,10 +107,6 @@ func outputFlag(cmd *cobra.Command) {
 	cmd.Flags().StringP("output", "o", "", "输出格式为 table 或 json")
 }
 
-func pagination(cmd *cobra.Command) (page, size *int) {
-	return cmd.Flags().Int("page", 1, "查询页码，从 1 开始"), cmd.Flags().Int("page-size", 10, "每页条数，必须为正整数")
-}
-
 func approve(cmd *cobra.Command, prompt string) (bool, error) {
 	if yes, _ := cmd.Flags().GetBool("yes"); yes {
 		return true, nil

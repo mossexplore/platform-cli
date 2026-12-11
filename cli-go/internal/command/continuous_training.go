@@ -44,8 +44,7 @@ var continuousTrainingColumns = []recordColumn{
 func newContinuousTrainingList(options Options, load loadConfig) *cobra.Command {
 	cmd := &cobra.Command{Use: "list", Short: "分页查询持续训练", Args: positional(0),
 		Annotations: map[string]string{"platform": "wiserec"}}
-	page, pageSize := pagination(cmd)
-	cmd.Flags().Lookup("page-size").Usage += fmt.Sprintf("，最多 %d 条", continuousTrainingMaxPageSize)
+	page, pageSize := pagination(cmd, 10, continuousTrainingMaxPageSize)
 	name := cmd.Flags().String("name", "", "按持续训练名称查询")
 	creator := cmd.Flags().String("creator", "", "按创建者查询")
 	updater := cmd.Flags().String("updater", "", "按修改者查询")

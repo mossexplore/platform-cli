@@ -12,7 +12,7 @@
    - 同一会话内复用已获取的库清单，无需重复调用 `ml kb list`；若最相关库未命中且存在其他相关库，再依次切到下一个候选 `KB_ID` 查询。
 1. **L1 轻量定位（先短词检索，再目录语义兜底）**：
    - 从用户提问提取 **1 个核心短词（2~8 字，如报错码、组件名、核心症状）**，删除凭据与无关长句，执行 `ml kb search "<短词>" --kb <KB_ID> --limit 5 --agent`。
-   - 若返回 0 条、`candidate_window_exhausted: true` 或不确定是否遗漏，换 1 个近义短词重试，或执行 `ml kb page list --kb <KB_ID> --page-size 50 --agent` 扫描全部页面的标题与摘要做语义选页（若存在固定目录页 `index` 且总页数超过 50，可先读 `ml kb page show index --kb <KB_ID> --agent`）。
+   - 若返回 0 条、`candidate_window_exhausted: true` 或不确定是否遗漏，换 1 个近义短词重试，或执行 `ml kb page list --kb <KB_ID> --page 1 --page-size 50 --agent` 查看当页标题与摘要。需要更多页面时递增 `--page`。若存在固定目录页 `index`，可先读 `ml kb page show index --kb <KB_ID> --agent`。
 2. **L2 单页精读（严格限页）**：
    - 仅对 L1 锁定的 **1~2 个最相关 `slug`** 执行 `ml kb page show SLUG --kb <KB_ID> --agent` 读取正文预览与来源；仅当仍未命中再补读下一个候选，禁止批量拉取多个页面正文。关联词条沿用相同 `KB_ID`。正文截断时向用户说明引用边界。
 3. **L3 按需读取内网 Wiki 链接（条件懒加载）**：

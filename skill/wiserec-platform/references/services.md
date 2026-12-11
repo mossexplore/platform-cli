@@ -8,6 +8,8 @@
 
 ## 定位服务与主机
 
+`service list` 和 `service host list` 每页最多 200 条。
+
 ```powershell
 ml service list --name SERVICE_NAME --exact --agent
 ml service host list SERVICE_ID --agent

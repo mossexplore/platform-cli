@@ -15,10 +15,12 @@ import (
 	"github.com/spf13/cobra"
 )
 
+const jupyterStudioIDHelp = "临时指定 Web Studio 实例 ID，仅用于 Web Studio 模式"
+
 func newJupyter(options Options, load loadConfig) *cobra.Command {
 	group := &cobra.Command{Use: "jupyter", Short: "Jupyter Notebook 与远程终端"}
 	doctor := &cobra.Command{Use: "doctor", Short: "验证 Token、业务上下文、Kernel 与终端接口", Args: positional(0)}
-	doctor.Flags().String("studio-id", "", "Web Studio 实例 ID")
+	doctor.Flags().String("studio-id", "", jupyterStudioIDHelp)
 	doctor.RunE = withJupyter(options, load, func(cmd *cobra.Command, _ []string, client *jupyter.Client, _ string) error {
 		ctx := cmd.Context()
 		payload, err := client.JSON(ctx, http.MethodGet, "api/kernelspecs", nil, nil)
@@ -54,7 +56,7 @@ func newJupyter(options Options, load loadConfig) *cobra.Command {
 	})
 	terminal := &cobra.Command{Use: "terminal", Short: "远程交互终端"}
 	list := &cobra.Command{Use: "list", Short: "列出当前 Jupyter 身份可见的终端", Args: positional(0)}
-	list.Flags().String("studio-id", "", "Web Studio 实例 ID")
+	list.Flags().String("studio-id", "", jupyterStudioIDHelp)
 	list.RunE = withJupyter(options, load, func(cmd *cobra.Command, _ []string, client *jupyter.Client, _ string) error {
 		items, err := jupyterTerminals(cmd, client)
 		if err != nil {
@@ -72,7 +74,7 @@ func newJupyter(options Options, load loadConfig) *cobra.Command {
 		return output.Table(cmd.OutOrStdout(), []string{"终端名称", "最后活动（北京时间）"}, rows)
 	})
 	closeCmd := &cobra.Command{Use: "close NAME", Short: "关闭指定远程终端及其 Shell", Args: positional(1)}
-	closeCmd.Flags().String("studio-id", "", "Web Studio 实例 ID")
+	closeCmd.Flags().String("studio-id", "", jupyterStudioIDHelp)
 	closeCmd.RunE = withJupyter(options, load, func(cmd *cobra.Command, args []string, client *jupyter.Client, _ string) error {
 		if strings.ContainsAny(args[0], "/\\") || args[0] == "." || args[0] == ".." {
 			return errors.New("终端名称无效")

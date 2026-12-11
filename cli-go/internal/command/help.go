@@ -42,7 +42,7 @@ func showHelp(cmd *cobra.Command, _ []string) {
 		page = liveHelpPage(cmd, len(children) > 0)
 	}
 	if err := output.WriteHelp(cmd.OutOrStdout(), cmd.CommandPath(), page.Usage, page.Intro,
-		page.Arguments, helpOptions(cmd, page.Options), children); err != nil {
+		helpArguments(path, page.Arguments), helpOptions(cmd, page.Options), children); err != nil {
 		cmd.PrintErrln(err)
 		return
 	}
@@ -140,6 +140,14 @@ func helpOptions(cmd *cobra.Command, reference []output.HelpRow) []output.HelpRo
 			if flag := flags.Lookup(name); flag != nil && !flag.Hidden {
 				labels = append(labels, label)
 				listed[name] = true
+				if len(flag.Annotations[paginationRangeAnnotation]) > 0 {
+					row = liveHelpOption(flag)
+				} else if !hasHelpDescription(row.Description) {
+					_, description := pflag.UnquoteUsage(flag)
+					if strings.TrimSpace(description) != "" {
+						row.Description = append([]string{description}, row.Description...)
+					}
+				}
 				if isRequiredHelpFlag(flag) && !row.Required {
 					row.Required = true
 					row.Description = append(append([]string(nil), row.Description...), "[required]")
@@ -161,6 +169,16 @@ func helpOptions(cmd *cobra.Command, reference []output.HelpRow) []output.HelpRo
 	return append(rows, help)
 }
 
+func hasHelpDescription(lines []string) bool {
+	for _, line := range lines {
+		line = strings.TrimSpace(line)
+		if line != "" && line != "[required]" && !strings.HasPrefix(line, "[default: ") {
+			return true
+		}
+	}
+	return false
+}
+
 func isRequiredHelpFlag(flag *pflag.Flag) bool {
 	return len(flag.Annotations[cobra.BashCompOneRequiredFlag]) > 0
 }
@@ -178,6 +196,9 @@ func liveHelpOption(flag *pflag.Flag) output.HelpRow {
 	case "bool":
 	case "int", "int64", "uint", "uint64":
 		row.Value = "INTEGER"
+		if bounds := flag.Annotations[paginationRangeAnnotation]; len(bounds) > 0 {
+			row.Value += " RANGE " + bounds[0]
+		}
 	case "float32", "float64":
 		row.Value = "FLOAT"
 	case "string", "stringSlice", "stringArray":

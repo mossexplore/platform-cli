@@ -17,6 +17,7 @@ import (
 )
 
 const swanPrefix = "/ai/backend/mtp/swanboard/"
+const swanMaxPageSize = 100
 
 func newSwanBoard(options Options, load loadConfig) *cobra.Command {
 	mtp := &cobra.Command{Use: "mtp", Short: "MTP 管理"}
@@ -53,7 +54,7 @@ func newSwanBoard(options Options, load loadConfig) *cobra.Command {
 		return showSwanPage(cmd.OutOrStdout(), result, format, page, size, allBusinessColumns(cols, allBusinessRequested(cmd)))
 	})
 	addAllBusinessFlag(projectList)
-	pagination(projectList)
+	pagination(projectList, 10, swanMaxPageSize)
 	projectList.Flags().String("team-id", "", "团队 ID 模糊查询")
 	projectList.Flags().String("creator", "", "创建者模糊查询")
 	namespaceList := newLeaf("list PROJECT_ID", "查询训练看板项目下的全部项目空间", 1, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
@@ -124,7 +125,7 @@ func newSwanBoard(options Options, load loadConfig) *cobra.Command {
 		}
 		return showSwanPage(cmd.OutOrStdout(), result, format, page, size, swanFeatureColumns)
 	})
-	pagination(featureList)
+	pagination(featureList, 10, swanMaxPageSize)
 	environment := newLeaf("get EXPERIMENT_ID", "查询实验环境", 1, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
 		data, err := swanEnvironment(cmd, api, args[0])
 		if err != nil {
@@ -187,10 +188,7 @@ var swanFeatureColumns = []recordColumn{{"特征名", "featureName"}, {"扩展�
 func swanPagination(cmd *cobra.Command) (int, int, error) {
 	page, _ := cmd.Flags().GetInt("page")
 	size, _ := cmd.Flags().GetInt("page-size")
-	if page < 1 || size < 1 {
-		return 0, 0, usageError{errors.New("page 和 page-size 必须为正整数")}
-	}
-	return page, size, nil
+	return page, size, validatePagination(page, size, swanMaxPageSize)
 }
 
 func swanCall(cmd *cobra.Command, api *platform.API, method, route string, query url.Values, body any) (platform.Record, error) {

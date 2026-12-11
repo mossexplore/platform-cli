@@ -35,12 +35,13 @@ ml dataset files list DATASET_ID --dir / --agent
 ml dataset files upload DATASET_ID 'D:\data\sample.csv' --dir / --agent
 ```
 
+- `dataset list` 每页最多 200 条。
 - **路径规则**：以 `/` 表示数据集根目录并用 `/` 分隔（与 Jupyter 路径无关），禁止 `\`、`.`、`..`。
 - **目录与上传**：`files list --agent` 返回顶层 `currentDir`、`hasMore`、`fields`、`items`（含 `fullPath`）；`hasMore=true` 表示结果不完整且无目录分页参数。`files upload` 仅追加单文件（无 `--overwrite`），仅支持 `.txt`/`.csv`/`.zip`/`.tar`/`.gz`/`.json`（≤ 2,000,000,000 字节），文件名以字母/数字开头且仅含字母、数字、`_`、`-`、`.`；**网络超时默认 1800 秒**，工具超时须大于该值，失败/超时先 `files list` 核验再决定是否重试。
 
 ## 特征任务与执行日志
 
-WiseRec / MLOps 均支持。
+WiseRec 和 MLOps 均支持。特征任务列表和执行记录列表每页最多 200 条。
 
 ```powershell
 ml feature-task list --name NAME --exact --category dpp-all --page 1 --page-size 10 --agent
@@ -64,6 +65,7 @@ ml featureset wide config SET_ID --agent
 ml featureset wide export SET_ID --lang zh_cn --file 'D:\data\wide.csv' --agent
 ```
 
+- 宽表（`wide`）与模型（`model`）特征集列表每页最多 200 条。
 - 宽表（`wide`）与模型（`model`）特征集 ID 不互换，且与 `ml quality wide-featureset` 为不同入口。
 - `config` 固定输出 JSON（`--agent` 为紧凑单行并完整保留嵌套、空集合与 null，不加 `-o`）。
 - `export` 支持 `--lang zh_cn|en_us`（默认 `zh_cn`），`--file` 可省且重名自动编号，按返回的实际路径读取导出文件。

@@ -17,12 +17,13 @@ import (
 func newStudio(options Options, load loadConfig) *cobra.Command {
 	group := &cobra.Command{Use: "webstudio", Short: "Web Studio 查询、启动、停止与 Jupyter 动态登录"}
 	list := &cobra.Command{Use: "list", Short: "查询当前业务的实例列表", Args: positional(0)}
-	page, size := pagination(list)
-	name := list.Flags().String("name", "", "名称模糊匹配")
-	status := list.Flags().String("status", "", "实例状态")
-	relator := list.Flags().String("relator", "", "实例关联方")
-	envID := list.Flags().String("env-id", "", "实例 ID")
-	id := list.Flags().String("business-id", "", "须与当前业务一致")
+	const maxPageSize = 100
+	page, size := pagination(list, 10, maxPageSize)
+	name := list.Flags().String("name", "", "按实例名称模糊查询")
+	status := list.Flags().String("status", "", "按实例状态筛选，例如 online")
+	relator := list.Flags().String("relator", "", "按实例关联方筛选")
+	envID := list.Flags().String("env-id", "", "按 Web Studio 实例 ID 筛选")
+	id := list.Flags().String("business-id", "", "业务 ID，须与当前业务一致，与 --all-business 互斥")
 	format := list.Flags().StringP("output", "o", "table", "输出格式为 table 或 json")
 	addAllBusinessFlag(list)
 	list.Args = func(cmd *cobra.Command, args []string) error {
@@ -32,8 +33,8 @@ func newStudio(options Options, load loadConfig) *cobra.Command {
 		return positional(0)(cmd, args)
 	}
 	list.RunE = authorized(options, load, func(cmd *cobra.Command, _ []string, api *platform.API, _ string) error {
-		if *page < 1 || *size < 1 {
-			return usageError{errors.New("page 和 page-size 必须为正整数")}
+		if err := validatePagination(*page, *size, maxPageSize); err != nil {
+			return err
 		}
 		if cmd.Flags().Changed("business-id") && *id != api.BusinessID() {
 			return usageError{errors.New("business-id 须与当前选择一致，请先运行 ml business use")}

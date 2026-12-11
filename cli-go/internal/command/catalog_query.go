@@ -63,10 +63,7 @@ func (q catalogQuery) build(options Options, load loadConfig) *cobra.Command {
 		addExactFlag(cmd)
 	}
 	if q.paged {
-		pagination(cmd)
-		if q.maxPage > 0 {
-			cmd.Flags().Lookup("page-size").Usage += fmt.Sprintf("，最多 %d 条", q.maxPage)
-		}
+		pagination(cmd, 10, q.maxPage)
 	}
 	for _, flag := range append(append([]string{}, q.strings...), q.nullable...) {
 		description := catalogFilterHelp[flag]
@@ -84,8 +81,8 @@ func (q catalogQuery) build(options Options, load loadConfig) *cobra.Command {
 		if q.paged {
 			page, _ = cmd.Flags().GetInt("page")
 			size, _ = cmd.Flags().GetInt("page-size")
-			if page < 1 || size < 1 || q.maxPage > 0 && size > q.maxPage {
-				return usageError{errors.New("page 或 page-size 超出有效范围")}
+			if err := validatePagination(page, size, q.maxPage); err != nil {
+				return err
 			}
 			body["pageIndex"], body["pageSize"] = page, size
 		}

@@ -25,7 +25,7 @@ func newJupyterFiles(options Options, load loadConfig) *cobra.Command {
 	add := func(use, short string, argsCount int, operation runFileOperation) *cobra.Command {
 		cmd := &cobra.Command{Use: use, Short: short, Args: positional(argsCount), Annotations: map[string]string{"text_output": "true"}}
 		format := cmd.Flags().StringP("output", "o", "text", "输出格式为 text 或 json")
-		cmd.Flags().String("studio-id", "", "Web Studio 实例 ID")
+		cmd.Flags().String("studio-id", "", jupyterStudioIDHelp)
 		run := withJupyter(options, load, func(cmd *cobra.Command, args []string, client *jupyter.Client, format string) error {
 			data, err := operation(cmd, args, client, format)
 			if err != nil || data == nil {
@@ -115,8 +115,8 @@ func newJupyterFiles(options Options, load loadConfig) *cobra.Command {
 		return client.Get(cmd.Context(), args[0], false, "")
 	})
 	read := add("read PATH", "读取 UTF-8 文本和指定行范围", 1, readJupyterFile)
-	read.Flags().Int("start-line", 1, "起始行")
-	read.Flags().Int("end-line", 0, "结束行")
+	read.Flags().Int("start-line", 1, "起始行号，从 1 开始并包含该行")
+	read.Flags().Int("end-line", 0, "结束行号，包含该行，省略时读到文件末尾")
 	write := add("write PATH", "从本地 UTF-8 文件或标准输入写入远端文件", 1,
 		func(cmd *cobra.Command, args []string, client *jupyter.Client, _ string) (any, error) {
 			path, _ := cmd.Flags().GetString("from-file")
@@ -140,8 +140,8 @@ func newJupyterFiles(options Options, load loadConfig) *cobra.Command {
 			}
 			return client.Save(cmd.Context(), args[0], data, overwrite, true)
 		})
-	write.Flags().String("from-file", "", "本地 UTF-8 文件")
-	write.Flags().Bool("stdin", false, "读取标准输入")
+	write.Flags().String("from-file", "", "从本地 UTF-8 文件读取内容，与 --stdin 二选一")
+	write.Flags().Bool("stdin", false, "从标准输入读取 UTF-8 文本，与 --from-file 二选一")
 	write.Flags().Bool("overwrite", false, "允许覆盖远端文件")
 	add("mkdir PATH", "创建一个目录，父目录必须存在", 1, func(cmd *cobra.Command, args []string, client *jupyter.Client, _ string) (any, error) {
 		return client.Mkdir(cmd.Context(), args[0])

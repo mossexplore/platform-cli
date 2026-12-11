@@ -15,6 +15,8 @@ ml service deployment list SERVICE_ID --agent
 
 ## 模型查询与溯源
 
+`model list` 每页最多 200 条。
+
 ```powershell
 ml model detail MODEL_ID --agent
 ml model source MODEL_ID --agent
@@ -29,6 +31,8 @@ ml model trace MODEL_NAME MODEL_VERSION --agent
 - `model trace -o table` 按模型溯源、训练任务详情、上游依赖和下游任务分四个编号区块。一级标题为粗体亮青色，二级标题为普通亮青色，纯文本输出也保留层级编号。
 
 ## 定位资源与部署模板
+
+`resource template list` 和 `deployment template list` 每页最多 200 条。
 
 ```powershell
 ml deployment template list --name TEMPLATE_NAME --agent

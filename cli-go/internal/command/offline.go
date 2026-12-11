@@ -87,15 +87,16 @@ func newOfflineList(options Options, load loadConfig) *cobra.Command {
 		{"trial数量", "experimentCount"}, {"模型身份", "modelIdentityName"}, {"描述", "description"}, {"创建者", "createUser"},
 		{"修改者", "updateUser"}, {"创建时间", "createTime"}, {"更新时间", "updateTime"}, {"运行配置模板", "configName"}}
 	cmd := &cobra.Command{Use: "list", Short: "分页查询离线实验", Args: positional(0), Annotations: map[string]string{"platform": "wiserec"}}
-	page, pageSize := pagination(cmd)
+	const maxPageSize = 100
+	page, pageSize := pagination(cmd, 10, maxPageSize)
 	outputFlag(cmd)
 	addAllBusinessFlag(cmd)
 	for _, flag := range slices.Sorted(maps.Keys(params)) {
 		cmd.Flags().String(flag, "", params[flag].description)
 	}
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, _ []string, api *platform.API, format string) error {
-		if *page < 1 || *pageSize < 1 {
-			return usageError{errors.New("page 和 page-size 必须为正整数")}
+		if err := validatePagination(*page, *pageSize, maxPageSize); err != nil {
+			return err
 		}
 		// Existing server policies may still deny the former path or its group.
 		if err := api.RequireRelatedCommand(cmd.Context(), localstate.LegacyExperimentList); err != nil {

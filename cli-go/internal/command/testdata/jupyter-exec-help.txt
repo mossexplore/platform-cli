@@ -14,21 +14,30 @@
 │ --cwd                TEXT        远端已有目… │
 │                                  Jupyter     │
 │                                  根目录      │
-│ --timeout            FLOAT       [default:   │
-│                      RANGE       60]         │
-│                      [x>=0.1]                │
-│ --startup-…          FLOAT       [default:   │
-│                      RANGE       60]         │
-│                      [x>=0.1]                │
+│ --timeout            FLOAT       程序执行时… │
+│                      RANGE       [default:   │
+│                      [x>=0.1]    60]         │
+│ --startup-…          FLOAT       等待 Kerne… │
+│                      RANGE       就绪的时限… │
+│                      [x>=0.1]    [default:   │
+│                                  60]         │
 │ --max-outp…          INTEGER     stdout/std… │
 │                      RANGE       各自保留的… │
 │                      [1<=x<=104  [default:   │
 │                      85760]      1048576]    │
 │ --kernel             TEXT        远端 Pytho… │
 │                                  Kernel 名称 │
-│ --output     -o      TEXT        [default:   │
+│ --output     -o      TEXT        输出格式为  │
+│                                  text 或     │
+│                                  json        │
+│                                  [default:   │
 │                                  text]       │
-│ --studio-id          TEXT                    │
+│ --studio-id          TEXT        临时指定    │
+│                                  Web Studio  │
+│                                  实例        │
+│                                  ID，仅用于  │
+│                                  Web Studio  │
+│                                  模式        │
 │ --agent                          输出适合    │
 │                                  Agent       │
 │                                  的紧凑 JSON │

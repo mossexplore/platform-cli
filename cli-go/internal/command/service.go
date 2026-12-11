@@ -45,7 +45,7 @@ func newService(options Options, load loadConfig) *cobra.Command {
 	host := &cobra.Command{Use: "host", Short: "服务主机查询、测试与诊断"}
 	deploy := &cobra.Command{Use: "deployment", Short: "服务部署视图查询"}
 	const prefix = "/ai/backend/mep/services/"
-	list := catalogQuery{route: prefix + "queryList", command: "list", summary: "分页查询当前业务的服务", paged: true, allowAllBusiness: true, allowExactName: true, appendBusinessColumn: true,
+	list := catalogQuery{route: prefix + "queryList", command: "list", summary: "分页查询当前业务的服务", paged: true, maxPage: 200, allowAllBusiness: true, allowExactName: true, appendBusinessColumn: true,
 		nameHelp: "按服务名称筛选，也可使用 --service-name；配合 --exact 可精确查询", nullable: []string{"name", "model-name", "model-version"}, fixed: serviceListDefaults(),
 		assign: map[string]string{"name": "serviceName", "model-name": "modelName", "model-version": "modelVersion"},
 		body: func(body map[string]any, cmd *cobra.Command, _ []string, api *platform.API) (any, error) {

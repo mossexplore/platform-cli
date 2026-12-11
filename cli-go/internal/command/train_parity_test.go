@@ -35,7 +35,7 @@ func TestTrainListUsesCorrectManagerProtocol(t *testing.T) {
 					}
 				}
 				if r.URL.Path != endpoint || body["businessId"] != "business-real" ||
-					body["pageIndex"] != float64(2) || body["pageSize"] != float64(7) || body["taskName"] != "样例" {
+					body["pageIndex"] != float64(2) || body["pageSize"] != float64(200) || body["taskName"] != "样例" {
 					t.Errorf("unexpected %s request: %s %v", profile, r.URL.Path, body)
 				}
 				if profile == "wiserec" {
@@ -50,7 +50,7 @@ func TestTrainListUsesCorrectManagerProtocol(t *testing.T) {
 			defer server.Close()
 			paths = fixtureConfig(t, paths.Dir, server.URL, server.URL, false, profile, "")
 			saveState(t, paths, server.URL)
-			code, out, stderr := run(t, paths, "train", "list", "--page", "2", "--page-size", "7", "--name", "样例", "-o", "json")
+			code, out, stderr := run(t, paths, "train", "list", "--page", "2", "--page-size", "200", "--name", "样例", "-o", "json")
 			if code != 0 || stderr != "" {
 				t.Fatalf("train list failed: %d %s %s", code, out, stderr)
 			}
@@ -58,7 +58,7 @@ func TestTrainListUsesCorrectManagerProtocol(t *testing.T) {
 				Count, PageIndex, PageSize int
 				Items                      []map[string]json.RawMessage
 			}
-			if json.Unmarshal([]byte(out), &result) != nil || result.PageIndex != 2 || result.PageSize != 7 {
+			if json.Unmarshal([]byte(out), &result) != nil || result.PageIndex != 2 || result.PageSize != 200 {
 				t.Fatalf("unexpected result: %s", out)
 			}
 			if profile == "mlops" && (result.Count != 0 || result.Items == nil || len(result.Items) != 0) {
@@ -66,6 +66,10 @@ func TestTrainListUsesCorrectManagerProtocol(t *testing.T) {
 			}
 			if profile == "wiserec" && (result.Count != 21 || len(result.Items) != 1 || result.Items[0]["extension"] == nil) {
 				t.Fatalf("unexpected WiseRec result: %s", out)
+			}
+			code, out, stderr = run(t, paths, "train", "list", "--page-size", "201", "-o", "json")
+			if code == 0 || out != "" || !strings.Contains(stderr, "page-size 必须为 1 到 200") {
+				t.Fatalf("train list accepted page size 201: %d %s %s", code, out, stderr)
 			}
 		})
 	}

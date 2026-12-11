@@ -15,6 +15,8 @@ import (
 const trainPrefix = "/ai/backend/modelDev/modelTrain/"
 const trainInstancePrefix = "/ai/backend/mtp/traintask/"
 
+const TrainMaxPageSize = 200
+
 type Record map[string]json.RawMessage
 
 func (record Record) Text(key string) string {
@@ -81,10 +83,10 @@ func trainPage(source Record, field string, page, size int, allowOmittedEmpty bo
 }
 
 func (a *API) TrainList(ctx context.Context, page, size int, name string, allBusiness bool) (Page, error) {
-	mlops := a.PlatformType() == "mlops"
-	if page < 1 || size < 1 || mlops && size > 200 {
-		return Page{}, errors.New("page 或 page-size 超出有效范围")
+	if page < 1 || size < 1 || size > TrainMaxPageSize {
+		return Page{}, fmt.Errorf("page 必须大于等于 1，page-size 必须为 1 到 %d", TrainMaxPageSize)
 	}
+	mlops := a.PlatformType() == "mlops"
 	data := map[string]any{
 		"taskName": name, "taskType": nil, "taskType1": "mtp-all", "businessId": a.BusinessID(),
 		"category": "mtp-all", "tags": nil, "pageIndex": page, "pageSize": size,
@@ -242,8 +244,8 @@ func (a *API) TrainHistory(ctx context.Context, taskID string, q TrainHistoryQue
 }
 
 func (a *API) trainJobPage(ctx context.Context, action string, page, size int, body map[string]any) (Page, error) {
-	if page < 1 || size < 1 || size > 200 {
-		return Page{}, errors.New("page 必须大于等于 1，page-size 必须为 1 到 200")
+	if page < 1 || size < 1 || size > TrainMaxPageSize {
+		return Page{}, fmt.Errorf("page 必须大于等于 1，page-size 必须为 1 到 %d", TrainMaxPageSize)
 	}
 	payload, err := a.JSON(ctx, http.MethodPost, trainInstancePrefix+action, nil, body)
 	if err != nil {
