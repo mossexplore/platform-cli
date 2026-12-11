@@ -114,7 +114,7 @@ func newJupyterFiles(options Options, load loadConfig) *cobra.Command {
 	add("stat PATH", "查询类型、大小、时间和可写性", 1, func(cmd *cobra.Command, args []string, client *jupyter.Client, _ string) (any, error) {
 		return client.Get(cmd.Context(), args[0], false, "")
 	})
-	read := add("read PATH", "读取 UTF-8 文本和指定行范围", 1, readJupyterFile)
+	read := add("read PATH", "读取远端 UTF-8 文本文件，可指定包含首尾行的行范围，读取时需先拉取完整文件", 1, readJupyterFile)
 	read.Flags().Int("start-line", 1, "起始行号，从 1 开始并包含该行")
 	read.Flags().Int("end-line", 0, "结束行号，包含该行，省略时读到文件末尾")
 	write := add("write PATH", "从本地 UTF-8 文件或标准输入写入远端文件", 1,

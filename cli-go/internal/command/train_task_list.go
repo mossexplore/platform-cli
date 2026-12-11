@@ -36,7 +36,6 @@ func newTrainTaskList(options Options, load loadConfig) *cobra.Command {
 		}, trainTaskColumns, "暂无训练任务")
 	addAllBusinessFlag(cmd)
 	flags := cmd.Flags()
-	flags.Lookup(allBusinessFlag).Usage = "全租户，需超管或只读超管"
 	name := flags.String("name", "", "")
 	addExactFlag(cmd, "任务")
 	statuses := flags.StringArray("status", nil, "")
@@ -44,11 +43,11 @@ func newTrainTaskList(options Options, load loadConfig) *cobra.Command {
 	jobID := flags.String("job-id", "", "")
 	sortField := flags.String("sort-field", "", "")
 	sortOrder := flags.String("sort-order", "", "")
-	setOptionHelp(cmd, "status", "按任务状态筛选，可重复指定，省略时查全部状态", trainTaskStatusFilters.labeledInputs())
-	setOptionHelp(cmd, "task-id", "按任务 ID 筛选，省略时不限")
-	setOptionHelp(cmd, "job-id", "按工作实例 ID 筛选，省略时不限")
-	setOptionHelp(cmd, "sort-field", "排序字段，省略时不提交此字段", trainTaskSortFields.labeledInputs())
-	setOptionHelp(cmd, "sort-order", "排序方向，省略时不提交此字段", listSortOrders.labeledInputs())
+	setOptionHelp(cmd, "status", "任务状态，可重复指定，省略时不限", trainTaskStatusFilters.labeledInputs())
+	setOptionHelp(cmd, "task-id", "训练任务 ID，省略时不限")
+	setOptionHelp(cmd, "job-id", "执行实例作业 ID，省略时不限")
+	setOptionHelp(cmd, "sort-field", "排序字段，省略时使用服务端默认排序", trainTaskSortFields.labeledInputs())
+	setOptionHelp(cmd, "sort-order", "排序方向，省略时使用服务端默认排序", listSortOrders.labeledInputs())
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		if err := positional(0)(cmd, args); err != nil {
 			return err

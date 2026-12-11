@@ -100,7 +100,7 @@ func newDatasetFiles(options Options, load loadConfig) *cobra.Command {
 		}
 		return nil
 	})
-	upload := &cobra.Command{Use: "upload DATASET_ID LOCAL_FILE", Short: "向指定目录追加文件", Args: positional(2)}
+	upload := &cobra.Command{Use: "upload DATASET_ID LOCAL_FILE", Short: "上传本地文件到数据集指定目录", Args: positional(2)}
 	uploadDir := upload.Flags().String("dir", "/", "数据集内部目标目录")
 	timeout := upload.Flags().Float64("timeout", 1800, "上传网络操作超时秒数")
 	outputFlag(upload)

@@ -20,8 +20,10 @@ func newBusiness(options Options, load loadConfig) *cobra.Command {
 	list := &cobra.Command{Use: "list", Short: "显示当前环境可见的部门、租户和团队目录", Args: positional(0)}
 	show := &cobra.Command{Use: "show", Short: "显示当前租户或团队上下文", Args: positional(0)}
 	use := &cobra.Command{Use: "use [TENANT_ID]", Short: "交互式或通过 ID 选择租户和团队", Args: optionalPositional(1)}
-	tenant := use.Flags().String("tenant", "", "租户 ID")
-	team := use.Flags().String("team", "", "团队 ID 或 key")
+	tenant := use.Flags().String("tenant", "", "租户 ID，可从 ml business list 获取")
+	team := use.Flags().String("team", "", "团队 ID 或团队标识，可从 ml business list 获取")
+	setOptionHelp(use, "tenant", "租户 ID，可从 ml business list 获取")
+	setOptionHelp(use, "team", "团队 ID 或团队标识，可从 ml business list 获取")
 	dept := use.Flags().String("department", "", "部门 ID")
 	search := use.Flags().String("search", "", "按部门名称或 ID 筛选交互列表")
 	refresh := &cobra.Command{Use: "refresh", Short: "打开 Edge 刷新当前环境的业务目录", Args: positional(0)}

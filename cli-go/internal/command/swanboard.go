@@ -56,9 +56,9 @@ func newSwanBoard(options Options, load loadConfig) *cobra.Command {
 	addAllBusinessFlag(projectList)
 	pagination(projectList, 10, swanMaxPageSize)
 	projectList.Flags().String("team-id", "", "")
-	setOptionHelp(projectList, "team-id", "按团队 ID 模糊查询，省略时不限")
+	setOptionHelp(projectList, "team-id", "团队 ID，模糊匹配，省略时不限")
 	projectList.Flags().String("creator", "", "")
-	setOptionHelp(projectList, "creator", "按创建者模糊查询，省略时不限")
+	setOptionHelp(projectList, "creator", "创建者账号，模糊匹配，省略时不限")
 	namespaceList := newLeaf("list PROJECT_ID", "查询训练看板项目下的全部项目空间", 1, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
 		team, _ := cmd.Flags().GetString("team-id")
 		result, err := swanCall(cmd, api, http.MethodGet, "namespace/query/"+url.PathEscape(args[0]),
@@ -71,7 +71,7 @@ func newSwanBoard(options Options, load loadConfig) *cobra.Command {
 		})
 	})
 	namespaceList.Flags().String("team-id", "", "")
-	setOptionHelp(namespaceList, "team-id", "按团队 ID 模糊查询，省略时不限")
+	setOptionHelp(namespaceList, "team-id", "团队 ID，模糊匹配，省略时不限")
 	experimentList := newLeaf("list PROJECT_ID NAMESPACE_ID", "查询项目空间下的全部实验", 2, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
 		team, _ := cmd.Flags().GetString("team-id")
 		result, err := swanCall(cmd, api, http.MethodPost, "experiment/page", nil,
@@ -117,7 +117,7 @@ func newSwanBoard(options Options, load loadConfig) *cobra.Command {
 		return renderRecordTable(cmd.OutOrStdout(), []recordColumn{{"项目实验id", "experimentId"}, {"实验名称", "name"}, {"创建时间", "createTime"}}, items, catalogValue)
 	})
 	experimentList.Flags().String("team-id", "", "")
-	setOptionHelp(experimentList, "team-id", "按团队 ID 模糊查询，省略时不限")
+	setOptionHelp(experimentList, "team-id", "团队 ID，模糊匹配，省略时不限")
 	featureList := newLeaf("list EXPERIMENT_ID", "查询实验特性", 1, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
 		page, size, err := swanPagination(cmd)
 		if err != nil {

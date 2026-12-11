@@ -69,18 +69,19 @@ func newFeatureTask(options Options, load loadConfig) *cobra.Command {
 			{"状态", "status"}, {"集群", "poolName"}, {"节点数", "infraSize"}, {"大小", "fileSize"}, {"执行时长", "runningTime"},
 			{"最新实例", "latestFlag"}, {"检查时间", "checkTime"}, {"开始时间", "createTime"}, {"结束时间", "statusTime"}},
 	}.build(options, load)
-	executionList.Flags().Bool("include-history", false, "包含历史执行实例")
+	executionList.Flags().Bool("include-history", false, "同时包含历史执行实例（默认仅显示最新执行实例）")
+	setOptionHelp(executionList, "include-history", "同时包含历史执行实例（默认仅显示最新执行实例）")
 	logs := &cobra.Command{Use: "logs", Short: "执行记录日志"}
 	logs.AddCommand(newFeatureLogs(options, load))
 	executions.AddCommand(executionList, logs)
 	listCommand := list.build(options, load)
-	setOptionHelp(listCommand, "category", "按特征任务类型筛选，默认全部（dpp-all）", featureTaskTypes.allFilters().labeledInputs())
+	setOptionHelp(listCommand, "category", "特征任务类型，默认全部（dpp-all）", featureTaskTypes.allFilters().labeledInputs())
 	group.AddCommand(listCommand, detail, executions)
 	return group
 }
 
 func newFeatureLogs(options Options, load loadConfig) *cobra.Command {
-	search := &cobra.Command{Use: "search JOB_ID", Short: "查询和搜索训练日志", Args: positional(1)}
+	search := &cobra.Command{Use: "search JOB_ID", Short: "查看或按关键词搜索特征任务执行日志", Args: positional(1)}
 	start := search.Flags().Int("start-line", 1, "起始行")
 	end := search.Flags().Int("end-line", 2000, "结束行")
 	keywords := search.Flags().StringArray("keyword", nil, "搜索关键词，可重复指定")
@@ -88,8 +89,8 @@ func newFeatureLogs(options Options, load loadConfig) *cobra.Command {
 	lines := search.Flags().Int("scope-lines", 0, "搜索范围行数")
 	format := search.Flags().StringP("output", "o", "text", "输出格式为 text 或 json")
 	setOptionHelp(search, "keyword", "搜索关键词，可重复指定，省略时不限关键词")
-	setOptionHelp(search, "scope", "关键词上下文方向，省略时不提交此字段", "A 关键词后", "B 关键词前", "C 关键词前后")
-	setOptionHelp(search, "scope-lines", "关键词上下文行数，省略时不提交此字段")
+	setOptionHelp(search, "scope", "关键词上下文方向，省略时不返回上下文行", "A 关键词后", "B 关键词前", "C 关键词前后")
+	setOptionHelp(search, "scope-lines", "关键词上下文行数，省略时不返回上下文行")
 	search.Annotations = map[string]string{"text_output": "true"}
 	search.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, _ string) error {
 		if *start < 1 || *end < *start {

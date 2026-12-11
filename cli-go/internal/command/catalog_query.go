@@ -68,7 +68,7 @@ func (q catalogQuery) build(options Options, load loadConfig) *cobra.Command {
 			description = q.nameHelp
 		}
 		cmd.Flags().String(flag, q.defaults[flag], description)
-		if q.paged && q.defaults[flag] == "" && strings.HasPrefix(description, "按") && (strings.Contains(description, "筛选") || strings.Contains(description, "查询")) {
+		if q.paged && q.defaults[flag] == "" && description != "" && flag != "set-id" && flag != "definition-id" {
 			setOptionHelp(cmd, flag, description+"，省略时不限")
 		}
 	}
@@ -137,27 +137,27 @@ func (q catalogQuery) build(options Options, load loadConfig) *cobra.Command {
 }
 
 var catalogFilterHelp = map[string]string{
-	"name":               "按名称筛选",
-	"bucket-name":        "按存储桶名称筛选",
-	"category":           "按特征任务类型筛选",
-	"create-user":        "按创建者账号筛选",
+	"name":               "名称",
+	"bucket-name":        "存储桶名称",
+	"category":           "特征任务类型",
+	"create-user":        "创建者账号",
 	"definition-id":      "装配样本定义 ID",
-	"env":                "按模板环境筛选",
-	"feature-value-type": "按特征值类型筛选，接受类型代码或中文名称",
-	"framework-name":     "按推理框架组件包名称筛选",
-	"framework-type":     "按推理框架类型筛选",
-	"indicator-type":     "按指标类型筛选，接受类型代码或中文名称",
-	"model-name":         "按服务关联的模型名称筛选",
-	"model-version":      "按服务关联的模型版本筛选",
-	"owner":              "按模型归属者账号筛选",
-	"pod-ip":             "按 Pod IP 筛选主机，无需端口",
-	"resource-type":      "按资源类型筛选",
+	"env":                "模板环境",
+	"feature-value-type": "特征值类型，支持类型代码或中文名称",
+	"framework-name":     "推理框架组件包名称",
+	"framework-type":     "推理框架类型",
+	"indicator-type":     "指标类型，支持类型代码或中文名称",
+	"model-name":         "服务关联的模型名称",
+	"model-version":      "服务关联的模型版本",
+	"owner":              "模型归属者账号",
+	"pod-ip":             "主机 Pod IP，无需端口",
+	"resource-type":      "资源类型",
 	"set-id":             "宽表特征集 ID",
-	"table-name":         "按特征表名筛选",
-	"team-id":            "按团队 ID 筛选",
-	"template-type":      "按模板类型筛选",
-	"type":               "按模型类型筛选",
-	"update-user":        "按修改者账号筛选",
+	"table-name":         "特征表名",
+	"team-id":            "团队 ID",
+	"template-type":      "模板类型",
+	"type":               "模型类型",
+	"update-user":        "修改者账号",
 }
 
 func catalogResult(payload json.RawMessage, label string, optional bool) (platform.Record, error) {
@@ -288,7 +288,7 @@ func pageCatalogItems(items []platform.Record, total, page, size int) ([]platfor
 
 func addExactFlag(cmd *cobra.Command, subject string) {
 	flags := cmd.Flags()
-	setOptionHelp(cmd, "name", "按"+subject+"名称筛选（默认模糊匹配，精确查询加 --exact），省略时不限")
+	setOptionHelp(cmd, "name", subject+"名称，默认模糊匹配，加 --exact 精确查询，省略时不限")
 	flags.Bool("exact", false, "按完整"+subject+"名称精确查询，须与 --name 一起使用")
 }
 

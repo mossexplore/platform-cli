@@ -16,8 +16,10 @@ import (
 )
 
 func addCompletionOptions(root *cobra.Command) {
-	install := root.Flags().Bool("install-completion", false, "为当前用户的 Shell 安装命令补全")
-	show := root.Flags().Bool("show-completion", false, "输出当前 Shell 的补全脚本")
+	install := root.Flags().Bool("install-completion", false, "为当前 Shell 安装自动补全脚本")
+	show := root.Flags().Bool("show-completion", false, "显示当前 Shell 的自动补全脚本，便于复制或自定义安装")
+	setOptionHelp(root, "install-completion", "为当前 Shell 安装自动补全脚本")
+	setOptionHelp(root, "show-completion", "显示当前 Shell 的自动补全脚本，便于复制或自定义安装")
 	root.Args = cobra.NoArgs
 	root.RunE = func(cmd *cobra.Command, _ []string) error {
 		if !*install && !*show {

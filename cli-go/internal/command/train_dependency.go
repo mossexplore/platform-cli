@@ -52,7 +52,7 @@ func newTrainDependency(options Options, load loadConfig) *cobra.Command {
 	} {
 		summary := "查询训练任务的" + direction.label
 		cmd := &cobra.Command{Use: direction.name + " TASK_ID", Short: summary, Args: positional(1),
-			Long: summary + "。固定查询第 1 页，每页 1000 条，并按当前任务 ID 确认实际关联任务。"}
+			Long: summary + "（最多返回 1000 条）。"}
 		outputFlag(cmd)
 		cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
 			page, payload, err := queryTrainDependencies(cmd.Context(), api, args[0], direction.upper, summary)

@@ -85,7 +85,7 @@ func newQuality(options Options, load loadConfig) *cobra.Command {
 
 func newAssembly(options Options, load loadConfig, kind, label string) *cobra.Command {
 	group := &cobra.Command{Use: kind, Short: label + "质量信息"}
-	child := &cobra.Command{Use: "feature", Short: label + "特征列表"}
+	child := &cobra.Command{Use: "feature", Short: label + "特征查询"}
 	list := &cobra.Command{Use: "list", Short: "查询" + label + "样本定义列表", Args: positional(0), Annotations: map[string]string{"platform": "wiserec"}}
 	setID := list.Flags().String("set-id", "", "宽表特征集 ID")
 	_ = list.MarkFlagRequired("set-id")

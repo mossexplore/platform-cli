@@ -18,11 +18,11 @@ import (
 func newKBFiles(options Options, load loadConfig, cfg localstate.KnowledgeBase) *cobra.Command {
 	group := &cobra.Command{Use: "file", Short: "查询和下载知识库原始文件"}
 	list := &cobra.Command{Use: "list", Short: "列出知识库原始文件", Args: positional(0)}
-	kb := list.Flags().String("kb", cfg.Default, "知识库名称或 ID")
+	kb := list.Flags().String("kb", cfg.Default, "知识库名称或 ID，省略时使用默认知识库")
 	page, size := pagination(list, 20, kbMaxPageSize)
 	list.Flags().Lookup("page-size").Usage = "每页扫描的知识条目数"
 	all := list.Flags().Bool("all", false, "自动翻页列出全部原始文件")
-	format := list.Flags().StringP("output", "o", "table", "输出格式为 table 或 json")
+	format := list.Flags().StringP("output", "o", "table", "输出格式，默认 table")
 	list.MarkFlagsMutuallyExclusive("page", "all")
 	list.RunE = func(cmd *cobra.Command, _ []string) error {
 		if *page < 1 || *size < 1 || *size > kbMaxPageSize {
@@ -88,7 +88,7 @@ func newKBFiles(options Options, load loadConfig, cfg localstate.KnowledgeBase) 
 
 	download := &cobra.Command{Use: "download KNOWLEDGE_ID", Short: "下载知识库原始文件", Args: positional(1)}
 	source := download.Flags().String("kb", "", "知识库名称或 ID")
-	file := download.Flags().String("file", "", "本地保存路径")
+	file := download.Flags().String("file", "", "本地保存路径，省略时保存到当前目录并自动命名")
 	_ = download.MarkFlagRequired("kb")
 	download.RunE = func(cmd *cobra.Command, args []string) error {
 		if strings.TrimSpace(*source) == "" {

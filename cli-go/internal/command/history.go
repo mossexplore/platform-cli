@@ -23,13 +23,13 @@ func newHistory(options Options) *cobra.Command {
 	group := &cobra.Command{Use: "history", Short: "查看和管理本地命令历史", Args: positional(0)}
 	list := &cobra.Command{Use: "list", Short: "查询历史执行记录", Args: positional(0)}
 	limit := list.Flags().Int("limit", historyPageSize, "")
-	setOptionHelp(list, "limit", fmt.Sprintf("最多显示条数，交互式表格默认不限，其他模式默认 %d", historyPageSize))
+	setOptionHelp(list, "limit", fmt.Sprintf("最多显示的记录条数（未指定时，交互式表格展示全部记录，非交互/JSON 模式默认 %d 条）", historyPageSize))
 	query := list.Flags().String("search", "", "命令内容关键字")
-	env := list.Flags().String("env", "", "执行前的环境")
+	env := list.Flags().String("env", "", "命令执行时所处的环境")
 	status := list.Flags().String("status", "", "")
-	setOptionHelp(list, "search", "按命令关键字筛选，省略时不限")
-	setOptionHelp(list, "env", "按执行前的环境筛选，省略时不限")
-	setOptionHelp(list, "status", "按执行结果筛选，省略时不限", "success 成功", "failed 失败", "interrupted 中断")
+	setOptionHelp(list, "search", "命令关键字，省略时不限")
+	setOptionHelp(list, "env", "命令执行时所处的环境，省略时不限")
+	setOptionHelp(list, "status", "执行结果，省略时不限", "success 成功", "failed 失败", "interrupted 中断")
 	format := list.Flags().StringP("output", "o", "table", "输出格式为 table 或 json")
 	list.RunE = func(cmd *cobra.Command, _ []string) error {
 		if *limit < 1 || *limit > 1000 || (*format != "json" && *format != "table") ||
@@ -101,7 +101,7 @@ func newHistory(options Options) *cobra.Command {
 	targetEnv := clear.Flags().String("env", "", "仅清理指定环境")
 	before := clear.Flags().String("before", "", "")
 	setOptionHelp(clear, "env", "仅清理指定环境的记录，省略时不限环境")
-	setOptionHelp(clear, "before", "清理早于指定北京时间的记录，省略时不限时间")
+	setOptionHelp(clear, "before", "清理早于指定北京时间的记录（格式 YYYY-MM-DD HH:mm:ss），省略时不限时间")
 	yes := clear.Flags().Bool("yes", false, "跳过交互确认")
 	clear.RunE = func(cmd *cobra.Command, _ []string) error {
 		var cutoff time.Time

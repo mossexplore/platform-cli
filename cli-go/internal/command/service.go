@@ -107,8 +107,8 @@ func newService(options Options, load loadConfig) *cobra.Command {
 	}
 	hostListCommand.Flags().String("status", "", "")
 	hostListCommand.Flags().String("cluster-name", "", "")
-	setOptionHelp(hostListCommand, "status", "按状态代码或中文名称筛选，默认全部状态", statusValues...)
-	setOptionHelp(hostListCommand, "cluster-name", "按集群名称筛选，默认全部集群")
+	setOptionHelp(hostListCommand, "status", "主机状态，支持状态代码或中文名称，省略时不限", statusValues...)
+	setOptionHelp(hostListCommand, "cluster-name", "集群名称，省略时不限")
 	host.AddCommand(hostListCommand, newServiceMock(options, load, true), newServiceLogs(options, load), newServiceHostPodEvent(options, load), newServiceHostLogStdout(options, load))
 	deploy.AddCommand(deployList.build(options, load))
 	group.AddCommand(list, host, deploy, newServiceMock(options, load, false), newServiceMetrics(options, load))

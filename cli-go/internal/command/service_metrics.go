@@ -35,7 +35,7 @@ func newServiceMetrics(options Options, load loadConfig) *cobra.Command {
 		Use: "metrics MODEL_NAME [MODEL_VERSION]", Short: "查看模型服务最近 24 小时的请求数、成功率和时延等指标",
 		Long: "按模型名称和版本查看服务最近 24 小时的监控。省略模型版本时使用 " + serviceMonitorDefaultVersion +
 			"。默认在 Windows 的 " + metricsreport.DirectoryPath + " 生成 HTML 报告并打开。" +
-			"默认目录不可用时，改存到执行命令的当前目录，并跳过历史清理。\n\n" +
+			"默认目录不可用或非 Windows 系统时，改存到执行命令的当前目录，并跳过历史清理。\n\n" +
 			"默认目录最多保留 10 份 HTML 报告。目录中已有 10 份及以上时，需要先清理历史报告再生成新报告。" +
 			"如需保留全部历史并继续生成，请加 --keep-history。",
 		Annotations: map[string]string{"html_output": "true"},

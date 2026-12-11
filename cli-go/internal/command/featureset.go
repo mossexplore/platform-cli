@@ -16,18 +16,18 @@ import (
 func newFeatureSet(options Options, load loadConfig) *cobra.Command {
 	group := &cobra.Command{Use: "featureset", Short: "特征集"}
 	const prefix = "/ai/backend/dpp/proxy/featureStore/featureset/"
-	for _, set := range []struct{ name, label string }{{"wide", "宽表特征集查询"}, {"model", "模型特征集查询"}} {
+	for _, set := range []struct{ name, label, kind string }{{"wide", "宽表特征集查询", "宽表特征集"}, {"model", "模型特征集查询", "模型特征集"}} {
 		child := &cobra.Command{Use: set.name, Short: set.label}
 		fixed := defaultFields("teamId scene subscene operator modifier tagIdList", "", "")
 		fixed["setType"] = set.name
 		list := catalogQuery{
-			route: prefix + "names", command: "list", summary: "分页查询当前业务下的特征集", paged: true, maxPage: 200, wiseref: true,
+			route: prefix + "names", command: "list", summary: "分页查询当前业务下的" + set.kind, paged: true, maxPage: 200, wiseref: true,
 			strings: []string{"name"}, fixed: fixed, assign: map[string]string{"name": "setName"}, body: withBusiness,
 			items: "featureSetInfoList", total: "totalCount", totalJSON: "count", empty: "暂无特征集",
 			columns: []recordColumn{{"特征集 ID", "setId"}, {"特征集名称", "setName"}, {"特征集类型", "setType"}, {"场景", "scene"},
 				{"创建者", "creator"}, {"创建时间", "createTime"}, {"修改者", "modifier"}, {"修改时间", "updateTime"}},
 		}
-		config := &cobra.Command{Use: "config SET_ID", Short: "查询特征集配置，固定输出解析后的 JSON 对象",
+		config := &cobra.Command{Use: "config SET_ID", Short: "查询" + set.kind + "配置，固定输出 JSON 格式",
 			Args: positional(1), Annotations: map[string]string{"platform": "wiserec"}}
 		config.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, _ string) error {
 			body := map[string]string{"businessId": api.BusinessID(), "setId": args[0]}

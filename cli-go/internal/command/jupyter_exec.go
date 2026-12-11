@@ -17,7 +17,7 @@ import (
 )
 
 func newJupyterExec(options Options, load loadConfig) *cobra.Command {
-	cmd := &cobra.Command{Use: "exec -- PROGRAM [ARG...]", Short: "在独立 Python Kernel 中执行非交互子进程",
+	cmd := &cobra.Command{Use: "exec -- PROGRAM [ARG...]", Short: "在远端 Jupyter 中非交互执行单条命令，使用独立 Kernel 且执行后自动释放，不自动重试",
 		Annotations: map[string]string{"text_output": "true"},
 		Args: func(_ *cobra.Command, values []string) error {
 			if len(values) == 0 || values[0] == "" {
@@ -143,7 +143,8 @@ func newJupyterNotebook(options Options, load loadConfig) *cobra.Command {
 	kernel := run.Flags().String("kernel", "", "")
 	cwd := run.Flags().String("cwd", "", "远端工作目录")
 	timeout := run.Flags().Float64("timeout", 600, "全部单元格执行时限秒数")
-	startup := run.Flags().Float64("startup-timeout", 60, "Kernel 等待秒数")
+	startup := run.Flags().Float64("startup-timeout", 60, "等待 Kernel 就绪的超时时间（秒）")
+	setOptionHelp(run, "startup-timeout", "等待 Kernel 就绪的超时时间（秒） [default: 60]")
 	run.Flags().StringP("output", "o", "text", "输出格式为 text 或 json")
 	run.Flags().String("studio-id", "", jupyterStudioIDHelp)
 	setOptionHelp(run, "kernel", "Kernel 名称，默认使用当前环境的 jupyter.kernel，未配置时为 python3")

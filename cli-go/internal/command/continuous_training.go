@@ -55,10 +55,10 @@ func newContinuousTrainingList(options Options, load loadConfig) *cobra.Command 
 	}
 	typeHelp := strings.Join(typeLabels, "、")
 	trainingType := cmd.Flags().String("type", "", "")
-	setOptionHelp(cmd, "name", "按持续训练名称筛选，省略时不限")
-	setOptionHelp(cmd, "creator", "按创建者筛选，省略时不限")
-	setOptionHelp(cmd, "updater", "按修改者筛选，省略时不限")
-	setOptionHelp(cmd, "type", "按持续训练类型筛选，省略时不限", typeLabels...)
+	setOptionHelp(cmd, "name", "持续训练名称，省略时不限")
+	setOptionHelp(cmd, "creator", "创建者账号，省略时不限")
+	setOptionHelp(cmd, "updater", "修改者账号，省略时不限")
+	setOptionHelp(cmd, "type", "持续训练类型，省略时不限", typeLabels...)
 	outputFlag(cmd)
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, _ []string, api *platform.API, format string) error {
 		if *page < 1 {

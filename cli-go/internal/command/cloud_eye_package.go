@@ -38,8 +38,8 @@ type cloudEyeQuery struct {
 func bindCloudEyeQuery(cmd *cobra.Command, query *cloudEyeQuery, service, version string) {
 	flags := cmd.Flags()
 	flags.StringVar(&query.service, service, "", "云眼服务 ID，从当前租户的服务候选中选择")
-	flags.StringVar(&query.module, "module-name", "", "从所选服务的模块候选中选择")
-	flags.StringVar(&query.domain, "domain", "", "从所选服务的云眼领域候选中选择")
+	flags.StringVar(&query.module, "module-name", "", "云眼模块名称，从所选服务的模块候选中选择")
+	flags.StringVar(&query.domain, "domain", "", "云眼领域名称，从所选服务的云眼领域候选中选择")
 	flags.StringVar(&query.version, version, "", "云眼软件包版本")
 	sources := make([]string, 0, len(cloudEyeSources))
 	for _, source := range cloudEyeSources {

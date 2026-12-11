@@ -30,7 +30,7 @@ func newKB(options Options, load loadConfig, cfg localstate.KnowledgeBase) *cobr
 		var limit int
 		leaf := &cobra.Command{Use: spec.use, Short: spec.short, Args: cobra.ExactArgs(len(strings.Fields(spec.use)) - 1)}
 		if route != "list" {
-			leaf.Flags().StringVar(&kb, "kb", cfg.Default, "知识库名称或 ID")
+			leaf.Flags().StringVar(&kb, "kb", cfg.Default, "知识库名称或 ID，省略时使用默认知识库")
 		}
 		if route == "pages" {
 			page, size = pagination(leaf, 20, kbMaxPageSize)
@@ -42,7 +42,7 @@ func newKB(options Options, load loadConfig, cfg localstate.KnowledgeBase) *cobr
 		if route == "page" {
 			def = "text"
 		}
-		leaf.Flags().StringVarP(&format, "output", "o", def, "输出格式 "+def+" 或 json")
+		leaf.Flags().StringVarP(&format, "output", "o", def, "输出格式，默认 "+def)
 		leaf.RunE = func(cmd *cobra.Command, args []string) error {
 			if format != def && format != "json" {
 				return errors.New("输出格式无效")

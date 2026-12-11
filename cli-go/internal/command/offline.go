@@ -76,11 +76,11 @@ func newModelBuild(options Options, load loadConfig) *cobra.Command {
 func newOfflineList(options Options, load loadConfig) *cobra.Command {
 	type filter struct{ field, description string }
 	params := map[string]filter{
-		"name":        {"projectName", "按离线实验名称筛选（模糊查询）"},
-		"description": {"description", "按离线实验描述筛选"},
-		"create-user": {"createUser", "按创建者账号筛选"},
-		"update-user": {"updateUser", "按修改者账号筛选"},
-		"team-id":     {"teamId", "按团队 ID 筛选"},
+		"name":        {"projectName", "离线实验名称，模糊匹配"},
+		"description": {"description", "离线实验描述"},
+		"create-user": {"createUser", "创建者账号"},
+		"update-user": {"updateUser", "修改者账号"},
+		"team-id":     {"teamId", "团队 ID"},
 	}
 	cols := []recordColumn{{"projectId", "projectId"}, {"实验名称", "projectName"}, {"是否已转持续训练", "hasContinuousTraining"},
 		{"trial数量", "experimentCount"}, {"模型身份", "modelIdentityName"}, {"描述", "description"}, {"创建者", "createUser"},
@@ -169,11 +169,11 @@ func newOfflineList(options Options, load loadConfig) *cobra.Command {
 }
 
 func newOfflineClone(options Options, load loadConfig) *cobra.Command {
-	cmd := &cobra.Command{Use: "clone PROJECT_ID", Short: "查询源实验详情并同步克隆，仅修改实验名称", Args: positional(1),
+	cmd := &cobra.Command{Use: "clone PROJECT_ID", Short: "克隆指定离线实验，仅修改新实验名称", Args: positional(1),
 		Annotations: map[string]string{"platform": "wiserec"}}
 	name := cmd.Flags().String("name", "", "克隆后的实验名称")
 	_ = cmd.MarkFlagRequired("name")
-	dry := cmd.Flags().Bool("dry-run", false, "仅展示请求内容")
+	dry := cmd.Flags().Bool("dry-run", false, "仅预览克隆配置，不实际提交")
 	cmd.Flags().BoolP("yes", "y", false, "跳过克隆确认")
 	outputFlag(cmd)
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {

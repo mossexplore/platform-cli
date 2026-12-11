@@ -25,7 +25,7 @@ ml                                              WiseRec 命令行工具
 ├── context                                     查看运行上下文
 ├── login                                       登录平台
 ├── logout                                      退出登录
-├── tree                                        查看完整命令树
+├── tree                                        显示当前环境下可用的命令树
 ├── history                                     查看和管理本地命令历史
 │   ├── list                                    查询历史执行记录
 │   └── clear                                   清理历史记录
@@ -35,7 +35,7 @@ ml                                              WiseRec 命令行工具
 │       ├── start                               启动终端保活或恢复 Harness 插件调度
 │       ├── status                              查看保活状态和最近请求
 │       ├── stop                                停止当前环境的保活
-│       └── tick                                供 Harness 插件执行单次保活检查
+│       └── tick                                供外部插件 Harness 调用的单次保活检查，通常无需手动执行
 ├── env                                         环境管理
 │   ├── list                                    列出默认可见和已授权的环境
 │   ├── show                                    查看当前环境
@@ -72,7 +72,7 @@ ml                                              WiseRec 命令行工具
 │   │   │   └── latest                          查询持续训练最新执行详情
 │   │   └── list                                分页查询持续训练
 │   └── experiment                              离线实验管理
-│       ├── clone                               查询源实验详情并同步克隆，仅修改实验名称
+│       ├── clone                               克隆指定离线实验，仅修改新实验名称
 │       └── list                                分页查询离线实验
 ├── train                                       训练任务
 │   ├── list                                    分页查询训练任务，支持筛选和排序
@@ -145,14 +145,14 @@ ml                                              WiseRec 命令行工具
 │   ├── detail                                  查看数据集详情
 │   └── files                                   管理数据集目录和文件
 │       ├── list                                查看指定目录内容
-│       └── upload                              向指定目录追加文件
+│       └── upload                              上传本地文件到数据集指定目录
 ├── feature-task                                特征任务
 │   ├── list                                    分页查询当前业务下的特征任务
 │   ├── detail                                  查询特征任务详情
 │   └── execution                               特征任务执行记录
 │       ├── list                                分页查询特征任务的执行记录
 │       └── logs                                执行记录日志
-│           └── search                          查询和搜索训练日志
+│           └── search                          查看或按关键词搜索特征任务执行日志
 ├── featureset                                  特征集
 │   ├── wide                                    宽表特征集
 │   │   ├── list                                查看列表
@@ -163,17 +163,17 @@ ml                                              WiseRec 命令行工具
 │       ├── config                              查看配置
 │       └── export                              导出特征集中的特征为 CSV 文件
 ├── quality                                     质量监控报告
-│   ├── feature                                 特征列表
+│   ├── feature                                 特征质量查询
 │   │   └── list                                分页查询当前业务下的特征质量信息
 │   └── wide-featureset                          宽表特征集
 │       ├── list                                分页查询当前业务下的宽表特征集质量信息
 │       ├── feature-assemble                    特征装配质量信息
 │       │   ├── list                            查询特征装配样本定义列表
-│       │   └── feature                         特征装配特征列表
+│       │   └── feature                         特征装配特征查询
 │       │       └── list                        分页查询特征装配样本定义下的特征列表
 │       └── label-assemble                      标签装配质量信息
 │           ├── list                            查询标签装配样本定义列表
-│           └── feature                         标签装配特征列表
+│           └── feature                         标签装配特征查询
 │               └── list                        分页查询标签装配样本定义下的特征列表
 ├── jupyter                                     文件、非交互执行、Notebook 与终端
 │   ├── doctor                                  检查连接状态
@@ -718,7 +718,7 @@ ml train config update TASK_ID --customize-config VALUE
 
 | 命令 | 主要参数与选项 |
 | --- | --- |
-| `list` | 可按 `--name`、训练任务 ID `--task-id`、工作实例 ID `--job-id` 筛选，省略对应选项时不限制。`--page` 默认 1，`--page-size` 默认 10，可设为 1 至 200。可选 `--output` / `-o` |
+| `list` | 可按 `--name`、训练任务 ID `--task-id`、执行实例作业 ID `--job-id` 筛选，省略对应选项时不限制。`--page` 默认 1，`--page-size` 默认 10，可设为 1 至 200。可选 `--output` / `-o` |
 | `list --status` | 可重复指定 `WAIT_FOR_QUOTA_QUEUE`（等待配额中）、`QUEUE`（排队中）、`INIT`（初始状态）或 `RUNNING`（执行中）。省略时查询全部状态 |
 | `list --sort-field`、`--sort-order` | 排序字段可选 `taskName`（任务名称）、`updateUser`（修改者）、`updateTime`（更新时间）、`latestRunTime`（最新执行时间）、`fileSize`（大小）、`createUser`（创建者）。排序方式可选 `ascend`（升序）、`descend`（降序）。省略任一选项时，请求中不发送对应字段，由服务端决定 |
 | `detail` | 必填 `TASK_ID`；可选 `--output` / `-o` |

@@ -69,10 +69,10 @@ type latestContinuousJob struct {
 func newContinuousJob(options Options, load loadConfig) *cobra.Command {
 	group := &cobra.Command{Use: "job", Short: "持续训练执行记录"}
 	latest := &cobra.Command{Use: "latest [EXPERIMENT_ID]", Short: "查询持续训练最新执行详情",
-		Long:        "按持续训练 ID 或完整名称查询最近一次执行及模型输出，默认生成 HTML 链路报告。使用 --mermaid 输出 Markdown 流程图，或使用 --agent 查询结构化链路和原始输出数据。名称重名时列出候选，请改用持续训练 ID。",
+		Long:        "按持续训练 ID 或完整名称查询最近一次执行及模型输出，默认生成 HTML 链路报告。使用 --mermaid 输出 Markdown 流程图，或使用 --agent 查询结构化链路和原始输出数据。存在重名时会列出候选项，请改用持续训练 ID 指定。",
 		Example:     "  ml model-build continuous job latest EXPERIMENT_ID\n  ml model-build continuous job latest EXPERIMENT_ID --output-dir \"./执行报告\"\n  ml model-build continuous job latest --name \"持续训练名称\" --mermaid\n  ml model-build continuous job latest --name \"持续训练名称\" --agent",
 		Annotations: map[string]string{"platform": "wiserec"}}
-	name := latest.Flags().String("name", "", "按当前租户内的完整持续训练名称查询，与持续训练 ID 二选一")
+	name := latest.Flags().String("name", "", "持续训练名称，须填当前租户内的完整名称，与持续训练 ID 二选一")
 	outputDir := latest.Flags().String("output-dir", "", "")
 	setOptionHelp(latest, "output-dir", "HTML 报告目录，Windows 默认 "+continuousJobReportDirectory+"，不可用或非 Windows 时保存到当前目录")
 	mermaid := latest.Flags().Bool("mermaid", false, "输出 Markdown Mermaid 流程图，不生成 HTML")

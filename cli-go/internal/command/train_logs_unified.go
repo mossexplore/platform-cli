@@ -28,12 +28,12 @@ func newUnifiedTrainLogs(options Options, load loadConfig) *cobra.Command {
 	f.StringVar(&o.directory, "directory", ".", "已存在的保存目录")
 	f.StringVar(&o.kind, "type", "log", "日志类型 log 或 plog")
 	f.StringArrayVar(&o.roles, "role-job-id", nil, "角色作业 ID，可重复指定")
-	f.BoolVar(&o.all, "all", false, "下载全部角色")
-	f.BoolVar(&o.retry, "retry", false, "确认对指定运行中作业的全部日志重新下载")
+	f.BoolVar(&o.all, "all", false, "下载该作业全部分布式角色的日志（与 --role-job-id 互斥）")
+	f.BoolVar(&o.retry, "retry", false, "重新下载指定运行中作业的全部普通日志（须显式指定 JOB_ID，与 --role-job-id 互斥）")
 	f.BoolVar(&o.wait, "wait", true, "等待执行实例日志归档完成")
-	f.BoolVar(&o.noWait, "no-wait", false, "仅查询一轮")
+	f.BoolVar(&o.noWait, "no-wait", false, "不等待日志归档完成，仅检查一次当前状态（与 --wait 互斥）")
 	f.IntVar(&o.interval, "poll-interval", 30, "执行实例归档复查间隔秒数")
-	f.IntVar(&o.timeout, "wait-timeout", 120, "执行实例归档等待上限秒数，0 表示仅查询一轮")
+	f.IntVar(&o.timeout, "wait-timeout", 120, "等待执行实例日志归档的超时时间（秒），设为 0 表示不等待")
 	outputFlag(cmd)
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		if len(args) < 1 || len(args) > 2 {

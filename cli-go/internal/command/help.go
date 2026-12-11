@@ -119,7 +119,7 @@ func helpChildren(cmd *cobra.Command, pythonOrder []string) []output.HelpRow {
 	return rows
 }
 
-const helpDescription = "本CLI命令的帮助信息"
+const helpDescription = "显示当前命令的帮助信息"
 
 func helpOptions(cmd *cobra.Command, reference []output.HelpRow) []output.HelpRow {
 	cmd.InitDefaultHelpFlag()

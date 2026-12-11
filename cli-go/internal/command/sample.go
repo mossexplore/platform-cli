@@ -54,13 +54,13 @@ func newSampleList(options Options, load loadConfig) *cobra.Command {
 	types := cmd.Flags().StringArray("type", nil, "")
 	status := cmd.Flags().String("status", "", "")
 	sort := cmd.Flags().String("sort", "", "")
-	setOptionHelp(cmd, "name", "按任务名称筛选，省略时不限")
-	setOptionHelp(cmd, "creator", "按创建者筛选，省略时不限")
-	setOptionHelp(cmd, "updater", "按修改者筛选，省略时不限")
+	setOptionHelp(cmd, "name", "任务名称，省略时不限")
+	setOptionHelp(cmd, "creator", "创建者账号，省略时不限")
+	setOptionHelp(cmd, "updater", "修改者账号，省略时不限")
 	setOptionHelp(cmd, "type", "任务类型，可重复指定。旧版默认查实时和离线特征预处理、特征装配及标签装配，新版默认不限",
 		"旧版 "+sampleLegacyTypeFilters.labeledInputs()+"\n新版 "+sampleNewTypeFilters.labeledInputs())
-	setOptionHelp(cmd, "status", "按任务状态筛选，仅旧版支持，默认全部（all）", sampleStatusFilters.labeledInputs())
-	setOptionHelp(cmd, "sort", "排序方向，仅新版支持，默认降序（desc）", "desc 降序")
+	setOptionHelp(cmd, "status", "任务状态，仅旧版支持，默认全部（all）", sampleStatusFilters.labeledInputs())
+	setOptionHelp(cmd, "sort", "排序方向，仅新版支持（目前仅支持 desc 降序）", "desc 降序")
 	outputFlag(cmd)
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, _ []string, api *platform.API, format string) error {
 		legacy := *source == "legacy"
@@ -196,9 +196,10 @@ func newSampleExecution(options Options, load loadConfig, periods bool) *cobra.C
 		cmd.Flags().StringArrayVar(&states, "state", nil, "")
 		setOptionHelp(cmd, "start-time", "周期起点，北京时间 YYYY-MM-DD HH:mm:ss，省略时无起点限制")
 		setOptionHelp(cmd, "end-time", "周期终点，北京时间 YYYY-MM-DD HH:mm:ss，省略时无终点限制")
-		setOptionHelp(cmd, "state", "按运行状态筛选，可重复指定，省略时不限", sampleStateFilters.labeledInputs())
+		setOptionHelp(cmd, "state", "运行状态，可重复指定，省略时不限", sampleStateFilters.labeledInputs())
 	} else {
-		cmd.Flags().BoolVar(&history, "include-history", false, "包含历史执行实例")
+		cmd.Flags().BoolVar(&history, "include-history", false, "同时包含历史执行实例（默认仅显示最新执行实例）")
+		setOptionHelp(cmd, "include-history", "同时包含历史执行实例（默认仅显示最新执行实例）")
 	}
 	outputFlag(cmd)
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {

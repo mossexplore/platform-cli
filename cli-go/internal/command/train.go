@@ -78,7 +78,7 @@ func newTrain(options Options, load loadConfig) *cobra.Command {
 	historyList.Flags().StringVar(&historySortField, "sort-field", "", "")
 	historyList.Flags().StringVar(&historySortOrder, "sort-order", "descend", "")
 	setOptionHelp(historyList, "latest-flag", "默认仅查看最新实例（true）", "true 仅最新实例", "all 包含历史实例")
-	setOptionHelp(historyList, "status", "按执行状态筛选，可重复指定，省略时查全部状态", statusInputs...)
+	setOptionHelp(historyList, "status", "执行状态，可重复指定，省略时不限", statusInputs...)
 	setOptionHelp(historyList, "sort-field", "排序字段，周期任务默认 periodDate，非周期任务默认 createTime",
 		"fileSize", "checkTime", "createTime（非周期）", "periodDate（周期）", "statusTime")
 	setOptionHelp(historyList, "sort-order", "排序方向，默认降序（descend）", listSortOrders.labeledInputs())
@@ -215,7 +215,7 @@ func trainListCommand(use, short string, argsCount int, options Options, load lo
 }
 
 func newTrainStart(options Options, load loadConfig) *cobra.Command {
-	cmd := &cobra.Command{Use: "start TASK_ID", Short: "立即执行指定训练任务，返回作业 ID", Args: positional(1)}
+	cmd := &cobra.Command{Use: "start TASK_ID", Short: "立即启动指定训练任务并返回作业 ID", Args: positional(1)}
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, _ string) error {
 		jobID, err := api.StartTrain(cmd.Context(), args[0])
 		if err != nil {
@@ -264,7 +264,7 @@ func newTrainDelete(options Options, load loadConfig) *cobra.Command {
 }
 
 func newTrainCancel(options Options, load loadConfig) *cobra.Command {
-	cmd := &cobra.Command{Use: "cancel TASK_ID", Short: "查询所有执行实例并逐个取消", Args: positional(1)}
+	cmd := &cobra.Command{Use: "cancel TASK_ID", Short: "取消指定训练任务下所有正在执行或排队中的实例", Args: positional(1)}
 	cmd.Flags().BoolP("yes", "y", false, "跳过批量取消确认")
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, _ string) error {
 		ctx := cmd.Context()
@@ -328,7 +328,7 @@ func newTrainCancel(options Options, load loadConfig) *cobra.Command {
 }
 
 func newTrainClone(options Options, load loadConfig) *cobra.Command {
-	cmd := &cobra.Command{Use: "clone TASK_ID", Short: "读取完整训练任务详情并创建副本", Args: positional(1)}
+	cmd := &cobra.Command{Use: "clone TASK_ID", Short: "基于已有训练任务创建副本", Args: positional(1)}
 	name := cmd.Flags().String("name", "", "克隆后的新任务名称")
 	custom := cmd.Flags().String("customize-config", "", "可选自定义参数，按字符串原样传递")
 	cmd.Flags().BoolP("yes", "y", false, "跳过克隆确认")
@@ -375,7 +375,7 @@ func newTrainClone(options Options, load loadConfig) *cobra.Command {
 }
 
 func newTrainUpdate(options Options, load loadConfig) *cobra.Command {
-	cmd := &cobra.Command{Use: "update TASK_ID", Short: "获取训练任务详情，保留完整 taskInfo 后更新自定义参数", Args: positional(1)}
+	cmd := &cobra.Command{Use: "update TASK_ID", Short: "更新训练任务的自定义参数，自动保留原有其他配置", Args: positional(1)}
 	config := cmd.Flags().String("customize-config", "", "自定义参数，按字符串原样传递")
 	_ = cmd.MarkFlagRequired("customize-config")
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, _ string) error {

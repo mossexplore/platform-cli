@@ -90,9 +90,9 @@ func newDataTask(options Options, load loadConfig) *cobra.Command {
 		},
 	}.build(options, load)
 	list.Flags().Lookup(allBusinessFlag).Usage = "查询当前环境的全部租户\n需超级管理员或超级管理员只读权限"
-	setOptionHelp(list, "category", "按数据任务类型筛选，默认查全部类型", categories.labeledInputs())
-	setOptionHelp(list, "sort-field", "排序字段，省略时向服务端传 null", dataTaskSortFields.inputs()...)
-	setOptionHelp(list, "sort-order", "排序方向，省略时向服务端传 null", listSortOrders.labeledInputs())
+	setOptionHelp(list, "category", "数据任务类型，省略时不限", categories.labeledInputs())
+	setOptionHelp(list, "sort-field", "排序字段，省略时使用服务端默认排序", dataTaskSortFields.inputs()...)
+	setOptionHelp(list, "sort-order", "排序方向，省略时使用服务端默认排序", listSortOrders.labeledInputs())
 	group.AddCommand(list, newDataTaskDetail(options, load), newDataTaskDependency(options, load))
 	return group
 }

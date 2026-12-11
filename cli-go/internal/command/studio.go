@@ -19,16 +19,16 @@ func newStudio(options Options, load loadConfig) *cobra.Command {
 	list := &cobra.Command{Use: "list", Short: "查询当前业务的实例列表", Args: positional(0)}
 	const maxPageSize = 100
 	page, size := pagination(list, 10, maxPageSize)
-	name := list.Flags().String("name", "", "按实例名称模糊查询")
-	status := list.Flags().String("status", "", "按实例状态筛选，例如 online")
-	relator := list.Flags().String("relator", "", "按实例关联方筛选")
-	envID := list.Flags().String("env-id", "", "按 Web Studio 实例 ID 筛选")
+	name := list.Flags().String("name", "", "实例名称，模糊匹配")
+	status := list.Flags().String("status", "", "实例状态，例如 online")
+	relator := list.Flags().String("relator", "", "实例关联人/关联方账号")
+	envID := list.Flags().String("env-id", "", "Web Studio 实例 ID")
 	id := list.Flags().String("business-id", "", "业务 ID，须与当前业务一致，与 --all-business 互斥")
 	format := list.Flags().StringP("output", "o", "table", "输出格式为 table 或 json")
-	setOptionHelp(list, "name", "按实例名称模糊查询，省略时不限")
-	setOptionHelp(list, "status", "按状态筛选，例如 online，省略时不限")
-	setOptionHelp(list, "relator", "按实例关联方筛选，省略时不限")
-	setOptionHelp(list, "env-id", "按 Web Studio 实例 ID 筛选，省略时不限")
+	setOptionHelp(list, "name", "实例名称，模糊匹配，省略时不限")
+	setOptionHelp(list, "status", "实例状态，例如 online，省略时不限")
+	setOptionHelp(list, "relator", "实例关联人/关联方账号，省略时不限")
+	setOptionHelp(list, "env-id", "Web Studio 实例 ID，省略时不限")
 	setOptionHelp(list, "business-id", "业务 ID，默认当前业务。显式指定时须与当前业务一致，且与 --all-business 互斥")
 	addAllBusinessFlag(list)
 	list.Args = func(cmd *cobra.Command, args []string) error {
@@ -102,7 +102,7 @@ func newStudio(options Options, load loadConfig) *cobra.Command {
 		_, err = fmt.Fprintln(cmd.ErrOrStderr(), "[成功] Web Studio 登录成功，默认实例："+args[0])
 		return err
 	})
-	show := &cobra.Command{Use: "show", Short: "显示当前环境、账号与业务绑定的选择", Args: positional(0)}
+	show := &cobra.Command{Use: "show", Short: "查看当前环境、账号和业务下绑定的默认 Web Studio 实例，仅显示本地记录，不代表实时状态", Args: positional(0)}
 	show.RunE = authorized(options, load, func(cmd *cobra.Command, _ []string, api *platform.API, _ string) error {
 		paths, cfg, err := load()
 		if err != nil {

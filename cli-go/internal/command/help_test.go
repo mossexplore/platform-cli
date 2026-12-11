@@ -197,7 +197,7 @@ func TestExactNameLookupHelp(t *testing.T) {
 				if !strings.HasPrefix(line, "--name ") {
 					continue
 				}
-				if !strings.Contains(line, "按"+tc.subject+"名称筛选（默认模糊匹配，精确查询加 --exact）") ||
+				if !strings.Contains(line, tc.subject+"名称，默认模糊匹配，加 --exact 精确查询，省略时不限") ||
 					i+1 >= len(options) || !strings.HasPrefix(options[i+1], "--exact ") ||
 					!strings.Contains(options[i+1], "按完整"+tc.subject+"名称精确查询，须与 --name 一起使用") {
 					t.Fatalf("expected adjacent name and exact options with accurate descriptions:\n%s", help)

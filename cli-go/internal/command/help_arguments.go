@@ -46,6 +46,8 @@ var argumentDescriptions = map[string]map[string]string{
 	},
 	"model-build continuous job latest": {"experiment_id": "持续训练 ID，与 --name 二选一"},
 	"model-build experiment clone":      {"project_id": "要克隆的源离线实验 ID"},
+	"service host log-stdout": {"service_id": "服务 ID，省略时须通过 --pod 指定目标 Pod"},
+	"service host pod-event":  {"service_id": "服务 ID，省略时须同时指定 --pod 和 --cluster-name"},
 	"service metrics": {
 		"model_name":    "要查询服务监控的模型名称",
 		"model_version": "要查询服务监控的模型版本，省略时使用 " + serviceMonitorDefaultVersion,
@@ -69,8 +71,12 @@ func helpArguments(path string, rows []output.HelpRow) []output.HelpRow {
 	rows = slices.Clone(rows)
 	for index := range rows {
 		row := &rows[index]
-		if description := descriptions[row.Label]; description != "" && !hasHelpDescription(row.Description) {
-			row.Description = append([]string{description}, row.Description...)
+		if description := descriptions[row.Label]; description != "" {
+			if !hasHelpDescription(row.Description) {
+				row.Description = append([]string{description}, row.Description...)
+			} else if len(row.Description) == 1 && row.Description[0] == "服务 ID" {
+				row.Description = []string{description}
+			}
 		}
 	}
 	return rows

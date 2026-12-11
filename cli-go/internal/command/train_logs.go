@@ -31,7 +31,7 @@ func newTrainLogs(options Options, load loadConfig, history bool) *cobra.Command
 	wait := 120
 	if history {
 		cmd.Flags().StringVar(&kind, "type", kind, "日志类型 log 或 plog")
-		cmd.Flags().StringVar(&role, "role-job-id", "", "分布式角色作业ID，即jobType为dps-train，非交互下载时必填")
+		cmd.Flags().StringVar(&role, "role-job-id", "", "分布式角色作业 ID（对应执行记录详情中 jobType 为 dps-train 的作业），非交互下载时必填")
 		cmd.Flags().IntVar(&wait, "wait-timeout", wait, "归档等待参数")
 		_ = cmd.Flags().MarkHidden("wait-timeout")
 	} else {

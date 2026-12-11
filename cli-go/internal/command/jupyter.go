@@ -19,7 +19,7 @@ const jupyterStudioIDHelp = "临时指定 Web Studio 实例 ID，仅 Web Studio 
 
 func newJupyter(options Options, load loadConfig) *cobra.Command {
 	group := &cobra.Command{Use: "jupyter", Short: "Jupyter Notebook 与远程终端"}
-	doctor := &cobra.Command{Use: "doctor", Short: "验证 Token、业务上下文、Kernel 与终端接口", Args: positional(0)}
+	doctor := &cobra.Command{Use: "doctor", Short: "检查 Jupyter 连接状态，验证认证凭据、业务上下文、Kernel 及终端接口，不创建资源", Args: positional(0)}
 	doctor.Flags().String("studio-id", "", jupyterStudioIDHelp)
 	doctor.RunE = withJupyter(options, load, func(cmd *cobra.Command, _ []string, client *jupyter.Client, _ string) error {
 		ctx := cmd.Context()

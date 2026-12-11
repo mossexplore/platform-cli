@@ -181,7 +181,7 @@ func newRoot(options Options) *cobra.Command {
 	contextCommand.Flags().Bool("json", false, "输出 JSON")
 
 	tree := &cobra.Command{
-		Use: "tree", Short: "显示当前安装版本的完整命令树", Args: maximumArgs(0),
+		Use: "tree", Short: "显示当前环境下可用的命令树", Args: maximumArgs(0),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			paths, cfg, err := config()
 			if err != nil {

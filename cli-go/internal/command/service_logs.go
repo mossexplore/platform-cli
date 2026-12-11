@@ -44,7 +44,7 @@ func newServiceLogs(options Options, load loadConfig) *cobra.Command {
 	lines := cmd.Flags().IntP("lines", "n", 200, "查询行数，须为正整数")
 	list := cmd.Flags().Bool("list", false, "仅显示日志文件列表")
 	noInput := cmd.Flags().Bool("no-input", false, "禁止交互选择")
-	order := cmd.Flags().String("search-order", "tail", "日志正文的检索顺序")
+	order := cmd.Flags().String("search-order", "tail", "日志正文检索顺序，例如 tail（从末尾向前）或 head（从开头向后）")
 	scope := cmd.Flags().String("grep-scope", "C", "关键词范围，A 为后面，B 为前面，C 为前后")
 	contextLines := cmd.Flags().Int("grep-line", 0, "关键词上下文行数，须为非负整数")
 	setOptionHelp(cmd, "type", "日志类别随主机类型而定，省略时从候选中选择")
