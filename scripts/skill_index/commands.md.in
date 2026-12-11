@@ -26,7 +26,7 @@
 | `ml business TENANT_ID` / `ml business use TENANT_ID` / `ml business use --tenant ID` | 直接选择租户；`use` 可加 `--team ID` 或 `--department ID` | {{confirm}} | 本地配置 |
 | `ml business refresh` | 打开 Edge 刷新业务目录 | {{confirm}} | 本地配置 |
 | `ml user info` | 当前账号 | {{confirm}} | |
-| `ml history list [--limit COUNT]` | 最近 20 条本地调用记录，可用 limit 扩大范围，不证明远端结果；设置 `ML_HISTORY=0` 可关闭自动记录 | {{confirm}} | |
+| `ml history list [--limit COUNT]` | 查看本地调用记录。交互式表格默认查看全部匹配记录，非交互或 JSON 默认 20 条。设置 `ML_HISTORY=0` 可关闭自动记录 | {{confirm}} | |
 | `ml history clear [--env NAME] [--before TIME] --yes` | 删除本地调用记录 | {{confirm}} | 本地记录 |
 
 ## 训练与实验

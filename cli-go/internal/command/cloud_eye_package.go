@@ -44,12 +44,13 @@ func bindCloudEyeQuery(cmd *cobra.Command, query *cloudEyeQuery, service, versio
 	sources := make([]string, 0, len(cloudEyeSources))
 	for _, source := range cloudEyeSources {
 		if source.Input == "" {
-			sources = append(sources, `""（`+source.Label+"，默认）")
+			sources = append(sources, "空字符串 "+source.Label)
 		} else {
 			sources = append(sources, source.Input+"（"+source.Label+"）")
 		}
 	}
-	flags.StringVar(&query.source, "source", "", strings.Join(sources, " | "))
+	flags.StringVar(&query.source, "source", "", "")
+	setOptionHelp(cmd, "source", "软件包来源，交互选包时可选择，直接传参时省略则使用生产来源", sources...)
 }
 
 func newCloudEyePackageList(options Options, load loadConfig) *cobra.Command {

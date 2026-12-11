@@ -73,7 +73,9 @@ func newFeatureTask(options Options, load loadConfig) *cobra.Command {
 	logs := &cobra.Command{Use: "logs", Short: "执行记录日志"}
 	logs.AddCommand(newFeatureLogs(options, load))
 	executions.AddCommand(executionList, logs)
-	group.AddCommand(list.build(options, load), detail, executions)
+	listCommand := list.build(options, load)
+	setOptionHelp(listCommand, "category", "按特征任务类型筛选，默认全部（dpp-all）", featureTaskTypes.allFilters().labeledInputs())
+	group.AddCommand(listCommand, detail, executions)
 	return group
 }
 
@@ -85,6 +87,9 @@ func newFeatureLogs(options Options, load loadConfig) *cobra.Command {
 	scope := search.Flags().String("scope", "", "A 关键词后，B 关键词前，C 关键词前后")
 	lines := search.Flags().Int("scope-lines", 0, "搜索范围行数")
 	format := search.Flags().StringP("output", "o", "text", "输出格式为 text 或 json")
+	setOptionHelp(search, "keyword", "搜索关键词，可重复指定，省略时不限关键词")
+	setOptionHelp(search, "scope", "关键词上下文方向，省略时不提交此字段", "A 关键词后", "B 关键词前", "C 关键词前后")
+	setOptionHelp(search, "scope-lines", "关键词上下文行数，省略时不提交此字段")
 	search.Annotations = map[string]string{"text_output": "true"}
 	search.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, _ string) error {
 		if *start < 1 || *end < *start {

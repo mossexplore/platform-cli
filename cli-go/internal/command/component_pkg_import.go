@@ -42,7 +42,9 @@ func newComponentPackageImport(options Options, load loadConfig) *cobra.Command 
 	flags.StringVar(&settings.kind, "type", "", "组件包类型："+strings.Join(componentTypes.allFilters().inputs(), " | "))
 	flags.StringVar(&settings.sha, "sha256", "", "所选云眼软件包的 SHA256")
 	flags.BoolVar(&settings.enabled, "enabled", false, "仅 Java 可用，默认不启用")
-	flags.StringVar(&settings.description, "description", "", "组件包描述")
+	flags.StringVar(&settings.description, "description", "", "")
+	setOptionHelp(cmd, "description", "组件包描述，省略时传 null")
+	setOptionHelp(cmd, "type", "组件包类型，交互式导入时可选择，非交互时必填", componentTypes.allFilters().inputs()...)
 	flags.BoolVar(&settings.dryRun, "dry-run", false, "查重并核对软件包，只预览导入")
 	flags.BoolVar(&settings.yes, "yes", false, "跳过提交确认，非交互提交时必填")
 	cmd.Long = "直接运行可交互导入。输入名称和版本后立即查重，重复时重新填写，再在云眼列表中选包。非交互时需要提供 --name、--version、--type、--service-id、--module-name、--domain、--file-version 和 --sha256。--agent 与 -o 互斥。"

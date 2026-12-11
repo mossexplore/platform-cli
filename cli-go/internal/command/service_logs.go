@@ -47,6 +47,10 @@ func newServiceLogs(options Options, load loadConfig) *cobra.Command {
 	order := cmd.Flags().String("search-order", "tail", "日志正文的检索顺序")
 	scope := cmd.Flags().String("grep-scope", "C", "关键词范围，A 为后面，B 为前面，C 为前后")
 	contextLines := cmd.Flags().Int("grep-line", 0, "关键词上下文行数，须为非负整数")
+	setOptionHelp(cmd, "type", "日志类别随主机类型而定，省略时从候选中选择")
+	setOptionHelp(cmd, "file", "日志文件名，省略时从候选中选择")
+	setOptionHelp(cmd, "keyword", "关键词，可重复指定，省略时不限关键词")
+	setOptionHelp(cmd, "grep-scope", "关键词上下文方向，默认前后（C）", "A 后面", "B 前面", "C 前后")
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, _ string) error {
 		if cmd.Flags().Changed("pod") != cmd.Flags().Changed("cluster-name") || *lines < 1 || *contextLines < 0 ||
 			strings.TrimSpace(*order) == "" || strings.TrimSpace(*scope) == "" {

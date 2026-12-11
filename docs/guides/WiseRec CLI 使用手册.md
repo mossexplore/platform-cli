@@ -308,7 +308,7 @@ ml COMMAND [ARGS] --agent
 
 ### 3.3 说明
 
-不传命令时显示帮助。`ml tree` 无需登录；各级 `--help` 无需登录或联网。帮助先显示 `Usage` 和命令说明，再按需展示 `Arguments`、`Options` 和 `Commands` 面板。必填项标有 `*` 和 `[required]`，默认值标为 `[default: …]`。终端较窄时，内容会换行。带 `--output` 的命令可切换输出格式，以命令帮助为准。
+不传命令时显示帮助。`ml tree` 无需登录；各级 `--help` 无需登录或联网。帮助先显示 `Usage` 和命令说明，再按需展示 `Arguments`、`Options` 和 `Commands` 面板。必填项标有 `*` 和 `[required]`，默认值写在选项说明里，或标为 `[default: …]`。单独列出的可选值以「可选枚举值：」开头。终端较窄时，内容会换行。带 `--output` 的命令可切换输出格式。帮助中写明默认格式取自当前环境时，读取 `output_format`，未配置时用 `table`。
 
 业务命令向标准输出写单行 JSON，进度与诊断写入标准错误。仍需满足该命令原有的平台、登录、业务选择和确认条件。帮助、版本、Shell 补全脚本、宿主保活协议与交互终端使用各自原有格式。批量操作同时检查退出码与逐项结果。
 
@@ -651,7 +651,7 @@ ml model-build continuous job latest (EXPERIMENT_ID | --name NAME) [--output-dir
 
 | 命令 | 主要选项 |
 | --- | --- |
-| `model-build experiment list` | `--page`、`--page-size`（1 至 100，默认 10）、`--name` / `--project-name`、`--description`、`--create-user`、`--update-user`、`--team-id` |
+| `model-build experiment list` | `--page`、`--page-size`（1 至 100，默认 10）、`--name`、`--description`、`--create-user`、`--update-user`、`--team-id` |
 | `model-build experiment clone` | 必填 `--name`；可选 `--dry-run` 预览、`--yes` / `-y` 跳过确认 |
 | `model-build continuous list` | 可用 `--name`、`--type batch\|streaming`、`--creator`、`--updater` 筛选。`--page` 默认 1，`--page-size` 默认 10，可设为 1 至 100 |
 | `model-build continuous job latest` | `EXPERIMENT_ID` 与 `--name NAME` 二选一。默认生成 HTML。`--output-dir DIR` 指定报告目录，`--mermaid` 输出 Markdown 流程图，`--agent` 输出结构化链路和模型输出。三项互斥。重名时返回候选 |
@@ -669,7 +669,7 @@ Go CLI 的离线实验列表支持 `--all-business` / `-A`，默认查询当前�
 
 `ml model-build continuous list` 查询当前业务的持续训练。先登录并选择业务。表格用北京时间展示创建和更新时间，支持颜色的终端以绿色显示调度启动、黄色显示调度停止。流量类型显示为「实验流量」或「主流量」，空值显示 `-`。`--agent` 提供字段映射，保留类型代码和接口返回的布尔值。接口总数与当页记录矛盾时，表格只显示当页条数，Agent 输出省略 `total`。`-o json` 返回完整接口响应。
 
-`ml model-build continuous job latest` 查询当前业务中按开始周期排序的最近一次执行。用 `--name` 时需有持续训练列表查询权限，按完整名称精确匹配。没有匹配时提示「未找到持续训练信息」。多个同名记录会按持续训练列表格式输出候选，此时请改用 ID。默认将交互式链路报告保存至 `D:\tmp\cli_continuous_jobs`，默认目录不可用时保存到当前目录。用 `--output-dir` 可指定绝对或相对目录，缺失的目录会自动创建，指定目录不可用时会报错。命令打印文件路径并用默认浏览器打开。流程图按固定顺序显示有节点的模块，模块按节点列数取宽，同列数的模块等宽，打开时按窗口宽度显示整排模块，节点内的任务名称完整显示，每行最多 40 个字符。普通节点底部显示最新周期和中文任务状态。执行中为蓝色，等待和排队中为黄色，执行完成为绿色，失败和超时为红色。曲线箭头标注依赖周期类型，标签横排显示，并自动避开节点，节点边上的连接点隐藏。指向输出节点的模型连线用紫色显示，连接节点左侧或右侧。Switch 节点用蓝色虚线框显示，主备连线分别标注「主」和「备」。报告打开时默认选中最左侧模块中最上方的节点，并在画布下方显示详情。可缩放、拖动画布并点击其他节点切换详情。有模型输出时，右侧卡片展示模型名称、版本、MEP 模型名、发布状态、服务名称和服务状态，过长的值会自动换行。虚线箭头从输出节点指向对应卡片。点击右侧卡片可在画布下方查看完整信息，点击「输出」节点可查看它关联的所有卡片详情。没有模型输出时仍展示执行链路，无法确认归属的卡片会显示提示。没有执行记录时提示暂无记录。`--agent` 输出执行标识、节点、边、模块和 `outputs` 原始输出记录。
+`ml model-build continuous job latest` 查询当前业务中按开始周期排序的最近一次执行。用 `--name` 时需有持续训练列表查询权限，按完整名称精确匹配。没有匹配时提示「未找到持续训练信息」。多个同名记录会按持续训练列表格式输出候选，此时请改用 ID。Windows 默认将交互式链路报告保存至 `D:\tmp\cli_continuous_jobs`。该目录不可用或在其他系统上运行时，报告保存到当前目录。用 `--output-dir` 可指定绝对或相对目录，缺失的目录会自动创建，指定目录不可用时会报错。命令打印文件路径并用默认浏览器打开。流程图按固定顺序显示有节点的模块，模块按节点列数取宽，同列数的模块等宽，打开时按窗口宽度显示整排模块，节点内的任务名称完整显示，每行最多 40 个字符。普通节点底部显示最新周期和中文任务状态。执行中为蓝色，等待和排队中为黄色，执行完成为绿色，失败和超时为红色。曲线箭头标注依赖周期类型，标签横排显示，并自动避开节点，节点边上的连接点隐藏。指向输出节点的模型连线用紫色显示，连接节点左侧或右侧。Switch 节点用蓝色虚线框显示，主备连线分别标注「主」和「备」。报告打开时默认选中最左侧模块中最上方的节点，并在画布下方显示详情。可缩放、拖动画布并点击其他节点切换详情。有模型输出时，右侧卡片展示模型名称、版本、MEP 模型名、发布状态、服务名称和服务状态，过长的值会自动换行。虚线箭头从输出节点指向对应卡片。点击右侧卡片可在画布下方查看完整信息，点击「输出」节点可查看它关联的所有卡片详情。没有模型输出时仍展示执行链路，无法确认归属的卡片会显示提示。没有执行记录时提示暂无记录。`--agent` 输出执行标识、节点、边、模块和 `outputs` 原始输出记录。
 
 使用 `--mermaid` 时，命令直接输出 Markdown，可将结果贴到支持 Mermaid 的客户端查看。图中包含模块、依赖和模型输出，归属未确认的模型输出会注明。普通节点在任务名下方分三行显示任务类型、最新周期和执行状态，每项用方括号包裹。
 
@@ -720,7 +720,7 @@ ml train config update TASK_ID --customize-config VALUE
 | --- | --- |
 | `list` | 可按 `--name`、训练任务 ID `--task-id`、工作实例 ID `--job-id` 筛选，省略对应选项时不限制。`--page` 默认 1，`--page-size` 默认 10，可设为 1 至 200。可选 `--output` / `-o` |
 | `list --status` | 可重复指定 `WAIT_FOR_QUOTA_QUEUE`（等待配额中）、`QUEUE`（排队中）、`INIT`（初始状态）或 `RUNNING`（执行中）。省略时查询全部状态 |
-| `list --sort-field`、`--sort-order` | 排序字段可选 `taskName`（任务名称）、`updateUser`（修改者）、`updateTime`（更新时间）、`latestRunTime`（最新执行时间）、`fileSize`（大小）、`createUser`（创建者）。排序方式可选 `ascend`（升序）、`descend`（降序）。省略对应选项时使用平台默认值 |
+| `list --sort-field`、`--sort-order` | 排序字段可选 `taskName`（任务名称）、`updateUser`（修改者）、`updateTime`（更新时间）、`latestRunTime`（最新执行时间）、`fileSize`（大小）、`createUser`（创建者）。排序方式可选 `ascend`（升序）、`descend`（降序）。省略任一选项时，请求中不发送对应字段，由服务端决定 |
 | `detail` | 必填 `TASK_ID`；可选 `--output` / `-o` |
 | `dependency up`、`dependency down` | 必填训练任务 ID `TASK_ID`。可选 `--output` / `-o` 或 `--agent`。固定查询第 1 页，每页 1000 条 |
 | `instance list`、`history list` | 必填 `TASK_ID`；`--page` 默认 1，`--page-size` 默认 10，可设为 1 至 200；可选 `--output` / `-o` |
@@ -839,7 +839,7 @@ ml algorithm clone SOURCE_ID --name NAME --version VERSION [--yes]
 
 | 命令 | 主要参数与选项 |
 | --- | --- |
-| `list` | `--page`、`--page-size`（1 至 100，默认 10）、`--name` / `--algorithm-name`、`--exact`（按名称精确查询，需配合名称参数）、`--bucket-name`、`--output` / `-o` |
+| `list` | `--page`、`--page-size`（1 至 100，默认 10）、`--name`、`--exact`（按名称精确查询，须与 `--name` 一起使用）、`--bucket-name`、`--output` / `-o` |
 | `download` | 必填 `ALGORITHM_ID`；可选 `--file PATH` |
 | `clone` | 必填 `SOURCE_ID`、`--name NAME`、`--version VERSION`；可选 `--yes` / `-y` |
 
@@ -885,7 +885,7 @@ ml service deployment list SERVICE_ID [-o table|json]
 
 | 命令 | 主要参数与选项 |
 | --- | --- |
-| `list` | `--page`、`--page-size`（1 至 200，默认 10）。可用 `--name` / `--service-name`、`--exact`（按名称精确查询，需配合名称参数）、`--model-name`、`--model-version` 筛选。可选 `--output` / `-o` |
+| `list` | `--page`、`--page-size`（1 至 200，默认 10）。可用 `--name`、`--exact`（按名称精确查询，须与 `--name` 一起使用）、`--model-name`、`--model-version` 筛选。可选 `--output` / `-o` |
 | `metrics` | 必填模型名称 `MODEL_NAME`，可选模型版本 `MODEL_VERSION`，默认 `1.0.0`。`--output` / `-o` 支持 `html`（默认）、`table`、`json`。`--agent` 以紧凑 JSON 输出完整接口响应。`--keep-history` 仅用于 HTML 输出，达到 10 份时保留历史并继续生成 |
 | `mock` | 必填 `SERVICE_ID`；`--transmission-tag` 默认 `0`，表示不调用透传接口，设为 `1` 表示调用透传接口，仅支持这两个整数；`--output` / `-o` 支持 `table`、`json`，默认沿用当前环境输出配置 |
 | `mock`、`host mock` | 可选 `--request-sample-file PATH` 读取本地 UTF-8 JSON 文件，兼容 BOM；不传则使用服务文档中的请求样例 |
@@ -1005,7 +1005,7 @@ ml dataset files upload DATASET_ID LOCAL_FILE [--dir REMOTE_DIR] [--timeout SECO
 
 | 命令 | 主要参数与选项 |
 | --- | --- |
-| `list` | `--page`、`--page-size`（1 至 200，默认 10）。可用 `--name` / `--dataset-name`、`--exact`（按名称精确查询，需配合名称参数）、`--create-user`、`--update-user`、`--bucket-name` 筛选。可选 `--output` / `-o` |
+| `list` | `--page`、`--page-size`（1 至 200，默认 10）。可用 `--name`、`--exact`（按名称精确查询，须与 `--name` 一起使用）、`--create-user`、`--update-user`、`--bucket-name` 筛选。可选 `--output` / `-o` |
 | `detail` | 必填 `DATASET_ID`；可选 `--output` / `-o` |
 | `files list` | 必填 `DATASET_ID`；`--dir` 默认 `/`；可选 `--output` / `-o` |
 | `files upload` | 必填 `DATASET_ID`、`LOCAL_FILE`；`--dir` 默认 `/`；`--timeout` 默认 1800 秒，限制单次网络操作等待时间；可选 `--output` / `-o` |
@@ -1098,12 +1098,12 @@ ml jupyter terminal close NAME [--studio-id ENV_ID]
 | `SOURCE` | 要执行的本地 `.ipynb` Notebook 文件 |
 | `NAME` | `terminal attach` 与 `terminal close` 使用的终端名称，可从 `ml jupyter terminal list` 获取 |
 | `--download DIR` | Notebook 结果保存位置，默认 `results` |
-| `--kernel NAME` | 指定 Kernel |
+| `--kernel NAME` | 默认使用当前环境的 `jupyter.kernel`，未配置时用 `python3` |
 | `--cwd DIR` | 指定远程工作目录 |
 | `--timeout SECONDS` | 代码执行时限，默认 600 秒 |
 | `--startup-timeout SECONDS` | Kernel 启动等待时限，默认 60 秒 |
 | `--output` / `-o` | Notebook 摘要使用 `text` 或 `json` |
-| `--studio-id ENV_ID` | 在 Web Studio 模式下临时指定实例，省略时使用默认实例 |
+| `--studio-id ENV_ID` | 在 Web Studio 模式下临时指定实例，省略时使用当前已选实例 |
 
 ### 16.3 说明
 
@@ -1255,7 +1255,7 @@ ml jupyter exec [OPTIONS] -- PROGRAM [ARGS...]
 | `--cwd PATH` | 已有远端目录，相对 Jupyter 根目录；默认根目录 |
 | `--timeout SECONDS` | 程序运行时限，默认 60 秒，最小 0.1 秒 |
 | `--startup-timeout SECONDS` | Kernel 就绪等待时限，默认 60 秒，最小 0.1 秒 |
-| `--kernel NAME` | Python Kernel 名称，默认使用当前环境配置 |
+| `--kernel NAME` | Python Kernel 名称，默认使用当前环境的 `jupyter.kernel`，未配置时用 `python3` |
 | `--max-output BYTES` | stdout/stderr 各自保留的字节上限，默认 1048576，最大 10485760 |
 | `--output text\|json` / `-o` | 默认 text 为缩进 JSON；json 为单行结构化结果 |
 | `--studio-id ENV_ID` | 临时指定 Web Studio 实例，默认使用已选实例 |
@@ -1374,9 +1374,9 @@ ml history clear [--env ENV_NAME] [--before "YYYY-MM-DD HH:mm:ss"] [--yes]
 | `ml history` | 无需参数，交互终端中每页 20 条，非交互时显示最近 20 条 |
 | `--limit` | 最多显示条数，范围 1 至 1000；交互浏览默认包含全部匹配记录，非交互或 JSON 默认 20 条 |
 | `--search` | 按命令内容包含关键字筛选，不区分大小写 |
-| `--env` | 按执行前的环境筛选；清理时仅删除该环境记录 |
+| `--env` | 按执行前的环境筛选；清理时仅删除该环境记录，省略时不限环境 |
 | `--status` | `success`、`failed` 或 `interrupted` |
-| `--before` | 删除严格早于指定北京时间的记录，与环境筛选取交集 |
+| `--before` | 删除严格早于指定北京时间的记录，与环境筛选取交集，省略时不限时间 |
 | `--yes` | 跳过清理确认；非交互执行清理时必须提供 |
 | `--output` / `-o` | list 支持 table 或 json，默认 table |
 
@@ -1726,8 +1726,8 @@ ml feature-task execution logs search JOB_ID [--start-line INTEGER] [--end-line 
 | `--start-line` | `1` | 起始行，正整数 |
 | `--end-line` | `2000` | 结束行，正整数，不得小于起始行 |
 | `--keyword` | 不指定 | 关键词，可重复传入，不允许空白字符串 |
-| `--scope` | 不指定 | A 为关键词后，B 为关键词前，C 为关键词前后 |
-| `--scope-lines` | 不指定 | 搜索范围行数，正整数 |
+| `--scope` | 省略时不发送字段 | A 为关键词后，B 为关键词前，C 为关键词前后 |
+| `--scope-lines` | 省略时不发送字段 | 关键词上下文行数，正整数 |
 | `--output`、`-o` | `text` | `text` 原样展示日志正文，`json` 输出完整响应 |
 
 ### 说明
@@ -2143,8 +2143,8 @@ ml data-task list [OPTIONS] --agent
 | `--name NAME` / `--exact` | 按任务名称筛选。配合 `--exact` 精确查询，名称不能包含英文逗号 |
 | `--category CATEGORY` | 指定一个任务类型代码，可选 `data_export`、`data_import`、`spark_jar`、`py_spark`、`spark_sql`，默认查询全部五种 |
 | `--create-user USER` / `--update-user USER` | 按创建者或修改者账号筛选，默认不限 |
-| `--sort-field FIELD` | 可选 `taskName`、`updateUser`、`updateTime`、`latestRunTime`、`createUser`、`createTime`，默认不指定 |
-| `--sort-order ORDER` | `ascend` 升序或 `descend` 降序，默认不指定 |
+| `--sort-field FIELD` | 可选 `taskName`、`updateUser`、`updateTime`、`latestRunTime`、`createUser`、`createTime`。省略时传 `null`，由服务端决定排序字段 |
+| `--sort-order ORDER` | `ascend` 升序或 `descend` 降序。省略时传 `null`，由服务端决定排序方向 |
 | `--page N` / `--page-size N` | 默认第 1 页、每页 10 条。页码从 1 开始，每页可设为 1 至 200 条 |
 | `--all-business` / `-A` | 查询当前环境的全部租户，需超级管理员或超级管理员只读权限 |
 | `--output` / `-o`、`--agent` | 使用表格、完整响应 JSON 或 Agent 分页 JSON，`--agent` 单独使用 |

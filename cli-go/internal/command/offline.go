@@ -76,12 +76,11 @@ func newModelBuild(options Options, load loadConfig) *cobra.Command {
 func newOfflineList(options Options, load loadConfig) *cobra.Command {
 	type filter struct{ field, description string }
 	params := map[string]filter{
-		"name":         {"projectName", "按离线实验名称筛选，也可使用 --project-name"},
-		"project-name": {"projectName", "按离线实验名称筛选，与 --name 同时使用时优先采用 --name"},
-		"description":  {"description", "按离线实验描述筛选"},
-		"create-user":  {"createUser", "按创建者账号筛选"},
-		"update-user":  {"updateUser", "按修改者账号筛选"},
-		"team-id":      {"teamId", "按团队 ID 筛选"},
+		"name":        {"projectName", "按离线实验名称筛选（模糊查询）"},
+		"description": {"description", "按离线实验描述筛选"},
+		"create-user": {"createUser", "按创建者账号筛选"},
+		"update-user": {"updateUser", "按修改者账号筛选"},
+		"team-id":     {"teamId", "按团队 ID 筛选"},
 	}
 	cols := []recordColumn{{"projectId", "projectId"}, {"实验名称", "projectName"}, {"是否已转持续训练", "hasContinuousTraining"},
 		{"trial数量", "experimentCount"}, {"模型身份", "modelIdentityName"}, {"描述", "description"}, {"创建者", "createUser"},
@@ -92,7 +91,8 @@ func newOfflineList(options Options, load loadConfig) *cobra.Command {
 	outputFlag(cmd)
 	addAllBusinessFlag(cmd)
 	for _, flag := range slices.Sorted(maps.Keys(params)) {
-		cmd.Flags().String(flag, "", params[flag].description)
+		cmd.Flags().String(flag, "", "")
+		setOptionHelp(cmd, flag, params[flag].description+"，省略时不限")
 	}
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, _ []string, api *platform.API, format string) error {
 		if err := validatePagination(*page, *pageSize, maxPageSize); err != nil {
@@ -109,9 +109,6 @@ func newOfflineList(options Options, load loadConfig) *cobra.Command {
 		}
 		columns := allBusinessColumns(cols, allBusiness)
 		for flag, filter := range params {
-			if flag == "project-name" && cmd.Flags().Changed("name") {
-				continue
-			}
 			if cmd.Flags().Changed(flag) {
 				value, _ := cmd.Flags().GetString(flag)
 				query.Set(filter.field, value)

@@ -38,12 +38,17 @@ func newTrainTaskList(options Options, load loadConfig) *cobra.Command {
 	flags := cmd.Flags()
 	flags.Lookup(allBusinessFlag).Usage = "全租户，需超管或只读超管"
 	name := flags.String("name", "", "")
-	addExactFlag(cmd, "任务", "")
-	statuses := flags.StringArray("status", nil, "按状态筛选，可重复\n"+trainTaskStatusFilters.labeledInputs())
-	taskID := flags.String("task-id", "", "按任务 ID 筛选")
-	jobID := flags.String("job-id", "", "按工作实例 ID 筛选")
-	sortField := flags.String("sort-field", "", "排序字段（默认按平台）\n"+trainTaskSortFields.labeledInputs())
-	sortOrder := flags.String("sort-order", "", "排序方式（默认按平台）\n"+listSortOrders.labeledInputs())
+	addExactFlag(cmd, "任务")
+	statuses := flags.StringArray("status", nil, "")
+	taskID := flags.String("task-id", "", "")
+	jobID := flags.String("job-id", "", "")
+	sortField := flags.String("sort-field", "", "")
+	sortOrder := flags.String("sort-order", "", "")
+	setOptionHelp(cmd, "status", "按任务状态筛选，可重复指定，省略时查全部状态", trainTaskStatusFilters.labeledInputs())
+	setOptionHelp(cmd, "task-id", "按任务 ID 筛选，省略时不限")
+	setOptionHelp(cmd, "job-id", "按工作实例 ID 筛选，省略时不限")
+	setOptionHelp(cmd, "sort-field", "排序字段，省略时不提交此字段", trainTaskSortFields.labeledInputs())
+	setOptionHelp(cmd, "sort-order", "排序方向，省略时不提交此字段", listSortOrders.labeledInputs())
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		if err := positional(0)(cmd, args); err != nil {
 			return err

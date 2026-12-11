@@ -18,12 +18,9 @@ func newAlgorithm(options Options, load loadConfig) *cobra.Command {
 	group := &cobra.Command{Use: "algorithm", Short: "算法仓查询、下载与克隆"}
 	const prefix = "/ai/backend/modelDev/algorithmWarehouse/"
 	fixed := defaultFields("updater creator visualTag algorithmVersion region algorithmPurpose enableFlag teamId", "beginTime endTime", "tagsList noticeTime")
-	list := catalogQuery{route: prefix + "list", command: "list", summary: "分页查询当前业务的算法仓", paged: true, maxPage: 100, wiseref: true, allowAllBusiness: true, exactName: "算法仓", nameAlias: "algorithm-name", appendBusinessColumn: true,
+	list := catalogQuery{route: prefix + "list", command: "list", summary: "分页查询当前业务的算法仓", paged: true, maxPage: 100, wiseref: true, allowAllBusiness: true, exactName: "算法仓", appendBusinessColumn: true,
 		strings: []string{"name", "bucket-name"}, fixed: fixed, assign: map[string]string{"name": "algorithmName", "bucket-name": "bucketName"},
 		body: func(body map[string]any, cmd *cobra.Command, _ []string, api *platform.API) (any, error) {
-			if cmd.Flags().Changed("algorithm-name") && !cmd.Flags().Changed("name") {
-				body["algorithmName"], _ = cmd.Flags().GetString("algorithm-name")
-			}
 			setListBusiness(body, cmd, api.BusinessID())
 			return map[string]any{"data": body, "meta": map[string]string{"uuid": localstate.NewID()}, "version": "1.0"}, nil
 		}, selectData: dataRecord, items: "list", total: "total", totalJSON: "total", empty: "暂无算法仓记录", value: algorithmValue,
@@ -32,7 +29,8 @@ func newAlgorithm(options Options, load loadConfig) *cobra.Command {
 	}.build(options, load)
 	download := &cobra.Command{Use: "download ALGORITHM_ID", Short: "下载算法仓文件", Args: positional(1),
 		Annotations: map[string]string{"platform": "wiserec"}}
-	file := download.Flags().String("file", "", "本地保存路径")
+	file := download.Flags().String("file", "", "")
+	setOptionHelp(download, "file", "本地保存路径，父目录须已存在。省略时保存到当前目录并自动命名")
 	download.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, _ string) error {
 		ctx := cmd.Context()
 		if err := requireParent(*file); err != nil {

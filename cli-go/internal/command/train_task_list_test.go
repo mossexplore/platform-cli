@@ -99,7 +99,7 @@ func TestTrainTaskListFilterValidationAndHelp(t *testing.T) {
 	for _, want := range []string{
 		"--status", "WAIT_FOR_QUOTA_QUEUE", "等待配额中", "QUEUE", "INIT", "RUNNING", "--task-id", "--job-id",
 		"--sort-field", "taskName", "updateUser", "updateTime", "latestRunTime", "fileSize", "createUser",
-		"--sort-order", "ascend", "descend", "最新执行时间",
+		"--sort-order", "ascend", "descend", "最新执行时间", "可选枚举值：", "省略时不提交此",
 	} {
 		if !strings.Contains(help, want) {
 			t.Errorf("help omitted or split %q:\n%s", want, help)

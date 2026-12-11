@@ -72,11 +72,16 @@ func newTrain(options Options, load loadConfig) *cobra.Command {
 			})
 			return value, "任务 ID：" + args[0], "", err
 		}, trainHistoryColumns, "暂无执行记录")
-	historyList.Flags().StringVar(&latestFlag, "latest-flag", "true", "true 仅查看最新实例，all 同时查看历史实例")
+	historyList.Flags().StringVar(&latestFlag, "latest-flag", "true", "")
 	statusInputs := trainHistoryFilters.inputs()
-	historyList.Flags().StringArrayVar(&historyStatuses, "status", nil, "按状态筛选，可重复指定: "+strings.Join(statusInputs, ", "))
-	historyList.Flags().StringVar(&historySortField, "sort-field", "", "排序字段: fileSize, checkTime, createTime(非周期), periodDate(周期), statusTime")
-	historyList.Flags().StringVar(&historySortOrder, "sort-order", "descend", "排序方式: ascend 或 descend")
+	historyList.Flags().StringArrayVar(&historyStatuses, "status", nil, "")
+	historyList.Flags().StringVar(&historySortField, "sort-field", "", "")
+	historyList.Flags().StringVar(&historySortOrder, "sort-order", "descend", "")
+	setOptionHelp(historyList, "latest-flag", "默认仅查看最新实例（true）", "true 仅最新实例", "all 包含历史实例")
+	setOptionHelp(historyList, "status", "按执行状态筛选，可重复指定，省略时查全部状态", statusInputs...)
+	setOptionHelp(historyList, "sort-field", "排序字段，周期任务默认 periodDate，非周期任务默认 createTime",
+		"fileSize", "checkTime", "createTime（非周期）", "periodDate（周期）", "statusTime")
+	setOptionHelp(historyList, "sort-order", "排序方向，默认降序（descend）", listSortOrders.labeledInputs())
 	historyList.Args = func(cmd *cobra.Command, args []string) error {
 		if latestFlag != "true" && latestFlag != "all" {
 			return usageError{errors.New("--latest-flag 仅支持 true 或 all")}
@@ -388,7 +393,8 @@ func newTrainUpdate(options Options, load loadConfig) *cobra.Command {
 
 func newTrainExport(options Options, load loadConfig) *cobra.Command {
 	cmd := &cobra.Command{Use: "export TASK_ID", Short: "导出并下载训练任务的 YAML 配置", Args: positional(1)}
-	file := cmd.Flags().String("file", "", "本地保存路径，父目录须已存在")
+	file := cmd.Flags().String("file", "", "")
+	setOptionHelp(cmd, "file", "本地保存路径，父目录须已存在。省略时保存到当前目录并自动命名")
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, _ string) error {
 		if *file != "" {
 			info, err := os.Stat(filepath.Dir(*file))

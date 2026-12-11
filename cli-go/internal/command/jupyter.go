@@ -15,7 +15,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-const jupyterStudioIDHelp = "临时指定 Web Studio 实例 ID，仅用于 Web Studio 模式"
+const jupyterStudioIDHelp = "临时指定 Web Studio 实例 ID，仅 Web Studio 模式可用，省略时使用当前已选实例"
 
 func newJupyter(options Options, load loadConfig) *cobra.Command {
 	group := &cobra.Command{Use: "jupyter", Short: "Jupyter Notebook 与远程终端"}

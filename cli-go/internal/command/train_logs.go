@@ -35,7 +35,8 @@ func newTrainLogs(options Options, load loadConfig, history bool) *cobra.Command
 		cmd.Flags().IntVar(&wait, "wait-timeout", wait, "归档等待参数")
 		_ = cmd.Flags().MarkHidden("wait-timeout")
 	} else {
-		cmd.Flags().StringVar(&selection, "select", "", "日志编号，多个用英文逗号分隔，all 下载全部已归档日志")
+		cmd.Flags().StringVar(&selection, "select", "", "")
+		setOptionHelp(cmd, "select", "日志编号用英文逗号分隔，all 下载全部已归档日志，省略时提示输入编号")
 	}
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
 		if info, err := os.Stat(*dir); err != nil || !info.IsDir() {

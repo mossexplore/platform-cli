@@ -44,17 +44,23 @@ var (
 func newSampleList(options Options, load loadConfig) *cobra.Command {
 	cmd := &cobra.Command{Use: "list", Short: "分页查询样本任务，默认使用旧任务管理", Args: positional(0),
 		Annotations: map[string]string{"platform": "wiserec"}}
-	source := cmd.Flags().String("source", "legacy", "legacy 或 new")
+	source := cmd.Flags().String("source", "legacy", "")
+	setOptionHelp(cmd, "source", "任务来源，默认旧任务管理（legacy）", "legacy 旧任务管理", "new 新任务管理")
 	const maxPageSize = 50
 	page, size := pagination(cmd, 10, maxPageSize)
 	name := cmd.Flags().String("name", "", "按任务名称查询")
 	creator := cmd.Flags().String("creator", "", "按创建者查询")
 	updater := cmd.Flags().String("updater", "", "按修改者查询")
-	typeHelp := "任务类型，可重复指定。旧版：" + strings.Join(sampleLegacyTypeFilters.inputs(), ", ") +
-		"。新版：" + strings.Join(sampleNewTypeFilters.inputs(), ", ")
-	types := cmd.Flags().StringArray("type", nil, typeHelp)
-	status := cmd.Flags().String("status", "", "旧版使用 "+strings.Join(sampleStatusFilters.inputs(), "、"))
-	sort := cmd.Flags().String("sort", "", "新版使用 desc")
+	types := cmd.Flags().StringArray("type", nil, "")
+	status := cmd.Flags().String("status", "", "")
+	sort := cmd.Flags().String("sort", "", "")
+	setOptionHelp(cmd, "name", "按任务名称筛选，省略时不限")
+	setOptionHelp(cmd, "creator", "按创建者筛选，省略时不限")
+	setOptionHelp(cmd, "updater", "按修改者筛选，省略时不限")
+	setOptionHelp(cmd, "type", "任务类型，可重复指定。旧版默认查实时和离线特征预处理、特征装配及标签装配，新版默认不限",
+		"旧版 "+sampleLegacyTypeFilters.labeledInputs()+"\n新版 "+sampleNewTypeFilters.labeledInputs())
+	setOptionHelp(cmd, "status", "按任务状态筛选，仅旧版支持，默认全部（all）", sampleStatusFilters.labeledInputs())
+	setOptionHelp(cmd, "sort", "排序方向，仅新版支持，默认降序（desc）", "desc 降序")
 	outputFlag(cmd)
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, _ []string, api *platform.API, format string) error {
 		legacy := *source == "legacy"
@@ -187,7 +193,10 @@ func newSampleExecution(options Options, load loadConfig, periods bool) *cobra.C
 	if periods {
 		cmd.Flags().StringVar(&start, "start-time", "", "开始北京时间 YYYY-MM-DD HH:mm:ss")
 		cmd.Flags().StringVar(&end, "end-time", "", "结束北京时间 YYYY-MM-DD HH:mm:ss")
-		cmd.Flags().StringArrayVar(&states, "state", nil, "运行状态，可重复指定："+strings.Join(sampleStateFilters.inputs(), ", "))
+		cmd.Flags().StringArrayVar(&states, "state", nil, "")
+		setOptionHelp(cmd, "start-time", "周期起点，北京时间 YYYY-MM-DD HH:mm:ss，省略时无起点限制")
+		setOptionHelp(cmd, "end-time", "周期终点，北京时间 YYYY-MM-DD HH:mm:ss，省略时无终点限制")
+		setOptionHelp(cmd, "state", "按运行状态筛选，可重复指定，省略时不限", sampleStateFilters.labeledInputs())
 	} else {
 		cmd.Flags().BoolVar(&history, "include-history", false, "包含历史执行实例")
 	}

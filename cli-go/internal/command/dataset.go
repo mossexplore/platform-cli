@@ -22,15 +22,10 @@ func newDataset(options Options, load loadConfig) *cobra.Command {
 		"expireStatus", "noticeTime updateNoticeTime")
 	fixed["private"], fixed["sharing"] = false, false
 	list := catalogQuery{
-		route: prefix + "queryList", command: "list", summary: "分页查询当前业务下的数据集", paged: true, maxPage: 200, allowAllBusiness: true, exactName: "数据集", nameAlias: "dataset-name",
+		route: prefix + "queryList", command: "list", summary: "分页查询当前业务下的数据集", paged: true, maxPage: 200, allowAllBusiness: true, exactName: "数据集",
 		strings: []string{"name", "create-user", "update-user"}, nullable: []string{"bucket-name"},
 		fixed: fixed, assign: map[string]string{"name": "dataSetName", "create-user": "createUser", "update-user": "updateUser", "bucket-name": "bucketName"},
-		body: func(body map[string]any, cmd *cobra.Command, args []string, api *platform.API) (any, error) {
-			if !cmd.Flags().Changed("name") && cmd.Flags().Changed("dataset-name") {
-				body["dataSetName"], _ = cmd.Flags().GetString("dataset-name")
-			}
-			return withBusiness(body, cmd, args, api)
-		}, items: "data", total: "totalSize", totalJSON: "total", columns: listCols, empty: "暂无数据集记录",
+		body: withBusiness, items: "data", total: "totalSize", totalJSON: "total", columns: listCols, empty: "暂无数据集记录",
 	}
 	detail := catalogQuery{
 		route: prefix + "queryDetail", command: "detail DATASET_ID", summary: "查询数据集详情", args: 1,

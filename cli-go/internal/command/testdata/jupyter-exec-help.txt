@@ -11,9 +11,11 @@
 │                               [required]     │
 ╰──────────────────────────────────────────────╯
 ╭─ Options ────────────────────────────────────╮
-│ --cwd                TEXT        远端已有目… │
+│ --cwd                TEXT        远端工作目  │
+│                                  录，相对    │
 │                                  Jupyter     │
-│                                  根目录      │
+│                                  根目录，默  │
+│                                  认根目录    │
 │ --timeout            FLOAT       程序执行时… │
 │                      RANGE       [default:   │
 │                      [x>=0.1]    60]         │
@@ -25,19 +27,27 @@
 │                      RANGE       各自保留的… │
 │                      [1<=x<=104  [default:   │
 │                      85760]      1048576]    │
-│ --kernel             TEXT        远端 Python │
-│                                  Kernel 名称 │
-│ --output     -o      TEXT        输出格式为  │
-│                                  text 或     │
-│                                  json        │
-│                                  [default:   │
-│                                  text]       │
+│ --kernel             TEXT        Kernel      │
+│                                  名称，默认  │
+│                                  使用当前环  │
+│                                  境的        │
+│                                  jupyter.ker │
+│                                  nel，未配置 │
+│                                  时为        │
+│                                  python3     │
+│ --output     -o      TEXT        输出格式，  │
+│                                  默认 text   │
+│                                  可选枚举值  │
+│                                  ：          │
+│                                  text、json  │
 │ --studio-id          TEXT        临时指定    │
 │                                  Web Studio  │
-│                                  实例        │
-│                                  ID，仅用于  │
+│                                  实例 ID，仅 │
 │                                  Web Studio  │
-│                                  模式        │
+│                                  模式可用，  │
+│                                  省略时使用  │
+│                                  当前已选实  │
+│                                  例          │
 │ --agent                          输出适合    │
 │                                  Agent       │
 │                                  的紧凑 JSON │

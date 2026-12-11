@@ -20,7 +20,7 @@ ml data-task dependency down TASK_ID --agent
 
 - 登录并选定业务后查询。默认当前租户，第 1 页，每页 10 条，最大 200 条。`-A` 仅供超级管理员或超级管理员只读使用，按 `items[].businessId` 区分租户。
 - `--category` 仅传一个代码，可选 `data_export`、`data_import`、`spark_jar`、`py_spark`、`spark_sql`，省略查全部。`--create-user` 与 `--update-user` 按账号筛选。
-- `--sort-field` 接受 `taskName`、`updateUser`、`updateTime`、`latestRunTime`、`createUser`、`createTime`。`--sort-order` 接受 `ascend`、`descend`。两者默认不指定。
+- `--sort-field` 接受 `taskName`、`updateUser`、`updateTime`、`latestRunTime`、`createUser`、`createTime`。`--sort-order` 接受 `ascend`、`descend`。省略任一排序选项时，对应字段传 `null`，由服务端决定。
 - Agent 分页结果的 `items` 保留 `category` 和 `taskStatus` 原码，`fields` 提供映射。时间按北京时间展示。需要接口原始响应时选 `-o json`。
 - 支持颜色的终端在文本表格中用绿色显示调度启动（`START`），用黄色显示调度停止（`STOP`）。
 - 用 `ml data-task detail TASK_ID --agent` 查询当前业务的任务详情。跨租户列表找到的任务需先切换到所属业务。结果的 `taskInfo` 是基本信息，`up` 是当前任务直接依赖的任务，`down` 是直接依赖当前任务的任务，两组记录的 `taskId` 均为关联任务 ID。空列表返回 `[]`，`fields` 提供枚举映射，`taskClass` 代码 `3` 对应「数据任务」。需要完整响应时用 `-o json`。
@@ -68,7 +68,7 @@ ml featureset wide export SET_ID --lang zh_cn --file 'D:\data\wide.csv' --agent
 - 宽表（`wide`）与模型（`model`）特征集列表每页最多 200 条。
 - 宽表（`wide`）与模型（`model`）特征集 ID 不互换，且与 `ml quality wide-featureset` 为不同入口。
 - `config` 固定输出 JSON（`--agent` 为紧凑单行并完整保留嵌套、空集合与 null，不加 `-o`）。
-- `export` 支持 `--lang zh_cn|en_us`（默认 `zh_cn`），`--file` 可省且重名自动编号，按返回的实际路径读取导出文件。
+- `export` 支持 `--lang zh_cn|en_us`（默认 `zh_cn`），省略 `--file` 时保存到当前目录并自动命名，重名自动编号，按返回的实际路径读取导出文件。
 
 ## 质量监控报告
 

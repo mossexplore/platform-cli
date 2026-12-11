@@ -15,7 +15,7 @@ ml webstudio login ENV_ID --agent          # 建立连接并设为默认实例�
 ml webstudio start ENV_ID --agent          # 启动实例（约 15 秒返回，需用户授权）
 ```
 
-- 已有合适默认实例时无需重复 `login`；单次命令可用 `--studio-id ENV_ID` 临时指定。
+- 省略 `--studio-id` 时使用当前已选 Web Studio 实例。单次命令可用 `--studio-id ENV_ID` 临时指定实例。
 - `start` / `stop` 不改默认实例（`stop` 会中断运行中的 Notebook/终端，先核对目标）；启动后用 `ml webstudio list --env-id ENV_ID --agent` 确认状态。
 - `ml jupyter doctor --agent` 同时检查 Kernel 与终端接口，其失败不代表文件接口不可用，文件任务直接用 `files list` 验证。
 

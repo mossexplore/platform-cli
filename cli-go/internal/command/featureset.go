@@ -55,7 +55,9 @@ func newFeatureExport(options Options, load loadConfig) *cobra.Command {
 	cmd := &cobra.Command{Use: "export SET_ID", Short: "导出特征集中的特征为 CSV 文件", Args: positional(1),
 		Annotations: map[string]string{"platform": "wiserec", "text_output": "true"}}
 	lang := cmd.Flags().String("lang", "zh_cn", "zh_cn 或 en_us")
-	file := cmd.Flags().String("file", "", "本地 CSV 保存路径")
+	file := cmd.Flags().String("file", "", "")
+	setOptionHelp(cmd, "file", "本地 CSV 保存路径，省略时保存到当前目录并自动命名")
+	setOptionHelp(cmd, "lang", "CSV 列名语言，默认简体中文（zh_cn）", "zh_cn 简体中文", "en_us 英文")
 	cmd.Flags().StringP("output", "o", "text", "输出格式为 text 或 json")
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
 		if *lang != "zh_cn" && *lang != "en_us" {

@@ -67,10 +67,10 @@ func newComponentPackage(options Options, load loadConfig) *cobra.Command {
 			return withBusiness(body, cmd, args, api)
 		},
 	}.build(options, load)
-	list.Flags().Lookup("type").Usage = "组件包类型：" + strings.Join(types.inputs(), " | ")
-	list.Flags().Lookup("version").Usage = "按组件包版本筛选"
 	list.Long = "分页查询组件包。默认查询当前租户的 Java 组件包。只有超级管理员或超级管理员只读账号可使用 -A 查询全部租户。--agent 与 -o 互斥。"
 	list.Example = "ml component-pkg list\nml component-pkg list -A --type mix --page-size 50 --agent"
+	setOptionHelp(list, "version", "按组件包版本筛选，省略时不限")
+	setOptionHelp(list, "type", "按组件包类型筛选，默认 java", types.inputs()...)
 	group.AddCommand(cloud, list, newComponentPackageImport(options, load))
 	return group
 }

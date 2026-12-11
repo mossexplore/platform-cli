@@ -26,13 +26,15 @@ func newJupyterExec(options Options, load loadConfig) *cobra.Command {
 			return nil
 		},
 	}
-	cwd := cmd.Flags().String("cwd", "", "相对 Jupyter 根目录的远端目录")
-	kernel := cmd.Flags().String("kernel", "", "远端 Python Kernel 名称")
+	cwd := cmd.Flags().String("cwd", "", "")
+	setOptionHelp(cmd, "cwd", "远端工作目录，相对 Jupyter 根目录，默认根目录")
+	kernel := cmd.Flags().String("kernel", "", "")
 	timeout := cmd.Flags().Float64("timeout", 60, "程序执行时限，单位为秒")
 	startup := cmd.Flags().Float64("startup-timeout", 60, "等待 Kernel 就绪的时限，单位为秒")
 	limit := cmd.Flags().Int("max-output", 1048576, "stdout 和 stderr 各自保留的最大字节数")
 	format := cmd.Flags().StringP("output", "o", "text", "输出格式为 text 或 json")
 	cmd.Flags().String("studio-id", "", jupyterStudioIDHelp)
+	setOptionHelp(cmd, "kernel", "Kernel 名称，默认使用当前环境的 jupyter.kernel，未配置时为 python3")
 	run := withJupyter(options, load, func(cmd *cobra.Command, args []string, client *jupyter.Client, format string) error {
 		if !validSeconds(*timeout) || !validSeconds(*startup) || *limit < 1 || *limit > 10485760 {
 			return usageError{errors.New("timeout、startup-timeout 或 max-output 超出范围")}
@@ -138,12 +140,13 @@ func newJupyterNotebook(options Options, load loadConfig) *cobra.Command {
 	run := &cobra.Command{Use: "run SOURCE", Short: "上传并按顺序执行 Notebook，保存部分结果",
 		Args: positional(1), Annotations: map[string]string{"text_output": "true"}}
 	download := run.Flags().String("download", "results", "本地结果根目录")
-	kernel := run.Flags().String("kernel", "", "远端 Kernel 名称")
+	kernel := run.Flags().String("kernel", "", "")
 	cwd := run.Flags().String("cwd", "", "远端工作目录")
 	timeout := run.Flags().Float64("timeout", 600, "全部单元格执行时限秒数")
 	startup := run.Flags().Float64("startup-timeout", 60, "Kernel 等待秒数")
 	run.Flags().StringP("output", "o", "text", "输出格式为 text 或 json")
 	run.Flags().String("studio-id", "", jupyterStudioIDHelp)
+	setOptionHelp(run, "kernel", "Kernel 名称，默认使用当前环境的 jupyter.kernel，未配置时为 python3")
 	run.RunE = withJupyter(options, load, func(cmd *cobra.Command, args []string, client *jupyter.Client, format string) error {
 		if !strings.EqualFold(filepath.Ext(args[0]), ".ipynb") {
 			return usageError{errors.New("输入必须为 .ipynb 文件")}

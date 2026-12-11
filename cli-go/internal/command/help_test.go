@@ -164,14 +164,14 @@ func TestBusinessHelpAdvertisesDirectTenantSelection(t *testing.T) {
 
 func TestExactNameLookupHelp(t *testing.T) {
 	t.Setenv("TERMINAL_WIDTH", "160")
-	for _, tc := range []struct{ path, subject, alias string }{
-		{"train list", "任务", ""},
-		{"model list", "模型", ""},
-		{"algorithm list", "算法仓", "--algorithm-name"},
-		{"dataset list", "数据集", "--dataset-name"},
-		{"service list", "服务", "--service-name"},
-		{"feature-task list", "特征任务", ""},
-		{"data-task list", "数据任务", ""},
+	for _, tc := range []struct{ path, subject string }{
+		{"train list", "任务"},
+		{"model list", "模型"},
+		{"algorithm list", "算法仓"},
+		{"dataset list", "数据集"},
+		{"service list", "服务"},
+		{"feature-task list", "特征任务"},
+		{"data-task list", "数据任务"},
 	} {
 		t.Run(tc.path, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
@@ -186,11 +186,6 @@ func TestExactNameLookupHelp(t *testing.T) {
 			if code != 0 || stderr.Len() != 0 || strings.Contains(help, "名称,名称") {
 				t.Fatalf("unexpected help: exit %d, stderr %q\n%s", code, &stderr, help)
 			}
-			nameFlag, nameArgs := "--name", "--name"
-			if tc.alias != "" {
-				nameFlag += ", " + tc.alias
-				nameArgs += " 或 " + tc.alias
-			}
 			var options []string
 			for _, line := range strings.Split(help, "\n") {
 				line = strings.Trim(line, "│ ")
@@ -199,17 +194,17 @@ func TestExactNameLookupHelp(t *testing.T) {
 				}
 			}
 			for i, line := range options {
-				if !strings.HasPrefix(line, nameFlag+" ") {
+				if !strings.HasPrefix(line, "--name ") {
 					continue
 				}
 				if !strings.Contains(line, "按"+tc.subject+"名称筛选（默认模糊匹配，精确查询加 --exact）") ||
 					i+1 >= len(options) || !strings.HasPrefix(options[i+1], "--exact ") ||
-					!strings.Contains(options[i+1], "按完整"+tc.subject+"名称精确查询，须与 "+nameArgs+" 一起使用") {
+					!strings.Contains(options[i+1], "按完整"+tc.subject+"名称精确查询，须与 --name 一起使用") {
 					t.Fatalf("expected adjacent name and exact options with accurate descriptions:\n%s", help)
 				}
 				return
 			}
-			t.Fatalf("missing name option %s:\n%s", nameFlag, help)
+			t.Fatalf("missing --name option:\n%s", help)
 		})
 	}
 }

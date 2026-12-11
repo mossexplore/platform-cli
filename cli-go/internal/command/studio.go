@@ -25,6 +25,11 @@ func newStudio(options Options, load loadConfig) *cobra.Command {
 	envID := list.Flags().String("env-id", "", "按 Web Studio 实例 ID 筛选")
 	id := list.Flags().String("business-id", "", "业务 ID，须与当前业务一致，与 --all-business 互斥")
 	format := list.Flags().StringP("output", "o", "table", "输出格式为 table 或 json")
+	setOptionHelp(list, "name", "按实例名称模糊查询，省略时不限")
+	setOptionHelp(list, "status", "按状态筛选，例如 online，省略时不限")
+	setOptionHelp(list, "relator", "按实例关联方筛选，省略时不限")
+	setOptionHelp(list, "env-id", "按 Web Studio 实例 ID 筛选，省略时不限")
+	setOptionHelp(list, "business-id", "业务 ID，默认当前业务。显式指定时须与当前业务一致，且与 --all-business 互斥")
 	addAllBusinessFlag(list)
 	list.Args = func(cmd *cobra.Command, args []string) error {
 		if cmd.Flags().Changed(allBusinessFlag) && cmd.Flags().Changed("business-id") {

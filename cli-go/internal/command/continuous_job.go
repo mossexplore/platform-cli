@@ -73,7 +73,8 @@ func newContinuousJob(options Options, load loadConfig) *cobra.Command {
 		Example:     "  ml model-build continuous job latest EXPERIMENT_ID\n  ml model-build continuous job latest EXPERIMENT_ID --output-dir \"./执行报告\"\n  ml model-build continuous job latest --name \"持续训练名称\" --mermaid\n  ml model-build continuous job latest --name \"持续训练名称\" --agent",
 		Annotations: map[string]string{"platform": "wiserec"}}
 	name := latest.Flags().String("name", "", "按当前租户内的完整持续训练名称查询，与持续训练 ID 二选一")
-	outputDir := latest.Flags().String("output-dir", "", "HTML 报告保存目录，未指定时用默认目录。仅用于 HTML 输出")
+	outputDir := latest.Flags().String("output-dir", "", "")
+	setOptionHelp(latest, "output-dir", "HTML 报告目录，Windows 默认 "+continuousJobReportDirectory+"，不可用或非 Windows 时保存到当前目录")
 	mermaid := latest.Flags().Bool("mermaid", false, "输出 Markdown Mermaid 流程图，不生成 HTML")
 	_ = latest.MarkFlagDirname("output-dir")
 	latest.Args = func(cmd *cobra.Command, args []string) error {

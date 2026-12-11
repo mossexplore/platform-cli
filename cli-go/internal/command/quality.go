@@ -74,7 +74,7 @@ func newQuality(options Options, load loadConfig) *cobra.Command {
 		values = append(values, option.Input+"（"+option.Label+"）")
 	}
 	for _, flag := range []string{"feature-value-type", "indicator-type"} {
-		featureList.Flags().Lookup(flag).Usage += "：" + strings.Join(values, ", ")
+		setOptionHelp(featureList, flag, catalogFilterHelp[flag]+"，省略时不限", values...)
 	}
 	feature.AddCommand(featureList)
 	wide.AddCommand(wideList.build(options, load))

@@ -45,16 +45,10 @@ func newService(options Options, load loadConfig) *cobra.Command {
 	host := &cobra.Command{Use: "host", Short: "服务主机查询、测试与诊断"}
 	deploy := &cobra.Command{Use: "deployment", Short: "服务部署视图查询"}
 	const prefix = "/ai/backend/mep/services/"
-	list := catalogQuery{route: prefix + "queryList", command: "list", summary: "分页查询当前业务的服务", paged: true, maxPage: 200, allowAllBusiness: true, exactName: "服务", nameAlias: "service-name", appendBusinessColumn: true,
+	list := catalogQuery{route: prefix + "queryList", command: "list", summary: "分页查询当前业务的服务", paged: true, maxPage: 200, allowAllBusiness: true, exactName: "服务", appendBusinessColumn: true,
 		nullable: []string{"name", "model-name", "model-version"}, fixed: serviceListDefaults(),
 		assign: map[string]string{"name": "serviceName", "model-name": "modelName", "model-version": "modelVersion"},
 		body: func(body map[string]any, cmd *cobra.Command, _ []string, api *platform.API) (any, error) {
-			if cmd.Flags().Changed("service-name") {
-				alias, _ := cmd.Flags().GetString("service-name")
-				if !cmd.Flags().Changed("name") {
-					body["serviceName"] = alias
-				}
-			}
 			for _, key := range []string{"serviceName", "modelName", "modelVersion"} {
 				if value, ok := body[key].(string); ok {
 					value = strings.TrimSpace(value)
@@ -106,13 +100,15 @@ func newService(options Options, load loadConfig) *cobra.Command {
 	statusValues := make([]string, 0, len(serviceHostStatusFilters))
 	for _, filter := range serviceHostStatusFilters {
 		if filter.Input == "" {
-			statusValues = append(statusValues, "空字符串（"+filter.Label+"，默认）")
+			statusValues = append(statusValues, "空字符串（"+filter.Label+"）")
 			continue
 		}
 		statusValues = append(statusValues, filter.Input+"（"+filter.Label+"）")
 	}
-	hostListCommand.Flags().String("status", "", "按状态筛选，接受代码或中文名称\n"+strings.Join(statusValues, " "))
-	hostListCommand.Flags().String("cluster-name", "", "按集群名称筛选，默认为全部集群")
+	hostListCommand.Flags().String("status", "", "")
+	hostListCommand.Flags().String("cluster-name", "", "")
+	setOptionHelp(hostListCommand, "status", "按状态代码或中文名称筛选，默认全部状态", statusValues...)
+	setOptionHelp(hostListCommand, "cluster-name", "按集群名称筛选，默认全部集群")
 	host.AddCommand(hostListCommand, newServiceMock(options, load, true), newServiceLogs(options, load), newServiceHostPodEvent(options, load), newServiceHostLogStdout(options, load))
 	deploy.AddCommand(deployList.build(options, load))
 	group.AddCommand(list, host, deploy, newServiceMock(options, load, false), newServiceMetrics(options, load))

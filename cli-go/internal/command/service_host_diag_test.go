@@ -264,7 +264,7 @@ func TestServiceLogsRemovedAndTreeUpdated(t *testing.T) {
 	if code != 0 || stderr != "" {
 		t.Fatalf("host list help failed: code=%d stderr=%q", code, stderr)
 	}
-	for _, want := range []string{"--status", "空字符串（全部，默认）", "0（正常）", "1（异常）", "2（未发布）", "3（已卸载）", "4（不存在）", "--cluster-name"} {
+	for _, want := range []string{"--status", "默认全部状态", "可选枚举值：", "0（正常）", "1（异常）", "2（未发布）", "3（已卸载）", "4（不存在）", "--cluster-name"} {
 		if !strings.Contains(help, want) {
 			t.Errorf("host list help missing %q:\n%s", want, help)
 		}

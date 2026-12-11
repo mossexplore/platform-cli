@@ -143,7 +143,12 @@ func helpOptions(cmd *cobra.Command, reference []output.HelpRow) []output.HelpRo
 			if flag := flags.Lookup(name); flag != nil && !flag.Hidden {
 				labels = append(labels, label)
 				listed[name] = true
-				if len(flag.Annotations[paginationRangeAnnotation]) > 0 || hasExactName && (name == "name" || name == "exact") {
+				if desc, ok := currentOptionHelp(flag); ok {
+					row.Description, row.Wrap = []string{desc}, true
+					if row.Required {
+						row.Description = append(row.Description, "[required]")
+					}
+				} else if len(flag.Annotations[paginationRangeAnnotation]) > 0 || hasExactName && (name == "name" || name == "exact") {
 					row = liveHelpOption(flag)
 				} else if !hasHelpDescription(row.Description) {
 					_, description := pflag.UnquoteUsage(flag)
@@ -208,6 +213,44 @@ func isRequiredHelpFlag(flag *pflag.Flag) bool {
 	return len(flag.Annotations[cobra.BashCompOneRequiredFlag]) > 0
 }
 
+const currentOptionHelpAnnotation = "current-option-help"
+
+func setOptionHelp(cmd *cobra.Command, name, description string, values ...string) {
+	if len(values) > 0 {
+		description += "\n可选枚举值： " + strings.Join(values, "、 ")
+	}
+	flag := cmd.Flags().Lookup(name)
+	flag.Usage = description
+	if flag.Annotations == nil {
+		flag.Annotations = map[string][]string{}
+	}
+	flag.Annotations[currentOptionHelpAnnotation] = []string{description}
+}
+
+func currentOptionHelp(flag *pflag.Flag) (string, bool) {
+	if text := flag.Annotations[currentOptionHelpAnnotation]; len(text) > 0 {
+		return text[0], true
+	}
+	if flag.Name == "studio-id" {
+		return flag.Usage, true
+	}
+	if flag.Name != "output" {
+		return "", false
+	}
+	const values = "\n可选枚举值： "
+	switch flag.DefValue {
+	case "":
+		return "输出格式，省略时使用当前环境的 output_format（未配置时为 table）" + values + "table、json", true
+	case "table":
+		return "输出格式，默认 table" + values + "table、json", true
+	case "text":
+		return "输出格式，默认 text" + values + "text、json", true
+	case "html":
+		return "输出格式，默认 html" + values + "html、table、json", true
+	}
+	return "", false
+}
+
 func liveHelpOption(flag *pflag.Flag) output.HelpRow {
 	placeholder, description := pflag.UnquoteUsage(flag)
 	row := output.HelpRow{
@@ -231,7 +274,9 @@ func liveHelpOption(flag *pflag.Flag) output.HelpRow {
 	default:
 		row.Value = strings.ToUpper(placeholder)
 	}
-	if flag.DefValue != "" && flag.DefValue != "[]" && flag.DefValue != "false" {
+	if desc, ok := currentOptionHelp(flag); ok {
+		row.Description, row.Wrap = []string{desc}, true
+	} else if flag.DefValue != "" && flag.DefValue != "[]" && flag.DefValue != "false" {
 		row.Description = append(row.Description, "[default: "+flag.DefValue+"]")
 	}
 	if row.Required {

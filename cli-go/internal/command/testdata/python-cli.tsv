@@ -25,7 +25,7 @@ mtp swanboard experiment inspect	wiserec	--output -o
 mtp swanboard experiment feature list	wiserec	--page --page-size --output -o
 mtp swanboard experiment environment get	wiserec	--output -o
 mtp swanboard experiment config list	wiserec	--output -o
-offline experiment list	wiserec	--page --page-size --name --project-name --description --create-user --update-user --team-id --output -o
+offline experiment list	wiserec	--page --page-size --name --description --create-user --update-user --team-id --output -o
 offline experiment clone	wiserec	--name --yes -y --dry-run --output -o
 offline experiment trial list	wiserec	--page --page-size --name --type --creator --updater --ai-module --output -o
 train cancel	shared	--yes -y
@@ -52,14 +52,14 @@ resource template list	shared	--page --page-size --name --env --framework-name -
 resource template detail	shared	--output -o
 deployment template list	shared	--page --page-size --name --framework-name --env --framework-type --output -o
 deployment template detail	shared	--output -o
-algorithm list	wiserec	--page --page-size --name --algorithm-name --exact --bucket-name --output -o
+algorithm list	wiserec	--page --page-size --name --exact --bucket-name --output -o
 algorithm download	wiserec	--file
 algorithm clone	wiserec	--name --version --yes -y
-dataset list	shared	--page --page-size --name --dataset-name --exact --create-user --update-user --bucket-name --output -o
+dataset list	shared	--page --page-size --name --exact --create-user --update-user --bucket-name --output -o
 dataset detail	shared	--output -o
 dataset files list	shared	--dir --output -o
 dataset files upload	shared	--dir --timeout --output -o
-service list	shared	--page --page-size --name --service-name --exact --model-name --model-version --output -o
+service list	shared	--page --page-size --name --exact --model-name --model-version --output -o
 service mock	shared	--transmission-tag --request-sample-file --output -o
 service host list	shared	--pod-ip --output -o
 service host log-search	shared	--pod --cluster-name --type --file --keyword -k --lines -n --list --no-input --search-order --grep-scope --grep-line
