@@ -164,27 +164,52 @@ func TestBusinessHelpAdvertisesDirectTenantSelection(t *testing.T) {
 
 func TestExactNameLookupHelp(t *testing.T) {
 	t.Setenv("TERMINAL_WIDTH", "160")
-	for _, path := range []string{
-		"train list",
-		"model list",
-		"algorithm list",
-		"dataset list",
-		"service list",
-		"feature-task list",
+	for _, tc := range []struct{ path, subject, alias string }{
+		{"train list", "任务", ""},
+		{"model list", "模型", ""},
+		{"algorithm list", "算法仓", "--algorithm-name"},
+		{"dataset list", "数据集", "--dataset-name"},
+		{"service list", "服务", "--service-name"},
+		{"feature-task list", "特征任务", ""},
+		{"data-task list", "数据任务", ""},
 	} {
-		t.Run(path, func(t *testing.T) {
+		t.Run(tc.path, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
 			code := Run(context.Background(), Options{
-				Args: append(strings.Fields(path), "--help"), Version: "test", Stdout: &stdout, Stderr: &stderr,
+				Args: append(strings.Fields(tc.path), "--help"), Version: "test", Stdout: &stdout, Stderr: &stderr,
 				Paths: func() (localstate.Paths, error) {
 					t.Fatal("help tried to read local state")
 					return localstate.Paths{}, nil
 				},
 			})
 			help := stdout.String()
-			if code != 0 || stderr.Len() != 0 || !strings.Contains(help, "传入 '名称,名称' 可精确查询") {
-				t.Fatalf("help missing exact name hint: exit %d, stderr %q\n%s", code, &stderr, help)
+			if code != 0 || stderr.Len() != 0 || strings.Contains(help, "名称,名称") {
+				t.Fatalf("unexpected help: exit %d, stderr %q\n%s", code, &stderr, help)
 			}
+			nameFlag, nameArgs := "--name", "--name"
+			if tc.alias != "" {
+				nameFlag += ", " + tc.alias
+				nameArgs += " 或 " + tc.alias
+			}
+			var options []string
+			for _, line := range strings.Split(help, "\n") {
+				line = strings.Trim(line, "│ ")
+				if strings.HasPrefix(line, "--") {
+					options = append(options, line)
+				}
+			}
+			for i, line := range options {
+				if !strings.HasPrefix(line, nameFlag+" ") {
+					continue
+				}
+				if !strings.Contains(line, "按"+tc.subject+"名称筛选（默认模糊匹配，精确查询加 --exact）") ||
+					i+1 >= len(options) || !strings.HasPrefix(options[i+1], "--exact ") ||
+					!strings.Contains(options[i+1], "按完整"+tc.subject+"名称精确查询，须与 "+nameArgs+" 一起使用") {
+					t.Fatalf("expected adjacent name and exact options with accurate descriptions:\n%s", help)
+				}
+				return
+			}
+			t.Fatalf("missing name option %s:\n%s", nameFlag, help)
 		})
 	}
 }

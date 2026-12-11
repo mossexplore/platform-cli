@@ -17,7 +17,7 @@ var helpCells = runewidth.Condition{StrictEmojiNeutral: true}
 type HelpRow struct {
 	Label, Short, Value string
 	Description         []string
-	Required            bool
+	Required, Wrap      bool
 }
 
 type helpStyle struct {
@@ -133,8 +133,11 @@ type helpCell struct {
 
 func (h *helpText) cells(row HelpRow, title string, marker bool) []helpCell {
 	commands := title == "Commands"
-	label := helpCell{text: row.Label, color: h.style.label}
-	description := helpCell{description: row.Description, fold: row.Label == "--help"}
+	label := helpCell{text: row.Label, color: h.style.label, fold: row.Wrap}
+	if row.Wrap {
+		label.text = strings.ReplaceAll(label.text, ",", ", ")
+	}
+	description := helpCell{description: row.Description, fold: row.Wrap || row.Label == "--help"}
 	if commands {
 		return []helpCell{label, description}
 	}

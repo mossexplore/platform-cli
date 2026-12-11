@@ -20,8 +20,8 @@ func newFeatureTask(options Options, load loadConfig) *cobra.Command {
 	fixed := defaultFields("taskType scene subScene cronFlag depTask teamId noRunDays updateUser trainEngine trainMode distFramework region scope subDataZoneId",
 		"", "noticeTime jobStatus taskTags tags reverseTaskTags reverseTags")
 	fixed["taskType1"], fixed["private"], fixed["running"] = "ALL", false, false
-	list := catalogQuery{route: taskPrefix + "queryList", command: "list", summary: "分页查询当前业务下的特征任务", paged: true, maxPage: 200, allowExactName: true,
-		nameHelp: "按特征任务名称筛选，配合 --exact 可精确查询", strings: []string{"name", "category", "create-user"}, defaults: map[string]string{"category": "dpp-all"},
+	list := catalogQuery{route: taskPrefix + "queryList", command: "list", summary: "分页查询当前业务下的特征任务", paged: true, maxPage: 200, exactName: "特征任务",
+		strings: []string{"name", "category", "create-user"}, defaults: map[string]string{"category": "dpp-all"},
 		fixed: fixed, assign: map[string]string{"name": "taskName", "category": "category", "create-user": "createUser"},
 		body: func(body map[string]any, cmd *cobra.Command, args []string, api *platform.API) (any, error) {
 			if featureTaskTypes.option(body["category"].(string)).Code == "" {

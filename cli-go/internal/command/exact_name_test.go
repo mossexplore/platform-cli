@@ -28,6 +28,15 @@ func TestExactNameFlagAcrossSupportedLists(t *testing.T) {
 			wantValue: "recall_v3,recall_v3",
 		},
 		{
+			name:      "train list with legacy exact name",
+			args:      []string{"train", "list", "--name", "recall_v3,recall_v3", "--agent"},
+			route:     "/ai/backend/modelDev/modelTrain/list",
+			field:     "taskName",
+			nested:    true,
+			response:  `{"result":{"code":0,"data":{"count":0,"taskInfos":[]}}}`,
+			wantValue: "recall_v3,recall_v3",
+		},
+		{
 			name:      "model list",
 			args:      []string{"model", "list", "--name", "rank_m1", "--exact", "--agent"},
 			route:     "/ai/backend/mep/models/queryList",

@@ -23,7 +23,8 @@ type catalogQuery struct {
 	args                 int
 	paged                bool
 	allowAllBusiness     bool
-	allowExactName       bool
+	exactName            string
+	nameAlias            string
 	appendBusinessColumn bool
 	maxPage              int
 	nameHelp             string
@@ -59,9 +60,6 @@ func (q catalogQuery) build(options Options, load loadConfig) *cobra.Command {
 	if q.allowAllBusiness {
 		addAllBusinessFlag(cmd)
 	}
-	if q.allowExactName {
-		addExactFlag(cmd)
-	}
 	if q.paged {
 		pagination(cmd, 10, q.maxPage)
 	}
@@ -71,6 +69,12 @@ func (q catalogQuery) build(options Options, load loadConfig) *cobra.Command {
 			description = q.nameHelp
 		}
 		cmd.Flags().String(flag, q.defaults[flag], description)
+	}
+	if q.exactName != "" {
+		if q.nameAlias != "" {
+			cmd.Flags().String(q.nameAlias, "", "--name 的别名")
+		}
+		addExactFlag(cmd, q.exactName, q.nameAlias)
 	}
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
 		page, size := 1, 10
@@ -103,7 +107,7 @@ func (q catalogQuery) build(options Options, load loadConfig) *cobra.Command {
 				return err
 			}
 		}
-		if q.allowExactName {
+		if q.exactName != "" {
 			field := q.assign["name"]
 			current, _ := body[field].(string)
 			next, err := applyExactName(cmd, current)
@@ -283,8 +287,14 @@ func pageCatalogItems(items []platform.Record, total, page, size int) ([]platfor
 	return nil, errors.New("接口返回条数超出每页上限，且未返回全部匹配记录，无法确定当前页")
 }
 
-func addExactFlag(cmd *cobra.Command) {
-	cmd.Flags().Bool("exact", false, "按名称精确查询，需配合 --name 使用")
+func addExactFlag(cmd *cobra.Command, subject, alias string) {
+	flags := cmd.Flags()
+	flags.Lookup("name").Usage = "按" + subject + "名称筛选（默认模糊匹配，精确查询加 --exact）"
+	nameFlags := "--name"
+	if alias != "" {
+		nameFlags += " 或 --" + alias
+	}
+	flags.Bool("exact", false, "按完整"+subject+"名称精确查询，须与 "+nameFlags+" 一起使用")
 }
 
 func applyExactName(cmd *cobra.Command, value string) (string, error) {

@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/mossexplore/platform-cli/cli-go/internal/output"
@@ -126,6 +127,8 @@ func helpOptions(cmd *cobra.Command, reference []output.HelpRow) []output.HelpRo
 	cmd.InheritedFlags()
 	flags := cmd.Flags()
 	flags.SortFlags = false
+	exact := flags.Lookup("exact")
+	hasExactName := exact != nil && !exact.Hidden
 
 	var rows []output.HelpRow
 	listed := make(map[string]bool)
@@ -140,7 +143,7 @@ func helpOptions(cmd *cobra.Command, reference []output.HelpRow) []output.HelpRo
 			if flag := flags.Lookup(name); flag != nil && !flag.Hidden {
 				labels = append(labels, label)
 				listed[name] = true
-				if len(flag.Annotations[paginationRangeAnnotation]) > 0 {
+				if len(flag.Annotations[paginationRangeAnnotation]) > 0 || hasExactName && (name == "name" || name == "exact") {
 					row = liveHelpOption(flag)
 				} else if !hasHelpDescription(row.Description) {
 					_, description := pflag.UnquoteUsage(flag)
@@ -164,9 +167,31 @@ func helpOptions(cmd *cobra.Command, reference []output.HelpRow) []output.HelpRo
 			rows = append(rows, liveHelpOption(flag))
 		}
 	})
+	if hasExactName {
+		rows = groupExactNameHelp(rows)
+	}
 	help := liveHelpOption(flags.Lookup("help"))
 	help.Description = []string{helpDescription}
 	return append(rows, help)
+}
+
+func groupExactNameHelp(rows []output.HelpRow) []output.HelpRow {
+	name := slices.IndexFunc(rows, func(row output.HelpRow) bool {
+		label, _, _ := strings.Cut(row.Label, ",")
+		return label == "--name"
+	})
+	exact := slices.IndexFunc(rows, func(row output.HelpRow) bool { return row.Label == "--exact" })
+	if name < 0 || exact < 0 {
+		return rows
+	}
+	rows[name].Wrap = true
+	detail := rows[exact]
+	detail.Wrap = true
+	rows = slices.Delete(rows, exact, exact+1)
+	if exact < name {
+		name--
+	}
+	return slices.Insert(rows, name+1, detail)
 }
 
 func hasHelpDescription(lines []string) bool {

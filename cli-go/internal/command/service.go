@@ -45,8 +45,8 @@ func newService(options Options, load loadConfig) *cobra.Command {
 	host := &cobra.Command{Use: "host", Short: "服务主机查询、测试与诊断"}
 	deploy := &cobra.Command{Use: "deployment", Short: "服务部署视图查询"}
 	const prefix = "/ai/backend/mep/services/"
-	list := catalogQuery{route: prefix + "queryList", command: "list", summary: "分页查询当前业务的服务", paged: true, maxPage: 200, allowAllBusiness: true, allowExactName: true, appendBusinessColumn: true,
-		nameHelp: "按服务名称筛选，也可使用 --service-name；配合 --exact 可精确查询", nullable: []string{"name", "model-name", "model-version"}, fixed: serviceListDefaults(),
+	list := catalogQuery{route: prefix + "queryList", command: "list", summary: "分页查询当前业务的服务", paged: true, maxPage: 200, allowAllBusiness: true, exactName: "服务", nameAlias: "service-name", appendBusinessColumn: true,
+		nullable: []string{"name", "model-name", "model-version"}, fixed: serviceListDefaults(),
 		assign: map[string]string{"name": "serviceName", "model-name": "modelName", "model-version": "modelVersion"},
 		body: func(body map[string]any, cmd *cobra.Command, _ []string, api *platform.API) (any, error) {
 			if cmd.Flags().Changed("service-name") {
@@ -70,7 +70,6 @@ func newService(options Options, load loadConfig) *cobra.Command {
 		columns: []recordColumn{{"服务 ID", "serviceId"}, {"服务名称", "serviceName"}, {"服务版本", "serviceVersion"},
 			{"环境", "env"}, {"状态", "status"}, {"服务实例", "instance"}, {"模型名称", "modelName"}, {"归属者", "owner"}},
 	}.build(options, load)
-	list.Flags().String("service-name", "", "--name 的别名，二者同传以 --name 为准")
 	list.Flags().Lookup(allBusinessFlag).Usage = "查询当前环境的全部租户\n需超级管理员或超级管理员只读权限"
 	hostList := catalogQuery{route: prefix + "rtcContainer/queryServiceHostList", command: "list SERVICE_ID", summary: "分页查询指定服务的主机视图", args: 1, paged: true, maxPage: 200,
 		fullListFallback: true,

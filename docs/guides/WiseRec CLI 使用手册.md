@@ -302,6 +302,7 @@ ml COMMAND [ARGS] --agent
 | `--output` / `-o` | 部分查询命令支持 `table` 或 `json`，以对应命令帮助为准 |
 | `--agent` | 启用 Agent 精简输出 |
 | `--page`、`--page-size` | 分页列表的查询页码和每页条数。页码从 1 开始，默认 1。每页条数的范围和默认值见各命令的 `--help` |
+| `--name`、`--exact` | 支持这两个选项的列表默认按名称模糊匹配。按完整名称精确查询时，将 `--exact` 与 `--name` 或该命令的名称别名一起使用。名称不能含英文逗号 |
 
 `--agent` 启用精简输出，也可由宿主设置 `ML_AGENT=1`。显式传入 `-o`、`--output` 或 `--json` 时，使用该命令指定的格式。显式启用 `--agent` 与这些格式选项同传会以退出码 2 报错。`--agent=false` 可覆盖环境变量。向 `jupyter exec` 传程序参数时，把 CLI 选项放在 `--` 之前。
 
@@ -746,7 +747,7 @@ WiseRec 和 MLOps 均可跨租户查询训练任务，表格追加业务编码�
 
 `dependency up` 查询上游依赖，`dependency down` 查询下游任务。用 `train list` 获取当前业务中的任务 ID。CLI 按该 ID 核对依赖方向，表格显示关系另一端的任务 ID、名称和类型，以及当页匹配条数和接口总数。两个 ID 列单行完整显示，空值显示 `-`。依赖类型按 `0` 至 `3` 依次显示普通依赖、全周期依赖、T-N依赖和 T+N依赖。「是否忽略错误」将 `false` 显示为“不忽略错误”，将 `true` 显示为“忽略错误”。`-o json` 保留完整接口响应。`--agent` 的 `items` 仅包含当页匹配关系，`depTaskId`、`depTaskName`、`depTaskClass` 表示关联任务，`fields` 提供文案映射。
 
-`list` 的 `--name` 默认按名称模糊查询，配合 `--exact` 可精确查询（仍兼容传入 `'名称,名称'`）。表格在「业务场景」后显示「状态」，中文和颜色沿用持续训练链路普通节点的显示规则，空值显示 `-`。JSON 保留原始状态码、数值和额外字段，`--agent` 通过 `fields.jobStatus` 提供状态映射。查询成功且总数为 0 时，表格提示“暂无训练任务”，JSON 返回 `count: 0` 和 `items: []`。列表时间按北京时间展示，大小从字节转换为 B、K、M、G。
+`list` 用 `--name TASK_NAME --exact` 按完整任务名称查询。表格在「业务场景」后显示「状态」，中文和颜色沿用持续训练链路普通节点的显示规则，空值显示 `-`。JSON 保留原始状态码、数值和额外字段，`--agent` 通过 `fields.jobStatus` 提供状态映射。查询成功且总数为 0 时，表格提示“暂无训练任务”，JSON 返回 `count: 0` 和 `items: []`。列表时间按北京时间展示，大小从字节转换为 B、K、M、G。
 
 `detail` 按任务 ID 查询。表格按 1 至 7 编号，依次展示基本信息、数据集、输出引用、组合配置引用、特征集引用、参数和自定义参数。数据集和样本配置引用取自首个样本，输出引用列出输出目录和输出名称。时间按北京时间显示。自定义参数为 JSON 时缩进展示，普通文本按行显示。支持配色的终端以粗体亮青色显示标题，重定向或设置 `NO_COLOR` 时保留纯文本编号。使用 `-o json` 获取完整原始详情。
 
@@ -789,7 +790,7 @@ Go 客户端下载日志 ZIP 时优先使用当前终端的 `HTTPS_PROXY`，其�
 ### 11.4 示例
 
 ```bash
-ml train list -A --name TASK_NAME
+ml train list -A --name TASK_NAME --exact
 ml train list --name TASK_NAME --page 2 --page-size 50
 ml train list --task-id TASK_ID
 ml train list --job-id JOB_ID

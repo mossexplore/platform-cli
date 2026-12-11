@@ -18,8 +18,8 @@ func newAlgorithm(options Options, load loadConfig) *cobra.Command {
 	group := &cobra.Command{Use: "algorithm", Short: "算法仓查询、下载与克隆"}
 	const prefix = "/ai/backend/modelDev/algorithmWarehouse/"
 	fixed := defaultFields("updater creator visualTag algorithmVersion region algorithmPurpose enableFlag teamId", "beginTime endTime", "tagsList noticeTime")
-	list := catalogQuery{route: prefix + "list", command: "list", summary: "分页查询当前业务的算法仓", paged: true, maxPage: 100, wiseref: true, allowAllBusiness: true, allowExactName: true, appendBusinessColumn: true,
-		nameHelp: "按算法仓名称筛选，也可使用 --algorithm-name；配合 --exact 可精确查询", strings: []string{"name", "bucket-name"}, fixed: fixed, assign: map[string]string{"name": "algorithmName", "bucket-name": "bucketName"},
+	list := catalogQuery{route: prefix + "list", command: "list", summary: "分页查询当前业务的算法仓", paged: true, maxPage: 100, wiseref: true, allowAllBusiness: true, exactName: "算法仓", nameAlias: "algorithm-name", appendBusinessColumn: true,
+		strings: []string{"name", "bucket-name"}, fixed: fixed, assign: map[string]string{"name": "algorithmName", "bucket-name": "bucketName"},
 		body: func(body map[string]any, cmd *cobra.Command, _ []string, api *platform.API) (any, error) {
 			if cmd.Flags().Changed("algorithm-name") && !cmd.Flags().Changed("name") {
 				body["algorithmName"], _ = cmd.Flags().GetString("algorithm-name")
@@ -30,7 +30,6 @@ func newAlgorithm(options Options, load loadConfig) *cobra.Command {
 		columns: []recordColumn{{"算法仓 ID", "id"}, {"算法仓名称", "name"}, {"版本", "version"}, {"区域", "algorithmRegion"}, {"修改者", "modifier"},
 			{"修改时间", "modifyTime"}, {"大小", "fileSize"}, {"描述", "description"}, {"禁用", "enableFlag"}, {"归档状态", "archiveToNspStatus"}},
 	}.build(options, load)
-	list.Flags().String("algorithm-name", "", "算法仓名称条件")
 	download := &cobra.Command{Use: "download ALGORITHM_ID", Short: "下载算法仓文件", Args: positional(1),
 		Annotations: map[string]string{"platform": "wiserec"}}
 	file := download.Flags().String("file", "", "本地保存路径")

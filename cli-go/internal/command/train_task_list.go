@@ -35,11 +35,10 @@ func newTrainTaskList(options Options, load loadConfig) *cobra.Command {
 			return value, "", "", err
 		}, trainTaskColumns, "暂无训练任务")
 	addAllBusinessFlag(cmd)
-	addExactFlag(cmd)
 	flags := cmd.Flags()
 	flags.Lookup(allBusinessFlag).Usage = "全租户，需超管或只读超管"
-	flags.Lookup("exact").Usage = "精确匹配 --name"
-	name := flags.String("name", "", "按任务名称模糊查询")
+	name := flags.String("name", "", "")
+	addExactFlag(cmd, "任务", "")
 	statuses := flags.StringArray("status", nil, "按状态筛选，可重复\n"+trainTaskStatusFilters.labeledInputs())
 	taskID := flags.String("task-id", "", "按任务 ID 筛选")
 	jobID := flags.String("job-id", "", "按工作实例 ID 筛选")
