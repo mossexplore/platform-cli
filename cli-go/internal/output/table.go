@@ -39,6 +39,7 @@ var semanticColors = map[string]string{
 	"red":    boldRed,
 	"yellow": "\x1b[1;33m",
 	"blue":   "\x1b[1;34m",
+	"gray":   "\x1b[90m",
 }
 
 // HighlightedTable colors the header and the selected row on a color-capable terminal.

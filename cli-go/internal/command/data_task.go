@@ -36,11 +36,6 @@ var dataTaskSortFields = filterOptions{
 	{Input: "createTime", APICode: "createTime"},
 }
 
-var dataTaskSortOrders = filterOptions{
-	{Input: "ascend", APICode: "ascend", Label: "升序"},
-	{Input: "descend", APICode: "descend", Label: "降序"},
-}
-
 func newDataTask(options Options, load loadConfig) *cobra.Command {
 	group := &cobra.Command{Use: "data-task", Short: "数据任务"}
 	categories := dataTaskCategories.allFilters()
@@ -75,7 +70,7 @@ func newDataTask(options Options, load loadConfig) *cobra.Command {
 			}{
 				{"category", "category", categories},
 				{"sort-field", "sortField", dataTaskSortFields},
-				{"sort-order", "sortOrder", dataTaskSortOrders},
+				{"sort-order", "sortOrder", listSortOrders},
 			} {
 				if !cmd.Flags().Changed(filter.flag) {
 					continue
@@ -98,7 +93,7 @@ func newDataTask(options Options, load loadConfig) *cobra.Command {
 	list.Flags().Lookup(allBusinessFlag).Usage = "查询当前环境的全部租户\n需超级管理员或超级管理员只读权限"
 	list.Flags().Lookup("category").Usage = "按数据任务类型筛选，默认全部\n" + strings.Join(categories.inputs(), ", ")
 	list.Flags().Lookup("sort-field").Usage = "排序字段，默认不指定\n" + strings.Join(dataTaskSortFields.inputs(), ", ")
-	list.Flags().Lookup("sort-order").Usage = "排序方式，默认不指定\n" + strings.Join(dataTaskSortOrders.inputs(), ", ")
+	list.Flags().Lookup("sort-order").Usage = "排序方式，默认不指定\n" + strings.Join(listSortOrders.inputs(), ", ")
 	group.AddCommand(list, newDataTaskDetail(options, load), newDataTaskDependency(options, load))
 	return group
 }

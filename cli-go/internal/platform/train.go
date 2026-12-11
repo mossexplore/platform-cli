@@ -82,22 +82,41 @@ func trainPage(source Record, field string, page, size int, allowOmittedEmpty bo
 	return value, nil
 }
 
-func (a *API) TrainList(ctx context.Context, page, size int, name string, allBusiness bool) (Page, error) {
-	if page < 1 || size < 1 || size > TrainMaxPageSize {
+type TrainListQuery struct {
+	Page, Size           int
+	Name, TaskID, JobID  string
+	SortField, SortOrder string
+	Statuses             []string
+	AllBusiness          bool
+}
+
+func (a *API) TrainList(ctx context.Context, query TrainListQuery) (Page, error) {
+	if query.Page < 1 || query.Size < 1 || query.Size > TrainMaxPageSize {
 		return Page{}, fmt.Errorf("page 必须大于等于 1，page-size 必须为 1 到 %d", TrainMaxPageSize)
+	}
+	statuses := query.Statuses
+	if statuses == nil {
+		statuses = []string{}
 	}
 	mlops := a.PlatformType() == "mlops"
 	data := map[string]any{
-		"taskName": name, "taskType": nil, "taskType1": "mtp-all", "businessId": a.BusinessID(),
-		"category": "mtp-all", "tags": nil, "pageIndex": page, "pageSize": size,
+		"taskName": query.Name, "taskType": nil, "taskType1": "mtp-all", "businessId": a.BusinessID(),
+		"category": "mtp-all", "tags": nil, "pageIndex": query.Page, "pageSize": query.Size,
+		"jobStatus": statuses, "taskId": query.TaskID, "jobId": query.JobID,
 	}
-	if allBusiness {
+	if query.AllBusiness {
 		data["businessId"] = nil
 	}
-	for _, field := range strings.Fields("cronFlag depTask scene subScene teamId noRunDays createUser updateUser trainEngine trainMode distFramework isDeleted region scope inputName algorithmName algoInputName algorithmVersion taskOwner imagePackageId bucketName inputTaskId taskStr customLabels taskId") {
+	if query.SortField != "" {
+		data["sortField"] = query.SortField
+	}
+	if query.SortOrder != "" {
+		data["sortOrder"] = query.SortOrder
+	}
+	for _, field := range strings.Fields("cronFlag depTask scene subScene teamId noRunDays createUser updateUser trainEngine trainMode distFramework isDeleted region scope inputName algorithmName algoInputName algorithmVersion taskOwner imagePackageId bucketName inputTaskId taskStr customLabels") {
 		data[field] = ""
 	}
-	for _, field := range []string{"noticeTime", "updateNoticeTime", "jobStatus", "taskTags"} {
+	for _, field := range []string{"noticeTime", "updateNoticeTime", "taskTags"} {
 		data[field] = []string{}
 	}
 	for _, field := range []string{"private", "baseInfo", "external", "sharing", "running", "excludeSpecFlag"} {
@@ -109,9 +128,7 @@ func (a *API) TrainList(ctx context.Context, page, size int, name string, allBus
 	path, body := trainPrefix+"list", any(map[string]any{"data": data})
 	if mlops {
 		path, body = trainInstancePrefix+"queryList", data
-		for _, field := range []string{"inputJobId", "jobStr", "jobId"} {
-			data[field] = ""
-		}
+		data["inputJobId"], data["jobStr"] = "", ""
 	} else {
 		data["reverseTaskTags"], data["reverseTags"] = []string{}, []string{}
 	}
@@ -126,7 +143,7 @@ func (a *API) TrainList(ctx context.Context, page, size int, name string, allBus
 	if !mlops {
 		result = result.Object("data")
 	}
-	return trainPage(result, "taskInfos", page, size, mlops)
+	return trainPage(result, "taskInfos", query.Page, query.Size, mlops)
 }
 
 func findTrainRecord(ctx context.Context, id, key string, query func(context.Context, int) (Page, error)) (Record, error) {
@@ -158,7 +175,7 @@ func findTrainRecord(ctx context.Context, id, key string, query func(context.Con
 
 func (a *API) TrainTask(ctx context.Context, taskID string) (Record, error) {
 	return findTrainRecord(ctx, taskID, "taskId", func(ctx context.Context, page int) (Page, error) {
-		return a.TrainList(ctx, page, 10, "", false)
+		return a.TrainList(ctx, TrainListQuery{Page: page, Size: 10})
 	})
 }
 

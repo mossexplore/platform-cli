@@ -16,7 +16,7 @@ import (
 type recordColumn struct{ title, key string }
 
 var trainTaskColumns = []recordColumn{
-	{"任务 ID", "taskId"}, {"任务名称", "taskName"}, {"任务类型", "taskType"}, {"业务场景", "scene"}, {"修改者", "updateUser"},
+	{"任务 ID", "taskId"}, {"任务名称", "taskName"}, {"任务类型", "taskType"}, {"业务场景", "scene"}, {"状态", "jobStatus"}, {"修改者", "updateUser"},
 	{"更新时间", "updateTime"}, {"最新执行时间", "latestRunTime"}, {"大小", "fileSize"}, {"描述", "description"},
 }
 
@@ -188,13 +188,13 @@ func trainHistoryValue(item platform.Record, key string) string {
 	return trainValue(item, key)
 }
 
-func renderTrainPage(out io.Writer, page platform.Page, heading string, columns []recordColumn, empty string, statusSpec EnumSpec, live bool) error {
+func renderTrainPage(out io.Writer, page platform.Page, heading string, columns []recordColumn, empty string, enums map[string]EnumSpec, live bool) error {
 	if heading != "" {
 		fmt.Fprintln(out, heading)
 	}
 	format := func(item platform.Record, key string) string {
-		if key == "status" && statusSpec != nil {
-			return statusSpec.Label(fieldText(item[key]))
+		if spec := enums[key]; spec != nil {
+			return spec.Label(fieldText(item[key]))
 		}
 		if key == "runningTime" && live {
 			if value, err := strconv.ParseFloat(fieldText(item["createTime"]), 64); err == nil {
@@ -204,7 +204,7 @@ func renderTrainPage(out io.Writer, page platform.Page, heading string, columns 
 		}
 		return trainValue(item, key)
 	}
-	if err := renderRecordTable(out, columns, page.Items, format, map[string]EnumSpec{"status": statusSpec}); err != nil {
+	if err := renderRecordTable(out, columns, page.Items, format, enums); err != nil {
 		return err
 	}
 	if len(page.Items) == 0 {
@@ -220,7 +220,7 @@ func renderTrainHistoryDetail(out io.Writer, item platform.Record, taskID, jobID
 	}
 	if item.Text("jobType") != "dps-train" {
 		return renderTrainPage(out, platform.Page{Count: 1, PageIndex: 1, PageSize: 1, Items: []platform.Record{item}},
-			"任务 ID："+taskID, trainHistoryColumns, "", trainStatus, false)
+			"任务 ID："+taskID, trainHistoryColumns, "", map[string]EnumSpec{"status": trainStatus}, false)
 	}
 	var roles []platform.Record
 	if json.Unmarshal(item["roleJobInfo"], &roles) != nil || roles == nil {

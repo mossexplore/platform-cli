@@ -63,6 +63,7 @@ ml business TENANT_ID --agent
 
 # 高频只读查询
 ml train list --name NAME --exact --agent
+ml train list --task-id TASK_ID --agent
 ml train instance list TASK_ID --agent                   # 执行实例：当前运行中/排队中的作业
 ml train history list TASK_ID --agent                    # 执行记录：历史已执行作业（默认仅最新实例；查全部加 --latest-flag all）
 ml train dependency up TASK_ID --agent

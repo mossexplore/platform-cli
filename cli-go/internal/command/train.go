@@ -20,19 +20,7 @@ func newTrain(options Options, load loadConfig) *cobra.Command {
 	history := &cobra.Command{Use: "history", Short: "训练任务执行记录查询"}
 	config := &cobra.Command{Use: "config", Short: "训练任务自定义参数管理"}
 
-	list := trainListCommand("list", "分页查询当前业务下的训练任务", 0, options, load,
-		func(ctx context.Context, api *platform.API, cmd *cobra.Command, _ []string, page, size int) (platform.Page, string, string, error) {
-			name, _ := cmd.Flags().GetString("name")
-			name, err := applyExactName(cmd, name)
-			if err != nil {
-				return platform.Page{}, "", "", err
-			}
-			value, err := api.TrainList(ctx, page, size, name, allBusinessRequested(cmd))
-			return value, "", "", err
-		}, trainTaskColumns, "暂无训练任务")
-	addAllBusinessFlag(list)
-	addExactFlag(list)
-	list.Flags().String("name", "", "按任务名称查询；配合 --exact 可精确查询")
+	list := newTrainTaskList(options, load)
 	instanceList := trainListCommand("list TASK_ID", "分页查询训练任务执行实例", 1, options, load,
 		func(ctx context.Context, api *platform.API, _ *cobra.Command, args []string, page, size int) (platform.Page, string, string, error) {
 			task, err := api.TrainTask(ctx, args[0])
@@ -165,20 +153,18 @@ func trainListCommand(use, short string, argsCount int, options Options, load lo
 			return err
 		}
 		group := cmd.Parent().Name()
-		var statusSpec EnumSpec
+		statusKey, statusSpec := "jobStatus", continuousNodeStatuses
 		switch group {
 		case "instance":
-			statusSpec = trainInstanceStatus
+			statusKey, statusSpec = "status", trainInstanceStatus
 		case "history":
-			statusSpec = trainStatus
+			statusKey, statusSpec = "status", trainStatus
 		}
 		if agentMode(cmd) {
 			columns := allBusinessColumns(cols, allBusinessRequested(cmd))
 			rows := agentRows(result.Items, columns)
 			fields := agentFields(columns, nil)
-			if statusSpec != nil {
-				fields["status"] = statusSpec.FieldDesc(fields["status"])
-			}
+			fields[statusKey] = statusSpec.FieldDesc(fields[statusKey])
 			switch group {
 			case "instance":
 				fields["jobType"] = "作业类型"
@@ -218,7 +204,7 @@ func trainListCommand(use, short string, argsCount int, options Options, load lo
 		if format == "json" {
 			return output.JSON(cmd.OutOrStdout(), result)
 		}
-		return renderTrainPage(cmd.OutOrStdout(), result, heading, allBusinessColumns(cols, allBusinessRequested(cmd)), empty, statusSpec, group == "instance")
+		return renderTrainPage(cmd.OutOrStdout(), result, heading, allBusinessColumns(cols, allBusinessRequested(cmd)), empty, map[string]EnumSpec{statusKey: statusSpec}, group == "instance")
 	})
 	return cmd
 }

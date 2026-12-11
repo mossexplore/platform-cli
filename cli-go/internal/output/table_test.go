@@ -71,3 +71,11 @@ func TestTableColorsOnlyStatusWithoutChangingCellLayout(t *testing.T) {
 		t.Fatalf("NO_COLOR output differs from plain text:\n%s", redirected.String())
 	}
 }
+
+func TestTableRendersGrayStatus(t *testing.T) {
+	colored := tableText([]string{"状态"}, [][]string{{"初始状态"}}, 80,
+		tableStyle{cellColor: func(_, _ int) string { return "gray" }})
+	if !strings.Contains(colored, "\x1b[90m 初始状态 \x1b[0m") {
+		t.Fatalf("initial status lacks gray color: %q", colored)
+	}
+}

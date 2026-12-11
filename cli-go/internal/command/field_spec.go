@@ -73,6 +73,11 @@ type FilterParamOption struct {
 
 type filterOptions []FilterParamOption
 
+var listSortOrders = filterOptions{
+	{Input: "ascend", APICode: "ascend", Label: "升序"},
+	{Input: "descend", APICode: "descend", Label: "降序"},
+}
+
 func (options filterOptions) find(value string) (FilterParamOption, bool) {
 	for _, option := range options {
 		if option.Input == value {
@@ -93,6 +98,14 @@ func (options filterOptions) inputs() []string {
 		inputs = append(inputs, option.Input)
 	}
 	return inputs
+}
+
+func (options filterOptions) labeledInputs() string {
+	labels := make([]string, 0, len(options))
+	for _, option := range options {
+		labels = append(labels, option.Input+" （"+option.Label+"）")
+	}
+	return strings.Join(labels, "\n")
 }
 
 func (spec EnumSpec) allFilters() filterOptions {

@@ -75,7 +75,7 @@ ml                                              WiseRec 命令行工具
 │       ├── clone                               查询源实验详情并同步克隆，仅修改实验名称
 │       └── list                                分页查询离线实验
 ├── train                                       训练任务
-│   ├── list                                    查看任务列表
+│   ├── list                                    分页查询训练任务，支持筛选和排序
 │   ├── detail                                  查询训练任务详情
 │   ├── dependency                              训练任务依赖查询
 │   │   ├── up                                  查询训练任务的上游依赖
@@ -695,7 +695,7 @@ ml model-build continuous job latest EXPERIMENT_ID --output-dir "./执行报告"
 ### 11.1 命令格式
 
 ```text
-ml train list [--all-business] [OPTIONS]
+ml train list [--all-business] [--name NAME] [--exact] [--status STATUS]... [--task-id TASK_ID] [--job-id JOB_ID] [--sort-field FIELD] [--sort-order ascend|descend] [--page PAGE] [--page-size PAGE_SIZE] [-o table|json]
 ml train detail TASK_ID [--output table|json]
 ml train dependency up TASK_ID [-o table|json]
 ml train dependency down TASK_ID [-o table|json]
@@ -717,7 +717,9 @@ ml train config update TASK_ID --customize-config VALUE
 
 | 命令 | 主要参数与选项 |
 | --- | --- |
-| `list` | 可用 `--name` 筛选。`--page` 默认 1，`--page-size` 默认 10，可设为 1 至 200。可选 `--output` / `-o` |
+| `list` | 可按 `--name`、训练任务 ID `--task-id`、工作实例 ID `--job-id` 筛选，省略对应选项时不限制。`--page` 默认 1，`--page-size` 默认 10，可设为 1 至 200。可选 `--output` / `-o` |
+| `list --status` | 可重复指定 `WAIT_FOR_QUOTA_QUEUE`（等待配额中）、`QUEUE`（排队中）、`INIT`（初始状态）或 `RUNNING`（执行中）。省略时查询全部状态 |
+| `list --sort-field`、`--sort-order` | 排序字段可选 `taskName`（任务名称）、`updateUser`（修改者）、`updateTime`（更新时间）、`latestRunTime`（最新执行时间）、`fileSize`（大小）、`createUser`（创建者）。排序方式可选 `ascend`（升序）、`descend`（降序）。省略对应选项时使用平台默认值 |
 | `detail` | 必填 `TASK_ID`；可选 `--output` / `-o` |
 | `dependency up`、`dependency down` | 必填训练任务 ID `TASK_ID`。可选 `--output` / `-o` 或 `--agent`。固定查询第 1 页，每页 1000 条 |
 | `instance list`、`history list` | 必填 `TASK_ID`；`--page` 默认 1，`--page-size` 默认 10，可设为 1 至 200；可选 `--output` / `-o` |
@@ -742,7 +744,7 @@ WiseRec 和 MLOps 均可跨租户查询训练任务，表格追加业务编码�
 
 `dependency up` 查询上游依赖，`dependency down` 查询下游任务。用 `train list` 获取当前业务中的任务 ID。CLI 按该 ID 核对依赖方向，表格显示关系另一端的任务 ID、名称和类型，以及当页匹配条数和接口总数。两个 ID 列单行完整显示，空值显示 `-`。依赖类型按 `0` 至 `3` 依次显示普通依赖、全周期依赖、T-N依赖和 T+N依赖。「是否忽略错误」将 `false` 显示为“不忽略错误”，将 `true` 显示为“忽略错误”。`-o json` 保留完整接口响应。`--agent` 的 `items` 仅包含当页匹配关系，`depTaskId`、`depTaskName`、`depTaskClass` 表示关联任务，`fields` 提供文案映射。
 
-`list` 的 `--name` 默认按名称模糊查询，配合 `--exact` 可精确查询（仍兼容传入 `'名称,名称'`）。查询成功且总数为 0 时，表格提示“暂无训练任务”，JSON 返回 `count: 0` 和 `items: []`。列表时间按北京时间展示，大小从字节转换为 B、K、M、G，JSON 保留原始数值和额外字段。
+`list` 的 `--name` 默认按名称模糊查询，配合 `--exact` 可精确查询（仍兼容传入 `'名称,名称'`）。表格在「业务场景」后显示「状态」，中文和颜色沿用持续训练链路普通节点的显示规则，空值显示 `-`。JSON 保留原始状态码、数值和额外字段，`--agent` 通过 `fields.jobStatus` 提供状态映射。查询成功且总数为 0 时，表格提示“暂无训练任务”，JSON 返回 `count: 0` 和 `items: []`。列表时间按北京时间展示，大小从字节转换为 B、K、M、G。
 
 `detail` 按任务 ID 查询。表格按 1 至 7 编号，依次展示基本信息、数据集、输出引用、组合配置引用、特征集引用、参数和自定义参数。数据集和样本配置引用取自首个样本，输出引用列出输出目录和输出名称。时间按北京时间显示。自定义参数为 JSON 时缩进展示，普通文本按行显示。支持配色的终端以粗体亮青色显示标题，重定向或设置 `NO_COLOR` 时保留纯文本编号。使用 `-o json` 获取完整原始详情。
 
@@ -787,6 +789,9 @@ Go 客户端下载日志 ZIP 时优先使用当前终端的 `HTTPS_PROXY`，其�
 ```bash
 ml train list -A --name TASK_NAME
 ml train list --name TASK_NAME --page 2 --page-size 50
+ml train list --task-id TASK_ID
+ml train list --job-id JOB_ID
+ml train list --status RUNNING --status QUEUE --sort-field updateTime --sort-order descend
 ml train detail TASK_ID
 ml train detail TASK_ID -o json
 ml train instance list TASK_ID --page 2 --page-size 20

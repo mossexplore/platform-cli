@@ -38,6 +38,16 @@ func TestTrainListUsesCorrectManagerProtocol(t *testing.T) {
 					body["pageIndex"] != float64(2) || body["pageSize"] != float64(200) || body["taskName"] != "样例" {
 					t.Errorf("unexpected %s request: %s %v", profile, r.URL.Path, body)
 				}
+				if statuses, ok := body["jobStatus"].([]any); !ok || len(statuses) != 0 ||
+					body["taskId"] != "" || body["jobId"] != "" {
+					t.Errorf("unexpected default filters: %v", body)
+				}
+				if _, hasField := body["sortField"]; hasField {
+					t.Error("default request sent sortField")
+				}
+				if _, hasOrder := body["sortOrder"]; hasOrder {
+					t.Error("default request sent sortOrder")
+				}
 				if profile == "wiserec" {
 					fmt.Fprintln(w, `{"result":{"code":0,"data":{"count":21,"taskInfos":[{"taskId":"00000000-0000-4000-8000-000000000000","updateTime":"2026-09-08T06:54:36.000+00:00","extension":{"any":true}}]}}}`)
 				} else {
