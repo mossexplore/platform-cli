@@ -22,7 +22,7 @@ func newFeatureSet(options Options, load loadConfig) *cobra.Command {
 		fixed["setType"] = set.name
 		list := catalogQuery{
 			route: prefix + "names", command: "list", summary: "分页查询当前业务下的" + set.kind, paged: true, maxPage: 200, wiseref: true,
-			nameHelp: set.kind + "名称（由服务端匹配）",
+			nameHelp: set.kind + "名称",
 			strings: []string{"name"}, fixed: fixed, assign: map[string]string{"name": "setName"}, body: withBusiness,
 			items: "featureSetInfoList", total: "totalCount", totalJSON: "count", empty: "暂无特征集",
 			columns: []recordColumn{{"特征集 ID", "setId"}, {"特征集名称", "setName"}, {"特征集类型", "setType"}, {"场景", "scene"},

@@ -53,14 +53,16 @@ func newSampleList(options Options, load loadConfig) *cobra.Command {
 	setOptionHelp(cmd, "source", "任务来源版本", "legacy 旧任务管理", "new 新任务管理")
 	const maxPageSize = 50
 	page, size := pagination(cmd, 10, maxPageSize)
-	name := cmd.Flags().String("name", "", "样本任务名称（由服务端匹配）")
+	name := cmd.Flags().String("name", "", "样本任务名称")
 	creator := cmd.Flags().String("creator", "", "创建者账号")
 	updater := cmd.Flags().String("updater", "", "修改者账号")
 	types := cmd.Flags().StringArray("type", nil, "")
 	status := cmd.Flags().String("status", "", "")
 	sort := cmd.Flags().String("sort", "", "")
-	setOptionHelp(cmd, "type", "样本任务类型，可重复指定（旧版省略时默认查特征预处理、特征装配与标签装配）\n旧版可选值："+sampleLegacyTypeFilters.labeledInputs()+"\n新版可选值："+sampleNewTypeFilters.labeledInputs())
-	setOptionHelp(cmd, "status", "样本任务状态（仅 legacy 来源有效，默认 all）", sampleStatusFilters.labeledInputs())
+	setOptionHelp(cmd, "type", "样本任务类型，可重复指定（旧版省略时默认查特征预处理、特征装配与标签装配）\n"+
+		formatEnumValues("旧版可选值", sampleLegacyTypeFilters.labeledInputs())+"\n"+
+		formatEnumValues("新版可选值", sampleNewTypeFilters.labeledInputs()))
+	setOptionHelp(cmd, "status", "样本任务状态（仅 legacy 来源有效，默认 all）", sampleStatusFilters.labeledInputs()...)
 	setOptionHelp(cmd, "sort", "排序方向（仅 new 来源有效，当前固定为 desc 降序）", "desc 降序")
 	_ = cmd.Flags().MarkHidden("sort")
 	outputFlag(cmd)
@@ -196,7 +198,7 @@ func newSampleExecution(options Options, load loadConfig, periods bool) *cobra.C
 		cmd.Flags().StringVar(&start, "start-time", "", "周期起始时间（北京时间，格式 YYYY-MM-DD HH:mm:ss）")
 		cmd.Flags().StringVar(&end, "end-time", "", "周期结束时间（北京时间，格式 YYYY-MM-DD HH:mm:ss）")
 		cmd.Flags().StringArrayVar(&states, "state", nil, "")
-		setOptionHelp(cmd, "state", "周期运行状态，可重复指定", sampleStateFilters.labeledInputs())
+		setOptionHelp(cmd, "state", "周期运行状态，可重复指定", sampleStateFilters.labeledInputs()...)
 	} else {
 		cmd.Flags().BoolVar(&history, "include-history", false, "同时包含历史执行记录（默认仅显示最新执行记录）")
 	}

@@ -54,14 +54,6 @@ type helpText struct {
 func renderHelp(path, syntax, intro string, arguments, options, commands []HelpRow, width, terminal int, style helpStyle) string {
 	h := helpText{width: max(width, 24), style: style}
 	h.line("")
-	for i, line := range wrapHelp(helpUsage(path, syntax, terminal), h.width-2, true) {
-		colored := paintANSI(line, style.bold)
-		if i == 0 {
-			colored = paintANSI("Usage: ", style.usage) + paintANSI(strings.TrimPrefix(line, "Usage: "), style.bold)
-		}
-		h.line(" " + colored)
-	}
-	h.line("")
 	if intro != "" {
 		for _, line := range wrapHelp(intro, h.width-2, true) {
 			if line == "" {
@@ -72,6 +64,14 @@ func renderHelp(path, syntax, intro string, arguments, options, commands []HelpR
 		}
 		h.line("")
 	}
+	for i, line := range wrapHelp(helpUsage(path, syntax, terminal), h.width-2, true) {
+		colored := paintANSI(line, style.bold)
+		if i == 0 {
+			colored = paintANSI("Usage: ", style.usage) + paintANSI(strings.TrimPrefix(line, "Usage: "), style.bold)
+		}
+		h.line(" " + colored)
+	}
+	h.line("")
 	h.panel("Arguments", arguments)
 	h.panel("Options", options)
 	h.panel("Commands", commands)

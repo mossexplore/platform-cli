@@ -1,7 +1,7 @@
 
- Usage: ml train [OPTIONS] COMMAND [ARGS]...
-
  管理训练任务、执行实例与日志
+
+ Usage: ml train [OPTIONS] COMMAND [ARGS]...
 
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
 │ --agent            输出适合 Agent 的紧凑 JSON（与 -o、--json 互斥）          │

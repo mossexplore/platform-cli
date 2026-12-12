@@ -89,9 +89,9 @@ func newDataTask(options Options, load loadConfig) *cobra.Command {
 			}, nil
 		},
 	}.build(options, load)
-	setOptionHelp(list, "category", "数据任务类型", categories.labeledInputs())
-	setOptionHelp(list, "sort-field", "排序字段，省略时使用服务端默认排序", dataTaskSortFields.labeledInputs())
-	setOptionHelp(list, "sort-order", "排序方向，省略时使用服务端默认排序", listSortOrders.labeledInputs())
+	setOptionHelp(list, "category", "数据任务类型", categories.labeledInputs()...)
+	setOptionHelp(list, "sort-field", "排序字段", dataTaskSortFields.labeledInputs()...)
+	setOptionHelp(list, "sort-order", "排序方向", listSortOrders.labeledInputs()...)
 	group.AddCommand(list, newDataTaskDetail(options, load), newDataTaskDependency(options, load))
 	return group
 }

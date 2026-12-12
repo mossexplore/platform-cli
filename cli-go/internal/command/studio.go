@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/mossexplore/platform-cli/cli-go/internal/jupyter"
@@ -25,8 +24,7 @@ func newStudio(options Options, load loadConfig) *cobra.Command {
 	envID := list.Flags().String("env-id", "", "Web Studio 实例 ID")
 	id := list.Flags().String("business-id", "", "当前业务 ID（须与当前选中业务一致，与 --all-business 互斥）")
 	_ = list.Flags().MarkHidden("business-id")
-	format := list.Flags().StringP("output", "o", "table", "")
-	setOptionHelp(list, "output", "输出格式（不读取环境配置中的 output_format）", "table", "json")
+	outputFlag(list)
 	addAllBusinessFlag(list)
 	list.Args = func(cmd *cobra.Command, args []string) error {
 		if cmd.Flags().Changed(allBusinessFlag) && cmd.Flags().Changed("business-id") {
@@ -34,7 +32,7 @@ func newStudio(options Options, load loadConfig) *cobra.Command {
 		}
 		return positional(0)(cmd, args)
 	}
-	list.RunE = authorized(options, load, func(cmd *cobra.Command, _ []string, api *platform.API, _ string) error {
+	list.RunE = authorized(options, load, func(cmd *cobra.Command, _ []string, api *platform.API, format string) error {
 		if err := validatePagination(*page, *size, maxPageSize); err != nil {
 			return err
 		}
@@ -68,7 +66,7 @@ func newStudio(options Options, load loadConfig) *cobra.Command {
 			columns := allBusinessColumns(cols, allBusinessRequested(cmd))
 			return agentResult(cmd, output.AgentList(agentRows(items, columns), agentFields(columns, nil), "paged", *page, *size, count))
 		}
-		if strings.EqualFold(*format, "json") {
+		if format == "json" {
 			return output.JSON(cmd.OutOrStdout(), payload)
 		}
 		err = renderRecordTable(cmd.OutOrStdout(), allBusinessColumns(cols, allBusinessRequested(cmd)), items, func(item platform.Record, key string) string {

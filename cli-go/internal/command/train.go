@@ -78,10 +78,10 @@ func newTrain(options Options, load loadConfig) *cobra.Command {
 	historyList.Flags().StringVar(&historySortField, "sort-field", "", "")
 	historyList.Flags().StringVar(&historySortOrder, "sort-order", "descend", "")
 	setOptionHelp(historyList, "latest-flag", "执行记录范围", "true 仅最新实例", "all 包含历史实例")
-	setOptionHelp(historyList, "status", "执行记录状态，可重复指定", trainHistoryFilters.labeledInputs())
+	setOptionHelp(historyList, "status", "执行记录状态，可重复指定", trainHistoryFilters.labeledInputs()...)
 	setOptionHelp(historyList, "sort-field", "排序字段，省略时周期任务默认 periodDate、非周期任务默认 createTime",
 		"fileSize 大小", "checkTime 检查时间", "createTime 创建时间（仅非周期任务）", "periodDate 周期日期（仅周期任务）", "statusTime 结束时间")
-	setOptionHelp(historyList, "sort-order", "排序方向", listSortOrders.labeledInputs())
+	setOptionHelp(historyList, "sort-order", "排序方向", listSortOrders.labeledInputs()...)
 	historyList.Args = func(cmd *cobra.Command, args []string) error {
 		if latestFlag != "true" && latestFlag != "all" {
 			return usageError{errors.New("--latest-flag 仅支持 true 或 all")}

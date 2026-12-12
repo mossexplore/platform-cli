@@ -101,7 +101,7 @@ func TestTrainTaskListFilterValidationAndHelp(t *testing.T) {
 	for _, want := range []string{
 		"--status", "WAIT_FOR_QUOTA_QUEUE", "等待配额中", "QUEUE", "INIT", "RUNNING", "--task-id", "--job-id",
 		"--sort-field", "taskName", "updateUser", "updateTime", "latestRunTime", "fileSize", "createUser",
-		"--sort-order", "ascend", "descend", "最新执行时间", "可选值：", "省略时使用服务端默认排序",
+		"--sort-order", "ascend", "descend", "最新执行时间", "可选值：", "排序字段", "排序方向",
 	} {
 		if !strings.Contains(strings.ReplaceAll(compact, " ", ""), strings.ReplaceAll(want, " ", "")) {
 			t.Errorf("help omitted %q:\n%s", want, help)

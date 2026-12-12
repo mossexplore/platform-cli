@@ -43,9 +43,9 @@ func newTrainTaskList(options Options, load loadConfig) *cobra.Command {
 	jobID := flags.String("job-id", "", "执行实例作业 ID（jobId）")
 	sortField := flags.String("sort-field", "", "")
 	sortOrder := flags.String("sort-order", "", "")
-	setOptionHelp(cmd, "status", "训练任务状态，可重复指定", trainTaskStatusFilters.labeledInputs())
-	setOptionHelp(cmd, "sort-field", "排序字段，省略时使用服务端默认排序", trainTaskSortFields.labeledInputs())
-	setOptionHelp(cmd, "sort-order", "排序方向，省略时使用服务端默认排序", listSortOrders.labeledInputs())
+	setOptionHelp(cmd, "status", "训练任务状态，可重复指定", trainTaskStatusFilters.labeledInputs()...)
+	setOptionHelp(cmd, "sort-field", "排序字段", trainTaskSortFields.labeledInputs()...)
+	setOptionHelp(cmd, "sort-order", "排序方向", listSortOrders.labeledInputs()...)
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		if err := positional(0)(cmd, args); err != nil {
 			return err

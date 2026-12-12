@@ -40,7 +40,7 @@ func newQuality(options Options, load loadConfig) *cobra.Command {
 	feature := &cobra.Command{Use: "feature", Short: "查询特征质量记录"}
 	wide := &cobra.Command{Use: "wide-featureset", Short: "查询宽表特征集及装配质量"}
 	list := catalogQuery{route: qualityPrefix, command: "list", summary: "分页查询当前业务下的特征质量记录", paged: true, maxPage: 100, wiseref: true,
-		nameHelp: "特征名称（由服务端匹配）",
+		nameHelp: "特征名称",
 		strings:  []string{"name", "table-name", "feature-value-type", "indicator-type"},
 		assign:  map[string]string{"name": "featureName", "table-name": "tableName"},
 		body: func(body map[string]any, cmd *cobra.Command, _ []string, _ *platform.API) (any, error) {
@@ -64,7 +64,7 @@ func newQuality(options Options, load loadConfig) *cobra.Command {
 			{"时效性", "freshnessValue"}, {"空值率", "nullValueRate"}},
 	}
 	wideList := catalogQuery{route: qualityPrefix + "/wide-feature-sets", command: "list", summary: "分页查询当前业务下的宽表特征集质量记录", paged: true, maxPage: 100, wiseref: true,
-		nameHelp: "宽表特征集名称（由服务端匹配）",
+		nameHelp: "宽表特征集名称",
 		strings:  []string{"name"}, assign: map[string]string{"name": "setName"},
 		items: "featureSetList", total: "totalCount", totalJSON: "count", paginationFromServer: true, empty: "暂无宽表特征集质量记录",
 		columns: []recordColumn{{"特征集id", "setId"}, {"特征集名称", "setName"}, {"版本", "version"}, {"特征装配输出表名", "outTableName"},
@@ -72,7 +72,7 @@ func newQuality(options Options, load loadConfig) *cobra.Command {
 	}
 	featureList := list.build(options, load)
 	for _, flag := range []string{"feature-value-type", "indicator-type"} {
-		setOptionHelp(featureList, flag, catalogFilterHelp[flag], qualityFilters.labeledInputs())
+		setOptionHelp(featureList, flag, catalogFilterHelp[flag], qualityFilters.labeledInputs()...)
 	}
 	feature.AddCommand(featureList)
 	wide.AddCommand(wideList.build(options, load))

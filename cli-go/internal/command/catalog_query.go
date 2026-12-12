@@ -289,7 +289,7 @@ func pageCatalogItems(items []platform.Record, total, page, size int) ([]platfor
 func addExactFlag(cmd *cobra.Command, subject string) {
 	flags := cmd.Flags()
 	setOptionHelp(cmd, "name", subject+"名称（默认模糊匹配，加 --exact 精确查询）")
-	flags.Bool("exact", false, "按完整"+subject+"名称精确查询，须与 --name 一起使用（名称不能包含英文逗号）")
+	flags.Bool("exact", false, "按完整"+subject+"名称精确查询，须与 --name 一起使用")
 }
 
 func applyExactName(cmd *cobra.Command, value string) (string, error) {

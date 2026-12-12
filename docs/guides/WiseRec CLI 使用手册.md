@@ -302,13 +302,13 @@ ml COMMAND [ARGS] --agent
 | `--output` / `-o` | 部分查询命令支持 `table` 或 `json`，以对应命令帮助为准 |
 | `--agent` | 启用 Agent 精简输出 |
 | `--page`、`--page-size` | 分页列表的查询页码和每页条数。页码从 1 开始，默认 1。每页条数的范围和默认值见各命令的 `--help` |
-| `--name`、`--exact` | 支持这两个选项的列表默认按名称模糊匹配。按完整名称精确查询时，将 `--exact` 与 `--name` 或该命令的名称别名一起使用。名称不能含英文逗号 |
+| `--name`、`--exact` | 支持这两个选项的列表默认按名称模糊匹配。按完整名称精确查询时，将 `--exact` 与 `--name` 或该命令的名称别名一起使用 |
 
 `--agent` 启用精简输出，也可由宿主设置 `ML_AGENT=1`。显式传入 `-o`、`--output` 或 `--json` 时，使用该命令指定的格式。显式启用 `--agent` 与这些格式选项同传会以退出码 2 报错。`--agent=false` 可覆盖环境变量。向 `jupyter exec` 传程序参数时，把 CLI 选项放在 `--` 之前。
 
 ### 3.3 说明
 
-不传命令时显示帮助。`ml tree` 无需登录；各级 `--help` 无需登录或联网。帮助先显示 `Usage` 和命令说明，再按需展示 `Arguments`、`Options` 和 `Commands` 面板。必填项标有 `*` 和 `[required]`，默认值写在选项说明里，或标为 `[default: …]`。单独列出的可选值以「可选枚举值：」开头。终端较窄时，内容会换行。带 `--output` 的命令可切换输出格式。帮助中写明默认格式取自当前环境时，读取 `output_format`，未配置时用 `table`。
+不传命令时显示帮助。`ml tree` 无需登录；各级 `--help` 无需登录或联网。帮助先显示命令说明和 `Usage`，再按需展示 `Arguments`、`Options` 和 `Commands` 面板。必填项标有 `*` 和 `[required]`，默认值写在选项说明里，或标为 `[default: …]`。单独列出的可选值以「可选值：」开头。终端较窄时，内容会换行。带 `--output` 的命令可切换输出格式；业务命令在未指定 `--output` 时优先读取当前环境配置中的 `output_format`，未配置时默认 `table`。
 
 业务命令向标准输出写单行 JSON，进度与诊断写入标准错误。仍需满足该命令原有的平台、登录、业务选择和确认条件。帮助、版本、Shell 补全脚本、宿主保活协议与交互终端使用各自原有格式。批量操作同时检查退出码与逐项结果。
 
@@ -2140,7 +2140,7 @@ ml data-task list [OPTIONS] --agent
 
 | 参数或选项 | 用途 |
 | --- | --- |
-| `--name NAME` / `--exact` | 按任务名称筛选。配合 `--exact` 精确查询，名称不能包含英文逗号 |
+| `--name NAME` / `--exact` | 按任务名称筛选，配合 `--exact` 精确查询 |
 | `--category CATEGORY` | 指定一个任务类型代码，可选 `data_export`、`data_import`、`spark_jar`、`py_spark`、`spark_sql`，默认查询全部五种 |
 | `--create-user USER` / `--update-user USER` | 按创建者或修改者账号筛选，默认不限 |
 | `--sort-field FIELD` | 可选 `taskName`、`updateUser`、`updateTime`、`latestRunTime`、`createUser`、`createTime`。省略时传 `null`，由服务端决定排序字段 |

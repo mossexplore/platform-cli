@@ -247,9 +247,36 @@ func setOptionNoDefault(cmd *cobra.Command, name string) {
 	ensureFlagAnnotation(cmd, name, optionNoDefaultAnnotation, "true")
 }
 
+func formatEnumValues(header string, values []string) string {
+	if len(values) == 0 {
+		return ""
+	}
+	if len(values) <= 3 {
+		formatted := make([]string, 0, len(values))
+		for _, item := range values {
+			if code, desc, ok := strings.Cut(item, " "); ok && desc != "" {
+				formatted = append(formatted, code+"（"+desc+"）")
+			} else {
+				formatted = append(formatted, item)
+			}
+		}
+		return header + "：" + strings.Join(formatted, "、")
+	}
+	lines := make([]string, 0, len(values)+1)
+	lines = append(lines, header+"：")
+	for _, item := range values {
+		if code, desc, ok := strings.Cut(item, " "); ok && desc != "" {
+			lines = append(lines, "- "+code+"："+desc)
+		} else {
+			lines = append(lines, "- "+item)
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
 func setOptionHelp(cmd *cobra.Command, name, description string, values ...string) {
 	if len(values) > 0 {
-		description += "\n可选值：" + strings.Join(values, "、")
+		description += "\n" + formatEnumValues("可选值", values)
 	}
 	flag := cmd.Flags().Lookup(name)
 	if flag == nil {
@@ -271,16 +298,13 @@ func currentOptionHelp(flag *pflag.Flag) (string, bool) {
 	case "studio-id":
 		return "目标 Web Studio 实例 ID，省略时使用当前绑定的默认实例", true
 	case "output":
-		const values = "\n可选值："
 		switch flag.DefValue {
-		case "":
-			return "输出格式，省略时使用当前环境的 output_format（未配置时为 table）" + values + "table、json", true
-		case "table":
-			return "输出格式" + values + "table、json", true
+		case "", "table":
+			return "结果输出格式\n" + formatEnumValues("可选值", []string{"table 表格", "json JSON"}), true
 		case "text":
-			return "输出格式" + values + "text、json", true
+			return "结果输出格式\n" + formatEnumValues("可选值", []string{"text 纯文本", "json JSON"}), true
 		case "html":
-			return "输出格式" + values + "html、table、json", true
+			return "结果输出格式\n" + formatEnumValues("可选值", []string{"html HTML 报告", "table 表格", "json JSON"}), true
 		}
 	}
 	return "", false
@@ -357,9 +381,13 @@ func liveHelpOption(flag *pflag.Flag) output.HelpRow {
 			row.Value = strings.ToUpper(placeholder)
 		}
 	}
+	defaultVal := flag.DefValue
+	if flag.Name == "output" && defaultVal == "" {
+		defaultVal = "table"
+	}
 	suppressDefault := len(flag.Annotations[optionNoDefaultAnnotation]) > 0
-	if !suppressDefault && flag.Value.Type() != "bool" && flag.DefValue != "" && flag.DefValue != "[]" {
-		row.Description = append(row.Description, "[default: "+flag.DefValue+"]")
+	if !suppressDefault && flag.Value.Type() != "bool" && defaultVal != "" && defaultVal != "[]" {
+		row.Description = append(row.Description, "[default: "+defaultVal+"]")
 	}
 	if row.Required {
 		row.Description = append(row.Description, "[required]")

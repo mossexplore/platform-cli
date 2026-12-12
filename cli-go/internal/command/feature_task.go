@@ -74,7 +74,7 @@ func newFeatureTask(options Options, load loadConfig) *cobra.Command {
 	logs.AddCommand(newFeatureLogs(options, load))
 	executions.AddCommand(executionList, logs)
 	listCommand := list.build(options, load)
-	setOptionHelp(listCommand, "category", "特征任务类型", featureTaskTypes.allFilters().labeledInputs())
+	setOptionHelp(listCommand, "category", "特征任务类型", featureTaskTypes.allFilters().labeledInputs()...)
 	group.AddCommand(listCommand, detail, executions)
 	return group
 }

@@ -1,8 +1,8 @@
 
- Usage: ml algorithm clone [OPTIONS] SOURCE_ID
-
  按指定名称和版本克隆算法仓（默认需确认，非交互请加 --yes）。仅 wiserec 管理台
  可用。
+
+ Usage: ml algorithm clone [OPTIONS] SOURCE_ID
 
 ╭─ Arguments ──────────────────────────────────────────────────────────────────╮
 │ *    source_id      TEXT  源算法仓 ID [required]                             │

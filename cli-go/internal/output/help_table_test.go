@@ -19,6 +19,9 @@ func TestHelpPanelsAndRequiredMarker(t *testing.T) {
 			strings.Contains(text, "╭─ Commands ") {
 			t.Fatalf("unexpected %d-column help:\n%s", width, text)
 		}
+		if strings.Index(text, "使用样例") > strings.Index(text, "Usage: ") {
+			t.Fatalf("expected intro before Usage in %d-column help:\n%s", width, text)
+		}
 		lines := strings.Split(strings.TrimSuffix(text, "\n\n"), "\n")
 		for _, line := range lines {
 			isPanel := strings.HasPrefix(line, "╭") || strings.HasPrefix(line, "│") || strings.HasPrefix(line, "╰")

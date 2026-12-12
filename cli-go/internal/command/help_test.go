@@ -103,6 +103,12 @@ func TestRegisteredCommandHelp(t *testing.T) {
 				if !hasHelpDescription(row.Description) {
 					t.Errorf("flag --%s has empty help description", flag.Name)
 				}
+				if flag.Name == "output" {
+					joined := strings.Join(row.Description, "\n")
+					if !strings.HasPrefix(joined, "结果输出格式\n可选值：") || !strings.Contains(joined, "[default: ") || strings.Contains(joined, "output_format") {
+						t.Errorf("inconsistent --output help description: %q", joined)
+					}
+				}
 			})
 			for _, arg := range helpArguments(helpPath(cmd), liveHelpPage(cmd, len(helpChildren(cmd)) > 0).Arguments) {
 				if !hasHelpDescription(arg.Description) {
@@ -259,12 +265,25 @@ func TestExactNameLookupHelp(t *testing.T) {
 				}
 				if !strings.Contains(line, tc.subject+"名称（默认模糊匹配，加 --exact 精确查询）") ||
 					i+1 >= len(options) || !strings.HasPrefix(options[i+1], "--exact ") ||
-					!strings.Contains(options[i+1], "按完整"+tc.subject+"名称精确查询，须与 --name 一起使用（名称不能包含英文逗号）") {
+					!strings.Contains(options[i+1], "按完整"+tc.subject+"名称精确查询，须与 --name 一起使用") {
 					t.Fatalf("expected adjacent name and exact options with accurate descriptions:\n%s", help)
 				}
 				return
 			}
 			t.Fatalf("missing --name option:\n%s", help)
 		})
+	}
+}
+
+func TestFormatEnumValues(t *testing.T) {
+	if got, want := formatEnumValues("可选值", []string{"table 表格", "json JSON"}), "可选值：table（表格）、json（JSON）"; got != want {
+		t.Fatalf("inline 2 values: got %q, want %q", got, want)
+	}
+	if got, want := formatEnumValues("可选值", []string{"java", "python", "mix"}), "可选值：java、python、mix"; got != want {
+		t.Fatalf("inline 3 bare values: got %q, want %q", got, want)
+	}
+	wantList := "可选值：\n- a：甲\n- b：乙\n- c：丙\n- d：丁"
+	if got := formatEnumValues("可选值", []string{"a 甲", "b 乙", "c 丙", "d 丁"}); got != wantList {
+		t.Fatalf("multiline 4 values: got %q, want %q", got, wantList)
 	}
 }
