@@ -60,7 +60,7 @@
     <CustomAction Id="InstallShortcuts" BinaryRef="InstallerHelper" Return="ignore"
                   ExeCommand="install-shortcuts &quot;[UILevel]&quot;" />
     <CustomAction Id="RemoveSkills" BinaryRef="InstallerHelper" Return="ignore" ExeCommand="remove-skills" />
-    <CustomAction Id="RemoveShortcuts" BinaryRef="InstallerHelper" Return="ignore" ExeCommand="remove-shortcuts" />
+    <CustomAction Id="RemoveAgentShortcuts" BinaryRef="InstallerHelper" Return="ignore" ExeCommand="remove-shortcuts" />
     <InstallExecuteSequence>
       <Custom Action="CheckForExistingMl" Before="ProcessComponents" Condition="NOT Installed" />
       <!-- Roll back the user PATH edit before MSI reverses its own PATH registration. -->
@@ -74,7 +74,7 @@
               Condition="NOT (REMOVE ~= &quot;ALL&quot;) AND (NOT Installed OR REINSTALL)" />
       <Custom Action="RemoveSkills" After="InstallShortcuts"
               Condition="REMOVE ~= &quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
-      <Custom Action="RemoveShortcuts" After="RemoveSkills"
+      <Custom Action="RemoveAgentShortcuts" After="RemoveSkills"
               Condition="REMOVE ~= &quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
     </InstallExecuteSequence>
 
