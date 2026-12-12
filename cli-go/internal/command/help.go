@@ -288,10 +288,10 @@ func appendEnumHelp(description, header string, values []string) string {
 	if description == "" {
 		return enumText
 	}
-	if strings.HasSuffix(description, "。") || strings.HasSuffix(description, "：") || strings.HasSuffix(description, "\n") {
+	if strings.HasSuffix(description, "，") || strings.HasSuffix(description, "。") || strings.HasSuffix(description, "：") || strings.HasSuffix(description, "\n") {
 		return description + enumText
 	}
-	return description + "。" + enumText
+	return description + "，" + enumText
 }
 
 func setOptionHelp(cmd *cobra.Command, name, description string, values ...string) {
@@ -364,8 +364,8 @@ func liveHelpOption(flag *pflag.Flag) output.HelpRow {
 		description = desc
 	}
 	if hint := flagGroupHint(flag, description); hint != "" {
-		if head, tail, ok := strings.Cut(description, "。可选值："); ok {
-			description = head + hint + "。可选值：" + tail
+		if head, tail, ok := strings.Cut(description, "，可选值："); ok {
+			description = head + hint + "，可选值：" + tail
 		} else if first, rest, hasRest := strings.Cut(description, "\n"); hasRest {
 			description = first + hint + "\n" + rest
 		} else {

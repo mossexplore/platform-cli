@@ -109,7 +109,7 @@ func TestRegisteredCommandHelp(t *testing.T) {
 				}
 				if flag.Name == "output" {
 					joined := strings.Join(row.Description, "\n")
-					if !strings.HasPrefix(joined, "结果输出格式。可选值：") || !strings.Contains(joined, "[default: ") || strings.Contains(joined, "output_format") {
+					if !strings.HasPrefix(joined, "结果输出格式，可选值：") || !strings.Contains(joined, "[default: ") || strings.Contains(joined, "output_format") {
 						t.Errorf("inconsistent --output help description: %q", joined)
 					}
 				}
