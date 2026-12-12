@@ -1,4 +1,4 @@
-context	shared	--json
+context	shared	--output -o
 login	shared	--show-secrets
 logout	shared	--all --forget-browser
 tree	shared	--all

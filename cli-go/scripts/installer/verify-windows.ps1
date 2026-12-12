@@ -1,4 +1,4 @@
-# Run only in a disposable Windows account. The workflow builds the input packages.
+﻿# Run only in a disposable Windows account. The workflow builds the input packages.
 param(
     [Parameter(Mandatory = $true)][string] $Packages,
     [Parameter(Mandatory = $true)][string] $ReplacementPackages,
@@ -205,7 +205,7 @@ function Assert-Installed($Payload) {
             if ((Get-FileHash -LiteralPath $path).Hash -ne $item.Value) { throw "Incorrect agent file: $path" }
         }
     }
-    $context = & ml context --json | ConvertFrom-Json
+    $context = & ml context -o json | ConvertFrom-Json
     if ($LASTEXITCODE -ne 0 -or $context.'配置路径' -ne $goConfig) { throw 'Incorrect Go configuration path' }
 }
 
@@ -425,7 +425,7 @@ try {
     if (Test-Path (Join-Path $openCode 'commands/ml-lab.md')) { throw 'Legacy shortcut remains' }
 
     Set-Content -LiteralPath $goConfig -Value '{"current":"test","profiles":[],"access_control":{"enable":false}}'
-    $portableContext = & (Join-Path $portable 'ml.exe') context --json | ConvertFrom-Json
+    $portableContext = & (Join-Path $portable 'ml.exe') context -o json | ConvertFrom-Json
     if ($LASTEXITCODE -ne 0 -or $portableContext.'当前环境' -ne 'test' -or $portableContext.'平台地址') {
         throw 'Portable exe did not load the selected embedded environment'
     }

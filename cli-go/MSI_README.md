@@ -97,7 +97,7 @@ ml train list
 | `ml login` / `logout` | 打开 Edge 浏览器登录平台 / 清除本地认证信息 | `ml login`、`ml logout` |
 | `ml auth` | 查看认证有效期与保活状态；管理终端及 Harness 自动保活 | `ml auth status`、`ml auth ping start\|stop\|status` |
 | `ml business` | 查看、切换、刷新当前环境的部门/租户/团队业务上下文 | `ml business list`、`ml business use [TENANT_ID]`、`ml business show`、`ml business refresh` |
-| `ml context` / `user` / `access` / `tree` | 查看生效配置与会话模式、用户信息、在线授权状态与命令树 | `ml context --json`、`ml user info`、`ml access status`、`ml tree --all` |
+| `ml context` / `user` / `access` / `tree` | 查看生效配置与会话模式、用户信息、在线授权状态与命令树 | `ml context -o json`、`ml user info`、`ml access status`、`ml tree --all` |
 
 ### 2. 训练任务与日志管理（`ml train`）
 

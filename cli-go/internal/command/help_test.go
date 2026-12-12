@@ -65,6 +65,10 @@ func TestRegisteredCommandHelp(t *testing.T) {
 				}
 			}
 
+			wantAgent := "输出适合 Agent 的紧凑 JSON"
+			if cmd.Flags().Lookup("output") != nil {
+				wantAgent = "输出适合 Agent 的紧凑 JSON（与 -o 互斥）"
+			}
 			var helpLine, agentLine bool
 			for _, line := range strings.Split(help, "\n") {
 				fields := strings.Fields(line)
@@ -75,7 +79,7 @@ func TestRegisteredCommandHelp(t *testing.T) {
 					helpLine = fields[2] == "-h" && strings.Contains(line, helpDescription)
 				}
 				if fields[1] == "--agent" {
-					agentLine = strings.Contains(line, "输出适合 Agent 的紧凑 JSON（与 -o、--json 互斥）")
+					agentLine = strings.Contains(line, wantAgent) && !strings.Contains(line, "--json")
 				}
 			}
 			if !helpLine {

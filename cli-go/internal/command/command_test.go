@@ -33,10 +33,16 @@ func TestVersionDoesNotReadState(t *testing.T) {
 func TestContextAndTree(t *testing.T) {
 	paths := localstate.Paths{Dir: t.TempDir()}
 	paths = fixtureConfig(t, paths.Dir, "https://preview.example.test/path?private=value#secret", "https://permissions.example.test", true, "mlops", "")
-	code, out, stderr := run(t, paths, "context", "--json")
+	code, out, stderr := run(t, paths, "context", "-o", "json")
 	if code != 0 || stderr != "" || !strings.Contains(out, "当前环境") ||
 		strings.Contains(out, "preview.example.test") || strings.Contains(out, "平台地址") {
 		t.Fatalf("context: %d %s %s", code, out, stderr)
+	}
+	if badCode, _, badStderr := run(t, paths, "context", "--json"); badCode != 2 || !strings.Contains(badStderr, "unknown flag") {
+		t.Fatalf("expected --json to be rejected on context: %d %s", badCode, badStderr)
+	}
+	if badCode, _, badStderr := run(t, paths, "context", "-o", "yaml"); badCode != 2 || !strings.Contains(badStderr, "table 或 json") {
+		t.Fatalf("expected invalid output to be rejected on context: %d %s", badCode, badStderr)
 	}
 	code, out, stderr = run(t, paths, "context")
 	if code != 0 || stderr != "" || !strings.Contains(out, "┃ 字段") ||

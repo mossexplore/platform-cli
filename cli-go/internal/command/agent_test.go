@@ -35,13 +35,13 @@ func TestAgentSelection(t *testing.T) {
 	paths := kbPaths(t)
 	t.Setenv("ML_AGENT", "1")
 	compactResult(t, paths, "context")
-	for _, args := range [][]string{{"context", "--json"}, {"--agent=false", "context", "--json"}} {
+	for _, args := range [][]string{{"context", "-o", "json"}, {"--agent=false", "context", "--output", "json"}} {
 		code, out, _ := run(t, paths, args...)
 		if code != 0 || !strings.Contains(out, "\n  ") {
 			t.Fatal(args, code, out)
 		}
 	}
-	for _, args := range [][]string{{"--agent", "context", "--json"}, {"dataset", "list", "-o", "table", "--agent"}, {"--agent", "kb", "file", "list", "--output", "json"}} {
+	for _, args := range [][]string{{"--agent", "context", "-o", "json"}, {"dataset", "list", "-o", "table", "--agent"}, {"--agent", "kb", "file", "list", "--output", "json"}} {
 		var out, stderr bytes.Buffer
 		code := Run(context.Background(), Options{Args: args, Stdout: &out, Stderr: &stderr, Version: "test", Paths: func() (localstate.Paths, error) { t.Fatal("conflict read state"); return paths, nil }, KBSettings: paths.KBSettings})
 		if code != 2 || out.Len() != 0 || !strings.Contains(stderr.String(), "不能与") {
@@ -75,7 +75,7 @@ func TestAgentSelection(t *testing.T) {
 		}
 	}
 	for _, args := range [][]string{
-		{"context", "--json"}, {"auth", "ping", "tick", "--capabilities"}, {"auth", "ping", "tick", "--json"},
+		{"context", "-o", "json"}, {"auth", "ping", "tick", "--capabilities"}, {"auth", "ping", "tick", "--json"},
 		{"--version"}, {"--help"}, {"__complete", "train", ""},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {

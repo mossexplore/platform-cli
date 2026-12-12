@@ -97,7 +97,7 @@ func newRoot(options Options) *cobra.Command {
 		Version: options.Version, SilenceErrors: true, SilenceUsage: true,
 		DisableSuggestions: true,
 	}
-	root.PersistentFlags().Bool("agent", false, "输出适合 Agent 的紧凑 JSON（与 -o、--json 互斥）")
+	root.PersistentFlags().Bool("agent", false, "输出适合 Agent 的紧凑 JSON")
 	root.CompletionOptions.DisableDefaultCmd = true
 	root.SetHelpFunc(showHelp)
 	root.SetHelpCommand(&cobra.Command{
@@ -132,9 +132,14 @@ func newRoot(options Options) *cobra.Command {
 		return paths, value, err
 	}
 
+	var contextOutput string
 	contextCommand := &cobra.Command{
 		Use: "context", Short: "查看当前运行模式及生效配置路径", Args: maximumArgs(0),
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			selected := strings.ToLower(contextOutput)
+			if selected != "table" && selected != "json" {
+				return usageError{errors.New("output 仅支持 table 或 json")}
+			}
 			paths, cfg, err := config()
 			if err != nil {
 				return err
@@ -184,14 +189,13 @@ func newRoot(options Options) *cobra.Command {
 				{Key: "会话文件", Value: sessionFile},
 				{Key: "状态目录", Value: paths.Dir},
 			}
-			asJSON, _ := cmd.Flags().GetBool("json")
-			if asJSON {
+			if selected == "json" {
 				return output.JSON(cmd.OutOrStdout(), result)
 			}
 			return result.Table(cmd.OutOrStdout())
 		},
 	}
-	contextCommand.Flags().Bool("json", false, "以格式化 JSON 输出结果（与 --agent 互斥）")
+	contextCommand.Flags().StringVarP(&contextOutput, "output", "o", "table", "结果输出格式")
 
 	tree := &cobra.Command{
 		Use: "tree", Short: "显示当前环境下可用的命令树", Args: maximumArgs(0),

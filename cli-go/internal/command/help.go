@@ -146,6 +146,7 @@ func helpOptions(cmd *cobra.Command) []output.HelpRow {
 
 	var requiredBiz, optionalBiz, paged, outputRows, allBiz, globalRows []output.HelpRow
 	hideAgent := ignoresAgentHelp(cmd)
+	hasOutput := flags.Lookup("output") != nil
 
 	flags.VisitAll(func(flag *pflag.Flag) {
 		if flag.Hidden || flag.Name == "help" {
@@ -163,6 +164,11 @@ func helpOptions(cmd *cobra.Command) []output.HelpRow {
 		case allBusinessFlag:
 			allBiz = append(allBiz, row)
 		case "agent":
+			if hasOutput {
+				row.Description = []string{"输出适合 Agent 的紧凑 JSON（与 -o 互斥）"}
+			} else {
+				row.Description = []string{"输出适合 Agent 的紧凑 JSON"}
+			}
 			globalRows = append(globalRows, row)
 		default:
 			if row.Required {

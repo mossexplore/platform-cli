@@ -123,7 +123,7 @@ func TestContextReportsTenantNameForTeamWithoutInheritingAnotherSession(t *testi
 	}
 	assertContext := func(paths localstate.Paths, login, tenant, business string) {
 		t.Helper()
-		code, out, stderr := run(t, paths, "context", "--json")
+		code, out, stderr := run(t, paths, "context", "-o", "json")
 		var fields map[string]string
 		if code != 0 || stderr != "" || json.Unmarshal([]byte(out), &fields) != nil {
 			t.Fatalf("context command failed: code=%d out=%s stderr=%s", code, out, stderr)
@@ -167,7 +167,7 @@ func TestDSHSessionCommandMatrixAndFailClosed(t *testing.T) {
 		}
 		return "", false
 	}))
-	for _, args := range [][]string{{"context", "--json"}, {"env", "use", "dev"}, {"user", "info"}} {
+	for _, args := range [][]string{{"context", "-o", "json"}, {"env", "use", "dev"}, {"user", "info"}} {
 		code, _, stderr := run(t, broken, args...)
 		if code == 0 || !strings.Contains(stderr, "DSH_SESSION_ID") {
 			t.Fatalf("expected fail-closed on %v: code=%d stderr=%s", args, code, stderr)
@@ -176,7 +176,7 @@ func TestDSHSessionCommandMatrixAndFailClosed(t *testing.T) {
 
 	// 2. Fresh DSH session (unbound env): allow bootstrap commands, reject env-dependent commands.
 	sess := base.WithSession(localstate.SessionScope{Mode: localstate.SessionModeDSH, ID: "dsh-sess-1"})
-	code, out, stderr := run(t, sess, "context", "--json")
+	code, out, stderr := run(t, sess, "context", "-o", "json")
 	if code != 0 || stderr != "" || !strings.Contains(out, "会话隔离 (dsh)") ||
 		!strings.Contains(out, "dsh-sess-1") || !strings.Contains(out, "未绑定") {
 		t.Fatalf("unbound context: code=%d out=%s stderr=%s", code, out, stderr)
@@ -234,7 +234,7 @@ func TestDSHSessionCommandMatrixAndFailClosed(t *testing.T) {
 	if code != 0 || stderr != "" || !strings.Contains(out, "[tenant-a] *当前") || strings.Contains(out, "[tenant-global] *当前") {
 		t.Fatalf("business list bound: code=%d out=%s stderr=%s", code, out, stderr)
 	}
-	code, out, stderr = run(t, base, "context", "--json")
+	code, out, stderr = run(t, base, "context", "-o", "json")
 	if code != 0 || stderr != "" || !strings.Contains(out, "全局默认") || !strings.Contains(out, "tenant-global") {
 		t.Fatalf("global context altered: code=%d out=%s stderr=%s", code, out, stderr)
 	}

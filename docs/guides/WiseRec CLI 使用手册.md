@@ -304,7 +304,7 @@ ml COMMAND [ARGS] --agent
 | `--page`、`--page-size` | 分页列表的查询页码和每页条数。页码从 1 开始，默认 1。每页条数的范围和默认值见各命令的 `--help` |
 | `--name`、`--exact` | 支持这两个选项的列表默认按名称模糊匹配。按完整名称精确查询时，将 `--exact` 与 `--name` 或该命令的名称别名一起使用 |
 
-`--agent` 启用精简输出，也可由宿主设置 `ML_AGENT=1`。显式传入 `-o`、`--output` 或 `--json` 时，使用该命令指定的格式。显式启用 `--agent` 与这些格式选项同传会以退出码 2 报错。`--agent=false` 可覆盖环境变量。向 `jupyter exec` 传程序参数时，把 CLI 选项放在 `--` 之前。
+`--agent` 启用精简输出，也可由宿主设置 `ML_AGENT=1`。显式传入 `-o` 或 `--output` 时，使用该命令指定的格式。显式启用 `--agent` 与 `-o`/`--output` 同传会以退出码 2 报错。`--agent=false` 可覆盖环境变量。向 `jupyter exec` 传程序参数时，把 CLI 选项放在 `--` 之前。
 
 ### 3.3 说明
 
@@ -328,7 +328,7 @@ Agent 列表在顶层提供一次 `fields` 字典，说明 `items` 的字段含�
 
 提示未登录时执行 `ml login`。未选择业务时，用 `ml business TENANT_ID` 直接切换，或用 `ml business use` 交互选择。查询不到目标时核对环境、业务和页码；操作超时后先查询远程状态，再决定是否重试。
 
-在支持多会话隔离的运行环境中（如 DeepSeek Harness 自动注入 `DSH_SHELL=1` 与 `DSH_SESSION_ID`，或显式设置环境变量 `ML_SESSION_ID`），每个会话独立保存环境与业务选择，不改写全局默认状态，也互不覆盖其他会话；新会话默认未绑定环境与业务，须先运行 `ml env use` 和 `ml business use` 后再执行业务命令。同一环境的登录凭据与业务目录在多会话间共享。可用 `ml context` 或 `ml context --json` 核对当前上下文模式、会话 ID、环境及业务。
+在支持多会话隔离的运行环境中（如 DeepSeek Harness 自动注入 `DSH_SHELL=1` 与 `DSH_SESSION_ID`，或显式设置环境变量 `ML_SESSION_ID`），每个会话独立保存环境与业务选择，不改写全局默认状态，也互不覆盖其他会话；新会话默认未绑定环境与业务，须先运行 `ml env use` 和 `ml business use` 后再执行业务命令。同一环境的登录凭据与业务目录在多会话间共享。可用 `ml context` 或 `ml context -o json` 核对当前上下文模式、会话 ID、环境及业务。
 
 ### 3.4 示例
 
@@ -455,7 +455,7 @@ JSON 输出为环境数组，字段与表格列一致。无可展示环境时，
 
 切换命令使用切换后环境的账号检查有效授权，切换后请核对账号和业务选择。启用自动保活时，若目标环境未登录或本地登录已过期，会提示“当前环境未登录，请执行ml login登录该环境”。在多会话隔离模式下，`ml env use` 仅更新当前会话的环境选择，不影响全局默认环境与其他并行会话。
 
-在 DeepSeek Harness 中切换环境后，插件在下一次调度读取当前会话的新环境。核对环境、登录和业务选择后，可用 `ml auth ping status` 查看插件状态。若切换因“本地状态正在使用”失败，用 `ml context --json` 核对当前环境后再试。
+在 DeepSeek Harness 中切换环境后，插件在下一次调度读取当前会话的新环境。核对环境、登录和业务选择后，可用 `ml auth ping status` 查看插件状态。若切换因“本地状态正在使用”失败，用 `ml context -o json` 核对当前环境后再试。
 
 ### 5.4 示例
 
@@ -463,7 +463,7 @@ JSON 输出为环境数组，字段与表格列一致。无可展示环境时，
 ml env list
 ml env list -o json
 ml env use dev
-ml context --json
+ml context -o json
 ml env show
 ml auth status
 ```
@@ -1568,14 +1568,14 @@ ml model deploy MODEL_ID --template DEPLOY_TEMPLATE_ID --yes -o json
 ### 命令格式
 
 ```text
-ml context [--json]
+ml context [-o table|json]
 ```
 
 ### 参数与选项
 
 | 参数 | 说明 |
 | --- | --- |
-| `--json` | 输出结构化 JSON；默认输出表格 |
+| `--output` / `-o` | 结果输出格式，可选 `table`（表格）或 `json`（JSON），默认 `table` |
 
 ### 说明
 
@@ -1585,7 +1585,7 @@ ml context [--json]
 
 ```bash
 ml context
-ml context --json
+ml context -o json
 ```
 
 

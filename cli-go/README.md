@@ -108,7 +108,7 @@ go mod verify
 1. 双击 MSI，或通过 `msiexec` 安装。阅读「WiseRec CLI 与 Skill 使用规范」并勾选同意后才可继续。选择「不同意并退出」会取消本次安装。控制面板和 Windows“已安装的应用”中的名称为 **WiseRec CLI**。安装范围为当前用户，程序位于 `%LOCALAPPDATA%\Programs\WiseRecCLIGo\ml.exe`。
 2. 如果用户 PATH 中已有旧版 WiseRec Python 安装器注册的入口，MSI 会自动移除该条目并继续安装。旧版程序、配置和登录数据会保留。安装失败回滚时会恢复移除的旧入口。
 3. 检测到同版本时，安装器会在确认使用规范后询问是否覆盖。打开重新打包的 MSI 时，选择「卸载并安装」，Windows Installer 会自动移除旧包并安装新包。再次打开已安装的同一份 MSI 时，选择「重新安装」会覆盖重装程序和 Skill。两种操作均保留环境配置和登录数据，点击「取消」会保留现有安装。
-4. 安装进度条会显示检查环境、安装 CLI、配置命令和安装 Skill 等阶段。完成窗口会显示安装的 CLI 版本。点击「确定」后，重新打开终端与 Agent，再运行 `where.exe ml`、`ml --version` 和 `ml context --json` 核对入口、版本和配置路径。
+4. 安装进度条会显示检查环境、安装 CLI、配置命令和安装 Skill 等阶段。完成窗口会显示安装的 CLI 版本。点击「确定」后，重新打开终端与 Agent，再运行 `where.exe ml`、`ml --version` 和 `ml context -o json` 核对入口、版本和配置路径。
 
 系统 PATH 中的冲突由管理员调整。其他工具目录中的 `ml` 需要手动核对，以免删除它们共享的 PATH 条目。PowerShell 别名或函数可用 `Get-Command ml -All` 检查。
 
@@ -116,7 +116,7 @@ go mod verify
 msiexec /i "PATH_TO_MSI"
 where.exe ml
 ml --version
-ml context --json
+ml context -o json
 ml tree --all
 ```
 
@@ -136,7 +136,7 @@ MSI 将 Skill 写入 `~/.agents/skills/wiserec-platform` 和 `~/.cac/skills/wise
 
 ```powershell
 .\ml.exe --version
-.\ml.exe context --json
+.\ml.exe context -o json
 $env:Path = "$(Get-Location);$env:Path"
 ml --version
 ```

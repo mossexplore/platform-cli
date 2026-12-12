@@ -29,8 +29,8 @@ func setupAgent(cmd *cobra.Command, args []string) error {
 	if !agentRequested(cmd) {
 		return nil
 	}
-	if flags.Changed("output") || flags.Changed("json") {
-		return usageError{errors.New("--agent 不能与 --output / --json 同时使用")}
+	if flags.Changed("output") {
+		return usageError{errors.New("--agent 不能与 -o / --output 同时使用")}
 	}
 	switch cmd.CommandPath() {
 	case "ml":

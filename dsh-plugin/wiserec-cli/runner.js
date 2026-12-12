@@ -86,7 +86,7 @@ function parseResponse(stdout) {
 
 export async function readCLIContext(sessionID, mlPath, signal) {
   const binary = await findCLI(mlPath)
-  const stdout = await execute(binary, ['context', '--json'], { timeout: 2000, signal, sessionID })
+  const stdout = await execute(binary, ['context', '-o', 'json'], { timeout: 2000, signal, sessionID })
   return parseResponse(stdout)
 }
 
