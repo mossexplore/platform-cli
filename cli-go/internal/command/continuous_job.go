@@ -70,7 +70,9 @@ func newContinuousJob(options Options, load loadConfig) *cobra.Command {
 	group := &cobra.Command{Use: "job", Short: "查询持续训练执行记录"}
 	latest := &cobra.Command{Use: "latest [EXPERIMENT_ID]", Short: "查询持续训练最近一次执行及模型输出",
 		Long:        "查询指定持续训练最近一次执行的节点链路与模型输出，默认生成 HTML 报告。\n\n可通过持续训练 ID 或 --name（当前租户完整名称）指定目标，重名时列出候选项；支持 --mermaid 输出流程图或 --agent 输出结构化数据。\n\n仅 wiserec 管理台可用。",
-		Example:     "  ml model-build continuous job latest EXPERIMENT_ID\n  ml model-build continuous job latest EXPERIMENT_ID --output-dir \"./执行报告\"\n  ml model-build continuous job latest --name \"持续训练名称\" --mermaid\n  ml model-build continuous job latest --name \"持续训练名称\" --agent",
+		Example: "# 按持续训练 ID 查询最近一次执行并生成 HTML 报告\nml model-build continuous job latest EXPERIMENT_ID\n\n" +
+			"# 保存 HTML 报告到指定目录\nml model-build continuous job latest EXPERIMENT_ID --output-dir ./reports\n\n" +
+			"# 按完整名称查询并输出 Markdown Mermaid 流程图\nml model-build continuous job latest --name EXPERIMENT_NAME --mermaid",
 		Annotations: map[string]string{"platform": "wiserec"}}
 	name := latest.Flags().String("name", "", "持续训练完整名称（当前租户内），与位置参数 EXPERIMENT_ID 二选一")
 	outputDir := latest.Flags().String("output-dir", "", "HTML 报告保存目录（不存在时自动创建），默认 "+continuousJobReportDirectory+"，不可用时回退至当前目录（与 --mermaid、--agent 互斥）")

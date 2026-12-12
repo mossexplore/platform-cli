@@ -61,7 +61,8 @@ func newCloudEyePackageList(options Options, load loadConfig) *cobra.Command {
 	page, size := pagination(cmd, 10, maxPageSize)
 	noInput := cmd.Flags().Bool("no-input", false, "禁止交互选择，缺少必要筛选条件时直接返回候选项")
 	cmd.Long = "查询云眼软件包列表。在交互终端中无参数运行可按序号选择服务、模块、领域和来源；非交互或使用 --agent / --no-input 时，缺少必填条件将返回候选项。"
-	cmd.Example = "ml component-pkg clodeye-pkg list\nml component-pkg clodeye-pkg list --wise-eye-service-id SERVICE_ID --module-name MODULE_NAME --domain DOMAIN --source aiexplore --agent"
+	cmd.Example = "# 在交互终端中逐步选择服务、模块、领域与来源\nml component-pkg clodeye-pkg list\n\n" +
+		"# 非交互指定完整筛选条件查询\nml component-pkg clodeye-pkg list --wise-eye-service-id SERVICE_ID --module-name MODULE_NAME --domain DOMAIN --source aiexplore --no-input"
 	outputFlag(cmd)
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, _ []string, api *platform.API, format string) error {
 		if *page < 1 || *size < 1 || *size > maxPageSize {

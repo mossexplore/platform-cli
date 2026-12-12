@@ -24,34 +24,36 @@ const (
 	helpDescription             = "显示当前命令的帮助信息"
 )
 
-var rootCommandOrder = map[string]int{
-	"kb": -1, "context": 0, "login": 1, "logout": 2, "tree": 3, "history": 4,
-	"auth": 5, "access": 6, "business": 7, "env": 8, "user": 9, "component-pkg": 10,
-	"mtp": 11, "model-build": 12, "train": 13, "sample-task": 14, "data-task": 15,
-	"model": 16, "resource": 17, "deployment": 18, "algorithm": 19, "dataset": 20,
-	"service": 21, "featureset": 22, "feature-task": 23, "quality": 24, "jupyter": 25,
-	"webstudio": 26,
+var rootCommandGroups = []struct {
+	title    string
+	commands []string
+}{
+	{title: "会话与环境", commands: []string{"login", "logout", "env", "business", "auth", "user", "context", "access", "history", "tree"}},
+	{title: "训练与实验", commands: []string{"train", "model-build", "algorithm", "sample-task", "data-task", "mtp"}},
+	{title: "数据与特征", commands: []string{"dataset", "featureset", "feature-task", "quality"}},
+	{title: "模型与服务", commands: []string{"model", "service", "deployment", "resource", "component-pkg"}},
+	{title: "开发环境与工具", commands: []string{"webstudio", "jupyter", "kb"}},
 }
 
 func showHelp(cmd *cobra.Command, _ []string) {
 	path := helpPath(cmd)
-	children := helpChildren(cmd)
-	page := liveHelpPage(cmd, len(children) > 0)
-	if err := output.WriteHelp(cmd.OutOrStdout(), cmd.CommandPath(), page.Usage, page.Intro,
-		helpArguments(path, page.Arguments), helpOptions(cmd), children); err != nil {
-		cmd.PrintErrln(err)
-		return
+	commandGroups := helpCommandGroups(cmd)
+	page := liveHelpPage(cmd, len(commandGroups) > 0)
+	footer := ""
+	if len(commandGroups) > 0 {
+		footer = fmt.Sprintf(`运行 "%s <command> --help" 查看子命令的详细用法`, cmd.CommandPath())
 	}
-	if cmd.Example != "" {
-		fmt.Fprintln(cmd.OutOrStdout(), "\n示例")
-		for _, line := range strings.Split(strings.TrimSpace(cmd.Example), "\n") {
-			trimmed := strings.TrimSpace(line)
-			if trimmed == "" {
-				fmt.Fprintln(cmd.OutOrStdout())
-				continue
-			}
-			fmt.Fprintln(cmd.OutOrStdout(), "  "+trimmed)
-		}
+	if err := output.WriteHelpDoc(cmd.OutOrStdout(), output.HelpDoc{
+		Path:      cmd.CommandPath(),
+		Syntax:    page.Usage,
+		Intro:     page.Intro,
+		Arguments: helpArguments(path, page.Arguments),
+		Options:   helpOptions(cmd),
+		Commands:  commandGroups,
+		Examples:  cmd.Example,
+		Footer:    footer,
+	}); err != nil {
+		cmd.PrintErrln(err)
 	}
 }
 
@@ -100,33 +102,52 @@ func liveHelpPage(cmd *cobra.Command, group bool) helpPage {
 	return page
 }
 
-func helpChildren(cmd *cobra.Command) []output.HelpRow {
+func helpCommandGroups(cmd *cobra.Command) []output.HelpGroup {
 	children := cmd.Commands()
-	if helpPath(cmd) == "" {
-		children = slices.Clone(children)
-		slices.SortStableFunc(children, func(left, right *cobra.Command) int {
-			lo, lok := rootCommandOrder[left.Name()]
-			ro, rok := rootCommandOrder[right.Name()]
-			if !lok {
-				lo = 100
+	if helpPath(cmd) != "" {
+		var rows []output.HelpRow
+		for _, child := range children {
+			if !child.IsAvailableCommand() {
+				continue
 			}
-			if !rok {
-				ro = 100
-			}
-			if lo != ro {
-				return lo - ro
-			}
-			return strings.Compare(left.Name(), right.Name())
-		})
-	}
-	var rows []output.HelpRow
-	for _, child := range children {
-		if !child.IsAvailableCommand() {
-			continue
+			rows = append(rows, output.HelpRow{Label: child.Name(), Description: []string{child.Short}})
 		}
-		rows = append(rows, output.HelpRow{Label: child.Name(), Description: []string{child.Short}})
+		if len(rows) == 0 {
+			return nil
+		}
+		return []output.HelpGroup{{Title: "Commands", Rows: rows}}
 	}
-	return rows
+
+	available := map[string]*cobra.Command{}
+	for _, child := range children {
+		if child.IsAvailableCommand() {
+			available[child.Name()] = child
+		}
+	}
+	used := map[string]bool{}
+	var groups []output.HelpGroup
+	for _, spec := range rootCommandGroups {
+		var rows []output.HelpRow
+		for _, name := range spec.commands {
+			if child, ok := available[name]; ok {
+				rows = append(rows, output.HelpRow{Label: child.Name(), Description: []string{child.Short}})
+				used[name] = true
+			}
+		}
+		if len(rows) > 0 {
+			groups = append(groups, output.HelpGroup{Title: spec.title, Rows: rows})
+		}
+	}
+	var fallback []output.HelpRow
+	for _, child := range children {
+		if child.IsAvailableCommand() && !used[child.Name()] {
+			fallback = append(fallback, output.HelpRow{Label: child.Name(), Description: []string{child.Short}})
+		}
+	}
+	if len(fallback) > 0 {
+		groups = append(groups, output.HelpGroup{Title: "Commands", Rows: fallback})
+	}
+	return groups
 }
 
 func ignoresAgentHelp(cmd *cobra.Command) bool {

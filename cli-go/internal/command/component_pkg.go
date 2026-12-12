@@ -69,7 +69,8 @@ func newComponentPackage(options Options, load loadConfig) *cobra.Command {
 		},
 	}.build(options, load)
 	list.Long = "分页查询当前租户的组件包（默认类型为 java）。"
-	list.Example = "ml component-pkg list\nml component-pkg list -A --type mix --page-size 50 --agent"
+	list.Example = "# 查询当前业务下的组件包列表\nml component-pkg list\n\n" +
+		"# 跨租户查询 mix 类型组件包\nml component-pkg list -A --type mix --page-size 50"
 	setOptionHelp(list, "version", "组件包版本")
 	setOptionHelp(list, "type", "组件包类型", types.inputs()...)
 	group.AddCommand(cloud, list, newComponentPackageImport(options, load))

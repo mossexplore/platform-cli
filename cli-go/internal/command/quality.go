@@ -74,6 +74,7 @@ func newQuality(options Options, load loadConfig) *cobra.Command {
 	for _, flag := range []string{"feature-value-type", "indicator-type"} {
 		setOptionHelp(featureList, flag, catalogFilterHelp[flag], qualityFilters.labeledInputs()...)
 	}
+	featureList.Example = "# 按特征表名与特征值类型查询特征质量\nml quality feature list --table-name TABLE_NAME --feature-value-type CONTINUOUS"
 	feature.AddCommand(featureList)
 	wide.AddCommand(wideList.build(options, load))
 	wide.AddCommand(newAssembly(options, load, "feature-assemble", "特征装配"), newAssembly(options, load, "label-assemble", "标签装配"))

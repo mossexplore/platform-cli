@@ -39,6 +39,8 @@ func newServiceMetrics(options Options, load loadConfig) *cobra.Command {
 			"注意：默认目录中 HTML 文件达到 10 个时，交互终端会列出全部本工具生成的历史报告并在两次确认后删除；" +
 			"非交互模式直接报错。加 --keep-history 可跳过清理。",
 		Annotations: map[string]string{"html_output": "true"},
+		Example: "# 生成默认版本（1.0.0）最近 24 小时监控 HTML 报告\nml service metrics MODEL_NAME\n\n" +
+			"# 以表格输出指定版本的监控指标\nml service metrics MODEL_NAME MODEL_VERSION -o table",
 		Args: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 || strings.TrimSpace(args[0]) == "" {
 				return usageError{errors.New("模型名称不能为空")}

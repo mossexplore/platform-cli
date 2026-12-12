@@ -24,7 +24,14 @@ func newBusiness(options Options, load loadConfig) *cobra.Command {
 	}
 	list := &cobra.Command{Use: "list", Short: "列出当前环境可见的部门、租户和团队目录", Args: positional(0)}
 	show := &cobra.Command{Use: "show", Short: "查看当前租户或团队上下文", Args: positional(0)}
-	use := &cobra.Command{Use: "use [TENANT_ID]", Short: "交互式或通过 ID 切换租户和团队", Args: optionalPositional(1)}
+	use := &cobra.Command{
+		Use:   "use [TENANT_ID]",
+		Short: "交互式或通过 ID 切换租户和团队",
+		Example: "# 在交互终端中按提示选择租户或团队\nml business use\n\n" +
+			"# 按租户 ID 直接切换业务\nml business use --tenant TENANT_ID\n\n" +
+			"# 切换到指定租户下的团队\nml business use --tenant TENANT_ID --team TEAM_ID",
+		Args: optionalPositional(1),
+	}
 	tenant := use.Flags().String("tenant", "", "目标租户 ID，可从 ml business list 获取（与位置参数 TENANT_ID 互斥）")
 	team := use.Flags().String("team", "", "团队 ID 或团队标识，可从 ml business list 获取（须同时指定租户）")
 	dept := use.Flags().String("department", "", "部门 ID，用于消除重复租户 ID 歧义（须同时指定租户）")

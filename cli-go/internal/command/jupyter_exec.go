@@ -39,6 +39,8 @@ func newJupyterExec(options Options, load loadConfig) *cobra.Command {
 	setOptionRange(cmd, "max-output", "[1<=x<=10485760]")
 	format := cmd.Flags().StringP("output", "o", "text", "输出格式为 text 或 json")
 	cmd.Flags().String("studio-id", "", jupyterStudioIDHelp)
+	cmd.Example = "# 在远端 Jupyter 根目录执行 Python 命令（建议用 -- 分隔程序参数）\nml jupyter exec -- python -V\n\n" +
+		"# 指定远端工作目录与超时时间执行脚本\nml jupyter exec --cwd work/demo --timeout 120 -- python train.py --epochs 5"
 	run := withJupyter(options, load, func(cmd *cobra.Command, args []string, client *jupyter.Client, format string) error {
 		if !validSeconds(*timeout) || !validSeconds(*startup) || *limit < 1 || *limit > 10485760 {
 			return usageError{errors.New("timeout、startup-timeout 或 max-output 超出范围")}
@@ -158,6 +160,8 @@ func newJupyterNotebook(options Options, load loadConfig) *cobra.Command {
 	setOptionRange(run, "startup-timeout", "[x>=0.1]")
 	run.Flags().StringP("output", "o", "text", "输出格式为 text 或 json")
 	run.Flags().String("studio-id", "", jupyterStudioIDHelp)
+	run.Example = "# 上传并执行 Notebook，结果保存到默认 results 目录\nml jupyter notebook run ./experiment.ipynb\n\n" +
+		"# 指定 Kernel 与本地结果保存目录\nml jupyter notebook run ./experiment.ipynb --kernel python3 --download ./outputs"
 	run.RunE = withJupyter(options, load, func(cmd *cobra.Command, args []string, client *jupyter.Client, format string) error {
 		if !strings.EqualFold(filepath.Ext(args[0]), ".ipynb") {
 			return usageError{errors.New("输入必须为 .ipynb 文件")}

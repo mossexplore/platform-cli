@@ -46,6 +46,9 @@ func newTrainTaskList(options Options, load loadConfig) *cobra.Command {
 	setOptionHelp(cmd, "status", "训练任务状态，可重复指定", trainTaskStatusFilters.labeledInputs()...)
 	setOptionHelp(cmd, "sort-field", "排序字段", trainTaskSortFields.labeledInputs()...)
 	setOptionHelp(cmd, "sort-order", "排序方向", listSortOrders.labeledInputs()...)
+	cmd.Example = "# 按完整名称精确查询训练任务\nml train list --name TASK_NAME --exact\n\n" +
+		"# 查询执行中与排队中的训练任务，按最新执行时间降序排列\nml train list --status RUNNING --status QUEUE --sort-field latestRunTime --sort-order descend\n\n" +
+		"# 在全租户范围查询（需超级管理员权限）\nml train list --name TASK_NAME --exact -A"
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		if err := positional(0)(cmd, args); err != nil {
 			return err

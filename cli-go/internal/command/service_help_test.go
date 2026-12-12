@@ -14,7 +14,7 @@ func TestHelpUsesGoCommandSurface(t *testing.T) {
 		want []string
 		omit string
 	}{
-		{"", []string{"WiseRec 平台命令行工具", "╭─ Commands ", "-v"}, "--no-history"},
+		{"", []string{"WiseRec 平台命令行工具", "╭─ 会话与环境 ", "╭─ 训练与实验 ", "╭─ 数据与特征 ", "╭─ 模型与服务 ", "╭─ 开发环境与工具 ", "-v"}, "--no-history"},
 		{"service", []string{"╭─ Commands ", "│ host ", "│ deployment "}, "│ logs "},
 		{"service host", []string{"│ pod-event ", "│ log-stdout ", "│ log-search "}, "示例 ID"},
 		{"service host pod-event", []string{"[OPTIONS] [SERVICE_ID]", "╭─ Arguments ", "--pod", "--cluster-name"}, "示例 ID"},

@@ -92,6 +92,8 @@ func newDataTask(options Options, load loadConfig) *cobra.Command {
 	setOptionHelp(list, "category", "数据任务类型", categories.labeledInputs()...)
 	setOptionHelp(list, "sort-field", "排序字段", dataTaskSortFields.labeledInputs()...)
 	setOptionHelp(list, "sort-order", "排序方向", listSortOrders.labeledInputs()...)
+	list.Example = "# 按完整任务名称精确查询\nml data-task list --name TASK_NAME --exact\n\n" +
+		"# 查询 PySpark 类型任务并按更新时间降序排列\nml data-task list --category py_spark --sort-field updateTime --sort-order descend"
 	group.AddCommand(list, newDataTaskDetail(options, load), newDataTaskDependency(options, load))
 	return group
 }

@@ -26,6 +26,8 @@ func newUnifiedTrainLogs(options Options, load loadConfig) *cobra.Command {
 		Use:   "download TASK_ID [JOB_ID]",
 		Short: "按作业状态自动下载训练日志",
 		Long:  "根据作业当前状态（运行中或已结束）自动选择归档或历史日志接口下载训练日志。省略 JOB_ID 时默认定位最新作业。",
+		Example: "# 下载最新作业的普通训练日志到当前目录\nml train logs download TASK_ID\n\n" +
+			"# 下载指定作业的全部分布式角色性能日志到指定目录\nml train logs download TASK_ID JOB_ID --type plog --all --directory ./logs",
 	}
 	var o trainLogOptions
 	f := cmd.Flags()

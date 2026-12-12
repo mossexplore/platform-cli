@@ -163,6 +163,8 @@ func newJupyterFiles(options Options, load loadConfig) *cobra.Command {
 		return client.Save(cmd.Context(), args[1], data, overwrite, false)
 	})
 	upload.Long = "上传本地单文件（支持二进制）到远端。REMOTE 须包含目标文件名。"
+	upload.Example = "# 上传本地文件到远端指定路径（须包含目标文件名）\nml jupyter files upload ./train.py work/train.py\n\n" +
+		"# 覆盖已存在的远端文件\nml jupyter files upload ./train.py work/train.py --overwrite"
 	upload.Flags().Bool("overwrite", false, "允许覆盖已存在的远端目标文件")
 	download := add("download REMOTE LOCAL", "下载远端单文件到本地", 2, func(cmd *cobra.Command, args []string, client *jupyter.Client, _ string) (any, error) {
 		overwrite, _ := cmd.Flags().GetBool("overwrite")

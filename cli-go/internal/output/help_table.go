@@ -20,11 +20,34 @@ type HelpRow struct {
 	Required, Wrap      bool
 }
 
+type HelpGroup struct {
+	Title string
+	Rows  []HelpRow
+}
+
+type HelpDoc struct {
+	Path, Syntax, Intro string
+	Arguments, Options  []HelpRow
+	Commands            []HelpGroup
+	Examples, Footer    string
+}
+
 type helpStyle struct {
 	dim, bold, label, toggle, marker, required, yellow, usage string
 }
 
 func WriteHelp(out io.Writer, path, syntax, intro string, arguments, options, commands []HelpRow) error {
+	var groups []HelpGroup
+	if len(commands) > 0 {
+		groups = []HelpGroup{{Title: "Commands", Rows: commands}}
+	}
+	return WriteHelpDoc(out, HelpDoc{
+		Path: path, Syntax: syntax, Intro: intro,
+		Arguments: arguments, Options: options, Commands: groups,
+	})
+}
+
+func WriteHelpDoc(out io.Writer, doc HelpDoc) error {
 	style := helpStyle{}
 	color, restore := terminalColor(out)
 	if restore != nil {
@@ -41,7 +64,7 @@ func WriteHelp(out io.Writer, path, syntax, intro string, arguments, options, co
 	if explicit, err := strconv.Atoi(os.Getenv("TERMINAL_WIDTH")); err == nil && explicit > 0 {
 		width = explicit
 	}
-	_, err := io.WriteString(out, renderHelp(path, syntax, intro, arguments, options, commands, width, terminal, style))
+	_, err := io.WriteString(out, renderHelpDoc(doc, width, terminal, style))
 	return err
 }
 
@@ -52,10 +75,21 @@ type helpText struct {
 }
 
 func renderHelp(path, syntax, intro string, arguments, options, commands []HelpRow, width, terminal int, style helpStyle) string {
+	var groups []HelpGroup
+	if len(commands) > 0 {
+		groups = []HelpGroup{{Title: "Commands", Rows: commands}}
+	}
+	return renderHelpDoc(HelpDoc{
+		Path: path, Syntax: syntax, Intro: intro,
+		Arguments: arguments, Options: options, Commands: groups,
+	}, width, terminal, style)
+}
+
+func renderHelpDoc(doc HelpDoc, width, terminal int, style helpStyle) string {
 	h := helpText{width: max(width, 24), style: style}
 	h.line("")
-	if intro != "" {
-		for _, line := range wrapHelp(intro, h.width-2, true) {
+	if doc.Intro != "" {
+		for _, line := range wrapHelp(doc.Intro, h.width-2, true) {
 			if line == "" {
 				h.line("")
 			} else {
@@ -64,7 +98,7 @@ func renderHelp(path, syntax, intro string, arguments, options, commands []HelpR
 		}
 		h.line("")
 	}
-	for i, line := range wrapHelp(helpUsage(path, syntax, terminal), h.width-2, true) {
+	for i, line := range wrapHelp(helpUsage(doc.Path, doc.Syntax, terminal), h.width-2, true) {
 		colored := paintANSI(line, style.bold)
 		if i == 0 {
 			colored = paintANSI("Usage: ", style.usage) + paintANSI(strings.TrimPrefix(line, "Usage: "), style.bold)
@@ -72,9 +106,42 @@ func renderHelp(path, syntax, intro string, arguments, options, commands []HelpR
 		h.line(" " + colored)
 	}
 	h.line("")
-	h.panel("Arguments", arguments)
-	h.panel("Options", options)
-	h.panel("Commands", commands)
+	h.panel("Arguments", doc.Arguments, false, 0)
+	h.panel("Options", doc.Options, false, 0)
+	minCommandLabel := 0
+	for _, group := range doc.Commands {
+		for _, row := range group.Rows {
+			minCommandLabel = max(minCommandLabel, helpCells.StringWidth(row.Label)+1)
+		}
+	}
+	for _, group := range doc.Commands {
+		h.panel(group.Title, group.Rows, true, minCommandLabel)
+	}
+	if examples := strings.TrimSpace(doc.Examples); examples != "" {
+		h.line("")
+		h.line(" " + paintANSI("Examples:", style.usage))
+		for _, raw := range strings.Split(examples, "\n") {
+			trimmed := strings.TrimSpace(raw)
+			if trimmed == "" {
+				h.line("")
+				continue
+			}
+			if strings.HasPrefix(trimmed, "#") {
+				comment := strings.TrimSpace(strings.TrimPrefix(trimmed, "#"))
+				for _, line := range wrapHelp(comment, max(1, h.width-6), true) {
+					h.line("   " + paintANSI("# "+line, style.dim))
+				}
+				continue
+			}
+			h.line("   " + trimmed)
+		}
+	}
+	if footer := strings.TrimSpace(doc.Footer); footer != "" {
+		h.line("")
+		for _, line := range wrapHelp(footer, h.width-2, true) {
+			h.line(" " + paintANSI(line, style.dim))
+		}
+	}
 	h.WriteByte('\n')
 	return h.String()
 }
@@ -84,23 +151,22 @@ func (h *helpText) line(line string) {
 	h.WriteByte('\n')
 }
 
-func (h *helpText) panel(title string, rows []HelpRow) {
+func (h *helpText) panel(title string, rows []HelpRow, commands bool, minLabelWidth int) {
 	if len(rows) == 0 {
 		return
 	}
 	inner := h.width - 4
-	commands := title == "Commands"
 	columns := make([][]helpCell, 0, len(rows))
 	hasMarker := false
 	for _, row := range rows {
 		hasMarker = hasMarker || row.Required
 	}
 	for _, row := range rows {
-		columns = append(columns, h.cells(row, title, hasMarker))
+		columns = append(columns, h.cells(row, title, commands, hasMarker))
 	}
-	widths := helpColumnWidths(columns, inner, commands)
+	widths := helpColumnWidths(columns, inner, commands, minLabelWidth)
 	top := "╭─ " + title + " "
-	h.WriteString(paintANSI(top+strings.Repeat("─", h.width-1-helpCells.StringWidth(top))+"╮", h.style.dim) + "\n")
+	h.WriteString(paintANSI(top+strings.Repeat("─", max(0, h.width-1-helpCells.StringWidth(top)))+"╮", h.style.dim) + "\n")
 	border := paintANSI("│", h.style.dim)
 	for _, row := range columns {
 		wrapped := make([][]string, len(row))
@@ -134,8 +200,7 @@ type helpCell struct {
 	description []string
 }
 
-func (h *helpText) cells(row HelpRow, title string, marker bool) []helpCell {
-	commands := title == "Commands"
+func (h *helpText) cells(row HelpRow, title string, commands, marker bool) []helpCell {
 	label := helpCell{text: row.Label, color: h.style.label, fold: row.Wrap}
 	if row.Wrap {
 		label.text = strings.ReplaceAll(label.text, ",", ", ")
@@ -169,7 +234,7 @@ func cellPadding(index, count int) (left, right int) {
 	return
 }
 
-func helpColumnWidths(rows [][]helpCell, width int, commands bool) []int {
+func helpColumnWidths(rows [][]helpCell, width int, commands bool, minLabelWidth int) []int {
 	count := len(rows[0])
 	widths := make([]int, count)
 	for _, row := range rows {
@@ -181,6 +246,9 @@ func helpColumnWidths(rows [][]helpCell, width int, commands bool) []int {
 	// Like Typer's Rich tables, the description column fills the available
 	// space. When it reaches the width of its neighbors, they wrap as well.
 	if commands {
+		if minLabelWidth > widths[0] {
+			widths[0] = min(minLabelWidth, width-2)
+		}
 		widths[0] = min(widths[0], width-2)
 		widths[1] = width - widths[0]
 		return widths

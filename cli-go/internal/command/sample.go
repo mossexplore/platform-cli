@@ -46,6 +46,8 @@ func newSampleList(options Options, load loadConfig) *cobra.Command {
 		Use:         "list",
 		Short:       "分页查询样本任务列表",
 		Long:        "分页查询当前业务下的样本任务，默认查询旧版任务管理列表（传 --source new 可切换新版）。仅 wiserec 管理台可用。",
+		Example: "# 查询旧版任务管理中的启动状态样本任务\nml sample-task list --status started\n\n" +
+			"# 切换查询新版任务管理中的样本任务\nml sample-task list --source new --name TASK_NAME",
 		Args:        positional(0),
 		Annotations: map[string]string{"platform": "wiserec"},
 	}

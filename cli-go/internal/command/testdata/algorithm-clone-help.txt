@@ -14,3 +14,10 @@
 │    --agent                  输出适合 Agent 的紧凑 JSON                       │
 │    --help     -h            显示当前命令的帮助信息                           │
 ╰──────────────────────────────────────────────────────────────────────────────╯
+
+ Examples:
+   # 交互确认后克隆算法仓
+   ml algorithm clone SOURCE_ID --name NEW_NAME --version NEW_VERSION
+
+   # 非交互跳过确认直接克隆
+   ml algorithm clone SOURCE_ID --name NEW_NAME --version NEW_VERSION --yes

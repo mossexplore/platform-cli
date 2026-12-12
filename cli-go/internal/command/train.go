@@ -82,6 +82,8 @@ func newTrain(options Options, load loadConfig) *cobra.Command {
 	setOptionHelp(historyList, "sort-field", "排序字段，省略时周期任务默认 periodDate、非周期任务默认 createTime",
 		"fileSize 大小", "checkTime 检查时间", "createTime 创建时间（仅非周期任务）", "periodDate 周期日期（仅周期任务）", "statusTime 结束时间")
 	setOptionHelp(historyList, "sort-order", "排序方向", listSortOrders.labeledInputs()...)
+	historyList.Example = "# 查询任务最新执行记录\nml train history list TASK_ID\n\n" +
+		"# 查询包含历史实例在内的失败记录\nml train history list TASK_ID --latest-flag all --status FAILED"
 	historyList.Args = func(cmd *cobra.Command, args []string) error {
 		if latestFlag != "true" && latestFlag != "all" {
 			return usageError{errors.New("--latest-flag 仅支持 true 或 all")}
@@ -342,7 +344,9 @@ func newTrainClone(options Options, load loadConfig) *cobra.Command {
 		Use:   "clone TASK_ID",
 		Short: "基于已有训练任务创建副本",
 		Long:  "基于已有训练任务配置创建副本（默认需确认，非交互请加 --yes）。",
-		Args:  positional(1),
+		Example: "# 交互确认后克隆训练任务\nml train clone TASK_ID --name NEW_TASK_NAME\n\n" +
+			"# 非交互克隆并覆盖自定义参数\nml train clone TASK_ID --name NEW_TASK_NAME --customize-config '{\"lr\":0.001}' --yes",
+		Args: positional(1),
 	}
 	name := cmd.Flags().String("name", "", "克隆后的新训练任务名称")
 	_ = cmd.MarkFlagRequired("name")
@@ -392,10 +396,11 @@ func newTrainClone(options Options, load loadConfig) *cobra.Command {
 
 func newTrainUpdate(options Options, load loadConfig) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "update TASK_ID",
-		Short: "更新训练任务的自定义参数",
-		Long:  "更新指定训练任务的自定义参数，自动保留原有其他配置。立即执行，无交互确认。",
-		Args:  positional(1),
+		Use:     "update TASK_ID",
+		Short:   "更新训练任务的自定义参数",
+		Long:    "更新指定训练任务的自定义参数，自动保留原有其他配置。立即执行，无交互确认。",
+		Example: "# 更新训练任务的自定义参数\nml train config update TASK_ID --customize-config '{\"epochs\":10}'",
+		Args:    positional(1),
 	}
 	config := cmd.Flags().String("customize-config", "", "新的自定义参数字符串（按原样传递）")
 	_ = cmd.MarkFlagRequired("customize-config")

@@ -74,3 +74,37 @@ func TestWrapHelpCJKAndNoTruncation(t *testing.T) {
 		t.Fatalf("description cell was truncated:\n%s", rendered)
 	}
 }
+
+func TestRenderHelpDocGroupsExamplesAndFooter(t *testing.T) {
+	doc := HelpDoc{
+		Path:   "ml",
+		Syntax: "[OPTIONS] COMMAND [ARGS]...",
+		Intro:  "WiseRec 平台命令行工具",
+		Commands: []HelpGroup{
+			{Title: "会话与环境", Rows: []HelpRow{{Label: "env", Description: []string{"查看与切换运行环境"}}}},
+			{Title: "模型与服务", Rows: []HelpRow{{Label: "component-pkg", Description: []string{"查询与导入组件包"}}}},
+		},
+		Examples: "# 预览部署配置\nml model deploy MODEL_ID --template TPL_ID --dry-run",
+		Footer:   `运行 "ml <command> --help" 查看子命令的详细用法`,
+	}
+	out := renderHelpDoc(doc, 80, 80, helpStyle{dim: "\x1b[2m", usage: "\x1b[1;33m"})
+	for _, want := range []string{"╭─ 会话与环境 ", "╭─ 模型与服务 ", "Examples:", "# 预览部署配置", "ml model deploy MODEL_ID --template TPL_ID --dry-run", `运行 "ml <command> --help" 查看子命令的详细用法`} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("missing %q in rendered help:\n%s", want, out)
+		}
+	}
+	// Verify shared label alignment across sibling command groups.
+	plain := helpEscape.ReplaceAllString(out, "")
+	envCol, pkgCol := -1, -1
+	for _, line := range strings.Split(plain, "\n") {
+		if strings.Contains(line, "查看与切换运行环境") {
+			envCol = strings.Index(line, "查看与切换运行环境")
+		}
+		if strings.Contains(line, "查询与导入组件包") {
+			pkgCol = strings.Index(line, "查询与导入组件包")
+		}
+	}
+	if envCol <= 0 || envCol != pkgCol {
+		t.Fatalf("expected aligned command group descriptions, got env=%d pkg=%d:\n%s", envCol, pkgCol, plain)
+	}
+}

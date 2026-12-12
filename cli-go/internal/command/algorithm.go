@@ -61,6 +61,8 @@ func newAlgorithm(options Options, load loadConfig) *cobra.Command {
 	clone := &cobra.Command{
 		Use: "clone SOURCE_ID", Short: "按指定名称和版本克隆算法仓",
 		Long: "按指定名称和版本克隆算法仓（默认需确认，非交互请加 --yes）。仅 wiserec 管理台可用。",
+		Example: "# 交互确认后克隆算法仓\nml algorithm clone SOURCE_ID --name NEW_NAME --version NEW_VERSION\n\n" +
+			"# 非交互跳过确认直接克隆\nml algorithm clone SOURCE_ID --name NEW_NAME --version NEW_VERSION --yes",
 		Args: positional(1), Annotations: map[string]string{"platform": "wiserec"},
 	}
 	name := clone.Flags().String("name", "", "克隆后的新算法仓名称")

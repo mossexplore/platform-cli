@@ -50,7 +50,8 @@ func newComponentPackageImport(options Options, load loadConfig) *cobra.Command 
 	flags.BoolVar(&settings.dryRun, "dry-run", false, "仅查重并核对云眼软件包信息，预览结果而不实际提交")
 	flags.BoolVar(&settings.yes, "yes", false, "跳过提交确认（非交互或 --agent 提交时必填）")
 	cmd.Long = "从云眼软件包列表选择并导入新组件包，提交前自动查重并核对包信息。\n\n交互终端不带参数运行将进入向导流程；非交互终端或 JSON / --agent 模式下须通过选项提供完整信息，提交时须指定 --yes（可先用 --dry-run 预览）。"
-	cmd.Example = "ml component-pkg import\nml component-pkg import --name NAME --version COMPONENT_VERSION --type java --service-id SERVICE_ID --module-name MODULE_NAME --domain DOMAIN --file-version FILE_VERSION --sha256 SHA256 --dry-run --agent"
+	cmd.Example = "# 在交互终端中引导选择软件包并导入\nml component-pkg import\n\n" +
+		"# 先预览导入参数，不实际提交\nml component-pkg import --name NAME --version COMPONENT_VERSION --type java --service-id SERVICE_ID --module-name MODULE_NAME --domain DOMAIN --file-version FILE_VERSION --sha256 SHA256 --dry-run"
 	outputFlag(cmd)
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, _ []string, api *platform.API, format string) error {
 		terminal := componentInteractive(cmd)

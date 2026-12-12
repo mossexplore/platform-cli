@@ -262,7 +262,7 @@ func TestComponentPackageHelpIncludesExamples(t *testing.T) {
 		out := bytes.Buffer{}
 		cmd.SetOut(&out)
 		showHelp(cmd, nil)
-		if !strings.Contains(out.String(), "示例\n  ml "+path) {
+		if !strings.Contains(out.String(), "\n Examples:\n") || !strings.Contains(out.String(), "\n   ml "+path) {
 			t.Fatal(path, out.String())
 		}
 	}

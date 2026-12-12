@@ -35,7 +35,10 @@ func newServiceLogs(options Options, load loadConfig) *cobra.Command {
 		Use:   "log-search SERVICE_ID",
 		Short: "检索指定服务主机的业务日志文件",
 		Long:  "检索指定服务主机的业务日志文件列表或日志正文。可用日志类别（--type）取决于主机类型，省略时可在交互终端中选择。",
-		Args:  positional(1),
+		Example: "# 交互选择主机、日志类别与文件后检索最新日志\nml service host log-search SERVICE_ID\n\n" +
+			"# 非交互列出指定主机的业务日志文件\nml service host log-search SERVICE_ID --pod POD_NAME --cluster-name CLUSTER_NAME --type run --list --no-input\n\n" +
+			"# 按关键词检索指定日志并附带前后 5 行上下文\nml service host log-search SERVICE_ID --pod POD_NAME --cluster-name CLUSTER_NAME --type run --file app.log -k ERROR --grep-line 5",
+		Args: positional(1),
 	}
 	typeGroups := make([]string, 0, len(serviceLogTypes))
 	for _, infra := range slices.Sorted(maps.Keys(serviceLogTypes)) {

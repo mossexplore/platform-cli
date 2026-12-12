@@ -64,6 +64,12 @@ func newServiceMock(options Options, load loadConfig, host bool) *cobra.Command 
 		short = "使用样例报文测试指定服务主机"
 	}
 	cmd := &cobra.Command{Use: "mock SERVICE_ID", Short: short, Args: positional(1)}
+	if host {
+		cmd.Example = "# 使用本地样例文件测试指定 Pod 主机\nml service host mock SERVICE_ID --pod-ip 10.0.0.1 --request-sample-file ./request.json"
+	} else {
+		cmd.Example = "# 使用服务文档默认样例测试服务\nml service mock SERVICE_ID\n\n" +
+			"# 使用本地 JSON 样例文件测试并输出 JSON 响应\nml service mock SERVICE_ID --request-sample-file ./request.json -o json"
+	}
 	tag := cmd.Flags().Int("transmission-tag", 0, "")
 	setOptionRange(cmd, "transmission-tag", "[0<=x<=1]")
 	setOptionHelp(cmd, "transmission-tag", "透传接口调用标志", "0 不调用透传接口", "1 调用透传接口")

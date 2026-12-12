@@ -65,3 +65,11 @@
 │                                  令的帮助信  │
 │                                  息          │
 ╰──────────────────────────────────────────────╯
+
+ Examples:
+   # 在远端 Jupyter 根目录执行 Python 命令（建
+   # 议用 -- 分隔程序参数）
+   ml jupyter exec -- python -V
+
+   # 指定远端工作目录与超时时间执行脚本
+   ml jupyter exec --cwd work/demo --timeout 120 -- python train.py --epochs 5

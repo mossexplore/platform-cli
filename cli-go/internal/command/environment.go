@@ -99,7 +99,12 @@ func newEnv(options Options, load loadConfig) *cobra.Command {
 		}
 		return fields.Table(cmd.OutOrStdout())
 	}
-	use := &cobra.Command{Use: "use NAME", Short: "切换当前运行环境", Args: positional(1)}
+	use := &cobra.Command{
+		Use:     "use NAME",
+		Short:   "切换当前运行环境",
+		Example: "# 切换到指定运行环境（可用 ml env list 查看可用环境标识）\nml env use ENV_NAME",
+		Args:    positional(1),
+	}
 	use.RunE = func(cmd *cobra.Command, args []string) error {
 		paths, err := options.Paths()
 		if err != nil {

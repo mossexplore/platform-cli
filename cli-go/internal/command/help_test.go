@@ -114,9 +114,30 @@ func TestRegisteredCommandHelp(t *testing.T) {
 					}
 				}
 			})
-			for _, arg := range helpArguments(helpPath(cmd), liveHelpPage(cmd, len(helpChildren(cmd)) > 0).Arguments) {
+			groups := helpCommandGroups(cmd)
+			for _, arg := range helpArguments(helpPath(cmd), liveHelpPage(cmd, len(groups) > 0).Arguments) {
 				if !hasHelpDescription(arg.Description) {
 					t.Errorf("argument %q has empty help description", arg.Label)
+				}
+			}
+			if helpPath(cmd) == "" {
+				for _, group := range groups {
+					if group.Title == "Commands" {
+						t.Errorf("root command has ungrouped commands: %+v", group.Rows)
+					}
+				}
+			}
+			wantFooter := `运行 "` + cmd.CommandPath() + ` <command> --help" 查看子命令的详细用法`
+			if len(groups) > 0 {
+				if !strings.Contains(help, wantFooter) {
+					t.Errorf("parent help missing footer %q:\n%s", wantFooter, help)
+				}
+			} else if strings.Contains(help, "查看子命令的详细用法") {
+				t.Errorf("leaf help should not include subcommand footer:\n%s", help)
+			}
+			if cmd.Example != "" {
+				if !strings.Contains(help, "\n Examples:\n") || strings.Contains(help, "\n示例\n") {
+					t.Errorf("expected Examples: section for %s:\n%s", cmd.CommandPath(), help)
 				}
 			}
 			for _, child := range cmd.Commands() {

@@ -64,6 +64,8 @@ func newService(options Options, load loadConfig) *cobra.Command {
 		columns: []recordColumn{{"服务 ID", "serviceId"}, {"服务名称", "serviceName"}, {"服务版本", "serviceVersion"},
 			{"环境", "env"}, {"状态", "status"}, {"服务实例", "instance"}, {"模型名称", "modelName"}, {"归属者", "owner"}},
 	}.build(options, load)
+	list.Example = "# 按完整服务名称精确查询\nml service list --name SERVICE_NAME --exact\n\n" +
+		"# 按模型名称和版本筛选服务\nml service list --model-name MODEL_NAME --model-version 1.0.0"
 	hostList := catalogQuery{route: prefix + "rtcContainer/queryServiceHostList", command: "list SERVICE_ID", summary: "分页查询指定服务的主机视图", args: 1, paged: true, maxPage: 200,
 		fullListFallback: true,
 		strings:          []string{"pod-ip"}, assign: map[string]string{"pod-ip": "hostIp"},

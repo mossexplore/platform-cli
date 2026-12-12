@@ -21,7 +21,9 @@ func newDeployModel(options Options, load loadConfig) *cobra.Command {
 		Use:   "deploy MODEL_ID",
 		Short: "使用部署模板将模型部署为服务",
 		Long:  "使用指定部署模板将模型部署为在线服务。可先用 --dry-run 预览完整配置；非交互提交必须指定 --yes。",
-		Args:  positional(1),
+		Example: "# 先预览完整部署配置，不实际提交\nml model deploy MODEL_ID --template TEMPLATE_ID --dry-run\n\n" +
+			"# 非交互确认并提交部署\nml model deploy MODEL_ID --template TEMPLATE_ID --yes",
+		Args: positional(1),
 	}
 	template := cmd.Flags().String("template", "", "部署模板 ID")
 	_ = cmd.MarkFlagRequired("template")

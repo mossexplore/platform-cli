@@ -67,7 +67,10 @@ func newModel(options Options, load loadConfig) *cobra.Command {
 		}
 		return nil
 	})
-	group.AddCommand(list.build(options, load), detail, newModelSource(options, load), newModelTrace(options, load), newDeployModel(options, load))
+	listCommand := list.build(options, load)
+	listCommand.Example = "# 按完整模型名称精确查询\nml model list --name MODEL_NAME --exact\n\n" +
+		"# 跨租户按名称查询并输出 JSON\nml model list --name MODEL_NAME --exact -A -o json"
+	group.AddCommand(listCommand, detail, newModelSource(options, load), newModelTrace(options, load), newDeployModel(options, load))
 	return group
 }
 
