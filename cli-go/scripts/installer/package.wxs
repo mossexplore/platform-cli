@@ -86,10 +86,6 @@
       <TextStyle Id="AccentFont" FaceName="Segoe UI" Size="9" Bold="yes" Red="3" Green="105" Blue="161" />
       <TextStyle Id="SuccessFont" FaceName="Segoe UI" Size="13" Bold="yes" Red="4" Green="120" Blue="87" />
       <TextStyle Id="ErrorFont" FaceName="Segoe UI" Size="13" Bold="yes" Red="185" Green="28" Blue="28" />
-      <TextStyle Id="SidebarTitle" FaceName="Segoe UI" Size="12" Bold="yes" Red="240" Green="246" Blue="255" />
-      <TextStyle Id="SidebarAccent" FaceName="Segoe UI" Size="9" Bold="yes" Red="125" Green="211" Blue="252" />
-      <TextStyle Id="SidebarMuted" FaceName="Segoe UI" Size="8" Red="165" Green="185" Blue="210" />
-      <TextStyle Id="SidebarMeta" FaceName="Segoe UI" Size="8" Red="138" Green="163" Blue="193" />
       <Property Id="DefaultUIFont" Value="InstallerFont" />
       <Property Id="ErrorDialog" Value="InstallerError" />
       <ProgressText Action="CheckForExistingMl" Message="正在检查现有 CLI 和 PATH…" />
@@ -196,18 +192,6 @@
           <Publish Event="EndDialog" Value="Return" Order="2" Condition="UsageTermsChecked = &quot;1&quot;" />
         </Control>
         <Control Id="Background" Type="Bitmap" X="0" Y="0" Width="384" Height="234" TabSkip="yes" Text="DialogBitmap" />
-        <Control Id="SidebarBrand" Type="Text" X="18" Y="84" Width="104" Height="18" Transparent="yes" NoPrefix="yes"
-                 Text="{\SidebarTitle}WiseRec CLI" />
-        <Control Id="SidebarVer" Type="Text" X="18" Y="104" Width="104" Height="14" Transparent="yes" NoPrefix="yes"
-                 Text="{\SidebarAccent}v$(var.Version)" />
-        <Control Id="SidebarDesc" Type="Text" X="18" Y="123" Width="104" Height="28" Transparent="yes" NoPrefix="yes"
-                 Text="{\SidebarMuted}搜推广平台原生命令行工具" />
-        <Control Id="SidebarFeat1" Type="Text" X="18" Y="178" Width="104" Height="13" Transparent="yes" NoPrefix="yes"
-                 Text="{\SidebarMeta}· 零依赖原生可执行文件" />
-        <Control Id="SidebarFeat2" Type="Text" X="18" Y="193" Width="104" Height="13" Transparent="yes" NoPrefix="yes"
-                 Text="{\SidebarMeta}· 免管理员权限快速安装" />
-        <Control Id="SidebarFeat3" Type="Text" X="18" Y="208" Width="104" Height="13" Transparent="yes" NoPrefix="yes"
-                 Text="{\SidebarMeta}· 内置 AI Agent Skill" />
         <Control Id="Heading" Type="Text" X="144" Y="16" Width="226" Height="22" Transparent="yes" NoPrefix="yes"
                  Text="{\HeadingFont}安装 WiseRec CLI" />
         <Control Id="SubHeading" Type="Text" X="144" Y="39" Width="226" Height="14" Transparent="yes" NoPrefix="yes"
@@ -269,18 +253,6 @@
           <Publish Event="EndDialog" Value="Return" />
         </Control>
         <Control Id="Background" Type="Bitmap" X="0" Y="0" Width="384" Height="234" TabSkip="yes" Text="DialogBitmap" />
-        <Control Id="SidebarBrand" Type="Text" X="18" Y="84" Width="104" Height="18" Transparent="yes" NoPrefix="yes"
-                 Text="{\SidebarTitle}WiseRec CLI" />
-        <Control Id="SidebarVer" Type="Text" X="18" Y="104" Width="104" Height="14" Transparent="yes" NoPrefix="yes"
-                 Text="{\SidebarAccent}v$(var.Version)" />
-        <Control Id="SidebarDesc" Type="Text" X="18" Y="123" Width="104" Height="28" Transparent="yes" NoPrefix="yes"
-                 Text="{\SidebarMuted}搜推广平台原生命令行工具" />
-        <Control Id="SidebarFeat1" Type="Text" X="18" Y="178" Width="104" Height="13" Transparent="yes" NoPrefix="yes"
-                 Text="{\SidebarMeta}· 零依赖原生可执行文件" />
-        <Control Id="SidebarFeat2" Type="Text" X="18" Y="193" Width="104" Height="13" Transparent="yes" NoPrefix="yes"
-                 Text="{\SidebarMeta}· 免管理员权限快速安装" />
-        <Control Id="SidebarFeat3" Type="Text" X="18" Y="208" Width="104" Height="13" Transparent="yes" NoPrefix="yes"
-                 Text="{\SidebarMeta}· 内置 AI Agent Skill" />
         <Control Id="Status" Type="Text" X="144" Y="18" Width="226" Height="22" Transparent="yes" NoPrefix="yes"
                  Text="{\SuccessFont}WiseRec CLI 安装成功" />
         <Control Id="CliVersion" Type="Text" X="144" Y="44" Width="226" Height="15" Transparent="yes" NoPrefix="yes"
@@ -306,12 +278,6 @@
           <Publish Event="EndDialog" Value="Exit" />
         </Control>
         <Control Id="Background" Type="Bitmap" X="0" Y="0" Width="384" Height="234" TabSkip="yes" Text="DialogBitmap" />
-        <Control Id="SidebarBrand" Type="Text" X="18" Y="84" Width="104" Height="18" Transparent="yes" NoPrefix="yes"
-                 Text="{\SidebarTitle}WiseRec CLI" />
-        <Control Id="SidebarVer" Type="Text" X="18" Y="104" Width="104" Height="14" Transparent="yes" NoPrefix="yes"
-                 Text="{\SidebarAccent}v$(var.Version)" />
-        <Control Id="SidebarDesc" Type="Text" X="18" Y="123" Width="104" Height="28" Transparent="yes" NoPrefix="yes"
-                 Text="{\SidebarMuted}搜推广平台原生命令行工具" />
         <Control Id="Heading" Type="Text" X="144" Y="22" Width="226" Height="22" Transparent="yes" NoPrefix="yes"
                  Text="{\HeadingFont}安装已取消" />
         <Control Id="HeaderLine" Type="Line" X="144" Y="50" Width="226" Height="0" />
@@ -327,12 +293,6 @@
           <Publish Event="EndDialog" Value="Exit" />
         </Control>
         <Control Id="Background" Type="Bitmap" X="0" Y="0" Width="384" Height="234" TabSkip="yes" Text="DialogBitmap" />
-        <Control Id="SidebarBrand" Type="Text" X="18" Y="84" Width="104" Height="18" Transparent="yes" NoPrefix="yes"
-                 Text="{\SidebarTitle}WiseRec CLI" />
-        <Control Id="SidebarVer" Type="Text" X="18" Y="104" Width="104" Height="14" Transparent="yes" NoPrefix="yes"
-                 Text="{\SidebarAccent}v$(var.Version)" />
-        <Control Id="SidebarDesc" Type="Text" X="18" Y="123" Width="104" Height="28" Transparent="yes" NoPrefix="yes"
-                 Text="{\SidebarMuted}搜推广平台原生命令行工具" />
         <Control Id="Heading" Type="Text" X="144" Y="22" Width="226" Height="22" Transparent="yes" NoPrefix="yes"
                  Text="{\ErrorFont}安装未能完成" />
         <Control Id="HeaderLine" Type="Line" X="144" Y="50" Width="226" Height="0" />
