@@ -112,7 +112,7 @@ func TestModelBuildExperimentListRename(t *testing.T) {
 	saveState(t, paths, server.URL)
 	t.Setenv("ML_AGENT", "")
 
-	code, tree, stderr := run(t, paths, "tree")
+	code, tree, stderr := run(t, paths, "tree", "-l", "0")
 	for _, want := range []string{
 		"model-build  管理持续训练与离线实验\n│   ├── continuous  查询持续训练及最新执行详情\n│   │   ├── job  查询持续训练执行记录\n│   │   │   └── latest  查询持续训练最近一次执行及模型输出\n│   │   └── list  分页查询持续训练列表\n│   └── experiment  查询与克隆离线实验\n│       ├── clone  克隆指定离线实验\n│       └── list  分页查询离线实验列表\n",
 	} {

@@ -114,7 +114,7 @@ func TestDataTaskList(t *testing.T) {
 func TestDataTaskTree(t *testing.T) {
 	t.Setenv("ML_AGENT", "")
 	paths := fixtureConfig(t, t.TempDir(), "https://example.test", "https://access.test", false, "mlops", "")
-	code, out, stderr := run(t, paths, "tree", "--all")
+	code, out, stderr := run(t, paths, "tree", "--all", "-l", "0")
 	want := strings.Join([]string{
 		"data-task  查询数据任务详情与上下游依赖",
 		"│   ├── dependency  查询数据任务的上下游依赖",

@@ -35,6 +35,7 @@ var argumentSpecs = map[string]map[string]argumentSpec{
 	"featureset wide config":              {"set_id": {description: "宽表特征集 ID"}},
 	"featureset wide export":              {"set_id": {description: "宽表特征集 ID"}},
 	"help":                                {"command": {description: "要查看帮助的命令路径，可指定多级子命令，省略时显示根命令帮助", value: "[COMMAND]..."}},
+	"tree":                                {"command": {description: "要局部展开的命令路径（如 train 或 service host），省略时从根命令开始", value: "[COMMAND]..."}},
 	"jupyter exec":                        {"command": {description: "要执行的远端程序及参数，建议放在 -- 之后以直接执行（不经 Shell 解析）", value: "COMMAND..."}},
 	"jupyter files copy": {
 		"source":     {description: "要复制的远端源文件路径"},

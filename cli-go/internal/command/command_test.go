@@ -62,7 +62,7 @@ func TestContextAndTree(t *testing.T) {
 		paths := fixtureConfig(t, t.TempDir(), "https://preview.example.test", "https://permissions.example.test", true, manager, "")
 		full := compactResult(t, paths, "tree", "--all", "--agent")
 		filtered := compactResult(t, paths, "tree", "--agent")
-		code, plain, stderr := run(t, paths, "tree", "--all")
+		code, plain, stderr := run(t, paths, "tree", "--all", "-l", "0")
 		if code != 0 || stderr != "" || full["platform"] != manager || filtered["platform"] != manager {
 			t.Fatal(code, stderr, full["platform"], filtered["platform"])
 		}
@@ -86,6 +86,65 @@ func TestContextAndTree(t *testing.T) {
 				t.Errorf("unexpected visible branch %s on %s", name, manager)
 			}
 		}
+	}
+}
+
+func TestTreeLevelSubtreeAndSearch(t *testing.T) {
+	t.Setenv("ML_AGENT", "")
+	paths := fixtureConfig(t, t.TempDir(), "https://preview.example.test", "https://permissions.example.test", true, "wiserec", "")
+
+	// Default ml tree collapses at level 2 and guides users to subtree, -s, and -l 0.
+	code, out, stderr := run(t, paths, "tree")
+	if code != 0 || stderr != "" {
+		t.Fatalf("default tree failed: %d %s", code, stderr)
+	}
+	for _, want := range []string{"[+1 个子命令]", "已展示前 2 层", "ml tree -s <关键词>", "ml tree -l 0"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("default tree missing %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "download  按作业状态自动下载训练日志") {
+		t.Fatalf("default level-2 tree should fold level-3 commands:\n%s", out)
+	}
+
+	// Subtree view expands all levels under the selected command by default.
+	code, out, stderr = run(t, paths, "tree", "train")
+	if code != 0 || stderr != "" || !strings.Contains(out, "ml train  管理训练任务、执行实例与日志") ||
+		!strings.Contains(out, "download  按作业状态自动下载训练日志") || strings.Contains(out, "├── env  ") {
+		t.Fatalf("subtree ml tree train failed: %d %q\n%s", code, stderr, out)
+	}
+
+	// Multi-level subtree view.
+	code, out, stderr = run(t, paths, "tree", "service", "host")
+	if code != 0 || stderr != "" || !strings.Contains(out, "ml service host  ") || !strings.Contains(out, "log-search  ") {
+		t.Fatalf("subtree ml tree service host failed: %d %q\n%s", code, stderr, out)
+	}
+
+	// Keyword search expands matched branches and omits unrelated top-level groups.
+	code, out, stderr = run(t, paths, "tree", "-s", "日志")
+	if code != 0 || stderr != "" || !strings.Contains(out, "download  按作业状态自动下载训练日志") ||
+		!strings.Contains(out, "共匹配") || strings.Contains(out, "├── env  ") {
+		t.Fatalf("search tree failed: %d %q\n%s", code, stderr, out)
+	}
+
+	// Empty search shows helpful hint.
+	code, out, stderr = run(t, paths, "tree", "-s", "不存在的关键词xyz")
+	if code != 0 || stderr != "" || !strings.Contains(out, "未找到匹配") {
+		t.Fatalf("empty search tree failed: %d %q\n%s", code, stderr, out)
+	}
+
+	// Explicit -l 1 shows only top-level commands.
+	code, out, stderr = run(t, paths, "tree", "-l", "1")
+	if code != 0 || stderr != "" || !strings.Contains(out, "已展示前 1 层") || strings.Contains(out, "│   ├── list  ") {
+		t.Fatalf("level-1 tree failed: %d %q\n%s", code, stderr, out)
+	}
+
+	// Invalid arguments and negative level return usage exit code 2.
+	if badCode, _, badStderr := run(t, paths, "tree", "nonexistent"); badCode != 2 || !strings.Contains(badStderr, "未找到命令") {
+		t.Fatalf("expected unknown command error: %d %s", badCode, badStderr)
+	}
+	if badCode, _, badStderr := run(t, paths, "tree", "-l", "-1"); badCode != 2 || !strings.Contains(badStderr, "--level") {
+		t.Fatalf("expected negative level error: %d %s", badCode, badStderr)
 	}
 }
 

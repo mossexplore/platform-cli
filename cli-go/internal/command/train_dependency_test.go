@@ -121,7 +121,7 @@ func TestTrainDependencyQuery(t *testing.T) {
 			if code, out, stderr := run(t, paths, append(base, "--help")...); code != 0 || stderr != "" || !strings.Contains(out, "1000") {
 				t.Fatalf("unexpected help: %d %q %q", code, out, stderr)
 			}
-			code, tree, stderr := run(t, paths, "tree")
+			code, tree, stderr := run(t, paths, "tree", "-l", "0")
 			if code != 0 || stderr != "" || !strings.Contains(tree, "dependency  查询训练任务的上下游依赖") ||
 				!strings.Contains(tree, "up  查询训练任务的上游依赖\n") || !strings.Contains(tree, "down  查询训练任务的下游任务\n") {
 				t.Fatalf("unexpected command tree: %d %q %q", code, tree, stderr)

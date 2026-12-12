@@ -197,18 +197,48 @@ func newRoot(options Options) *cobra.Command {
 	}
 	contextCommand.Flags().StringVarP(&contextOutput, "output", "o", "table", "结果输出格式")
 
+	var treeAll bool
+	var treeLevel int
+	var treeSearch string
 	tree := &cobra.Command{
-		Use: "tree", Short: "显示当前环境下可用的命令树", Args: maximumArgs(0),
-		RunE: func(cmd *cobra.Command, _ []string) error {
+		Use:   "tree [COMMAND]...",
+		Short: "显示当前环境下可用的命令树",
+		Long:  "按层级显示当前环境下可用的命令树。未指定命令路径或 --search 时默认展示前 2 层，传 -l 0 展开全部。",
+		Example: "# 默认展示前 2 层命令树\nml tree\n\n" +
+			"# 展开 train 模块下的全部子命令\nml tree train\n\n" +
+			"# 按关键词搜索与日志相关的命令\nml tree -s 日志\n\n" +
+			"# 展开全部层级的完整命令树\nml tree -l 0",
+		Args: func(cmd *cobra.Command, args []string) error {
+			if treeLevel < 0 {
+				return usageError{errors.New("--level 不能小于 0")}
+			}
+			for _, arg := range args {
+				if strings.TrimSpace(arg) == "" {
+					return usageError{errors.New("命令路径不能为空白")}
+				}
+			}
+			return nil
+		},
+		RunE: func(cmd *cobra.Command, args []string) error {
 			paths, cfg, err := config()
 			if err != nil {
 				return err
 			}
-			all, _ := cmd.Flags().GetBool("all")
-			return writeTree(cmd.OutOrStdout(), root, paths, cfg, all)
+			return writeTree(cmd.OutOrStdout(), root, paths, cfg, treeOptions{
+				Args:       args,
+				All:        treeAll,
+				Level:      treeLevel,
+				LevelSet:   cmd.Flags().Changed("level"),
+				Search:     strings.TrimSpace(treeSearch),
+				IsAgentOut: output.IsAgent(cmd.OutOrStdout()),
+			})
 		},
 	}
-	tree.Flags().Bool("all", false, "显示全部命令并标注当前管理台支持情况与禁用状态")
+	tree.Flags().IntVarP(&treeLevel, "level", "l", defaultTreeLevel, "展开层级深度（0 表示展开全部），未指定命令路径或 --search 时默认 2")
+	setOptionRange(tree, "level", "[x>=0]")
+	setOptionNoDefault(tree, "level")
+	tree.Flags().StringVarP(&treeSearch, "search", "s", "", "按命令路径或说明关键词筛选（不区分大小写）")
+	tree.Flags().BoolVar(&treeAll, "all", false, "显示全部命令并标注当前管理台支持情况与禁用状态")
 
 	showSecrets := false
 	login := &cobra.Command{

@@ -147,7 +147,7 @@ func TestAllBusinessTreeVisibility(t *testing.T) {
 		saveState(t, paths, "https://preview.example.test")
 		for _, enable := range []bool{false, true} {
 			setTestAdminRole(t, paths, false, enable)
-			code, out, stderr := run(t, paths, "tree", "--all")
+			code, out, stderr := run(t, paths, "tree", "--all", "-l", "0")
 			total := 0
 			for line := range strings.SplitSeq(out, "\n") {
 				if strings.HasSuffix(line, "支持 -A") {

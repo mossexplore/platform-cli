@@ -70,3 +70,27 @@ func WriteErrorLine(out io.Writer, message string) error {
 	_, err := io.WriteString(out, line+"\n")
 	return err
 }
+
+type TreeStyle struct {
+	Dim, Bold, Command, Supported, Blocked string
+}
+
+// BeginTreeColor returns ANSI styles for command tree output when out is a color-capable terminal.
+func BeginTreeColor(out io.Writer) (TreeStyle, func()) {
+	colored, restore := terminalColor(out)
+	if !colored {
+		return TreeStyle{}, restore
+	}
+	return TreeStyle{
+		Dim:       "\x1b[2m",
+		Bold:      "\x1b[1m",
+		Command:   boldCyan,
+		Supported: boldGreen,
+		Blocked:   boldRed,
+	}, restore
+}
+
+// Paint wraps text with an ANSI color escape when color is non-empty.
+func Paint(text, color string) string {
+	return paintANSI(text, color)
+}

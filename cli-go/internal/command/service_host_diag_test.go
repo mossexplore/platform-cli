@@ -234,7 +234,7 @@ func TestServiceHostLogStdoutDynamicContainers(t *testing.T) {
 func TestServiceLogsRemovedAndTreeUpdated(t *testing.T) {
 	for _, manager := range []string{"wiserec", "mlops"} {
 		paths := fixtureConfig(t, t.TempDir(), "https://preview.example.test", "", false, manager, "")
-		code, out, stderr := run(t, paths, "tree")
+		code, out, stderr := run(t, paths, "tree", "-l", "0")
 		if code != 0 || stderr != "" {
 			t.Fatalf("%s tree failed: code=%d stderr=%q", manager, code, stderr)
 		}
