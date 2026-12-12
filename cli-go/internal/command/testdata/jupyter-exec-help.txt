@@ -1,57 +1,64 @@
 
  Usage: ml jupyter exec [OPTIONS] COMMAND...
 
- 在远端 Jupyter 中非交互执行单条命令（使用独立
- Kernel，执行后自动释放，不自动重试）。
+ 在远端 Jupyter 中非交互执行单条命令。使用独立
+ Kernel，执行完成后自动释放，失败不自动重试。
 
 ╭─ Arguments ──────────────────────────────────╮
-│ *    command      COMMAND...  要执行的远端 … │
-│                               --             │
-│                               之后，直接执 … │
+│ *    command      COMMAND...  要执行的远端程 │
+│                               序及参数，建议 │
+│                               放在 -- 之后以 │
+│                               直接执行（不经 │
 │                               Shell 解析）   │
 │                               [required]     │
 ╰──────────────────────────────────────────────╯
 ╭─ Options ────────────────────────────────────╮
 │ --cwd                TEXT        远端工作目  │
-│                                  录，相对    │
-│                                  Jupyter     │
-│                                  根目录，默  │
-│                                  认根目录    │
-│ --timeout            FLOAT       程序执行时… │
-│                      RANGE       [default:   │
-│                      [x>=0.1]    60]         │
-│ --startup-…          FLOAT       等待 Kernel │
-│                      RANGE       就绪的时限… │
-│                      [x>=0.1]    [default:   │
-│                                  60]         │
-│ --max-outp…          INTEGER     stdout/std… │
-│                      RANGE       各自保留的… │
-│                      [1<=x<=104  [default:   │
-│                      85760]      1048576]    │
-│ --kernel             TEXT        Kernel      │
-│                                  名称，默认  │
-│                                  使用当前环  │
-│                                  境的        │
+│                                  录（相对    │
+│                                  Jupyter 根  │
+│                                  目录），省  │
+│                                  略时使用根  │
+│                                  目录        │
+│ --kernel             TEXT        远端 Kernel │
+│                                  名称，省略  │
+│                                  时使用当前  │
+│                                  环境的      │
 │                                  jupyter.ker │
-│                                  nel，未配置 │
+│                                  nel（未配置 │
 │                                  时为        │
-│                                  python3     │
-│ --output     -o      TEXT        输出格式，  │
-│                                  默认 text   │
-│                                  可选枚举值  │
-│                                  ：          │
-│                                  text、json  │
-│ --studio-id          TEXT        临时指定    │
-│                                  Web Studio  │
-│                                  实例 ID，仅 │
-│                                  Web Studio  │
-│                                  模式可用，  │
-│                                  省略时使用  │
-│                                  当前已选实  │
+│                                  python3）   │
+│ --timeout            FLOAT       程序执行超  │
+│                      RANGE       时时间      │
+│                      [x>=0.1]    （秒）      │
+│                                  [default:   │
+│                                  60]         │
+│ --startup-t          FLOAT       等待 Kernel │
+│ imeout               RANGE       就绪的超时  │
+│                      [x>=0.1]    时间（秒）  │
+│                                  [default:   │
+│                                  60]         │
+│ --max-outpu          INTEGER     stdout 与   │
+│ t                    RANGE       stderr 各自 │
+│                      [1<=x<=104  保留的最大  │
+│                      85760]      字节数      │
+│                                  [default:   │
+│                                  1048576]    │
+│ --studio-id          TEXT        目标 Web    │
+│                                  Studio 实例 │
+│                                  ID，省略时  │
+│                                  使用当前绑  │
+│                                  定的默认实  │
 │                                  例          │
+│ --output     -o      TEXT        输出格式    │
+│                                  可选值：    │
+│                                  text、json  │
+│                                  [default:   │
+│                                  text]       │
 │ --agent                          输出适合    │
-│                                  Agent       │
-│                                  的紧凑 JSON │
+│                                  Agent 的紧  │
+│                                  凑 JSON（与 │
+│                                  -o、--json  │
+│                                  互斥）      │
 │ --help       -h                  显示当前命  │
 │                                  令的帮助信  │
 │                                  息          │

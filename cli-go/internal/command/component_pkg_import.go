@@ -32,22 +32,24 @@ type componentImport struct {
 }
 
 func newComponentPackageImport(options Options, load loadConfig) *cobra.Command {
-	cmd := &cobra.Command{Use: "import", Short: "导入组件包", Args: positional(0)}
+	cmd := &cobra.Command{Use: "import", Short: "从云眼软件包导入组件包", Args: positional(0)}
 	settings := componentImport{}
 	bindCloudEyeQuery(cmd, &settings.query, "service-id", "file-version")
 	flags := cmd.Flags()
-	flags.Lookup("service-id").Usage += "（查询命令使用 --wise-eye-service-id）"
-	flags.StringVar(&settings.name, "name", "", "新组件包名称，字母开头，后续可包含字母、数字、下划线、连字符和点")
-	flags.StringVar(&settings.version, "version", "", "新组件包版本，可包含字母、数字、点和连字符")
-	flags.StringVar(&settings.kind, "type", "", "组件包类型："+strings.Join(componentTypes.allFilters().inputs(), " | "))
-	flags.StringVar(&settings.sha, "sha256", "", "所选云眼软件包的 SHA256")
-	flags.BoolVar(&settings.enabled, "enabled", false, "导入后立即启用该组件包（仅 Java 组件包支持，默认不启用）")
-	flags.StringVar(&settings.description, "description", "", "")
-	setOptionHelp(cmd, "description", "组件包描述，省略时留空")
-	setOptionHelp(cmd, "type", "组件包类型，交互式导入时可选择，非交互时必填", componentTypes.allFilters().inputs()...)
-	flags.BoolVar(&settings.dryRun, "dry-run", false, "查重并核对软件包，只预览导入")
-	flags.BoolVar(&settings.yes, "yes", false, "跳过提交确认，非交互提交时必填")
-	cmd.Long = "直接运行可交互导入。输入名称和版本后立即查重，重复时重新填写，再在云眼列表中选包。非交互时需要提供 --name、--version、--type、--service-id、--module-name、--domain、--file-version 和 --sha256。--agent 与 -o 互斥。"
+	flags.Lookup("service-id").Usage = "云眼服务 ID（查询命令对应 --wise-eye-service-id），非交互或 JSON 模式时必填"
+	flags.Lookup("module-name").Usage = "云眼模块名称，非交互或 JSON 模式时必填"
+	flags.Lookup("domain").Usage = "云眼领域名称，非交互或 JSON 模式时必填"
+	flags.Lookup("file-version").Usage = "云眼软件包版本，非交互或 JSON 模式时必填"
+	flags.StringVar(&settings.name, "name", "", "新组件包名称（字母开头，允许字母、数字、下划线、连字符和点），非交互或 JSON 模式时必填")
+	flags.StringVar(&settings.version, "version", "", "新组件包版本（允许字母、数字、点和连字符），非交互或 JSON 模式时必填")
+	flags.StringVar(&settings.kind, "type", "", "")
+	flags.StringVar(&settings.sha, "sha256", "", "所选云眼软件包的 SHA256 校验值（64 位十六进制），非交互或 JSON 模式时必填")
+	flags.BoolVar(&settings.enabled, "enabled", false, "导入后立即启用组件包（仅 java 类型支持，默认不启用）")
+	flags.StringVar(&settings.description, "description", "", "组件包描述，省略时留空")
+	setOptionHelp(cmd, "type", "组件包类型，非交互或 JSON 模式时必填", componentTypes.allFilters().inputs()...)
+	flags.BoolVar(&settings.dryRun, "dry-run", false, "仅查重并核对云眼软件包信息，预览结果而不实际提交")
+	flags.BoolVar(&settings.yes, "yes", false, "跳过提交确认（非交互或 --agent 提交时必填）")
+	cmd.Long = "从云眼软件包列表选择并导入新组件包，提交前自动查重并核对包信息。\n\n交互终端不带参数运行将进入向导流程；非交互终端或 JSON / --agent 模式下须通过选项提供完整信息，提交时须指定 --yes（可先用 --dry-run 预览）。"
 	cmd.Example = "ml component-pkg import\nml component-pkg import --name NAME --version COMPONENT_VERSION --type java --service-id SERVICE_ID --module-name MODULE_NAME --domain DOMAIN --file-version FILE_VERSION --sha256 SHA256 --dry-run --agent"
 	outputFlag(cmd)
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, _ []string, api *platform.API, format string) error {

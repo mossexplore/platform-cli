@@ -27,7 +27,7 @@ func TestUsageHintOnUnknownFlagAndSuggestion(t *testing.T) {
 		"[用法] ml feature-task list [OPTIONS]",
 		"[选项]",
 		"--category=dpp-all",
-		"--create-user STRING",
+		"--create-user TEXT",
 		"--agent",
 	} {
 		if !strings.Contains(errText, want) {

@@ -16,13 +16,13 @@ const resourcePrefix = "/ai/backend/mep/resourcetemp/"
 const deployTemplatePrefix = "/ai/backend/mep/scm/deploytemplate/"
 
 func newTemplateGroup(options Options, load loadConfig, deployment bool) *cobra.Command {
-	name, heading := "resource", "资源管理"
+	name, heading, subHeading := "resource", "查询资源模板", "查询资源模板列表与详情"
 	var query catalogQuery
 	var detail *cobra.Command
 	if deployment {
-		name, heading = "deployment", "部署管理"
-		query = catalogQuery{route: deployTemplatePrefix + "queryList", command: "list", summary: "查询部署模板列表", allowAllBusiness: true,
-			nameHelp: "部署模板名称", paged: true, maxPage: 200, nullable: []string{"name", "env", "framework-type"}, strings: []string{"framework-name"},
+		name, heading, subHeading = "deployment", "查询部署模板", "查询部署模板列表与详情"
+		query = catalogQuery{route: deployTemplatePrefix + "queryList", command: "list", summary: "分页查询部署模板列表", allowAllBusiness: true,
+			nameHelp: "部署模板名称（由服务端匹配）", paged: true, maxPage: 200, nullable: []string{"name", "env", "framework-type"}, strings: []string{"framework-name"},
 			assign: map[string]string{"name": "deployTemplateName", "env": "env", "framework-type": "frameworkType", "framework-name": "frameworkPkgName"},
 			fixed:  defaultFields("frameworkPkgId", "inferenceType gatewayName isSystem deployTemplateType componentName componentVersion", ""),
 			body:   withBusiness, preserve: true, items: "deployTemplates", total: "count", empty: "暂无部署模板", value: templateValue,
@@ -32,8 +32,8 @@ func newTemplateGroup(options Options, load loadConfig, deployment bool) *cobra.
 		}
 		detail = newDeploymentDetail(options, load)
 	} else {
-		query = catalogQuery{route: resourcePrefix + "queryList", command: "list", summary: "查询资源模板列表", allowAllBusiness: true,
-			nameHelp: "资源模板名称", paged: true, maxPage: 200, nullable: []string{"env", "framework-type"}, strings: []string{"name", "framework-name", "resource-type", "template-type"},
+		query = catalogQuery{route: resourcePrefix + "queryList", command: "list", summary: "分页查询资源模板列表", allowAllBusiness: true,
+			nameHelp: "资源模板名称（由服务端匹配）", paged: true, maxPage: 200, nullable: []string{"env", "framework-type"}, strings: []string{"name", "framework-name", "resource-type", "template-type"},
 			defaults: map[string]string{"resource-type": "docker", "template-type": "docker"},
 			assign: map[string]string{"env": "env", "framework-type": "frameworkType", "name": "dockerResourceTemplateName",
 				"framework-name": "frameworkPkgName", "resource-type": "resourceType", "template-type": "templateType"},
@@ -46,7 +46,7 @@ func newTemplateGroup(options Options, load loadConfig, deployment bool) *cobra.
 		detail = newResourceDetail(options, load)
 	}
 	group := &cobra.Command{Use: name, Short: heading}
-	template := &cobra.Command{Use: "template", Short: strings.TrimSuffix(heading, "管理") + "模板查询"}
+	template := &cobra.Command{Use: "template", Short: subHeading}
 	template.AddCommand(query.build(options, load), detail)
 	group.AddCommand(template)
 	return group

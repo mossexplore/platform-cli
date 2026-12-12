@@ -15,9 +15,9 @@ import (
 )
 
 func newSample(options Options, load loadConfig) *cobra.Command {
-	group := &cobra.Command{Use: "sample-task", Short: "样本任务"}
-	period := &cobra.Command{Use: "period", Short: "样本任务执行周期"}
-	exec := &cobra.Command{Use: "execution", Short: "样本任务执行记录"}
+	group := &cobra.Command{Use: "sample-task", Short: "查询样本任务、执行周期与执行记录"}
+	period := &cobra.Command{Use: "period", Short: "查询样本任务执行周期"}
+	exec := &cobra.Command{Use: "execution", Short: "查询样本任务执行记录"}
 	period.AddCommand(newSampleExecution(options, load, true))
 	exec.AddCommand(newSampleExecution(options, load, false))
 	group.AddCommand(newSampleList(options, load), period, exec)
@@ -42,25 +42,27 @@ var (
 )
 
 func newSampleList(options Options, load loadConfig) *cobra.Command {
-	cmd := &cobra.Command{Use: "list", Short: "分页查询样本任务，默认使用旧任务管理", Args: positional(0),
-		Annotations: map[string]string{"platform": "wiserec"}}
+	cmd := &cobra.Command{
+		Use:         "list",
+		Short:       "分页查询样本任务列表",
+		Long:        "分页查询当前业务下的样本任务，默认查询旧版任务管理列表（传 --source new 可切换新版）。仅 wiserec 管理台可用。",
+		Args:        positional(0),
+		Annotations: map[string]string{"platform": "wiserec"},
+	}
 	source := cmd.Flags().String("source", "legacy", "")
-	setOptionHelp(cmd, "source", "任务来源，默认旧任务管理（legacy）", "legacy 旧任务管理", "new 新任务管理")
+	setOptionHelp(cmd, "source", "任务来源版本", "legacy 旧任务管理", "new 新任务管理")
 	const maxPageSize = 50
 	page, size := pagination(cmd, 10, maxPageSize)
-	name := cmd.Flags().String("name", "", "按任务名称查询")
-	creator := cmd.Flags().String("creator", "", "按创建者查询")
-	updater := cmd.Flags().String("updater", "", "按修改者查询")
+	name := cmd.Flags().String("name", "", "样本任务名称（由服务端匹配）")
+	creator := cmd.Flags().String("creator", "", "创建者账号")
+	updater := cmd.Flags().String("updater", "", "修改者账号")
 	types := cmd.Flags().StringArray("type", nil, "")
 	status := cmd.Flags().String("status", "", "")
 	sort := cmd.Flags().String("sort", "", "")
-	setOptionHelp(cmd, "name", "任务名称，省略时不限")
-	setOptionHelp(cmd, "creator", "创建者账号，省略时不限")
-	setOptionHelp(cmd, "updater", "修改者账号，省略时不限")
-	setOptionHelp(cmd, "type", "任务类型，可重复指定。旧版默认查实时和离线特征预处理、特征装配及标签装配，新版默认不限",
-		"旧版 "+sampleLegacyTypeFilters.labeledInputs()+"\n新版 "+sampleNewTypeFilters.labeledInputs())
-	setOptionHelp(cmd, "status", "任务状态，仅旧版支持，默认全部（all）", sampleStatusFilters.labeledInputs())
-	setOptionHelp(cmd, "sort", "排序方向，仅新版支持（目前仅支持 desc 降序）", "desc 降序")
+	setOptionHelp(cmd, "type", "样本任务类型，可重复指定（旧版省略时默认查特征预处理、特征装配与标签装配）\n旧版可选值："+sampleLegacyTypeFilters.labeledInputs()+"\n新版可选值："+sampleNewTypeFilters.labeledInputs())
+	setOptionHelp(cmd, "status", "样本任务状态（仅 legacy 来源有效，默认 all）", sampleStatusFilters.labeledInputs())
+	setOptionHelp(cmd, "sort", "排序方向（仅 new 来源有效，当前固定为 desc 降序）", "desc 降序")
+	_ = cmd.Flags().MarkHidden("sort")
 	outputFlag(cmd)
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, _ []string, api *platform.API, format string) error {
 		legacy := *source == "legacy"
@@ -191,15 +193,12 @@ func newSampleExecution(options Options, load loadConfig, periods bool) *cobra.C
 	var states []string
 	var history bool
 	if periods {
-		cmd.Flags().StringVar(&start, "start-time", "", "开始北京时间 YYYY-MM-DD HH:mm:ss")
-		cmd.Flags().StringVar(&end, "end-time", "", "结束北京时间 YYYY-MM-DD HH:mm:ss")
+		cmd.Flags().StringVar(&start, "start-time", "", "周期起始时间（北京时间，格式 YYYY-MM-DD HH:mm:ss）")
+		cmd.Flags().StringVar(&end, "end-time", "", "周期结束时间（北京时间，格式 YYYY-MM-DD HH:mm:ss）")
 		cmd.Flags().StringArrayVar(&states, "state", nil, "")
-		setOptionHelp(cmd, "start-time", "周期起点，北京时间 YYYY-MM-DD HH:mm:ss，省略时无起点限制")
-		setOptionHelp(cmd, "end-time", "周期终点，北京时间 YYYY-MM-DD HH:mm:ss，省略时无终点限制")
-		setOptionHelp(cmd, "state", "运行状态，可重复指定，省略时不限", sampleStateFilters.labeledInputs())
+		setOptionHelp(cmd, "state", "周期运行状态，可重复指定", sampleStateFilters.labeledInputs())
 	} else {
-		cmd.Flags().BoolVar(&history, "include-history", false, "同时包含历史执行实例（默认仅显示最新执行实例）")
-		setOptionHelp(cmd, "include-history", "同时包含历史执行实例（默认仅显示最新执行实例）")
+		cmd.Flags().BoolVar(&history, "include-history", false, "同时包含历史执行记录（默认仅显示最新执行记录）")
 	}
 	outputFlag(cmd)
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {

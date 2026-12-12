@@ -21,19 +21,28 @@ type trainLogOptions struct {
 }
 
 func newUnifiedTrainLogs(options Options, load loadConfig) *cobra.Command {
-	group := &cobra.Command{Use: "logs", Short: "训练日志查询与下载"}
-	cmd := &cobra.Command{Use: "download TASK_ID [JOB_ID]", Short: "按作业状态下载训练日志"}
+	group := &cobra.Command{Use: "logs", Short: "统一查询与下载训练日志"}
+	cmd := &cobra.Command{
+		Use:   "download TASK_ID [JOB_ID]",
+		Short: "按作业状态自动下载训练日志",
+		Long:  "根据作业当前状态（运行中或已结束）自动选择归档或历史日志接口下载训练日志。省略 JOB_ID 时默认定位最新作业。",
+	}
 	var o trainLogOptions
 	f := cmd.Flags()
-	f.StringVar(&o.directory, "directory", ".", "已存在的保存目录")
-	f.StringVar(&o.kind, "type", "log", "日志类型 log 或 plog")
-	f.StringArrayVar(&o.roles, "role-job-id", nil, "角色作业 ID，可重复指定")
-	f.BoolVar(&o.all, "all", false, "下载该作业全部分布式角色的日志（与 --role-job-id 互斥）")
-	f.BoolVar(&o.retry, "retry", false, "重新下载指定运行中作业的全部普通日志（须显式指定 JOB_ID，与 --role-job-id 互斥）")
+	f.StringVar(&o.directory, "directory", ".", "本地保存目录（目录须已存在）")
+	setOptionType(cmd, "directory", "DIR")
+	f.StringVar(&o.kind, "type", "log", "")
+	setOptionHelp(cmd, "type", "日志类型", "log 普通训练日志", "plog 性能日志")
+	f.StringArrayVar(&o.roles, "role-job-id", nil, "分布式角色作业 ID（roleJobId），可重复指定；仅分布式作业可用（与 --all、--retry 互斥）")
+	f.BoolVar(&o.all, "all", false, "下载作业全部分布式角色日志；仅分布式作业可用（与 --role-job-id 互斥）")
+	f.BoolVar(&o.retry, "retry", false, "重新下载指定运行中作业的全部普通日志（须显式指定 JOB_ID 且仅支持 --type log，与 --role-job-id 互斥）")
 	f.BoolVar(&o.wait, "wait", true, "等待执行实例日志归档完成")
-	f.BoolVar(&o.noWait, "no-wait", false, "不等待日志归档完成，仅检查一次当前状态（与 --wait 互斥）")
-	f.IntVar(&o.interval, "poll-interval", 30, "执行实例归档复查间隔秒数")
-	f.IntVar(&o.timeout, "wait-timeout", 120, "等待执行实例日志归档的超时时间（秒），设为 0 表示不等待")
+	_ = f.MarkHidden("wait")
+	f.BoolVar(&o.noWait, "no-wait", false, "不等待执行实例日志归档完成，仅检查一次当前状态（仅对运行中实例生效）")
+	f.IntVar(&o.interval, "poll-interval", 30, "执行实例日志归档复查间隔（秒）（仅对运行中实例生效）")
+	setOptionRange(cmd, "poll-interval", "[x>=1]")
+	f.IntVar(&o.timeout, "wait-timeout", 120, "等待执行实例日志归档的超时时间（秒），设为 0 表示不等待（仅对运行中实例生效）")
+	setOptionRange(cmd, "wait-timeout", "[x>=0]")
 	outputFlag(cmd)
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		if len(args) < 1 || len(args) > 2 {

@@ -16,16 +16,19 @@ import (
 )
 
 func newBusiness(options Options, load loadConfig) *cobra.Command {
-	group := &cobra.Command{Use: "business [TENANT_ID]", Short: "管理部门、租户和团队，可直接指定租户 ID", Args: optionalPositional(1)}
-	list := &cobra.Command{Use: "list", Short: "显示当前环境可见的部门、租户和团队目录", Args: positional(0)}
-	show := &cobra.Command{Use: "show", Short: "显示当前租户或团队上下文", Args: positional(0)}
-	use := &cobra.Command{Use: "use [TENANT_ID]", Short: "交互式或通过 ID 选择租户和团队", Args: optionalPositional(1)}
-	tenant := use.Flags().String("tenant", "", "租户 ID，可从 ml business list 获取")
-	team := use.Flags().String("team", "", "团队 ID 或团队标识，可从 ml business list 获取")
-	setOptionHelp(use, "tenant", "租户 ID，可从 ml business list 获取")
-	setOptionHelp(use, "team", "团队 ID 或团队标识，可从 ml business list 获取")
-	dept := use.Flags().String("department", "", "部门 ID")
-	search := use.Flags().String("search", "", "按部门名称或 ID 筛选交互列表")
+	group := &cobra.Command{
+		Use:   "business [TENANT_ID]",
+		Short: "管理部门、租户和团队",
+		Long:  "管理当前环境的部门、租户和团队上下文。直接传入 TENANT_ID 时切换当前业务，等同于 ml business use。",
+		Args:  optionalPositional(1),
+	}
+	list := &cobra.Command{Use: "list", Short: "列出当前环境可见的部门、租户和团队目录", Args: positional(0)}
+	show := &cobra.Command{Use: "show", Short: "查看当前租户或团队上下文", Args: positional(0)}
+	use := &cobra.Command{Use: "use [TENANT_ID]", Short: "交互式或通过 ID 切换租户和团队", Args: optionalPositional(1)}
+	tenant := use.Flags().String("tenant", "", "目标租户 ID，可从 ml business list 获取（与位置参数 TENANT_ID 互斥）")
+	team := use.Flags().String("team", "", "团队 ID 或团队标识，可从 ml business list 获取（须同时指定租户）")
+	dept := use.Flags().String("department", "", "部门 ID，用于消除重复租户 ID 歧义（须同时指定租户）")
+	search := use.Flags().String("search", "", "交互选择列表的部门名称或 ID 过滤关键词，仅交互模式可用（与租户 ID 互斥）")
 	refresh := &cobra.Command{Use: "refresh", Short: "打开 Edge 刷新当前环境的业务目录", Args: positional(0)}
 	list.RunE = func(cmd *cobra.Command, _ []string) error {
 		_, _, _, entry, err := currentBusiness(load, false)

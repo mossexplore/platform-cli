@@ -31,26 +31,32 @@ var serviceLogTypes = map[string]struct {
 var serviceLogFileHeaders = []string{"编号", "文件名称", "大小", "修改时间"}
 
 func newServiceLogs(options Options, load loadConfig) *cobra.Command {
-	cmd := &cobra.Command{Use: "log-search SERVICE_ID", Short: "检索指定主机的业务日志文件", Args: positional(1)}
-	cmd.Long = cmd.Short + "。--type 按主机类型选择："
-	for _, infra := range slices.Sorted(maps.Keys(serviceLogTypes)) {
-		cmd.Long += "\n" + infra + "：" + strings.Join(serviceLogTypes[infra].categories, "、")
+	cmd := &cobra.Command{
+		Use:   "log-search SERVICE_ID",
+		Short: "检索指定服务主机的业务日志文件",
+		Long:  "检索指定服务主机的业务日志文件列表或日志正文。可用日志类别（--type）取决于主机类型，省略时可在交互终端中选择。",
+		Args:  positional(1),
 	}
-	pod := cmd.Flags().String("pod", "", "Pod 名称，须与 --cluster-name 一起传入")
+	typeGroups := make([]string, 0, len(serviceLogTypes))
+	for _, infra := range slices.Sorted(maps.Keys(serviceLogTypes)) {
+		typeGroups = append(typeGroups, infra+"（"+strings.Join(serviceLogTypes[infra].categories, "/")+"）")
+	}
+	pod := cmd.Flags().String("pod", "", "Pod 名称，须与 --cluster-name 一起传入，省略时从服务主机中交互选择")
 	cluster := cmd.Flags().String("cluster-name", "", "集群名称，须与 --pod 一起传入")
-	logType := cmd.Flags().String("type", "", "日志类别，例如 interface，具体取值取决于主机类型")
-	file := cmd.Flags().String("file", "", "日志文件名称")
-	keywords := cmd.Flags().StringArrayP("keyword", "k", nil, "关键词，可重复")
-	lines := cmd.Flags().IntP("lines", "n", 200, "查询行数，须为正整数")
-	list := cmd.Flags().Bool("list", false, "仅显示日志文件列表")
-	noInput := cmd.Flags().Bool("no-input", false, "禁止交互选择")
-	order := cmd.Flags().String("search-order", "tail", "日志正文检索顺序，例如 tail（从末尾向前）或 head（从开头向后）")
-	scope := cmd.Flags().String("grep-scope", "C", "关键词范围，A 为后面，B 为前面，C 为前后")
-	contextLines := cmd.Flags().Int("grep-line", 0, "关键词上下文行数，须为非负整数")
-	setOptionHelp(cmd, "type", "日志类别随主机类型而定，省略时从候选中选择")
-	setOptionHelp(cmd, "file", "日志文件名，省略时从候选中选择")
-	setOptionHelp(cmd, "keyword", "关键词，可重复指定，省略时不限关键词")
-	setOptionHelp(cmd, "grep-scope", "关键词上下文方向，默认前后（C）", "A 后面", "B 前面", "C 前后")
+	logType := cmd.Flags().String("type", "", "")
+	file := cmd.Flags().String("file", "", "日志文件名，省略时从候选中交互选择（与 --list 互斥）")
+	keywords := cmd.Flags().StringArrayP("keyword", "k", nil, "日志检索关键词，可重复指定（与 --list 互斥）")
+	lines := cmd.Flags().IntP("lines", "n", 200, "返回日志行数（与 --list 互斥）")
+	list := cmd.Flags().Bool("list", false, "仅列出日志文件清单，不检索正文（与 --file/--keyword/--lines/--search-order/--grep-scope/--grep-line 互斥）")
+	noInput := cmd.Flags().Bool("no-input", false, "禁止交互选择，缺少必要条件时直接报错")
+	order := cmd.Flags().String("search-order", "tail", "")
+	scope := cmd.Flags().String("grep-scope", "C", "")
+	contextLines := cmd.Flags().Int("grep-line", 0, "关键词上下文行数（与 --list 互斥）")
+	setOptionRange(cmd, "lines", "[x>=1]")
+	setOptionRange(cmd, "grep-line", "[x>=0]")
+	setOptionHelp(cmd, "type", "业务日志类别（取决于主机类型），省略时从候选中交互选择", typeGroups...)
+	setOptionHelp(cmd, "search-order", "日志正文检索顺序（与 --list 互斥）", "tail 从末尾向前", "head 从开头向后")
+	setOptionHelp(cmd, "grep-scope", "关键词上下文方向（与 --list 互斥）", "A 关键词后", "B 关键词前", "C 关键词前后")
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, _ string) error {
 		if cmd.Flags().Changed("pod") != cmd.Flags().Changed("cluster-name") || *lines < 1 || *contextLines < 0 ||
 			strings.TrimSpace(*order) == "" || strings.TrimSpace(*scope) == "" {

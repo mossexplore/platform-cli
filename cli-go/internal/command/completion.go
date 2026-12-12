@@ -16,10 +16,10 @@ import (
 )
 
 func addCompletionOptions(root *cobra.Command) {
-	install := root.Flags().Bool("install-completion", false, "为当前 Shell 安装自动补全脚本")
-	show := root.Flags().Bool("show-completion", false, "显示当前 Shell 的自动补全脚本，便于复制或自定义安装")
-	setOptionHelp(root, "install-completion", "为当前 Shell 安装自动补全脚本")
-	setOptionHelp(root, "show-completion", "显示当前 Shell 的自动补全脚本，便于复制或自定义安装")
+	install := root.Flags().Bool("install-completion", false, "为当前 Shell 安装自动补全脚本（Windows 需在 PowerShell 中运行，不支持 cmd.exe）")
+	show := root.Flags().Bool("show-completion", false, "输出当前 Shell 的自动补全脚本以便复制或自定义安装（Windows 需在 PowerShell 中运行）")
+	setOptionHelp(root, "install-completion", "为当前 Shell 安装自动补全脚本（Windows 需在 PowerShell 中运行，不支持 cmd.exe）")
+	setOptionHelp(root, "show-completion", "输出当前 Shell 的自动补全脚本以便复制或自定义安装（Windows 需在 PowerShell 中运行）")
 	root.Args = cobra.NoArgs
 	root.RunE = func(cmd *cobra.Command, _ []string) error {
 		if !*install && !*show {
@@ -40,7 +40,7 @@ func addCompletionOptions(root *cobra.Command) {
 		if agentMode(cmd) {
 			return agentResult(cmd, map[string]string{"shell": shell, "file": path})
 		}
-		_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s completion installed in %s\nCompletion will take effect once you restart the terminal\n", shell, path)
+		_, err = fmt.Fprintf(cmd.OutOrStdout(), "[成功] 已为 %s 安装自动补全脚本：%s\n重启终端后生效\n", shell, path)
 		return err
 	}
 }

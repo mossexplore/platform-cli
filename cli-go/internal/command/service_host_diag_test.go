@@ -240,9 +240,9 @@ func TestServiceLogsRemovedAndTreeUpdated(t *testing.T) {
 		}
 		for _, want := range []string{
 			"list  分页查询指定服务的主机视图",
-			"log-search  检索指定主机的业务日志文件",
-			"log-stdout  查询指定主机的标准输出日志",
-			"pod-event  查询指定主机的 Pod 事件",
+			"log-search  检索指定服务主机的业务日志文件",
+			"log-stdout  查询指定服务主机的标准输出日志",
+			"pod-event  查询指定服务主机的 Pod 事件",
 		} {
 			if !strings.Contains(out, want) {
 				t.Fatalf("%s tree missing %q:\n%s", manager, want, out)
@@ -264,8 +264,9 @@ func TestServiceLogsRemovedAndTreeUpdated(t *testing.T) {
 	if code != 0 || stderr != "" {
 		t.Fatalf("host list help failed: code=%d stderr=%q", code, stderr)
 	}
-	for _, want := range []string{"--status", "主机状态", "省略时不限", "可选枚举值：", "0（正常）", "1（异常）", "2（未发布）", "3（已卸载）", "4（不存在）", "--cluster-name"} {
-		if !strings.Contains(help, want) {
+	compact := strings.ReplaceAll(strings.NewReplacer("│", "", "\n", "").Replace(help), " ", "")
+	for _, want := range []string{"--status", "主机状态", "可选值：", "0正常", "1异常", "2未发布", "3已卸载", "4不存在", "--cluster-name"} {
+		if !strings.Contains(compact, want) {
 			t.Errorf("host list help missing %q:\n%s", want, help)
 		}
 	}

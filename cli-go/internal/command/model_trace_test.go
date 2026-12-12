@@ -166,7 +166,7 @@ func TestModelTrace(t *testing.T) {
 					"   2.5 特征集引用", "   2.6 参数", "   2.7 自定义参数", "3. 上游依赖", "4. 下游任务",
 				})
 				code, tree, stderr := run(t, paths, "tree", "--all")
-				if code != 0 || stderr != "" || !strings.Contains(tree, "trace  按模型名称和版本汇总来源、训练详情及任务上下游依赖\n") ||
+				if code != 0 || stderr != "" || !strings.Contains(tree, "trace  溯源模型的训练来源与上下游依赖\n") ||
 					!strings.Contains(tree, "source  按模型 ID 查询输出版本及关联训练任务\n") {
 					t.Fatalf("unexpected model command descriptions: %d %q %q", code, tree, stderr)
 				}

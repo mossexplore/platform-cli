@@ -32,12 +32,12 @@ type serviceMonitorRange struct {
 
 func newServiceMetrics(options Options, load loadConfig) *cobra.Command {
 	cmd := &cobra.Command{
-		Use: "metrics MODEL_NAME [MODEL_VERSION]", Short: "查看模型服务最近 24 小时的请求数、成功率和时延等指标",
-		Long: "按模型名称和版本查看服务最近 24 小时的监控。省略模型版本时使用 " + serviceMonitorDefaultVersion +
-			"。默认在 Windows 的 " + metricsreport.DirectoryPath + " 生成 HTML 报告并打开。" +
-			"默认目录不可用或非 Windows 系统时，改存到执行命令的当前目录，并跳过历史清理。\n\n" +
-			"默认目录最多保留 10 份 HTML 报告。目录中已有 10 份及以上时，需要先清理历史报告再生成新报告。" +
-			"如需保留全部历史并继续生成，请加 --keep-history。",
+		Use:   "metrics MODEL_NAME [MODEL_VERSION]",
+		Short: "查看模型服务最近 24 小时的监控指标",
+		Long: "查询模型服务最近 24 小时的请求数、成功率与时延，默认生成 HTML 报告并自动打开。\n\n" +
+			"报告默认保存至 " + metricsreport.DirectoryPath + "，目录不可用时回退至当前目录且不触发清理。\n\n" +
+			"注意：默认目录中 HTML 文件达到 10 个时，交互终端会列出全部本工具生成的历史报告并在两次确认后删除；" +
+			"非交互模式直接报错。加 --keep-history 可跳过清理。",
 		Annotations: map[string]string{"html_output": "true"},
 		Args: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 || strings.TrimSpace(args[0]) == "" {
@@ -47,7 +47,7 @@ func newServiceMetrics(options Options, load loadConfig) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringP("output", "o", "html", "输出格式为 html、table 或 json")
-	keepHistory := cmd.Flags().Bool("keep-history", false, "保留全部历史并继续生成报告，仅用于 HTML 输出")
+	keepHistory := cmd.Flags().Bool("keep-history", false, "跳过默认目录历史报告清理并继续生成（仅 HTML 输出生效）")
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
 		name, version := strings.TrimSpace(args[0]), serviceMonitorDefaultVersion
 		if len(args) == 2 && strings.TrimSpace(args[1]) != "" {

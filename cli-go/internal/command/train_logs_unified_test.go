@@ -310,7 +310,7 @@ func TestRunningWaitSchedule(t *testing.T) {
 func TestUnifiedTreeAndRetryUsage(t *testing.T) {
 	paths := fixtureConfig(t, t.TempDir(), "https://platform.example", "https://access.example", false, "wiserec", "")
 	code, out, stderr := run(t, paths, "tree", "--all")
-	if code != 0 || !strings.Contains(out, "download  按作业状态下载训练日志") {
+	if code != 0 || !strings.Contains(out, "download  按作业状态自动下载训练日志") {
 		t.Fatal(code, out, stderr)
 	}
 	for _, line := range strings.Split(out, "\n") {

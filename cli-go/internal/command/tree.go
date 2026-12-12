@@ -33,7 +33,7 @@ func writeTree(out io.Writer, root *cobra.Command, paths localstate.Paths, cfg l
 			return errors.New("当前会话尚未绑定环境，请先执行 ml env use <环境名>，或运行 ml tree --all 查看全部命令")
 		}
 		fmt.Fprintln(textOut, "当前环境：未绑定（会话模式）")
-		if _, err := fmt.Fprintln(textOut, "ml  WiseRec 命令行工具"); err != nil {
+		if _, err := fmt.Fprintln(textOut, root.Name()+"  "+treeSummary(root.Short)); err != nil {
 			return err
 		}
 		nodes := treeBranches(root, "", "", nil, true, false)
@@ -59,7 +59,7 @@ func writeTree(out io.Writer, root *cobra.Command, paths localstate.Paths, cfg l
 	} else {
 		fmt.Fprintln(textOut, "服务端环境策略尚未同步，执行时将实时检查")
 	}
-	if _, err := fmt.Fprintln(textOut, "ml  WiseRec 命令行工具"); err != nil {
+	if _, err := fmt.Fprintln(textOut, root.Name()+"  "+treeSummary(root.Short)); err != nil {
 		return err
 	}
 	nodes := treeBranches(root, "", profile.PlatformType, rules, all, showAllBusiness)

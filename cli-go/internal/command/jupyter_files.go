@@ -21,7 +21,7 @@ const jupyterWriteNotice = "[合规提示] 本命令仅用于写入获准的源�
 	"禁止通过 Base64 等编码方式传输二进制文件或其他未经批准的内容。相关写入操作将纳入审计。"
 
 func newJupyterFiles(options Options, load loadConfig) *cobra.Command {
-	group := &cobra.Command{Use: "files", Short: "远端单文件与目录操作"}
+	group := &cobra.Command{Use: "files", Short: "管理远端 Jupyter 文件与目录"}
 	add := func(use, short string, argsCount int, operation runFileOperation) *cobra.Command {
 		cmd := &cobra.Command{Use: use, Short: short, Args: positional(argsCount), Annotations: map[string]string{"text_output": "true"}}
 		format := cmd.Flags().StringP("output", "o", "text", "输出格式为 text 或 json")
@@ -99,7 +99,7 @@ func newJupyterFiles(options Options, load loadConfig) *cobra.Command {
 		group.AddCommand(cmd)
 		return cmd
 	}
-	list := add("list [PATH]", "列出目录的一层内容", 0, func(cmd *cobra.Command, args []string, client *jupyter.Client, _ string) (any, error) {
+	list := add("list [PATH]", "列出远端目录的一层内容", 0, func(cmd *cobra.Command, args []string, client *jupyter.Client, _ string) (any, error) {
 		path := ""
 		if len(args) == 1 {
 			path = args[0]
@@ -111,13 +111,18 @@ func newJupyterFiles(options Options, load loadConfig) *cobra.Command {
 		return model, err
 	})
 	list.Args = maximumArgs(1)
-	add("stat PATH", "查询类型、大小、时间和可写性", 1, func(cmd *cobra.Command, args []string, client *jupyter.Client, _ string) (any, error) {
+	stat := add("stat PATH", "查询远端文件或目录元信息", 1, func(cmd *cobra.Command, args []string, client *jupyter.Client, _ string) (any, error) {
 		return client.Get(cmd.Context(), args[0], false, "")
 	})
-	read := add("read PATH", "读取远端 UTF-8 文本文件，可指定包含首尾行的行范围，读取时需先拉取完整文件", 1, readJupyterFile)
-	read.Flags().Int("start-line", 1, "起始行号，从 1 开始并包含该行")
-	read.Flags().Int("end-line", 0, "结束行号，包含该行，省略时读到文件末尾")
-	write := add("write PATH", "从本地 UTF-8 文件或标准输入写入远端文件", 1,
+	stat.Long = "查询远端文件或目录的类型、大小、修改时间和可写性，不下载文件内容。"
+	read := add("read PATH", "读取远端 UTF-8 文本文件内容", 1, readJupyterFile)
+	read.Long = "读取远端 UTF-8 文本文件，可按起止行号（含首尾行）截取；读取时需先拉取完整文件。"
+	read.Flags().Int("start-line", 1, "起始行号（从 1 开始，含该行）")
+	read.Flags().Int("end-line", 0, "结束行号（含该行），省略时读到文件末尾")
+	setOptionRange(read, "start-line", "[x>=1]")
+	setOptionRange(read, "end-line", "[x>=1]")
+	setOptionNoDefault(read, "end-line")
+	write := add("write PATH", "写入内容到远端 UTF-8 文件", 1,
 		func(cmd *cobra.Command, args []string, client *jupyter.Client, _ string) (any, error) {
 			path, _ := cmd.Flags().GetString("from-file")
 			stdin, _ := cmd.Flags().GetBool("stdin")
@@ -140,13 +145,16 @@ func newJupyterFiles(options Options, load loadConfig) *cobra.Command {
 			}
 			return client.Save(cmd.Context(), args[0], data, overwrite, true)
 		})
-	write.Flags().String("from-file", "", "从本地 UTF-8 文件读取内容，与 --stdin 二选一")
-	write.Flags().Bool("stdin", false, "从标准输入读取 UTF-8 文本，与 --from-file 二选一")
-	write.Flags().Bool("overwrite", false, "允许覆盖远端文件")
-	add("mkdir PATH", "创建一个目录，父目录必须存在", 1, func(cmd *cobra.Command, args []string, client *jupyter.Client, _ string) (any, error) {
+	write.Long = "从本地 UTF-8 文件或标准输入读取内容并写入远端文件。"
+	write.Flags().String("from-file", "", "本地 UTF-8 来源文件路径（与 --stdin 互斥且二选一）")
+	setOptionType(write, "from-file", "FILE")
+	write.Flags().Bool("stdin", false, "从标准输入读取 UTF-8 文本（与 --from-file 互斥且二选一）")
+	write.Flags().Bool("overwrite", false, "允许覆盖已存在的远端目标文件")
+	mkdir := add("mkdir PATH", "创建远端目录", 1, func(cmd *cobra.Command, args []string, client *jupyter.Client, _ string) (any, error) {
 		return client.Mkdir(cmd.Context(), args[0])
 	})
-	upload := add("upload LOCAL REMOTE", "上传单文件，目标须含文件名", 2, func(cmd *cobra.Command, args []string, client *jupyter.Client, _ string) (any, error) {
+	mkdir.Long = "在远端创建单个目录，其父目录必须已存在。"
+	upload := add("upload LOCAL REMOTE", "上传本地单文件到远端", 2, func(cmd *cobra.Command, args []string, client *jupyter.Client, _ string) (any, error) {
 		overwrite, _ := cmd.Flags().GetBool("overwrite")
 		data, err := os.ReadFile(args[0])
 		if err != nil {
@@ -154,21 +162,26 @@ func newJupyterFiles(options Options, load loadConfig) *cobra.Command {
 		}
 		return client.Save(cmd.Context(), args[1], data, overwrite, false)
 	})
-	upload.Flags().Bool("overwrite", false, "允许覆盖远端文件")
-	download := add("download REMOTE LOCAL", "下载单文件，本地父目录必须存在", 2, func(cmd *cobra.Command, args []string, client *jupyter.Client, _ string) (any, error) {
+	upload.Long = "上传本地单文件（支持二进制）到远端。REMOTE 须包含目标文件名。"
+	upload.Flags().Bool("overwrite", false, "允许覆盖已存在的远端目标文件")
+	download := add("download REMOTE LOCAL", "下载远端单文件到本地", 2, func(cmd *cobra.Command, args []string, client *jupyter.Client, _ string) (any, error) {
 		overwrite, _ := cmd.Flags().GetBool("overwrite")
 		return client.Download(cmd.Context(), args[0], args[1], overwrite)
 	})
-	download.Flags().Bool("overwrite", false, "允许覆盖本地文件")
-	add("move SOURCE TARGET", "移动或重命名，目标必须不存在", 2, func(cmd *cobra.Command, args []string, client *jupyter.Client, _ string) (any, error) {
+	download.Long = "下载远端单文件到本地。LOCAL 须包含目标文件名，且本地父目录必须已存在。"
+	download.Flags().Bool("overwrite", false, "允许覆盖已存在的本地目标文件")
+	move := add("move SOURCE TARGET", "移动或重命名远端文件或目录", 2, func(cmd *cobra.Command, args []string, client *jupyter.Client, _ string) (any, error) {
 		return client.Move(cmd.Context(), args[0], args[1])
 	})
-	add("copy SOURCE TARGET_DIR", "复制单文件至已有目录", 2, func(cmd *cobra.Command, args []string, client *jupyter.Client, _ string) (any, error) {
+	move.Long = "移动或重命名远端文件或目录，目标路径必须不存在（不覆盖已有目标）。"
+	copyCmd := add("copy SOURCE TARGET_DIR", "复制远端单文件到已有目录", 2, func(cmd *cobra.Command, args []string, client *jupyter.Client, _ string) (any, error) {
 		return client.Copy(cmd.Context(), args[0], args[1])
 	})
-	add("delete PATH", "删除文件或空目录", 1, func(cmd *cobra.Command, args []string, client *jupyter.Client, _ string) (any, error) {
+	copyCmd.Long = "复制远端单文件到已有目录，新文件名由 Jupyter 自动决定。"
+	del := add("delete PATH", "删除远端文件或空目录", 1, func(cmd *cobra.Command, args []string, client *jupyter.Client, _ string) (any, error) {
 		return client.Delete(cmd.Context(), args[0])
 	})
+	del.Long = "删除指定的远端文件或空目录。立即执行，不递归、不进行交互确认。"
 	return group
 }
 

@@ -42,17 +42,17 @@ var trainDependencyEnums = map[string]EnumSpec{
 }
 
 func newTrainDependency(options Options, load loadConfig) *cobra.Command {
-	group := &cobra.Command{Use: "dependency", Short: "训练任务依赖查询"}
+	group := &cobra.Command{Use: "dependency", Short: "查询训练任务的上下游依赖"}
 	for _, direction := range []struct {
-		name, label string
-		upper       bool
+		name, label, long string
+		upper             bool
 	}{
-		{"up", "上游依赖", true},
-		{"down", "下游任务", false},
+		{"up", "上游依赖", "查询指定训练任务的上游依赖任务，最多返回 1000 条。", true},
+		{"down", "下游任务", "查询指定训练任务的下游依赖任务，最多返回 1000 条。", false},
 	} {
 		summary := "查询训练任务的" + direction.label
 		cmd := &cobra.Command{Use: direction.name + " TASK_ID", Short: summary, Args: positional(1),
-			Long: summary + "（最多返回 1000 条）。"}
+			Long: direction.long}
 		outputFlag(cmd)
 		cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
 			page, payload, err := queryTrainDependencies(cmd.Context(), api, args[0], direction.upper, summary)

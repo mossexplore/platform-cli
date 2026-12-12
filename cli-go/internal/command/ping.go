@@ -18,7 +18,12 @@ const workerStandbyLabel = "DSH 托管，终端待命"
 
 func newPing(options Options, load loadConfig) *cobra.Command {
 	group := &cobra.Command{Use: "ping", Short: "管理终端与 Harness 自动保活"}
-	start := &cobra.Command{Use: "start", Short: "启动终端保活或恢复 Harness 插件调度", Args: positional(0)}
+	start := &cobra.Command{
+		Use:   "start",
+		Short: "启动终端保活或恢复 Harness 插件调度",
+		Long:  "在交互终端中启动当前环境的自动保活；在 Harness 会话中恢复插件调度；非交互终端或配置关闭保活时不启动。",
+		Args:  positional(0),
+	}
 	start.RunE = func(cmd *cobra.Command, _ []string) error {
 		paths, cfg, err := load()
 		if err != nil {
@@ -73,7 +78,7 @@ func newPing(options Options, load loadConfig) *cobra.Command {
 		return err
 	}
 	status := &cobra.Command{Use: "status", Short: "查看自动保活状态，不触发保活请求", Args: positional(0)}
-	status.Long = "查看终端 worker 或当前 Harness 会话的插件调度状态以及最近请求结果。"
+	status.Long = "查看本地终端 worker 或当前 Harness 会话的保活调度状态及最近请求结果，不触发保活请求。"
 	status.RunE = func(cmd *cobra.Command, _ []string) error {
 		paths, cfg, err := load()
 		if err != nil {
@@ -175,9 +180,14 @@ func startAutoPing(cmd *cobra.Command, paths localstate.Paths, cfg localstate.Co
 }
 
 func newPingTick(options Options) *cobra.Command {
-	tick := &cobra.Command{Use: "tick", Short: "供外部插件 Harness 调用的单次保活检查，通常无需手动执行", Args: positional(0)}
-	capabilities := tick.Flags().Bool("capabilities", false, "输出插件调度协议及调用频率限制信息")
-	tick.Flags().Bool("json", false, "从标准输入读取调用请求并以 JSON 格式输出结果")
+	tick := &cobra.Command{
+		Use:   "tick",
+		Short: "供外部插件 Harness 调用的单次保活检查",
+		Long:  "供外部插件 Harness 调用的单次保活检查，通常无需手动执行。需指定 --capabilities 或 --json（二选一），此命令忽略 --agent。",
+		Args:  positional(0),
+	}
+	capabilities := tick.Flags().Bool("capabilities", false, "输出插件调度协议与调用频率限制信息（与 --json 互斥且二选一）")
+	tick.Flags().Bool("json", false, "从标准输入读取调用请求并以 JSON 输出结果（与 --capabilities 互斥且二选一）")
 	tick.MarkFlagsMutuallyExclusive("capabilities", "json")
 	tick.MarkFlagsOneRequired("capabilities", "json")
 	tick.RunE = func(cmd *cobra.Command, _ []string) error {

@@ -6,7 +6,7 @@ import (
 )
 
 func newDataset(options Options, load loadConfig) *cobra.Command {
-	group := &cobra.Command{Use: "dataset", Short: "数据集管理"}
+	group := &cobra.Command{Use: "dataset", Short: "查询数据集及管理目录文件"}
 	const prefix = "/ai/backend/mtp/dataSet/"
 	listCols := []recordColumn{
 		{"数据集 ID", "dataSetId"}, {"数据集名称", "dataSetName"}, {"租户", "businessId"}, {"数据类型", "dataSetType"},
@@ -28,7 +28,7 @@ func newDataset(options Options, load loadConfig) *cobra.Command {
 		body: withBusiness, items: "data", total: "totalSize", totalJSON: "total", columns: listCols, empty: "暂无数据集记录",
 	}
 	detail := catalogQuery{
-		route: prefix + "queryDetail", command: "detail DATASET_ID", summary: "查询数据集详情", args: 1,
+		route: prefix + "queryDetail", command: "detail DATASET_ID", summary: "查询指定数据集的详情", args: 1,
 		body: func(_ map[string]any, _ *cobra.Command, args []string, api *platform.API) (any, error) {
 			return map[string]string{"dataSetId": args[0], "businessId": api.BusinessID(), "teamId": ""}, nil
 		},

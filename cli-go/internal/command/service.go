@@ -34,7 +34,7 @@ func serviceListDefaults() map[string]any {
 
 func newService(options Options, load loadConfig) *cobra.Command {
 	group := &cobra.Command{
-		Use: "service", Short: "服务查询、模拟调用与主机诊断",
+		Use: "service", Short: "查询服务、监控指标、模拟调用与主机诊断",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) > 0 {
 				return usageError{fmt.Errorf("unknown command %q for %q", args[0], cmd.CommandPath())}
@@ -42,10 +42,10 @@ func newService(options Options, load loadConfig) *cobra.Command {
 			return cmd.Help()
 		},
 	}
-	host := &cobra.Command{Use: "host", Short: "服务主机查询、测试与诊断"}
-	deploy := &cobra.Command{Use: "deployment", Short: "服务部署视图查询"}
+	host := &cobra.Command{Use: "host", Short: "查询、测试与诊断服务主机"}
+	deploy := &cobra.Command{Use: "deployment", Short: "查询服务部署视图"}
 	const prefix = "/ai/backend/mep/services/"
-	list := catalogQuery{route: prefix + "queryList", command: "list", summary: "分页查询当前业务的服务", paged: true, maxPage: 200, allowAllBusiness: true, exactName: "服务", appendBusinessColumn: true,
+	list := catalogQuery{route: prefix + "queryList", command: "list", summary: "分页查询当前业务下的服务列表", paged: true, maxPage: 200, allowAllBusiness: true, exactName: "服务", appendBusinessColumn: true,
 		nullable: []string{"name", "model-name", "model-version"}, fixed: serviceListDefaults(),
 		assign: map[string]string{"name": "serviceName", "model-name": "modelName", "model-version": "modelVersion"},
 		body: func(body map[string]any, cmd *cobra.Command, _ []string, api *platform.API) (any, error) {
@@ -64,7 +64,6 @@ func newService(options Options, load loadConfig) *cobra.Command {
 		columns: []recordColumn{{"服务 ID", "serviceId"}, {"服务名称", "serviceName"}, {"服务版本", "serviceVersion"},
 			{"环境", "env"}, {"状态", "status"}, {"服务实例", "instance"}, {"模型名称", "modelName"}, {"归属者", "owner"}},
 	}.build(options, load)
-	list.Flags().Lookup(allBusinessFlag).Usage = "查询当前环境的全部租户\n需超级管理员或超级管理员只读权限"
 	hostList := catalogQuery{route: prefix + "rtcContainer/queryServiceHostList", command: "list SERVICE_ID", summary: "分页查询指定服务的主机视图", args: 1, paged: true, maxPage: 200,
 		fullListFallback: true,
 		strings:          []string{"pod-ip"}, assign: map[string]string{"pod-ip": "hostIp"},
@@ -97,18 +96,13 @@ func newService(options Options, load loadConfig) *cobra.Command {
 			{"镜像", "image"}, {"规格", "resourceSpec"}, {"推理框架", "framework"}, {"yaml模板", "yamlId"}, {"创建时间", "createTime"}, {"更新时间", "updateTime"}},
 	}
 	hostListCommand := hostList.build(options, load)
-	statusValues := make([]string, 0, len(serviceHostStatusFilters))
-	for _, filter := range serviceHostStatusFilters {
-		if filter.Input == "" {
-			statusValues = append(statusValues, "空字符串（"+filter.Label+"）")
-			continue
-		}
-		statusValues = append(statusValues, filter.Input+"（"+filter.Label+"）")
+	statusValues := make([]string, 0, len(serviceHostStatuses))
+	for _, status := range serviceHostStatuses {
+		statusValues = append(statusValues, status.Code+" "+status.Label)
 	}
 	hostListCommand.Flags().String("status", "", "")
-	hostListCommand.Flags().String("cluster-name", "", "")
-	setOptionHelp(hostListCommand, "status", "主机状态，支持状态代码或中文名称，省略时不限", statusValues...)
-	setOptionHelp(hostListCommand, "cluster-name", "集群名称，省略时不限")
+	hostListCommand.Flags().String("cluster-name", "", "集群名称")
+	setOptionHelp(hostListCommand, "status", "主机状态（支持状态码或中文，传“全部”不过滤）", statusValues...)
 	host.AddCommand(hostListCommand, newServiceMock(options, load, true), newServiceLogs(options, load), newServiceHostPodEvent(options, load), newServiceHostLogStdout(options, load))
 	deploy.AddCommand(deployList.build(options, load))
 	group.AddCommand(list, host, deploy, newServiceMock(options, load, false), newServiceMetrics(options, load))

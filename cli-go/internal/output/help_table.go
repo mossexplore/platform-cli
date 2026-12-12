@@ -53,20 +53,24 @@ type helpText struct {
 
 func renderHelp(path, syntax, intro string, arguments, options, commands []HelpRow, width, terminal int, style helpStyle) string {
 	h := helpText{width: max(width, 24), style: style}
-	h.line("", 0)
+	h.line("")
 	for i, line := range wrapHelp(helpUsage(path, syntax, terminal), h.width-2, true) {
 		colored := paintANSI(line, style.bold)
 		if i == 0 {
 			colored = paintANSI("Usage: ", style.usage) + paintANSI(strings.TrimPrefix(line, "Usage: "), style.bold)
 		}
-		h.line(" "+colored, helpCells.StringWidth(line)+1)
+		h.line(" " + colored)
 	}
-	h.line("", 0)
+	h.line("")
 	if intro != "" {
 		for _, line := range wrapHelp(intro, h.width-2, true) {
-			h.line(" "+line, helpCells.StringWidth(line)+1)
+			if line == "" {
+				h.line("")
+			} else {
+				h.line(" " + line)
+			}
 		}
-		h.line("", 0)
+		h.line("")
 	}
 	h.panel("Arguments", arguments)
 	h.panel("Options", options)
@@ -75,9 +79,8 @@ func renderHelp(path, syntax, intro string, arguments, options, commands []HelpR
 	return h.String()
 }
 
-func (h *helpText) line(line string, width int) {
-	h.WriteString(line)
-	h.WriteString(strings.Repeat(" ", max(0, h.width-width)))
+func (h *helpText) line(line string) {
+	h.WriteString(strings.TrimRight(line, " \t"))
 	h.WriteByte('\n')
 }
 
@@ -137,7 +140,7 @@ func (h *helpText) cells(row HelpRow, title string, marker bool) []helpCell {
 	if row.Wrap {
 		label.text = strings.ReplaceAll(label.text, ",", ", ")
 	}
-	description := helpCell{description: row.Description, fold: row.Wrap || row.Label == "--help"}
+	description := helpCell{description: row.Description, fold: true}
 	if commands {
 		return []helpCell{label, description}
 	}
@@ -275,7 +278,6 @@ func (c helpCell) wrap(width int, style helpStyle) []string {
 	return lines
 }
 
-var helpWords = regexp.MustCompile(`\s*\S+\s*`)
 var helpEscape = regexp.MustCompile("\\x1b\\[[0-9;]*m")
 
 func helpLineWidth(line string) int {
@@ -295,23 +297,115 @@ func helpUsage(path, syntax string, terminal int) string {
 	return first + strings.Join(lines, "\n"+strings.Repeat(" ", indent))
 }
 
+func isOpeningPunct(r rune) bool {
+	return strings.ContainsRune("（【《“‘", r)
+}
+
+func isClosingPunct(r rune) bool {
+	return strings.ContainsRune("，。、；：？！）】》”’…", r)
+}
+
+func isASCIITokenRune(r rune) bool {
+	return r > ' ' && r < 0x7f
+}
+
+// tokenizeHelp splits a single line into CJK-aware wrapping tokens.
+// Leading indentation spaces on a line are preserved as an initial token when present,
+// ASCII words/flags/paths stay together, and CJK characters break naturally while
+// keeping opening/closing punctuation attached to adjacent characters.
+func tokenizeHelp(paragraph string) []string {
+	runes := []rune(paragraph)
+	var raw []string
+	for i := 0; i < len(runes); {
+		r := runes[i]
+		if r == ' ' || r == '\t' {
+			start := i
+			for i < len(runes) && (runes[i] == ' ' || runes[i] == '\t') {
+				i++
+			}
+			raw = append(raw, string(runes[start:i]))
+			continue
+		}
+		if isASCIITokenRune(r) {
+			start := i
+			for i < len(runes) && isASCIITokenRune(runes[i]) {
+				i++
+			}
+			raw = append(raw, string(runes[start:i]))
+			continue
+		}
+		raw = append(raw, string(r))
+		i++
+	}
+	if len(raw) == 0 {
+		return nil
+	}
+	// Attach opening punctuation to the next non-space token, and closing punctuation to the previous non-space token.
+	tokens := make([]string, 0, len(raw))
+	for i := 0; i < len(raw); i++ {
+		tok := raw[i]
+		rs := []rune(tok)
+		if len(rs) == 1 && isOpeningPunct(rs[0]) && i+1 < len(raw) && strings.TrimSpace(raw[i+1]) != "" {
+			raw[i+1] = tok + raw[i+1]
+			continue
+		}
+		if len(rs) == 1 && isClosingPunct(rs[0]) && len(tokens) > 0 && strings.TrimSpace(tokens[len(tokens)-1]) != "" {
+			tokens[len(tokens)-1] += tok
+			continue
+		}
+		tokens = append(tokens, tok)
+	}
+	return tokens
+}
+
 func wrapHelp(text string, width int, fold bool) []string {
 	var lines []string
 	for _, paragraph := range strings.Split(text, "\n") {
-		current, used := "", 0
-		for _, word := range helpWords.FindAllString(paragraph, -1) {
-			visible := helpCells.StringWidth(strings.TrimRight(word, " \t"))
-			if used+visible > width && current != "" {
+		if paragraph == "" {
+			lines = append(lines, "")
+			continue
+		}
+		// Preserve intentional leading spaces (e.g. Usage continuation indent).
+		lead := ""
+		trimmed := strings.TrimLeft(paragraph, " \t")
+		if len(trimmed) < len(paragraph) {
+			lead = paragraph[:len(paragraph)-len(trimmed)]
+		}
+		current := lead
+		used := helpCells.StringWidth(lead)
+		pendingSpace := ""
+		for _, tok := range tokenizeHelp(trimmed) {
+			if strings.TrimSpace(tok) == "" {
+				if strings.TrimSpace(current) != "" {
+					pendingSpace = " "
+				}
+				continue
+			}
+			spaceWidth := 0
+			if pendingSpace != "" {
+				spaceWidth = 1
+			}
+			tokWidth := helpCells.StringWidth(tok)
+			if strings.TrimSpace(current) != "" && used+spaceWidth+tokWidth > width {
 				lines = append(lines, helpFit(current, width, fold))
-				current, used = "", 0
+				current, used, pendingSpace = "", 0, ""
+				spaceWidth = 0
 			}
-			if visible > width && fold {
-				pieces := strings.Split(helpCells.Wrap(word, max(2, width)), "\n")
-				lines = append(lines, pieces[:len(pieces)-1]...)
-				word = pieces[len(pieces)-1]
+			if tokWidth > width && fold {
+				pieces := strings.Split(helpCells.Wrap(tok, max(2, width)), "\n")
+				for _, piece := range pieces[:len(pieces)-1] {
+					lines = append(lines, strings.TrimRight(piece, " \t"))
+				}
+				tok = pieces[len(pieces)-1]
+				tokWidth = helpCells.StringWidth(tok)
 			}
-			current += word
-			used += helpCells.StringWidth(word)
+			if pendingSpace != "" {
+				current += pendingSpace
+				used += spaceWidth
+				pendingSpace = ""
+			}
+			current += tok
+			used += tokWidth
 		}
 		lines = append(lines, helpFit(current, width, fold))
 	}

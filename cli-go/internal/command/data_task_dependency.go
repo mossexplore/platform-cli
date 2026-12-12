@@ -10,16 +10,15 @@ import (
 )
 
 func newDataTaskDependency(options Options, load loadConfig) *cobra.Command {
-	group := &cobra.Command{Use: "dependency", Short: "数据任务依赖查询"}
+	group := &cobra.Command{Use: "dependency", Short: "查询数据任务的上下游依赖"}
 	for _, direction := range []struct {
-		name, label string
+		name, label, short string
 	}{
-		{"up", "上游依赖"},
-		{"down", "下游依赖"},
+		{"up", "上游依赖", "查询数据任务的上游直接依赖"},
+		{"down", "下游依赖", "查询数据任务的下游直接依赖"},
 	} {
-		summary := "查询数据任务的" + direction.label
-		cmd := &cobra.Command{Use: direction.name + " TASK_ID", Short: summary, Args: positional(1),
-			Long: summary + "。传入数据任务 ID，返回当前业务中的直接依赖。"}
+		summary := direction.short
+		cmd := &cobra.Command{Use: direction.name + " TASK_ID", Short: summary, Args: positional(1)}
 		outputFlag(cmd)
 		cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
 			info, _, err := queryDataTaskInfo(cmd.Context(), api, args[0], summary)

@@ -15,7 +15,7 @@ import (
 )
 
 func newAlgorithm(options Options, load loadConfig) *cobra.Command {
-	group := &cobra.Command{Use: "algorithm", Short: "算法仓查询、下载与克隆"}
+	group := &cobra.Command{Use: "algorithm", Short: "查询、下载与克隆算法仓"}
 	const prefix = "/ai/backend/modelDev/algorithmWarehouse/"
 	fixed := defaultFields("updater creator visualTag algorithmVersion region algorithmPurpose enableFlag teamId", "beginTime endTime", "tagsList noticeTime")
 	list := catalogQuery{route: prefix + "list", command: "list", summary: "分页查询当前业务的算法仓", paged: true, maxPage: 100, wiseref: true, allowAllBusiness: true, exactName: "算法仓", appendBusinessColumn: true,
@@ -27,10 +27,13 @@ func newAlgorithm(options Options, load loadConfig) *cobra.Command {
 		columns: []recordColumn{{"算法仓 ID", "id"}, {"算法仓名称", "name"}, {"版本", "version"}, {"区域", "algorithmRegion"}, {"修改者", "modifier"},
 			{"修改时间", "modifyTime"}, {"大小", "fileSize"}, {"描述", "description"}, {"禁用", "enableFlag"}, {"归档状态", "archiveToNspStatus"}},
 	}.build(options, load)
-	download := &cobra.Command{Use: "download ALGORITHM_ID", Short: "下载算法仓文件", Args: positional(1),
-		Annotations: map[string]string{"platform": "wiserec"}}
-	file := download.Flags().String("file", "", "")
-	setOptionHelp(download, "file", "本地保存路径，父目录须已存在。省略时保存到当前目录并自动命名")
+	download := &cobra.Command{
+		Use: "download ALGORITHM_ID", Short: "下载算法仓文件",
+		Long: "下载指定算法仓文件到本地。仅 wiserec 管理台可用。",
+		Args: positional(1), Annotations: map[string]string{"platform": "wiserec"},
+	}
+	file := download.Flags().String("file", "", "本地保存路径，父目录须已存在，省略时保存到当前目录并自动命名")
+	setOptionType(download, "file", "PATH")
 	download.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, _ string) error {
 		ctx := cmd.Context()
 		if err := requireParent(*file); err != nil {
@@ -55,11 +58,14 @@ func newAlgorithm(options Options, load loadConfig) *cobra.Command {
 		_, err = fmt.Fprintf(cmd.ErrOrStderr(), "[成功] 算法仓已下载：%s（%d 字节）\n", target, size)
 		return err
 	})
-	clone := &cobra.Command{Use: "clone SOURCE_ID", Short: "按指定名称和版本克隆算法仓", Args: positional(1),
-		Annotations: map[string]string{"platform": "wiserec"}}
-	name := clone.Flags().String("name", "", "新算法仓名称")
-	version := clone.Flags().String("version", "", "新算法仓版本")
-	clone.Flags().BoolP("yes", "y", false, "跳过克隆确认")
+	clone := &cobra.Command{
+		Use: "clone SOURCE_ID", Short: "按指定名称和版本克隆算法仓",
+		Long: "按指定名称和版本克隆算法仓（默认需确认，非交互请加 --yes）。仅 wiserec 管理台可用。",
+		Args: positional(1), Annotations: map[string]string{"platform": "wiserec"},
+	}
+	name := clone.Flags().String("name", "", "克隆后的新算法仓名称")
+	version := clone.Flags().String("version", "", "克隆后的新算法仓版本")
+	clone.Flags().BoolP("yes", "y", false, "跳过克隆确认（非交互运行时须指定）")
 	_ = clone.MarkFlagRequired("name")
 	_ = clone.MarkFlagRequired("version")
 	clone.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, _ string) error {

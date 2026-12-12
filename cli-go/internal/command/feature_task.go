@@ -15,7 +15,7 @@ import (
 )
 
 func newFeatureTask(options Options, load loadConfig) *cobra.Command {
-	group := &cobra.Command{Use: "feature-task", Short: "特征任务"}
+	group := &cobra.Command{Use: "feature-task", Short: "查询特征任务、执行记录与日志"}
 	const taskPrefix = "/ai/backend/mtp/traintask/"
 	fixed := defaultFields("taskType scene subScene cronFlag depTask teamId noRunDays updateUser trainEngine trainMode distFramework region scope subDataZoneId",
 		"", "noticeTime jobStatus taskTags tags reverseTaskTags reverseTags")
@@ -52,7 +52,7 @@ func newFeatureTask(options Options, load loadConfig) *cobra.Command {
 		}
 		return renderFeatureTask(cmd.OutOrStdout(), record)
 	})
-	executions := &cobra.Command{Use: "execution", Short: "特征任务执行记录"}
+	executions := &cobra.Command{Use: "execution", Short: "查询特征任务执行记录与日志"}
 	executionList := catalogQuery{route: "/ai/backend/dpp/featuretask/queryScheduleTaskList", command: "list TASK_ID",
 		summary: "分页查询特征任务的执行记录", paged: true, maxPage: 200, args: 1,
 		body: func(body map[string]any, cmd *cobra.Command, args []string, _ *platform.API) (any, error) {
@@ -69,28 +69,29 @@ func newFeatureTask(options Options, load loadConfig) *cobra.Command {
 			{"状态", "status"}, {"集群", "poolName"}, {"节点数", "infraSize"}, {"大小", "fileSize"}, {"执行时长", "runningTime"},
 			{"最新实例", "latestFlag"}, {"检查时间", "checkTime"}, {"开始时间", "createTime"}, {"结束时间", "statusTime"}},
 	}.build(options, load)
-	executionList.Flags().Bool("include-history", false, "同时包含历史执行实例（默认仅显示最新执行实例）")
-	setOptionHelp(executionList, "include-history", "同时包含历史执行实例（默认仅显示最新执行实例）")
-	logs := &cobra.Command{Use: "logs", Short: "执行记录日志"}
+	executionList.Flags().Bool("include-history", false, "同时包含历史执行记录（默认仅显示最新执行记录）")
+	logs := &cobra.Command{Use: "logs", Short: "检索特征任务执行记录日志"}
 	logs.AddCommand(newFeatureLogs(options, load))
 	executions.AddCommand(executionList, logs)
 	listCommand := list.build(options, load)
-	setOptionHelp(listCommand, "category", "特征任务类型，默认全部（dpp-all）", featureTaskTypes.allFilters().labeledInputs())
+	setOptionHelp(listCommand, "category", "特征任务类型", featureTaskTypes.allFilters().labeledInputs())
 	group.AddCommand(listCommand, detail, executions)
 	return group
 }
 
 func newFeatureLogs(options Options, load loadConfig) *cobra.Command {
 	search := &cobra.Command{Use: "search JOB_ID", Short: "查看或按关键词搜索特征任务执行日志", Args: positional(1)}
-	start := search.Flags().Int("start-line", 1, "起始行")
-	end := search.Flags().Int("end-line", 2000, "结束行")
-	keywords := search.Flags().StringArray("keyword", nil, "搜索关键词，可重复指定")
-	scope := search.Flags().String("scope", "", "A 关键词后，B 关键词前，C 关键词前后")
-	lines := search.Flags().Int("scope-lines", 0, "搜索范围行数")
+	start := search.Flags().Int("start-line", 1, "日志检索起始行号（含该行）")
+	end := search.Flags().Int("end-line", 2000, "日志检索结束行号（含该行，须大于等于 --start-line）")
+	keywords := search.Flags().StringArray("keyword", nil, "日志搜索关键词，可重复指定")
+	scope := search.Flags().String("scope", "", "")
+	lines := search.Flags().Int("scope-lines", 0, "关键词上下文行数，省略时不返回上下文行")
 	format := search.Flags().StringP("output", "o", "text", "输出格式为 text 或 json")
-	setOptionHelp(search, "keyword", "搜索关键词，可重复指定，省略时不限关键词")
+	setOptionRange(search, "start-line", "[x>=1]")
+	setOptionRange(search, "end-line", "[x>=1]")
+	setOptionRange(search, "scope-lines", "[x>=1]")
+	setOptionNoDefault(search, "scope-lines")
 	setOptionHelp(search, "scope", "关键词上下文方向，省略时不返回上下文行", "A 关键词后", "B 关键词前", "C 关键词前后")
-	setOptionHelp(search, "scope-lines", "关键词上下文行数，省略时不返回上下文行")
 	search.Annotations = map[string]string{"text_output": "true"}
 	search.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, _ string) error {
 		if *start < 1 || *end < *start {

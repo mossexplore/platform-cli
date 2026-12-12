@@ -17,28 +17,39 @@ import (
 )
 
 func newDeployModel(options Options, load loadConfig) *cobra.Command {
-	cmd := &cobra.Command{Use: "deploy MODEL_ID", Short: "使用部署模板将模型部署为服务", Args: positional(1)}
+	cmd := &cobra.Command{
+		Use:   "deploy MODEL_ID",
+		Short: "使用部署模板将模型部署为服务",
+		Long:  "使用指定部署模板将模型部署为在线服务。可先用 --dry-run 预览完整配置；非交互提交必须指定 --yes。",
+		Args:  positional(1),
+	}
 	template := cmd.Flags().String("template", "", "部署模板 ID")
 	_ = cmd.MarkFlagRequired("template")
-	serviceTimeout := cmd.Flags().Int("service-timeout", 0, "调用方最大容忍超时时间（ms）")
-	limit := cmd.Flags().Int("execute-limit", 0, "单实例最大并发数")
-	qps := cmd.Flags().Int("qps", 0, "单实例最大 QPS")
-	update := cmd.Flags().String("update-mode", "rolling", "rolling 或 in-place")
-	health := cmd.Flags().String("health-check-mode", "default", "健康检查模式")
+	serviceTimeout := cmd.Flags().Int("service-timeout", 0, "")
+	limit := cmd.Flags().Int("execute-limit", 0, "")
+	qps := cmd.Flags().Int("qps", 0, "")
+	update := cmd.Flags().String("update-mode", "rolling", "")
+	health := cmd.Flags().String("health-check-mode", "default", "")
 	port := cmd.Flags().Int("health-port", 18090, "容器健康检查端口")
-	description := cmd.Flags().String("description", "", "服务文档描述")
-	requestFile := cmd.Flags().String("request-file", "", "UTF-8 输入报文文件")
-	responseFile := cmd.Flags().String("response-file", "", "")
-	setOptionHelp(cmd, "service-timeout", "调用方等待上限（毫秒），省略时使用模板值，模板未配置时必填")
-	setOptionHelp(cmd, "execute-limit", "单实例最大并发数，须为非负整数，省略时使用模板值，模板未配置时必填")
-	setOptionHelp(cmd, "qps", "单实例最大 QPS，省略时不限制")
-	setOptionHelp(cmd, "description", "服务文档说明，省略时留空")
-	setOptionHelp(cmd, "request-file", "服务文档的请求样例报文文件（UTF-8 编码），省略时留空")
-	setOptionHelp(cmd, "response-file", "服务文档的响应样例报文文件（UTF-8 编码），省略时留空")
-	setOptionHelp(cmd, "update-mode", "发布方式，默认滚动更新（rolling）", "rolling 滚动更新", "in-place 原地更新")
-	setOptionHelp(cmd, "health-check-mode", "健康检查规则，默认 default", "default 默认检查", "response-code 匹配响应码", "response-code-and-data 匹配响应码和数据")
-	dry := cmd.Flags().Bool("dry-run", false, "仅查询并预览完整部署配置")
-	yes := cmd.Flags().Bool("yes", false, "跳过提交确认")
+	description := cmd.Flags().String("description", "", "服务文档说明，省略时留空")
+	requestFile := cmd.Flags().String("request-file", "", "本地服务文档请求样例报文文件（UTF-8 编码），省略时留空")
+	responseFile := cmd.Flags().String("response-file", "", "本地服务文档响应样例报文文件（UTF-8 编码），省略时留空")
+	setOptionRange(cmd, "service-timeout", "[x>=1]")
+	setOptionNoDefault(cmd, "service-timeout")
+	setOptionHelp(cmd, "service-timeout", "调用方等待上限（毫秒），省略时使用模板值，模板未配置时必填（可用 --dry-run 查看）")
+	setOptionRange(cmd, "execute-limit", "[x>=0]")
+	setOptionNoDefault(cmd, "execute-limit")
+	setOptionHelp(cmd, "execute-limit", "单实例最大并发数，省略时使用模板值，模板未配置时必填（可用 --dry-run 查看）")
+	setOptionRange(cmd, "qps", "[x>=1]")
+	setOptionNoDefault(cmd, "qps")
+	setOptionHelp(cmd, "qps", "单实例最大 QPS（不指定时不限制 QPS）")
+	setOptionRange(cmd, "health-port", "[1<=x<=65535]")
+	setOptionType(cmd, "request-file", "FILE")
+	setOptionType(cmd, "response-file", "FILE")
+	setOptionHelp(cmd, "update-mode", "服务发布方式", "rolling 滚动更新", "in-place 原地更新")
+	setOptionHelp(cmd, "health-check-mode", "健康检查规则", "default 默认检查", "response-code 匹配响应码", "response-code-and-data 匹配响应码和数据")
+	dry := cmd.Flags().Bool("dry-run", false, "仅查询并预览完整部署配置，不提交部署")
+	yes := cmd.Flags().Bool("yes", false, "跳过提交确认（非交互提交时必填）")
 	outputFlag(cmd)
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
 		id := strings.TrimSpace(*template)

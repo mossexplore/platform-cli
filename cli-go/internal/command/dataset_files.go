@@ -27,8 +27,8 @@ var datasetNamePattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]*$`)
 
 func newDatasetFiles(options Options, load loadConfig) *cobra.Command {
 	group := &cobra.Command{Use: "files", Short: "管理数据集目录和文件"}
-	list := &cobra.Command{Use: "list DATASET_ID", Short: "查看指定目录内容", Args: positional(1)}
-	dir := list.Flags().String("dir", "/", "数据集内部目录")
+	list := &cobra.Command{Use: "list DATASET_ID", Short: "列出数据集指定目录的内容", Args: positional(1)}
+	dir := list.Flags().String("dir", "/", "数据集内的远端目录路径")
 	outputFlag(list)
 	list.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
 		directory, err := datasetDir(*dir)
@@ -101,8 +101,9 @@ func newDatasetFiles(options Options, load loadConfig) *cobra.Command {
 		return nil
 	})
 	upload := &cobra.Command{Use: "upload DATASET_ID LOCAL_FILE", Short: "上传本地文件到数据集指定目录", Args: positional(2)}
-	uploadDir := upload.Flags().String("dir", "/", "数据集内部目标目录")
-	timeout := upload.Flags().Float64("timeout", 1800, "上传网络操作超时秒数")
+	uploadDir := upload.Flags().String("dir", "/", "数据集内的远端目标目录路径")
+	timeout := upload.Flags().Float64("timeout", 1800, "上传网络请求超时时间（秒）")
+	setOptionRange(upload, "timeout", "[x>=1]")
 	outputFlag(upload)
 	upload.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
 		if math.IsNaN(*timeout) || *timeout < 1 || *timeout > float64(math.MaxInt64/int64(time.Second)) {

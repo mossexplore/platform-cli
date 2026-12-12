@@ -20,16 +20,21 @@ import (
 const historyPageSize = 20
 
 func newHistory(options Options) *cobra.Command {
-	group := &cobra.Command{Use: "history", Short: "查看和管理本地命令历史", Args: positional(0)}
-	list := &cobra.Command{Use: "list", Short: "查询历史执行记录", Args: positional(0)}
+	group := &cobra.Command{
+		Use:   "history",
+		Short: "查看和管理本地命令历史",
+		Long:  "查看和管理本地命令执行历史。不带子命令运行时等同于 ml history list（不接受其选项）。",
+		Args:  positional(0),
+	}
+	list := &cobra.Command{Use: "list", Short: "查询本地命令执行历史", Args: positional(0)}
 	limit := list.Flags().Int("limit", historyPageSize, "")
-	setOptionHelp(list, "limit", fmt.Sprintf("最多显示的记录条数（未指定时，交互式表格展示全部记录，非交互/JSON 模式默认 %d 条）", historyPageSize))
-	query := list.Flags().String("search", "", "命令内容关键字")
-	env := list.Flags().String("env", "", "命令执行时所处的环境")
+	setOptionRange(list, "limit", "[1<=x<=1000]")
+	setOptionNoDefault(list, "limit")
+	setOptionHelp(list, "limit", fmt.Sprintf("最多显示的记录条数，省略时交互表格显示全部、非交互/JSON 模式默认 %d 条", historyPageSize))
+	query := list.Flags().String("search", "", "命令内容关键字（子串匹配，不区分大小写）")
+	env := list.Flags().String("env", "", "命令执行前所在的环境标识（精确匹配）")
 	status := list.Flags().String("status", "", "")
-	setOptionHelp(list, "search", "命令关键字，省略时不限")
-	setOptionHelp(list, "env", "命令执行时所处的环境，省略时不限")
-	setOptionHelp(list, "status", "执行结果，省略时不限", "success 成功", "failed 失败", "interrupted 中断")
+	setOptionHelp(list, "status", "命令执行结果", "success 成功", "failed 失败", "interrupted 中断")
 	format := list.Flags().StringP("output", "o", "table", "输出格式为 table 或 json")
 	list.RunE = func(cmd *cobra.Command, _ []string) error {
 		if *limit < 1 || *limit > 1000 || (*format != "json" && *format != "table") ||
@@ -97,12 +102,15 @@ func newHistory(options Options) *cobra.Command {
 		return renderHistory(cmd.OutOrStdout(), filtered)
 	}
 	group.RunE = list.RunE
-	clear := &cobra.Command{Use: "clear", Short: "清理历史记录", Args: positional(0)}
-	targetEnv := clear.Flags().String("env", "", "仅清理指定环境")
-	before := clear.Flags().String("before", "", "")
-	setOptionHelp(clear, "env", "仅清理指定环境的记录，省略时不限环境")
-	setOptionHelp(clear, "before", "清理早于指定北京时间的记录（格式 YYYY-MM-DD HH:mm:ss），省略时不限时间")
-	yes := clear.Flags().Bool("yes", false, "跳过交互确认")
+	clear := &cobra.Command{
+		Use:   "clear",
+		Short: "清理本地命令历史记录",
+		Long:  "清理本地命令历史记录。不带 --env、--before 时将清空全部历史；删除前需确认，非交互运行必须指定 --yes。",
+		Args:  positional(0),
+	}
+	targetEnv := clear.Flags().String("env", "", "命令执行前所在的环境标识（精确匹配），省略时覆盖全部环境")
+	before := clear.Flags().String("before", "", "截止北京时间（格式 YYYY-MM-DD HH:mm:ss），仅清理早于该时间的记录，省略时覆盖全部时间")
+	yes := clear.Flags().Bool("yes", false, "跳过删除确认（非交互清理时必填）")
 	clear.RunE = func(cmd *cobra.Command, _ []string) error {
 		var cutoff time.Time
 		var err error

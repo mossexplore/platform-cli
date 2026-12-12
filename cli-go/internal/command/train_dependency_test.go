@@ -122,7 +122,7 @@ func TestTrainDependencyQuery(t *testing.T) {
 				t.Fatalf("unexpected help: %d %q %q", code, out, stderr)
 			}
 			code, tree, stderr := run(t, paths, "tree")
-			if code != 0 || stderr != "" || !strings.Contains(tree, "dependency  训练任务依赖查询") ||
+			if code != 0 || stderr != "" || !strings.Contains(tree, "dependency  查询训练任务的上下游依赖") ||
 				!strings.Contains(tree, "up  查询训练任务的上游依赖\n") || !strings.Contains(tree, "down  查询训练任务的下游任务\n") {
 				t.Fatalf("unexpected command tree: %d %q %q", code, tree, stderr)
 			}

@@ -15,8 +15,8 @@ import (
 )
 
 func newEnv(options Options, load loadConfig) *cobra.Command {
-	env := &cobra.Command{Use: "env", Short: "管理运行环境"}
-	list := &cobra.Command{Use: "list", Short: "列出默认可见和已授权的环境", Args: positional(0)}
+	env := &cobra.Command{Use: "env", Short: "查看与切换运行环境"}
+	list := &cobra.Command{Use: "list", Short: "列出默认可见和已授权的运行环境", Args: positional(0)}
 	format := list.Flags().StringP("output", "o", "table", "输出格式为 table 或 json")
 	list.RunE = func(cmd *cobra.Command, _ []string) error {
 		selected := strings.ToLower(*format)
@@ -73,7 +73,7 @@ func newEnv(options Options, load loadConfig) *cobra.Command {
 		}
 		return renderEnvironmentList(cmd, selected, rows, currentRow)
 	}
-	show := &cobra.Command{Use: "show", Short: "显示当前环境", Args: positional(0)}
+	show := &cobra.Command{Use: "show", Short: "查看当前运行环境", Args: positional(0)}
 	show.RunE = func(cmd *cobra.Command, _ []string) error {
 		_, cfg, err := load()
 		if err != nil {
@@ -99,7 +99,7 @@ func newEnv(options Options, load loadConfig) *cobra.Command {
 		}
 		return fields.Table(cmd.OutOrStdout())
 	}
-	use := &cobra.Command{Use: "use NAME", Short: "切换当前环境", Args: positional(1)}
+	use := &cobra.Command{Use: "use NAME", Short: "切换当前运行环境", Args: positional(1)}
 	use.RunE = func(cmd *cobra.Command, args []string) error {
 		paths, err := options.Paths()
 		if err != nil {
@@ -194,7 +194,7 @@ func labelOrID(label, id string) string {
 }
 
 func newUser(options Options, load loadConfig) *cobra.Command {
-	group := &cobra.Command{Use: "user", Short: "用户信息"}
+	group := &cobra.Command{Use: "user", Short: "查看当前登录用户信息"}
 	info := &cobra.Command{Use: "info", Short: "查询当前登录用户信息", Args: positional(0)}
 	outputFlag(info)
 	info.RunE = authorized(options, load, func(cmd *cobra.Command, _ []string, api *platform.API, format string) error {
@@ -214,7 +214,7 @@ func newUser(options Options, load loadConfig) *cobra.Command {
 func newAccess(options Options, load loadConfig) *cobra.Command {
 	group := &cobra.Command{Use: "access", Short: "检查 CLI 在线访问授权"}
 	status := &cobra.Command{Use: "status", Short: "实时检查当前平台账号及环境的访问授权", Args: positional(0)}
-	diagnose := status.Flags().Bool("diagnose", false, "显示证书来源、请求耗时和 HTTP 状态，隐藏服务地址和凭据")
+	diagnose := status.Flags().Bool("diagnose", false, "输出证书来源、请求耗时和 HTTP 状态等诊断信息（隐藏服务地址和凭据）")
 	status.RunE = func(cmd *cobra.Command, args []string) error {
 		paths, cfg, err := load()
 		if err != nil {

@@ -26,9 +26,9 @@ func modelListDefaults() map[string]any {
 }
 
 func newModel(options Options, load loadConfig) *cobra.Command {
-	group := &cobra.Command{Use: "model", Short: "模型查询与部署"}
+	group := &cobra.Command{Use: "model", Short: "查询、溯源与部署模型"}
 	list := catalogQuery{
-		route: modelPrefix + "queryList", command: "list", summary: "查询当前业务的模型列表", paged: true, maxPage: 200, allowAllBusiness: true, exactName: "模型",
+		route: modelPrefix + "queryList", command: "list", summary: "分页查询当前业务下的模型列表", paged: true, maxPage: 200, allowAllBusiness: true, exactName: "模型",
 		strings: []string{"name", "team-id"}, nullable: []string{"type", "owner"},
 		fixed: modelListDefaults(), assign: map[string]string{"name": "modelName", "team-id": "teamId", "type": "modelType", "owner": "owner"},
 		body: withBusiness, items: "models", total: "count", preserve: true, optionalCode: true, empty: "暂无模型",
@@ -73,7 +73,7 @@ func newModel(options Options, load loadConfig) *cobra.Command {
 
 func newModelSource(options Options, load loadConfig) *cobra.Command {
 	cmd := &cobra.Command{Use: "source MODEL_ID", Short: "按模型 ID 查询输出版本及关联训练任务", Args: positional(1)}
-	train := cmd.Flags().Bool("train-task", false, "仅输出关联训练任务信息")
+	train := cmd.Flags().Bool("train-task", false, "仅输出关联的训练任务信息")
 	outputFlag(cmd)
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
 		ctx, out := cmd.Context(), cmd.OutOrStdout()

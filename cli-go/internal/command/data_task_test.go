@@ -102,7 +102,7 @@ func TestDataTaskList(t *testing.T) {
 					result.Items[0]["taskId"] != taskID || result.Items[0]["category"] != "spark_jar" ||
 					result.Items[0]["taskStatus"] != "STOP" || result.Items[0]["businessId"] != "tenant-fixture" ||
 					result.Items[0]["updateTime"] != "2026-12-07 11:31:52" ||
-					!strings.Contains(result.Fields["category"], "data_export=数据导出(DataOps->MLOps)") ||
+					!strings.Contains(result.Fields["category"], "data_export=数据导出（DataOps->MLOps）") ||
 					!strings.Contains(result.Fields["taskStatus"], "START=调度启动") {
 					t.Fatal(out)
 				}
@@ -116,12 +116,12 @@ func TestDataTaskTree(t *testing.T) {
 	paths := fixtureConfig(t, t.TempDir(), "https://example.test", "https://access.test", false, "mlops", "")
 	code, out, stderr := run(t, paths, "tree", "--all")
 	want := strings.Join([]string{
-		"data-task  数据任务",
-		"│   ├── dependency  数据任务依赖查询",
-		"│   │   ├── down  查询数据任务的下游依赖",
-		"│   │   └── up  查询数据任务的上游依赖",
-		"│   ├── detail  查询数据任务详情和上下游依赖",
-		"│   └── list  分页查询数据任务",
+		"data-task  查询数据任务详情与上下游依赖",
+		"│   ├── dependency  查询数据任务的上下游依赖",
+		"│   │   ├── down  查询数据任务的下游直接依赖",
+		"│   │   └── up  查询数据任务的上游直接依赖",
+		"│   ├── detail  查询当前业务下的数据任务详情及直接上下游依赖",
+		"│   └── list  分页查询当前业务下的数据任务",
 	}, "\n")
 	if code != 0 || stderr != "" || !strings.Contains(out, want+"\n") {
 		t.Fatalf("unexpected tree output: exit %d, stderr %q\n%s", code, stderr, out)

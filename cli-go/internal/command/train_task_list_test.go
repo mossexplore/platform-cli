@@ -96,13 +96,15 @@ func TestTrainTaskListFilterValidationAndHelp(t *testing.T) {
 	if code != 0 || stderr != "" {
 		t.Fatalf("help: %d %s %s", code, help, stderr)
 	}
+	normalized := strings.NewReplacer("│", "", "\n", "").Replace(help)
+	compact := strings.Join(strings.Fields(normalized), " ")
 	for _, want := range []string{
 		"--status", "WAIT_FOR_QUOTA_QUEUE", "等待配额中", "QUEUE", "INIT", "RUNNING", "--task-id", "--job-id",
 		"--sort-field", "taskName", "updateUser", "updateTime", "latestRunTime", "fileSize", "createUser",
-		"--sort-order", "ascend", "descend", "最新执行时间", "可选枚举值：", "省略时使用服务",
+		"--sort-order", "ascend", "descend", "最新执行时间", "可选值：", "省略时使用服务端默认排序",
 	} {
-		if !strings.Contains(help, want) {
-			t.Errorf("help omitted or split %q:\n%s", want, help)
+		if !strings.Contains(strings.ReplaceAll(compact, " ", ""), strings.ReplaceAll(want, " ", "")) {
+			t.Errorf("help omitted %q:\n%s", want, help)
 		}
 	}
 }

@@ -17,26 +17,31 @@ import (
 )
 
 func newTrainLogs(options Options, load loadConfig, history bool) *cobra.Command {
-	group := &cobra.Command{Use: "logs", Short: "执行实例日志归档与下载"}
-	short := "归档并下载执行实例日志"
+	groupShort := "归档并下载执行实例日志"
+	short := "归档并下载运行中执行实例日志"
+	long := ""
 	if history {
+		groupShort = "下载训练任务执行记录日志"
 		short = "检查归档并下载执行记录日志"
+		long = "检查归档状态并下载已结束执行记录的日志；未就绪时自动触发归档。分布式记录在非交互或 JSON 模式下须指定 --role-job-id。"
 	}
-	cmd := &cobra.Command{Use: "download TASK_ID JOB_ID", Short: short, Args: positional(2)}
-	dir := cmd.Flags().String("directory", ".", "已存在的保存目录，默认当前目录")
+	group := &cobra.Command{Use: "logs", Short: groupShort}
+	cmd := &cobra.Command{Use: "download TASK_ID JOB_ID", Short: short, Long: long, Args: positional(2)}
+	dir := cmd.Flags().String("directory", ".", "本地保存目录（目录须已存在）")
+	setOptionType(cmd, "directory", "DIR")
 	outputFlag(cmd)
 	selection := ""
 	kind := "log"
 	role := ""
 	wait := 120
 	if history {
-		cmd.Flags().StringVar(&kind, "type", kind, "日志类型 log 或 plog")
-		cmd.Flags().StringVar(&role, "role-job-id", "", "分布式角色作业 ID（对应执行记录详情中 jobType 为 dps-train 的作业），非交互下载时必填")
+		cmd.Flags().StringVar(&kind, "type", kind, "")
+		setOptionHelp(cmd, "type", "日志类型", "log 普通训练日志", "plog 性能日志")
+		cmd.Flags().StringVar(&role, "role-job-id", "", "分布式训练的角色作业 ID（roleJobId）；分布式记录在非交互或 JSON 输出时必填，普通训练不可指定")
 		cmd.Flags().IntVar(&wait, "wait-timeout", wait, "归档等待参数")
 		_ = cmd.Flags().MarkHidden("wait-timeout")
 	} else {
-		cmd.Flags().StringVar(&selection, "select", "", "")
-		setOptionHelp(cmd, "select", "日志编号用英文逗号分隔，all 下载全部已归档日志，省略时提示输入编号")
+		cmd.Flags().StringVar(&selection, "select", "", "待下载日志编号（多个用英文逗号分隔，传 all 下载全部已归档日志），省略时交互输入")
 	}
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
 		if info, err := os.Stat(*dir); err != nil || !info.IsDir() {

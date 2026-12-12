@@ -15,11 +15,16 @@ import (
 	"github.com/spf13/cobra"
 )
 
-const jupyterStudioIDHelp = "临时指定 Web Studio 实例 ID，仅 Web Studio 模式可用，省略时使用当前已选实例"
+const jupyterStudioIDHelp = "目标 Web Studio 实例 ID，省略时使用当前绑定的默认实例"
 
 func newJupyter(options Options, load loadConfig) *cobra.Command {
-	group := &cobra.Command{Use: "jupyter", Short: "Jupyter Notebook 与远程终端"}
-	doctor := &cobra.Command{Use: "doctor", Short: "检查 Jupyter 连接状态，验证认证凭据、业务上下文、Kernel 及终端接口，不创建资源", Args: positional(0)}
+	group := &cobra.Command{Use: "jupyter", Short: "管理远端 Jupyter 文件、命令执行、Notebook 与终端"}
+	doctor := &cobra.Command{
+		Use:   "doctor",
+		Short: "检查 Jupyter 连接与接口状态",
+		Long:  "检查 Jupyter 连接状态，验证认证凭据、业务上下文、Kernel 及终端接口，不创建任何远端资源。",
+		Args:  positional(0),
+	}
 	doctor.Flags().String("studio-id", "", jupyterStudioIDHelp)
 	doctor.RunE = withJupyter(options, load, func(cmd *cobra.Command, _ []string, client *jupyter.Client, _ string) error {
 		ctx := cmd.Context()
@@ -54,8 +59,8 @@ func newJupyter(options Options, load loadConfig) *cobra.Command {
 		fmt.Fprintln(cmd.ErrOrStderr(), "WebSocket 通道在实际执行或 attach 时验证。")
 		return nil
 	})
-	terminal := &cobra.Command{Use: "terminal", Short: "远程交互终端"}
-	list := &cobra.Command{Use: "list", Short: "列出当前 Jupyter 身份可见的终端", Args: positional(0)}
+	terminal := &cobra.Command{Use: "terminal", Short: "管理远端 Jupyter 交互终端"}
+	list := &cobra.Command{Use: "list", Short: "列出当前 Jupyter 身份可见的远端终端", Args: positional(0)}
 	list.Flags().String("studio-id", "", jupyterStudioIDHelp)
 	list.RunE = withJupyter(options, load, func(cmd *cobra.Command, _ []string, client *jupyter.Client, _ string) error {
 		items, err := jupyterTerminals(cmd, client)
@@ -73,7 +78,12 @@ func newJupyter(options Options, load loadConfig) *cobra.Command {
 		}
 		return output.Table(cmd.OutOrStdout(), []string{"终端名称", "最后活动（北京时间）"}, rows)
 	})
-	closeCmd := &cobra.Command{Use: "close NAME", Short: "关闭指定远程终端及其 Shell", Args: positional(1)}
+	closeCmd := &cobra.Command{
+		Use:   "close NAME",
+		Short: "关闭指定远端终端及其 Shell",
+		Long:  "关闭指定远端终端及其 Shell（立即执行，无确认），将中断在其中运行的进程。",
+		Args:  positional(1),
+	}
 	closeCmd.Flags().String("studio-id", "", jupyterStudioIDHelp)
 	closeCmd.RunE = withJupyter(options, load, func(cmd *cobra.Command, args []string, client *jupyter.Client, _ string) error {
 		if strings.ContainsAny(args[0], "/\\") || args[0] == "." || args[0] == ".." {

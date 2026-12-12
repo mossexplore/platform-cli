@@ -42,8 +42,7 @@ var dataTaskDependencyEnums = func() map[string]EnumSpec {
 }()
 
 func newDataTaskDetail(options Options, load loadConfig) *cobra.Command {
-	cmd := &cobra.Command{Use: "detail TASK_ID", Short: "查询数据任务详情和上下游依赖", Args: positional(1),
-		Long: "查询当前业务下的数据任务详情和直接上下游依赖。传入数据任务 ID。"}
+	cmd := &cobra.Command{Use: "detail TASK_ID", Short: "查询当前业务下的数据任务详情及直接上下游依赖", Args: positional(1)}
 	outputFlag(cmd)
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
 		info, payload, err := queryDataTaskInfo(cmd.Context(), api, args[0], cmd.Short)

@@ -93,13 +93,26 @@ func Run(ctx context.Context, options Options) (code int) {
 
 func newRoot(options Options) *cobra.Command {
 	root := &cobra.Command{
-		Use: "ml", Short: "WiseRec 命令行工具，Go 客户端",
+		Use: "ml", Short: "WiseRec 平台命令行工具",
 		Version: options.Version, SilenceErrors: true, SilenceUsage: true,
 		DisableSuggestions: true,
 	}
-	root.PersistentFlags().Bool("agent", false, "输出适合 Agent 的紧凑 JSON")
+	root.PersistentFlags().Bool("agent", false, "输出适合 Agent 的紧凑 JSON（与 -o、--json 互斥）")
 	root.CompletionOptions.DisableDefaultCmd = true
 	root.SetHelpFunc(showHelp)
+	root.SetHelpCommand(&cobra.Command{
+		Use:   "help [COMMAND]...",
+		Short: "查看任意命令的帮助信息",
+		Long:  "查看任意命令的详细帮助信息。用法：ml help [COMMAND]...。此命令忽略 --agent。",
+		RunE: func(c *cobra.Command, args []string) error {
+			target, _, err := c.Root().Find(args)
+			if target == nil || err != nil {
+				return usageError{fmt.Errorf("未知命令 %q", strings.Join(args, " "))}
+			}
+			target.InitDefaultHelpFlag()
+			return target.Help()
+		},
+	})
 	addCompletionOptions(root)
 	root.SetVersionTemplate("ml {{.Version}}\n")
 	root.SetArgs(append([]string{}, options.Args...))
@@ -178,7 +191,7 @@ func newRoot(options Options) *cobra.Command {
 			return result.Table(cmd.OutOrStdout())
 		},
 	}
-	contextCommand.Flags().Bool("json", false, "输出 JSON")
+	contextCommand.Flags().Bool("json", false, "以格式化 JSON 输出结果（与 --agent 互斥）")
 
 	tree := &cobra.Command{
 		Use: "tree", Short: "显示当前环境下可用的命令树", Args: maximumArgs(0),
@@ -191,7 +204,7 @@ func newRoot(options Options) *cobra.Command {
 			return writeTree(cmd.OutOrStdout(), root, paths, cfg, all)
 		},
 	}
-	tree.Flags().Bool("all", false, "展示全部命令及当前平台支持情况")
+	tree.Flags().Bool("all", false, "显示全部命令并标注当前管理台支持情况与禁用状态")
 
 	showSecrets := false
 	login := &cobra.Command{
@@ -234,7 +247,7 @@ func newRoot(options Options) *cobra.Command {
 			return nil
 		},
 	}
-	login.Flags().BoolVar(&showSecrets, "show-secrets", false, "登录成功后显示完整 Cookie 和 CSRF Token")
+	login.Flags().BoolVar(&showSecrets, "show-secrets", false, "登录成功后在终端显示完整 Cookie 和 CSRF Token")
 
 	auth, logout := newAuth(options, config)
 	root.AddCommand(contextCommand, tree, login, logout, auth, newTrain(options, config))

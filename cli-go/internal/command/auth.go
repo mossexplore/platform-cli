@@ -13,8 +13,13 @@ import (
 )
 
 func newAuth(options Options, load loadConfig) (*cobra.Command, *cobra.Command) {
-	auth := &cobra.Command{Use: "auth", Short: "查看认证状态"}
-	status := &cobra.Command{Use: "status", Short: "查看当前环境的认证有效期和保活状态", Args: positional(0)}
+	auth := &cobra.Command{Use: "auth", Short: "查看认证状态与管理会话保活"}
+	status := &cobra.Command{
+		Use:   "status",
+		Short: "查看当前环境的认证有效期和保活状态",
+		Long:  "查看当前环境的认证有效期与自动保活状态，不输出敏感凭据。",
+		Args:  positional(0),
+	}
 	status.RunE = func(cmd *cobra.Command, _ []string) error {
 		paths, cfg, err := load()
 		if err != nil {
@@ -86,7 +91,7 @@ func newAuth(options Options, load loadConfig) (*cobra.Command, *cobra.Command) 
 	auth.AddCommand(status, newPing(options, load))
 	logout := &cobra.Command{Use: "logout", Short: "清除当前环境的本地认证信息", Args: positional(0)}
 	all := logout.Flags().Bool("all", false, "清除所有环境的本地认证信息")
-	forget := logout.Flags().Bool("forget-browser", false, "同时清除专用 Edge Profile")
+	forget := logout.Flags().Bool("forget-browser", false, "同时清除专用 Edge 浏览器 Profile（下次登录可能需要重新输入验证码）")
 	logout.RunE = func(cmd *cobra.Command, _ []string) error {
 		paths, cfg, err := load()
 		if err != nil {

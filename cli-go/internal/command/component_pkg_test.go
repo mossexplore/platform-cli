@@ -214,7 +214,7 @@ func TestCloudEyeSourcePicker(t *testing.T) {
 		if action, err := field.resolve(cmd, bufio.NewReader(strings.NewReader(input)), true); err != nil || action != "" || source != want {
 			t.Fatalf("输入 %q 得到 %q，预期 %q: %s %v", input, source, want, action, err)
 		}
-		if !strings.Contains(prompt.String(), "探索（云龙流水线）") {
+		if !strings.Contains(prompt.String(), "探索-云龙流水线") {
 			t.Fatal(prompt.String())
 		}
 	}
@@ -262,7 +262,7 @@ func TestComponentPackageHelpIncludesExamples(t *testing.T) {
 		out := bytes.Buffer{}
 		cmd.SetOut(&out)
 		showHelp(cmd, nil)
-		if !strings.Contains(out.String(), "示例\nml "+path) {
+		if !strings.Contains(out.String(), "示例\n  ml "+path) {
 			t.Fatal(path, out.String())
 		}
 	}

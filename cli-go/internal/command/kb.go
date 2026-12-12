@@ -18,12 +18,12 @@ const kbMaxPageSize = 50
 
 func newKB(options Options, load loadConfig, cfg localstate.KnowledgeBase) *cobra.Command {
 	root := &cobra.Command{Use: "kb", Short: "查询共享 Wiki 知识库"}
-	pages := &cobra.Command{Use: "page", Short: "浏览 Wiki 页面"}
+	pages := &cobra.Command{Use: "page", Short: "浏览知识库 Wiki 页面"}
 	root.AddCommand(pages, newKBFiles(options, load, cfg))
 	for _, spec := range []struct {
 		use, route, short string
 		parent            *cobra.Command
-	}{{"list", "list", "列出可见知识库", root}, {"search QUERY", "search", "按关键词检索已发布页面", root}, {"list", "pages", "浏览知识库页面目录", pages}, {"show SLUG", "page", "查看 Wiki 页面预览及来源", pages}} {
+	}{{"list", "list", "列出可见知识库", root}, {"search QUERY", "search", "按关键词检索已发布的知识库页面", root}, {"list", "pages", "列出知识库页面目录", pages}, {"show SLUG", "page", "查看 Wiki 页面预览及来源", pages}} {
 		route := spec.route
 		var kb, format string
 		var page, size *int
@@ -36,7 +36,8 @@ func newKB(options Options, load loadConfig, cfg localstate.KnowledgeBase) *cobr
 			page, size = pagination(leaf, 20, kbMaxPageSize)
 		}
 		if route == "search" {
-			leaf.Flags().IntVar(&limit, "limit", 5, "结果条数（1–20）")
+			leaf.Flags().IntVar(&limit, "limit", 5, "返回的检索结果条数")
+			setOptionRange(leaf, "limit", "[1<=x<=20]")
 		}
 		def := "table"
 		if route == "page" {

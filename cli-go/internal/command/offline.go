@@ -25,8 +25,8 @@ var offlineContinuousTraining = EnumSpec{
 }
 
 func newOffline() *cobra.Command {
-	root := &cobra.Command{Use: "offline", Short: "离线业务管理", Hidden: true}
-	experiment := &cobra.Command{Use: "experiment", Short: "离线实验管理", Args: cobra.NoArgs,
+	root := &cobra.Command{Use: "offline", Short: "（已迁移）离线实验命令已迁移至 ml model-build experiment", Hidden: true}
+	experiment := &cobra.Command{Use: "experiment", Short: "（已迁移）请改用 ml model-build experiment", Hidden: true, Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() }}
 	experiment.AddCommand(
 		retiredOfflineCommand("list", localstate.ModelBuildExperimentList),
@@ -36,17 +36,17 @@ func newOffline() *cobra.Command {
 }
 
 func retiredOfflineCommand(name, target string) *cobra.Command {
-	return &cobra.Command{Use: name, Hidden: true, DisableFlagParsing: true,
+	return &cobra.Command{Use: name, Short: "（已迁移）请改用 ml " + target, Hidden: true, DisableFlagParsing: true,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			return fmt.Errorf("离线实验命令已迁移，请使用 ml %s", target)
 		}}
 }
 
 func newModelBuild(options Options, load loadConfig) *cobra.Command {
-	group := &cobra.Command{Use: "model-build", Short: "模型构建"}
-	experiment := &cobra.Command{Use: "experiment", Short: "离线实验管理"}
+	group := &cobra.Command{Use: "model-build", Short: "管理持续训练与离线实验"}
+	experiment := &cobra.Command{Use: "experiment", Short: "查询与克隆离线实验"}
 	experiment.AddCommand(newOfflineList(options, load), newOfflineClone(options, load))
-	continuous := &cobra.Command{Use: "continuous", Short: "持续训练管理"}
+	continuous := &cobra.Command{Use: "continuous", Short: "查询持续训练及最新执行详情"}
 	continuous.AddCommand(newContinuousTrainingList(options, load), newContinuousJob(options, load))
 	group.AddCommand(continuous, experiment)
 	return group
@@ -76,7 +76,7 @@ func newModelBuild(options Options, load loadConfig) *cobra.Command {
 func newOfflineList(options Options, load loadConfig) *cobra.Command {
 	type filter struct{ field, description string }
 	params := map[string]filter{
-		"name":        {"projectName", "离线实验名称，模糊匹配"},
+		"name":        {"projectName", "离线实验名称（模糊匹配）"},
 		"description": {"description", "离线实验描述"},
 		"create-user": {"createUser", "创建者账号"},
 		"update-user": {"updateUser", "修改者账号"},
@@ -85,14 +85,13 @@ func newOfflineList(options Options, load loadConfig) *cobra.Command {
 	cols := []recordColumn{{"projectId", "projectId"}, {"实验名称", "projectName"}, {"是否已转持续训练", "hasContinuousTraining"},
 		{"trial数量", "experimentCount"}, {"模型身份", "modelIdentityName"}, {"描述", "description"}, {"创建者", "createUser"},
 		{"修改者", "updateUser"}, {"创建时间", "createTime"}, {"更新时间", "updateTime"}, {"运行配置模板", "configName"}}
-	cmd := &cobra.Command{Use: "list", Short: "分页查询离线实验", Args: positional(0), Annotations: map[string]string{"platform": "wiserec"}}
+	cmd := &cobra.Command{Use: "list", Short: "分页查询离线实验列表", Args: positional(0), Annotations: map[string]string{"platform": "wiserec"}}
 	const maxPageSize = 100
 	page, pageSize := pagination(cmd, 10, maxPageSize)
 	outputFlag(cmd)
 	addAllBusinessFlag(cmd)
 	for _, flag := range slices.Sorted(maps.Keys(params)) {
-		cmd.Flags().String(flag, "", "")
-		setOptionHelp(cmd, flag, params[flag].description+"，省略时不限")
+		cmd.Flags().String(flag, "", params[flag].description)
 	}
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, _ []string, api *platform.API, format string) error {
 		if err := validatePagination(*page, *pageSize, maxPageSize); err != nil {
@@ -169,12 +168,17 @@ func newOfflineList(options Options, load loadConfig) *cobra.Command {
 }
 
 func newOfflineClone(options Options, load loadConfig) *cobra.Command {
-	cmd := &cobra.Command{Use: "clone PROJECT_ID", Short: "克隆指定离线实验，仅修改新实验名称", Args: positional(1),
-		Annotations: map[string]string{"platform": "wiserec"}}
-	name := cmd.Flags().String("name", "", "克隆后的实验名称")
+	cmd := &cobra.Command{
+		Use:         "clone PROJECT_ID",
+		Short:       "克隆指定离线实验",
+		Long:        "基于源离线实验配置创建副本，仅修改新实验名称（默认需确认，非交互请加 --yes）。仅 wiserec 管理台可用。",
+		Args:        positional(1),
+		Annotations: map[string]string{"platform": "wiserec"},
+	}
+	name := cmd.Flags().String("name", "", "克隆后的新实验名称")
 	_ = cmd.MarkFlagRequired("name")
 	dry := cmd.Flags().Bool("dry-run", false, "仅预览克隆配置，不实际提交")
-	cmd.Flags().BoolP("yes", "y", false, "跳过克隆确认")
+	cmd.Flags().BoolP("yes", "y", false, "跳过克隆确认（非交互运行时须指定）")
 	outputFlag(cmd)
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
 		selected := strings.TrimSpace(*name)

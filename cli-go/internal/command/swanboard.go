@@ -20,15 +20,15 @@ const swanPrefix = "/ai/backend/mtp/swanboard/"
 const swanMaxPageSize = 100
 
 func newSwanBoard(options Options, load loadConfig) *cobra.Command {
-	mtp := &cobra.Command{Use: "mtp", Short: "MTP 管理"}
-	board := &cobra.Command{Use: "swanboard", Short: "训练看板管理"}
-	project := &cobra.Command{Use: "project", Short: "训练看板项目管理"}
-	namespaces := &cobra.Command{Use: "namespace", Short: "训练看板项目空间管理"}
-	projectExperiments := &cobra.Command{Use: "experiment", Short: "训练看板项目实验管理"}
-	experiment := &cobra.Command{Use: "experiment", Short: "训练看板实验数据查询"}
-	features := &cobra.Command{Use: "feature", Short: "训练看板实验特性"}
-	environments := &cobra.Command{Use: "environment", Short: "训练看板实验环境"}
-	configs := &cobra.Command{Use: "config", Short: "训练看板实验配置"}
+	mtp := &cobra.Command{Use: "mtp", Short: "查询 MTP 训练看板数据"}
+	board := &cobra.Command{Use: "swanboard", Short: "查询训练看板项目与实验数据"}
+	project := &cobra.Command{Use: "project", Short: "查询训练看板项目、空间与实验"}
+	namespaces := &cobra.Command{Use: "namespace", Short: "查询训练看板项目空间"}
+	projectExperiments := &cobra.Command{Use: "experiment", Short: "查询训练看板项目空间下的实验"}
+	experiment := &cobra.Command{Use: "experiment", Short: "查询训练看板实验详情与指标"}
+	features := &cobra.Command{Use: "feature", Short: "查询训练看板实验特性"}
+	environments := &cobra.Command{Use: "environment", Short: "查询训练看板实验运行环境"}
+	configs := &cobra.Command{Use: "config", Short: "查询训练看板实验配置"}
 	newLeaf := func(use, name string, args int, f func(*cobra.Command, []string, *platform.API, string) error) *cobra.Command {
 		cmd := &cobra.Command{Use: use, Short: name, Args: positional(args), Annotations: map[string]string{"platform": "wiserec"}}
 		outputFlag(cmd)
@@ -55,11 +55,9 @@ func newSwanBoard(options Options, load loadConfig) *cobra.Command {
 	})
 	addAllBusinessFlag(projectList)
 	pagination(projectList, 10, swanMaxPageSize)
-	projectList.Flags().String("team-id", "", "")
-	setOptionHelp(projectList, "team-id", "团队 ID，模糊匹配，省略时不限")
-	projectList.Flags().String("creator", "", "")
-	setOptionHelp(projectList, "creator", "创建者账号，模糊匹配，省略时不限")
-	namespaceList := newLeaf("list PROJECT_ID", "查询训练看板项目下的全部项目空间", 1, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
+	projectList.Flags().String("team-id", "", "团队 ID（模糊匹配）")
+	projectList.Flags().String("creator", "", "创建者账号（模糊匹配）")
+	namespaceList := newLeaf("list PROJECT_ID", "列出训练看板项目下的全部项目空间", 1, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
 		team, _ := cmd.Flags().GetString("team-id")
 		result, err := swanCall(cmd, api, http.MethodGet, "namespace/query/"+url.PathEscape(args[0]),
 			url.Values{"projectId": {args[0]}, "teamId": {team}, "businessId": {api.BusinessID()}}, nil)
@@ -70,9 +68,8 @@ func newSwanBoard(options Options, load loadConfig) *cobra.Command {
 			{"项目空间id", "namespaceId"}, {"实验id", "projectId"}, {"实验名称", "namespaceName"}, {"描述", "description"}, {"创建时间", "createTime"},
 		})
 	})
-	namespaceList.Flags().String("team-id", "", "")
-	setOptionHelp(namespaceList, "team-id", "团队 ID，模糊匹配，省略时不限")
-	experimentList := newLeaf("list PROJECT_ID NAMESPACE_ID", "查询项目空间下的全部实验", 2, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
+	namespaceList.Flags().String("team-id", "", "团队 ID（模糊匹配）")
+	experimentList := newLeaf("list PROJECT_ID NAMESPACE_ID", "列出项目空间下的全部实验", 2, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
 		team, _ := cmd.Flags().GetString("team-id")
 		result, err := swanCall(cmd, api, http.MethodPost, "experiment/page", nil,
 			map[string]string{"projectId": args[0], "namespaceId": args[1], "teamId": team, "businessId": api.BusinessID()})
@@ -116,9 +113,8 @@ func newSwanBoard(options Options, load loadConfig) *cobra.Command {
 		}
 		return renderRecordTable(cmd.OutOrStdout(), []recordColumn{{"项目实验id", "experimentId"}, {"实验名称", "name"}, {"创建时间", "createTime"}}, items, catalogValue)
 	})
-	experimentList.Flags().String("team-id", "", "")
-	setOptionHelp(experimentList, "team-id", "团队 ID，模糊匹配，省略时不限")
-	featureList := newLeaf("list EXPERIMENT_ID", "查询实验特性", 1, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
+	experimentList.Flags().String("team-id", "", "团队 ID（模糊匹配）")
+	featureList := newLeaf("list EXPERIMENT_ID", "查询训练看板实验特性", 1, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
 		page, size, err := swanPagination(cmd)
 		if err != nil {
 			return err
@@ -130,7 +126,7 @@ func newSwanBoard(options Options, load loadConfig) *cobra.Command {
 		return showSwanPage(cmd.OutOrStdout(), result, format, page, size, swanFeatureColumns)
 	})
 	pagination(featureList, 10, swanMaxPageSize)
-	environment := newLeaf("get EXPERIMENT_ID", "查询实验环境", 1, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
+	environment := newLeaf("get EXPERIMENT_ID", "查询训练看板实验运行环境", 1, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
 		data, err := swanEnvironment(cmd, api, args[0])
 		if err != nil {
 			return err
@@ -140,7 +136,7 @@ func newSwanBoard(options Options, load loadConfig) *cobra.Command {
 		}
 		return renderSwanEnvironment(cmd.OutOrStdout(), data)
 	})
-	metrics := newLeaf("metrics EXPERIMENT_ID", "查询实验指标统计，默认查询 loss 和 accuracy", 1, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
+	metrics := newLeaf("metrics EXPERIMENT_ID", "查询训练看板实验指标统计", 1, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
 		tags, _ := cmd.Flags().GetStringArray("tag")
 		data, err := swanMetrics(cmd, api, args[0], tags)
 		if err != nil {
@@ -151,8 +147,8 @@ func newSwanBoard(options Options, load loadConfig) *cobra.Command {
 		}
 		return renderSwanMetrics(cmd.OutOrStdout(), data)
 	})
-	metrics.Flags().StringArray("tag", []string{"loss", "accuracy"}, "指标名称，可重复传入")
-	config := newLeaf("list EXPERIMENT_ID", "查询实验配置", 1, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
+	metrics.Flags().StringArray("tag", []string{"loss", "accuracy"}, "指标名称，可重复指定（显式指定后不再包含默认指标）")
+	config := newLeaf("list EXPERIMENT_ID", "查询训练看板实验配置", 1, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
 		data, err := swanConfig(cmd, api, args[0])
 		if err != nil {
 			return err
@@ -174,7 +170,7 @@ func newSwanBoard(options Options, load loadConfig) *cobra.Command {
 		}
 		return renderSwanConfig(cmd.OutOrStdout(), data)
 	})
-	inspect := newLeaf("inspect EXPERIMENT_ID", "一次性查询实验的特性、环境、指标和配置", 1, swanInspect)
+	inspect := newLeaf("inspect EXPERIMENT_ID", "汇总查询训练看板实验的特性、环境、指标和配置", 1, swanInspect)
 	namespaces.AddCommand(namespaceList)
 	projectExperiments.AddCommand(experimentList)
 	project.AddCommand(projectList, namespaces, projectExperiments)

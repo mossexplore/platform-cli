@@ -17,7 +17,10 @@ import (
 )
 
 func newJupyterExec(options Options, load loadConfig) *cobra.Command {
-	cmd := &cobra.Command{Use: "exec -- PROGRAM [ARG...]", Short: "在远端 Jupyter 中非交互执行单条命令，使用独立 Kernel 且执行后自动释放，不自动重试",
+	cmd := &cobra.Command{
+		Use:         "exec COMMAND...",
+		Short:       "在远端 Jupyter 中非交互执行单条命令",
+		Long:        "在远端 Jupyter 中非交互执行单条命令。使用独立 Kernel，执行完成后自动释放，失败不自动重试。",
 		Annotations: map[string]string{"text_output": "true"},
 		Args: func(_ *cobra.Command, values []string) error {
 			if len(values) == 0 || values[0] == "" {
@@ -26,15 +29,16 @@ func newJupyterExec(options Options, load loadConfig) *cobra.Command {
 			return nil
 		},
 	}
-	cwd := cmd.Flags().String("cwd", "", "")
-	setOptionHelp(cmd, "cwd", "远端工作目录，相对 Jupyter 根目录，默认根目录")
-	kernel := cmd.Flags().String("kernel", "", "")
-	timeout := cmd.Flags().Float64("timeout", 60, "程序执行时限，单位为秒")
-	startup := cmd.Flags().Float64("startup-timeout", 60, "等待 Kernel 就绪的时限，单位为秒")
-	limit := cmd.Flags().Int("max-output", 1048576, "stdout 和 stderr 各自保留的最大字节数")
+	cwd := cmd.Flags().String("cwd", "", "远端工作目录（相对 Jupyter 根目录），省略时使用根目录")
+	kernel := cmd.Flags().String("kernel", "", "远端 Kernel 名称，省略时使用当前环境的 jupyter.kernel（未配置时为 python3）")
+	timeout := cmd.Flags().Float64("timeout", 60, "程序执行超时时间（秒）")
+	startup := cmd.Flags().Float64("startup-timeout", 60, "等待 Kernel 就绪的超时时间（秒）")
+	limit := cmd.Flags().Int("max-output", 1048576, "stdout 与 stderr 各自保留的最大字节数")
+	setOptionRange(cmd, "timeout", "[x>=0.1]")
+	setOptionRange(cmd, "startup-timeout", "[x>=0.1]")
+	setOptionRange(cmd, "max-output", "[1<=x<=10485760]")
 	format := cmd.Flags().StringP("output", "o", "text", "输出格式为 text 或 json")
 	cmd.Flags().String("studio-id", "", jupyterStudioIDHelp)
-	setOptionHelp(cmd, "kernel", "Kernel 名称，默认使用当前环境的 jupyter.kernel，未配置时为 python3")
 	run := withJupyter(options, load, func(cmd *cobra.Command, args []string, client *jupyter.Client, format string) error {
 		if !validSeconds(*timeout) || !validSeconds(*startup) || *limit < 1 || *limit > 10485760 {
 			return usageError{errors.New("timeout、startup-timeout 或 max-output 超出范围")}
@@ -103,11 +107,11 @@ func executionStatus(summary map[string]any, maxExitCode int) error {
 }
 
 func newTerminalConnect(options Options, load loadConfig, create bool) *cobra.Command {
-	name, short, size := "attach NAME", "连接已有终端", 1
+	name, short, long, size := "attach NAME", "连接已有的远端交互终端", "连接已有的远端终端（按 Ctrl+] 断开连接），不保证补取完整历史输出。此命令忽略 --agent。", 1
 	if create {
-		name, short, size = "open", "创建并连接远程终端", 0
+		name, short, long, size = "open", "创建并连接新的远端交互终端", "创建远端终端并进入交互连接；按 Ctrl+] 仅断开本地连接，不会关闭远端终端。此命令忽略 --agent。", 0
 	}
-	cmd := &cobra.Command{Use: name, Short: short, Args: positional(size)}
+	cmd := &cobra.Command{Use: name, Short: short, Long: long, Args: positional(size)}
 	cmd.Flags().String("studio-id", "", jupyterStudioIDHelp)
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		in, inOK := cmd.InOrStdin().(*os.File)
@@ -136,18 +140,24 @@ func newTerminalConnect(options Options, load loadConfig, create bool) *cobra.Co
 }
 
 func newJupyterNotebook(options Options, load loadConfig) *cobra.Command {
-	group := &cobra.Command{Use: "notebook", Short: "执行 Jupyter Notebook"}
-	run := &cobra.Command{Use: "run SOURCE", Short: "上传并按顺序执行 Notebook，保存部分结果",
-		Args: positional(1), Annotations: map[string]string{"text_output": "true"}}
-	download := run.Flags().String("download", "results", "本地结果根目录")
-	kernel := run.Flags().String("kernel", "", "")
-	cwd := run.Flags().String("cwd", "", "远端工作目录")
-	timeout := run.Flags().Float64("timeout", 600, "全部单元格执行时限秒数")
+	group := &cobra.Command{Use: "notebook", Short: "执行远端 Jupyter Notebook"}
+	run := &cobra.Command{
+		Use:         "run SOURCE",
+		Short:       "上传并顺序执行 Jupyter Notebook",
+		Long:        "上传并按顺序执行完整 Notebook；执行失败时仍会保存已完成单元格的部分结果，不自动重试。",
+		Args:        positional(1),
+		Annotations: map[string]string{"text_output": "true"},
+	}
+	download := run.Flags().String("download", "results", "本地结果保存根目录，每次执行在其下新建 UUID 子目录")
+	setOptionType(run, "download", "DIR")
+	kernel := run.Flags().String("kernel", "", "远端 Kernel 名称，省略时使用当前环境的 jupyter.kernel（未配置时为 python3）")
+	cwd := run.Flags().String("cwd", "", "远端工作目录（相对 Jupyter 根目录），省略时使用本次独立目录")
+	timeout := run.Flags().Float64("timeout", 600, "全部单元格总执行超时时间（秒）")
 	startup := run.Flags().Float64("startup-timeout", 60, "等待 Kernel 就绪的超时时间（秒）")
-	setOptionHelp(run, "startup-timeout", "等待 Kernel 就绪的超时时间（秒） [default: 60]")
+	setOptionRange(run, "timeout", "[x>=0.1]")
+	setOptionRange(run, "startup-timeout", "[x>=0.1]")
 	run.Flags().StringP("output", "o", "text", "输出格式为 text 或 json")
 	run.Flags().String("studio-id", "", jupyterStudioIDHelp)
-	setOptionHelp(run, "kernel", "Kernel 名称，默认使用当前环境的 jupyter.kernel，未配置时为 python3")
 	run.RunE = withJupyter(options, load, func(cmd *cobra.Command, args []string, client *jupyter.Client, format string) error {
 		if !strings.EqualFold(filepath.Ext(args[0]), ".ipynb") {
 			return usageError{errors.New("输入必须为 .ipynb 文件")}

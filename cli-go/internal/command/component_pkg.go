@@ -26,8 +26,8 @@ var componentStatuses = EnumSpec{
 }
 
 func newComponentPackage(options Options, load loadConfig) *cobra.Command {
-	group := &cobra.Command{Use: componentPackageGroup, Short: "组件包管理"}
-	cloud := &cobra.Command{Use: "clodeye-pkg", Short: "云眼软件包"}
+	group := &cobra.Command{Use: componentPackageGroup, Short: "查询与导入组件包"}
+	cloud := &cobra.Command{Use: "clodeye-pkg", Short: "查询可导入的云眼软件包"}
 	cloud.AddCommand(newCloudEyePackageList(options, load))
 	columns := []recordColumn{
 		{"组件包名称", "name"}, {"组件包版本", "version"}, {"组件包文件名称", "comptPkgFileName"},
@@ -38,6 +38,7 @@ func newComponentPackage(options Options, load loadConfig) *cobra.Command {
 	list := catalogQuery{
 		route: componentPackagePrefix + "queryList", command: "list", summary: "分页查询组件包",
 		paged: true, maxPage: 200, allowAllBusiness: true, preserve: true,
+		nameHelp: "组件包名称（由服务端匹配）",
 		nullable: []string{"name", "version"}, strings: []string{"type"},
 		defaults: map[string]string{"type": "java"}, assign: map[string]string{"name": "name", "version": "version", "type": "runType"},
 		fixed: defaultFields("teamId riskItem", "status comPkgName shared", ""),
@@ -67,10 +68,10 @@ func newComponentPackage(options Options, load loadConfig) *cobra.Command {
 			return withBusiness(body, cmd, args, api)
 		},
 	}.build(options, load)
-	list.Long = "分页查询组件包。默认查询当前租户的 Java 组件包。只有超级管理员或超级管理员只读账号可使用 -A 查询全部租户。--agent 与 -o 互斥。"
+	list.Long = "分页查询当前租户的组件包（默认类型为 java）。"
 	list.Example = "ml component-pkg list\nml component-pkg list -A --type mix --page-size 50 --agent"
-	setOptionHelp(list, "version", "组件包版本，省略时不限")
-	setOptionHelp(list, "type", "组件包类型，默认 java", types.inputs()...)
+	setOptionHelp(list, "version", "组件包版本")
+	setOptionHelp(list, "type", "组件包类型", types.inputs()...)
 	group.AddCommand(cloud, list, newComponentPackageImport(options, load))
 	return group
 }

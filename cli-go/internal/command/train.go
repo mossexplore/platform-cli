@@ -15,13 +15,13 @@ import (
 )
 
 func newTrain(options Options, load loadConfig) *cobra.Command {
-	group := &cobra.Command{Use: "train", Short: "训练任务查询与执行管理"}
-	instance := &cobra.Command{Use: "instance", Short: "训练任务执行实例查询与日志下载"}
-	history := &cobra.Command{Use: "history", Short: "训练任务执行记录查询"}
-	config := &cobra.Command{Use: "config", Short: "训练任务自定义参数管理"}
+	group := &cobra.Command{Use: "train", Short: "管理训练任务、执行实例与日志"}
+	instance := &cobra.Command{Use: "instance", Short: "查询训练任务运行中执行实例与日志"}
+	history := &cobra.Command{Use: "history", Short: "查询训练任务历史执行记录与日志"}
+	config := &cobra.Command{Use: "config", Short: "导出与更新训练任务自定义参数"}
 
 	list := newTrainTaskList(options, load)
-	instanceList := trainListCommand("list TASK_ID", "分页查询训练任务执行实例", 1, options, load,
+	instanceList := trainListCommand("list TASK_ID", "分页查询训练任务运行中执行实例", 1, options, load,
 		func(ctx context.Context, api *platform.API, _ *cobra.Command, args []string, page, size int) (platform.Page, string, string, error) {
 			task, err := api.TrainTask(ctx, args[0])
 			if err != nil {
@@ -36,7 +36,7 @@ func newTrain(options Options, load loadConfig) *cobra.Command {
 		}, trainInstanceColumns, "暂无执行实例")
 	var latestFlag, historySortField, historySortOrder string
 	var historyStatuses []string
-	historyList := trainListCommand("list TASK_ID", "分页查询训练任务执行记录并可包含历史实例", 1, options, load,
+	historyList := trainListCommand("list TASK_ID", "分页查询训练任务执行记录", 1, options, load,
 		func(ctx context.Context, api *platform.API, _ *cobra.Command, args []string, page, size int) (platform.Page, string, string, error) {
 			effectiveSortField := historySortField
 			if effectiveSortField == "" || effectiveSortField == "periodDate" || effectiveSortField == "createTime" {
@@ -77,11 +77,11 @@ func newTrain(options Options, load loadConfig) *cobra.Command {
 	historyList.Flags().StringArrayVar(&historyStatuses, "status", nil, "")
 	historyList.Flags().StringVar(&historySortField, "sort-field", "", "")
 	historyList.Flags().StringVar(&historySortOrder, "sort-order", "descend", "")
-	setOptionHelp(historyList, "latest-flag", "默认仅查看最新实例（true）", "true 仅最新实例", "all 包含历史实例")
-	setOptionHelp(historyList, "status", "执行状态，可重复指定，省略时不限", statusInputs...)
-	setOptionHelp(historyList, "sort-field", "排序字段，周期任务默认 periodDate，非周期任务默认 createTime",
-		"fileSize", "checkTime", "createTime（非周期）", "periodDate（周期）", "statusTime")
-	setOptionHelp(historyList, "sort-order", "排序方向，默认降序（descend）", listSortOrders.labeledInputs())
+	setOptionHelp(historyList, "latest-flag", "执行记录范围", "true 仅最新实例", "all 包含历史实例")
+	setOptionHelp(historyList, "status", "执行记录状态，可重复指定", trainHistoryFilters.labeledInputs())
+	setOptionHelp(historyList, "sort-field", "排序字段，省略时周期任务默认 periodDate、非周期任务默认 createTime",
+		"fileSize 大小", "checkTime 检查时间", "createTime 创建时间（仅非周期任务）", "periodDate 周期日期（仅周期任务）", "statusTime 结束时间")
+	setOptionHelp(historyList, "sort-order", "排序方向", listSortOrders.labeledInputs())
 	historyList.Args = func(cmd *cobra.Command, args []string) error {
 		if latestFlag != "true" && latestFlag != "all" {
 			return usageError{errors.New("--latest-flag 仅支持 true 或 all")}
@@ -235,8 +235,13 @@ func newTrainStart(options Options, load loadConfig) *cobra.Command {
 }
 
 func newTrainDelete(options Options, load loadConfig) *cobra.Command {
-	cmd := &cobra.Command{Use: "delete TASK_ID", Short: "软删除当前业务下的训练任务", Args: positional(1)}
-	cmd.Flags().BoolP("yes", "y", false, "跳过删除确认")
+	cmd := &cobra.Command{
+		Use:   "delete TASK_ID",
+		Short: "软删除当前业务下的训练任务",
+		Long:  "软删除当前业务下的指定训练任务（默认需确认，非交互请加 --yes）。",
+		Args:  positional(1),
+	}
+	cmd.Flags().BoolP("yes", "y", false, "跳过删除确认（非交互运行时须指定）")
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, _ string) error {
 		task, err := api.TrainTask(cmd.Context(), args[0])
 		if err != nil {
@@ -264,8 +269,13 @@ func newTrainDelete(options Options, load loadConfig) *cobra.Command {
 }
 
 func newTrainCancel(options Options, load loadConfig) *cobra.Command {
-	cmd := &cobra.Command{Use: "cancel TASK_ID", Short: "取消指定训练任务下所有正在执行或排队中的实例", Args: positional(1)}
-	cmd.Flags().BoolP("yes", "y", false, "跳过批量取消确认")
+	cmd := &cobra.Command{
+		Use:   "cancel TASK_ID",
+		Short: "取消训练任务下正在执行或排队中的全部实例",
+		Long:  "取消指定训练任务下所有正在执行或排队中的实例（默认需确认，非交互请加 --yes）。",
+		Args:  positional(1),
+	}
+	cmd.Flags().BoolP("yes", "y", false, "跳过批量取消确认（非交互运行时须指定）")
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, _ string) error {
 		ctx := cmd.Context()
 		task, err := api.TrainTask(ctx, args[0])
@@ -328,10 +338,16 @@ func newTrainCancel(options Options, load loadConfig) *cobra.Command {
 }
 
 func newTrainClone(options Options, load loadConfig) *cobra.Command {
-	cmd := &cobra.Command{Use: "clone TASK_ID", Short: "基于已有训练任务创建副本", Args: positional(1)}
-	name := cmd.Flags().String("name", "", "克隆后的新任务名称")
-	custom := cmd.Flags().String("customize-config", "", "可选自定义参数，按字符串原样传递")
-	cmd.Flags().BoolP("yes", "y", false, "跳过克隆确认")
+	cmd := &cobra.Command{
+		Use:   "clone TASK_ID",
+		Short: "基于已有训练任务创建副本",
+		Long:  "基于已有训练任务配置创建副本（默认需确认，非交互请加 --yes）。",
+		Args:  positional(1),
+	}
+	name := cmd.Flags().String("name", "", "克隆后的新训练任务名称")
+	_ = cmd.MarkFlagRequired("name")
+	custom := cmd.Flags().String("customize-config", "", "自定义参数字符串（按原样传递），省略时沿用源任务配置")
+	cmd.Flags().BoolP("yes", "y", false, "跳过克隆确认（非交互运行时须指定）")
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, _ string) error {
 		if err := positional(1)(cmd, []string{*name}); err != nil {
 			return usageError{errors.New("--name 不能为空")}
@@ -375,8 +391,13 @@ func newTrainClone(options Options, load loadConfig) *cobra.Command {
 }
 
 func newTrainUpdate(options Options, load loadConfig) *cobra.Command {
-	cmd := &cobra.Command{Use: "update TASK_ID", Short: "更新训练任务的自定义参数，自动保留原有其他配置", Args: positional(1)}
-	config := cmd.Flags().String("customize-config", "", "自定义参数，按字符串原样传递")
+	cmd := &cobra.Command{
+		Use:   "update TASK_ID",
+		Short: "更新训练任务的自定义参数",
+		Long:  "更新指定训练任务的自定义参数，自动保留原有其他配置。立即执行，无交互确认。",
+		Args:  positional(1),
+	}
+	config := cmd.Flags().String("customize-config", "", "新的自定义参数字符串（按原样传递）")
 	_ = cmd.MarkFlagRequired("customize-config")
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, _ string) error {
 		if err := api.UpdateTrainConfig(cmd.Context(), args[0], *config); err != nil {
@@ -393,8 +414,8 @@ func newTrainUpdate(options Options, load loadConfig) *cobra.Command {
 
 func newTrainExport(options Options, load loadConfig) *cobra.Command {
 	cmd := &cobra.Command{Use: "export TASK_ID", Short: "导出并下载训练任务的 YAML 配置", Args: positional(1)}
-	file := cmd.Flags().String("file", "", "")
-	setOptionHelp(cmd, "file", "本地保存路径，父目录须已存在。省略时保存到当前目录并自动命名")
+	file := cmd.Flags().String("file", "", "本地 YAML 保存路径，父目录须已存在，省略时保存到当前目录并自动命名")
+	setOptionType(cmd, "file", "PATH")
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, _ string) error {
 		if *file != "" {
 			info, err := os.Stat(filepath.Dir(*file))

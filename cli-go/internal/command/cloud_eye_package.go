@@ -22,8 +22,8 @@ const cloudEyePrefix = "/ai/backend/mep/"
 
 var cloudEyeSources = filterOptions{
 	{Input: "", APICode: "", Label: "生产"},
-	{Input: "aiexplore", APICode: "aiexplore", Label: "探索（门户Portal）"},
-	{Input: "aiexploreForPipeline", APICode: "aiexploreForPipeline", Label: "探索（云龙流水线）"},
+	{Input: "aiexplore", APICode: "aiexplore", Label: "探索-门户 Portal"},
+	{Input: "aiexploreForPipeline", APICode: "aiexploreForPipeline", Label: "探索-云龙流水线"},
 }
 
 var cloudEyeColumns = []recordColumn{
@@ -37,20 +37,20 @@ type cloudEyeQuery struct {
 
 func bindCloudEyeQuery(cmd *cobra.Command, query *cloudEyeQuery, service, version string) {
 	flags := cmd.Flags()
-	flags.StringVar(&query.service, service, "", "云眼服务 ID，从当前租户的服务候选中选择")
-	flags.StringVar(&query.module, "module-name", "", "云眼模块名称，从所选服务的模块候选中选择")
-	flags.StringVar(&query.domain, "domain", "", "云眼领域名称，从所选服务的云眼领域候选中选择")
-	flags.StringVar(&query.version, version, "", "云眼软件包版本")
+	flags.StringVar(&query.service, service, "", "云眼服务 ID，省略时交互选择（非交互时返回服务候选）")
+	flags.StringVar(&query.module, "module-name", "", "云眼模块名称，省略时交互选择（非交互时返回模块候选）")
+	flags.StringVar(&query.domain, "domain", "", "云眼领域名称，省略时交互选择（非交互时返回领域候选）")
+	flags.StringVar(&query.version, version, "", "云眼软件包版本，省略时查询所有版本")
 	sources := make([]string, 0, len(cloudEyeSources))
 	for _, source := range cloudEyeSources {
 		if source.Input == "" {
-			sources = append(sources, "空字符串 "+source.Label)
+			sources = append(sources, `"" `+source.Label)
 		} else {
-			sources = append(sources, source.Input+"（"+source.Label+"）")
+			sources = append(sources, source.Input+" "+source.Label)
 		}
 	}
 	flags.StringVar(&query.source, "source", "", "")
-	setOptionHelp(cmd, "source", "软件包来源，交互选包时可选择，直接传参时省略则使用生产来源", sources...)
+	setOptionHelp(cmd, "source", "软件包来源，交互选包时可选择，直接传参省略时默认生产", sources...)
 }
 
 func newCloudEyePackageList(options Options, load loadConfig) *cobra.Command {
@@ -59,8 +59,8 @@ func newCloudEyePackageList(options Options, load loadConfig) *cobra.Command {
 	bindCloudEyeQuery(cmd, &query, "wise-eye-service-id", "version")
 	const maxPageSize = 200
 	page, size := pagination(cmd, 10, maxPageSize)
-	noInput := cmd.Flags().Bool("no-input", false, "禁止交互选择，缺少筛选条件时返回候选")
-	cmd.Long = "在终端中无参数运行可按序号选择服务、模块、领域和来源。带参数查询时，省略 --source 直接使用生产；省略 --version 查询所有版本。使用 --agent 或 --no-input 时，缺少服务、模块或领域将返回相应候选。--agent 与 -o 互斥。"
+	noInput := cmd.Flags().Bool("no-input", false, "禁止交互选择，缺少必要筛选条件时直接返回候选项")
+	cmd.Long = "查询云眼软件包列表。在交互终端中无参数运行可按序号选择服务、模块、领域和来源；非交互或使用 --agent / --no-input 时，缺少必填条件将返回候选项。"
 	cmd.Example = "ml component-pkg clodeye-pkg list\nml component-pkg clodeye-pkg list --wise-eye-service-id SERVICE_ID --module-name MODULE_NAME --domain DOMAIN --source aiexplore --agent"
 	outputFlag(cmd)
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, _ []string, api *platform.API, format string) error {

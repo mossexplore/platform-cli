@@ -68,7 +68,7 @@ func compactFlags(cmd *cobra.Command) []string {
 			if f.DefValue != "" && f.DefValue != "[]" {
 				label += "=" + f.DefValue
 			} else {
-				label += " " + strings.ToUpper(f.Value.Type())
+				label += " " + friendlyFlagType(f)
 			}
 		}
 		if _, required := f.Annotations[cobra.BashCompOneRequiredFlag]; required {
@@ -77,10 +77,26 @@ func compactFlags(cmd *cobra.Command) []string {
 		items = append(items, label)
 	}
 	cmd.NonInheritedFlags().VisitAll(add)
-	if f := cmd.InheritedFlags().Lookup("agent"); f != nil {
+	if f := cmd.InheritedFlags().Lookup("agent"); f != nil && !ignoresAgentHelp(cmd) {
 		add(f)
 	}
 	return items
+}
+
+func friendlyFlagType(f *pflag.Flag) string {
+	if custom := f.Annotations[optionTypeAnnotation]; len(custom) > 0 {
+		return custom[0]
+	}
+	switch f.Value.Type() {
+	case "int", "int64", "uint", "uint64":
+		return "INTEGER"
+	case "float32", "float64":
+		return "FLOAT"
+	case "string", "stringSlice", "stringArray":
+		return "TEXT"
+	default:
+		return strings.ToUpper(f.Value.Type())
+	}
 }
 
 func suggestFlag(cmd *cobra.Command, msg string) string {

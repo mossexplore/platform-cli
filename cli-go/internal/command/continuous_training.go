@@ -42,23 +42,16 @@ var continuousTrainingColumns = []recordColumn{
 }
 
 func newContinuousTrainingList(options Options, load loadConfig) *cobra.Command {
-	cmd := &cobra.Command{Use: "list", Short: "分页查询持续训练", Args: positional(0),
+	cmd := &cobra.Command{Use: "list", Short: "分页查询持续训练列表", Args: positional(0),
 		Annotations: map[string]string{"platform": "wiserec"}}
 	page, pageSize := pagination(cmd, 10, continuousTrainingMaxPageSize)
-	name := cmd.Flags().String("name", "", "按持续训练名称查询")
-	creator := cmd.Flags().String("creator", "", "按创建者查询")
-	updater := cmd.Flags().String("updater", "", "按修改者查询")
+	name := cmd.Flags().String("name", "", "持续训练名称（由服务端匹配）")
+	creator := cmd.Flags().String("creator", "", "创建者账号")
+	updater := cmd.Flags().String("updater", "", "修改者账号")
 	types := continuousTrainingTypes.allFilters()
-	typeLabels := make([]string, 0, len(types))
-	for _, option := range types {
-		typeLabels = append(typeLabels, option.Input+"（"+option.Label+"）")
-	}
-	typeHelp := strings.Join(typeLabels, "、")
+	typeHelp := types.labeledInputs()
 	trainingType := cmd.Flags().String("type", "", "")
-	setOptionHelp(cmd, "name", "持续训练名称，省略时不限")
-	setOptionHelp(cmd, "creator", "创建者账号，省略时不限")
-	setOptionHelp(cmd, "updater", "修改者账号，省略时不限")
-	setOptionHelp(cmd, "type", "持续训练类型，省略时不限", typeLabels...)
+	setOptionHelp(cmd, "type", "持续训练类型", typeHelp)
 	outputFlag(cmd)
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, _ []string, api *platform.API, format string) error {
 		if *page < 1 {

@@ -36,11 +36,12 @@ var qualityFilters = func() filterOptions {
 }()
 
 func newQuality(options Options, load loadConfig) *cobra.Command {
-	group := &cobra.Command{Use: "quality", Short: "质量监控"}
-	feature := &cobra.Command{Use: "feature", Short: "特征质量查询"}
-	wide := &cobra.Command{Use: "wide-featureset", Short: "宽表特征集质量查询"}
-	list := catalogQuery{route: qualityPrefix, command: "list", summary: "分页查询特征质量记录", paged: true, maxPage: 100, wiseref: true,
-		strings: []string{"name", "table-name", "feature-value-type", "indicator-type"},
+	group := &cobra.Command{Use: "quality", Short: "查询特征与宽表特征集质量监控"}
+	feature := &cobra.Command{Use: "feature", Short: "查询特征质量记录"}
+	wide := &cobra.Command{Use: "wide-featureset", Short: "查询宽表特征集及装配质量"}
+	list := catalogQuery{route: qualityPrefix, command: "list", summary: "分页查询当前业务下的特征质量记录", paged: true, maxPage: 100, wiseref: true,
+		nameHelp: "特征名称（由服务端匹配）",
+		strings:  []string{"name", "table-name", "feature-value-type", "indicator-type"},
 		assign:  map[string]string{"name": "featureName", "table-name": "tableName"},
 		body: func(body map[string]any, cmd *cobra.Command, _ []string, _ *platform.API) (any, error) {
 			for flag, key := range map[string]string{"feature-value-type": "featureValueType", "indicator-type": "indicatorType"} {
@@ -62,19 +63,16 @@ func newQuality(options Options, load loadConfig) *cobra.Command {
 			{"特征值类型", "featureValueType"}, {"指标类型", "indicatorType"}, {"创建人", "creator"}, {"特征产出时间", "latestCycleTime"},
 			{"时效性", "freshnessValue"}, {"空值率", "nullValueRate"}},
 	}
-	wideList := catalogQuery{route: qualityPrefix + "/wide-feature-sets", command: "list", summary: "分页查询宽表特征集质量记录", paged: true, maxPage: 100, wiseref: true,
-		strings: []string{"name"}, assign: map[string]string{"name": "setName"},
+	wideList := catalogQuery{route: qualityPrefix + "/wide-feature-sets", command: "list", summary: "分页查询当前业务下的宽表特征集质量记录", paged: true, maxPage: 100, wiseref: true,
+		nameHelp: "宽表特征集名称（由服务端匹配）",
+		strings:  []string{"name"}, assign: map[string]string{"name": "setName"},
 		items: "featureSetList", total: "totalCount", totalJSON: "count", paginationFromServer: true, empty: "暂无宽表特征集质量记录",
 		columns: []recordColumn{{"特征集id", "setId"}, {"特征集名称", "setName"}, {"版本", "version"}, {"特征装配输出表名", "outTableName"},
 			{"场景", "scene"}, {"创建时间", "createTime"}, {"更新时间", "updateTime"}, {"创建人", "creator"}, {"更新人", "modifier"}},
 	}
 	featureList := list.build(options, load)
-	values := make([]string, 0, len(qualityFilters))
-	for _, option := range qualityFilters {
-		values = append(values, option.Input+"（"+option.Label+"）")
-	}
 	for _, flag := range []string{"feature-value-type", "indicator-type"} {
-		setOptionHelp(featureList, flag, catalogFilterHelp[flag]+"，省略时不限", values...)
+		setOptionHelp(featureList, flag, catalogFilterHelp[flag], qualityFilters.labeledInputs())
 	}
 	feature.AddCommand(featureList)
 	wide.AddCommand(wideList.build(options, load))
@@ -84,8 +82,8 @@ func newQuality(options Options, load loadConfig) *cobra.Command {
 }
 
 func newAssembly(options Options, load loadConfig, kind, label string) *cobra.Command {
-	group := &cobra.Command{Use: kind, Short: label + "质量信息"}
-	child := &cobra.Command{Use: "feature", Short: label + "特征查询"}
+	group := &cobra.Command{Use: kind, Short: "查询" + label + "样本定义与特征质量"}
+	child := &cobra.Command{Use: "feature", Short: "查询" + label + "下的特征质量"}
 	list := &cobra.Command{Use: "list", Short: "查询" + label + "样本定义列表", Args: positional(0), Annotations: map[string]string{"platform": "wiserec"}}
 	setID := list.Flags().String("set-id", "", "宽表特征集 ID")
 	_ = list.MarkFlagRequired("set-id")
@@ -148,7 +146,7 @@ func newAssembly(options Options, load loadConfig, kind, label string) *cobra.Co
 		_, err = fmt.Fprintf(cmd.OutOrStdout(), "本次返回 %d 条\n", len(items))
 		return err
 	})
-	features := catalogQuery{route: qualityPrefix + "/feature-sets/query/feature-indicators", command: "list", summary: "分页查询" + label + "特征", paged: true, maxPage: 100, wiseref: true,
+	features := catalogQuery{route: qualityPrefix + "/feature-sets/query/feature-indicators", command: "list", summary: "分页查询" + label + "样本定义下的特征列表", paged: true, maxPage: 100, wiseref: true,
 		strings: []string{"set-id", "definition-id"}, assign: map[string]string{"set-id": "setId", "definition-id": "definitionId"},
 		body: func(body map[string]any, _ *cobra.Command, _ []string, _ *platform.API) (any, error) {
 			for _, key := range []string{"setId", "definitionId"} {
@@ -164,6 +162,7 @@ func newAssembly(options Options, load loadConfig, kind, label string) *cobra.Co
 		columns: []recordColumn{{"特征ID", "featureId"}, {"特征名", "featureName"}, {"特征类型", "featureType"},
 			{"特征值类型", "featureValueType"}, {label + "最新周期", "latestCycleTime"}, {"空值率", "nullValueRate"}},
 	}.build(options, load)
+	setOptionHelp(features, "definition-id", label+"样本定义 ID")
 	_ = features.MarkFlagRequired("set-id")
 	_ = features.MarkFlagRequired("definition-id")
 	child.AddCommand(features)

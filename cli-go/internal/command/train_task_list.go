@@ -27,7 +27,7 @@ var trainTaskSortFields = filterOptions{
 
 func newTrainTaskList(options Options, load loadConfig) *cobra.Command {
 	var query platform.TrainListQuery
-	cmd := trainListCommand("list", "分页查询训练任务，支持筛选和排序", 0, options, load,
+	cmd := trainListCommand("list", "分页查询当前业务下的训练任务", 0, options, load,
 		func(ctx context.Context, api *platform.API, cmd *cobra.Command, _ []string, page, size int) (platform.Page, string, string, error) {
 			request := query
 			request.Page, request.Size, request.AllBusiness = page, size, allBusinessRequested(cmd)
@@ -37,15 +37,13 @@ func newTrainTaskList(options Options, load loadConfig) *cobra.Command {
 	addAllBusinessFlag(cmd)
 	flags := cmd.Flags()
 	name := flags.String("name", "", "")
-	addExactFlag(cmd, "任务")
+	addExactFlag(cmd, "训练任务")
 	statuses := flags.StringArray("status", nil, "")
-	taskID := flags.String("task-id", "", "")
-	jobID := flags.String("job-id", "", "")
+	taskID := flags.String("task-id", "", "训练任务 ID")
+	jobID := flags.String("job-id", "", "执行实例作业 ID（jobId）")
 	sortField := flags.String("sort-field", "", "")
 	sortOrder := flags.String("sort-order", "", "")
-	setOptionHelp(cmd, "status", "任务状态，可重复指定，省略时不限", trainTaskStatusFilters.labeledInputs())
-	setOptionHelp(cmd, "task-id", "训练任务 ID，省略时不限")
-	setOptionHelp(cmd, "job-id", "执行实例作业 ID，省略时不限")
+	setOptionHelp(cmd, "status", "训练任务状态，可重复指定", trainTaskStatusFilters.labeledInputs())
 	setOptionHelp(cmd, "sort-field", "排序字段，省略时使用服务端默认排序", trainTaskSortFields.labeledInputs())
 	setOptionHelp(cmd, "sort-order", "排序方向，省略时使用服务端默认排序", listSortOrders.labeledInputs())
 	cmd.Args = func(cmd *cobra.Command, args []string) error {

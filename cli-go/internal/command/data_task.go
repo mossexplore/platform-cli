@@ -12,8 +12,8 @@ import (
 const dataTaskListPath = "/ai/backend/mtp/train/data/task/list"
 
 var dataTaskCategories = EnumSpec{
-	{Code: "data_export", Label: "数据导出(DataOps->MLOps)"},
-	{Code: "data_import", Label: "数据导入(MLOps->DataOps)"},
+	{Code: "data_export", Label: "数据导出（DataOps->MLOps）"},
+	{Code: "data_import", Label: "数据导入（MLOps->DataOps）"},
 	{Code: "spark_jar", Label: "SparkJar"},
 	{Code: "py_spark", Label: "PySpark"},
 	{Code: "spark_sql", Label: "SparkSQL"},
@@ -28,20 +28,20 @@ var dataTaskEnums = map[string]EnumSpec{
 }
 
 var dataTaskSortFields = filterOptions{
-	{Input: "taskName", APICode: "taskName"},
-	{Input: "updateUser", APICode: "updateUser"},
-	{Input: "updateTime", APICode: "updateTime"},
-	{Input: "latestRunTime", APICode: "latestRunTime"},
-	{Input: "createUser", APICode: "createUser"},
-	{Input: "createTime", APICode: "createTime"},
+	{Input: "taskName", APICode: "taskName", Label: "任务名称"},
+	{Input: "updateUser", APICode: "updateUser", Label: "修改者"},
+	{Input: "updateTime", APICode: "updateTime", Label: "更新时间"},
+	{Input: "latestRunTime", APICode: "latestRunTime", Label: "最新执行时间"},
+	{Input: "createUser", APICode: "createUser", Label: "创建者"},
+	{Input: "createTime", APICode: "createTime", Label: "创建时间"},
 }
 
 func newDataTask(options Options, load loadConfig) *cobra.Command {
-	group := &cobra.Command{Use: "data-task", Short: "数据任务"}
+	group := &cobra.Command{Use: "data-task", Short: "查询数据任务详情与上下游依赖"}
 	categories := dataTaskCategories.allFilters()
 	allCategories := strings.Join(categories.inputs(), ",")
 	list := catalogQuery{
-		route: dataTaskListPath, command: "list", summary: "分页查询数据任务",
+		route: dataTaskListPath, command: "list", summary: "分页查询当前业务下的数据任务",
 		paged: true, maxPage: 200, allowAllBusiness: true, exactName: "数据任务",
 		strings: []string{"category"}, nullable: []string{"name", "create-user", "update-user", "sort-field", "sort-order"},
 		assign: map[string]string{
@@ -89,9 +89,8 @@ func newDataTask(options Options, load loadConfig) *cobra.Command {
 			}, nil
 		},
 	}.build(options, load)
-	list.Flags().Lookup(allBusinessFlag).Usage = "查询当前环境的全部租户\n需超级管理员或超级管理员只读权限"
-	setOptionHelp(list, "category", "数据任务类型，省略时不限", categories.labeledInputs())
-	setOptionHelp(list, "sort-field", "排序字段，省略时使用服务端默认排序", dataTaskSortFields.inputs()...)
+	setOptionHelp(list, "category", "数据任务类型", categories.labeledInputs())
+	setOptionHelp(list, "sort-field", "排序字段，省略时使用服务端默认排序", dataTaskSortFields.labeledInputs())
 	setOptionHelp(list, "sort-order", "排序方向，省略时使用服务端默认排序", listSortOrders.labeledInputs())
 	group.AddCommand(list, newDataTaskDetail(options, load), newDataTaskDependency(options, load))
 	return group

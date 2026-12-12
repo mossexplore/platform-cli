@@ -1,8 +1,6 @@
 package command
 
 import (
-	_ "embed"
-	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -12,44 +10,48 @@ import (
 	"github.com/spf13/pflag"
 )
 
-//go:embed python_help.json
-var pythonHelpJSON []byte
-
 type helpPage struct {
-	Path, Usage, Intro string
+	Usage, Intro       string
 	Arguments, Options []output.HelpRow
-	Children           []string
 }
 
-var pythonHelp = loadPythonHelp()
+const (
+	currentOptionHelpAnnotation = "current-option-help"
+	optionTypeAnnotation        = "ml-option-type"
+	optionNoDefaultAnnotation   = "ml-option-no-default"
+	cobraMutuallyExclusiveKey   = "cobra_annotation_mutually_exclusive"
+	cobraOneRequiredKey         = "cobra_annotation_one_required"
+	helpDescription             = "显示当前命令的帮助信息"
+)
 
-func loadPythonHelp() map[string]helpPage {
-	var pages []helpPage
-	if err := json.Unmarshal(pythonHelpJSON, &pages); err != nil {
-		panic(err)
-	}
-	byPath := make(map[string]helpPage, len(pages))
-	for _, page := range pages {
-		byPath[page.Path] = page
-	}
-	return byPath
+var rootCommandOrder = map[string]int{
+	"kb": -1, "context": 0, "login": 1, "logout": 2, "tree": 3, "history": 4,
+	"auth": 5, "access": 6, "business": 7, "env": 8, "user": 9, "component-pkg": 10,
+	"mtp": 11, "model-build": 12, "train": 13, "sample-task": 14, "data-task": 15,
+	"model": 16, "resource": 17, "deployment": 18, "algorithm": 19, "dataset": 20,
+	"service": 21, "featureset": 22, "feature-task": 23, "quality": 24, "jupyter": 25,
+	"webstudio": 26,
 }
 
 func showHelp(cmd *cobra.Command, _ []string) {
 	path := helpPath(cmd)
-	page, exists := pythonHelp[path]
-	children := helpChildren(cmd, page.Children)
-	if !exists || len(page.Arguments) == 0 && strings.Contains(cmd.Use, " ") {
-		page = liveHelpPage(cmd, len(children) > 0)
-	}
+	children := helpChildren(cmd)
+	page := liveHelpPage(cmd, len(children) > 0)
 	if err := output.WriteHelp(cmd.OutOrStdout(), cmd.CommandPath(), page.Usage, page.Intro,
-		helpArguments(path, page.Arguments), helpOptions(cmd, page.Options), children); err != nil {
+		helpArguments(path, page.Arguments), helpOptions(cmd), children); err != nil {
 		cmd.PrintErrln(err)
 		return
 	}
 	if cmd.Example != "" {
 		fmt.Fprintln(cmd.OutOrStdout(), "\n示例")
-		fmt.Fprintln(cmd.OutOrStdout(), cmd.Example)
+		for _, line := range strings.Split(strings.TrimSpace(cmd.Example), "\n") {
+			trimmed := strings.TrimSpace(line)
+			if trimmed == "" {
+				fmt.Fprintln(cmd.OutOrStdout())
+				continue
+			}
+			fmt.Fprintln(cmd.OutOrStdout(), "  "+trimmed)
+		}
 	}
 }
 
@@ -60,10 +62,17 @@ func helpPath(cmd *cobra.Command) string {
 
 func liveHelpPage(cmd *cobra.Command, group bool) helpPage {
 	_, positional, _ := strings.Cut(cmd.Use, " ")
-	page := helpPage{Usage: "[OPTIONS]", Intro: cmd.Short}
+	intro := cmd.Short
 	if cmd.Long != "" {
-		page.Intro = cmd.Long
+		intro = cmd.Long
 	}
+	if wiseRecOnly(cmd) && !strings.Contains(intro, "wiserec") {
+		if intro != "" && !strings.HasSuffix(intro, "。") {
+			intro += "。"
+		}
+		intro += "仅 wiserec 管理台可用。"
+	}
+	page := helpPage{Usage: "[OPTIONS]", Intro: intro}
 	switch {
 	case group && positional != "":
 		page.Usage += " [" + strings.Trim(positional, "[]") + " | COMMAND [ARGS]...]"
@@ -73,108 +82,110 @@ func liveHelpPage(cmd *cobra.Command, group bool) helpPage {
 		page.Usage += " " + positional
 	}
 	for _, syntax := range strings.Fields(positional) {
-		name := strings.ToLower(strings.Trim(syntax, "[]"))
+		if syntax == "--" || syntax == "[--]" {
+			continue
+		}
+		name := strings.ToLower(strings.Trim(strings.TrimSuffix(syntax, "..."), "[]"))
 		row := output.HelpRow{Label: name, Value: syntax, Required: !strings.HasPrefix(syntax, "[")}
 		if row.Required {
-			row.Value = "TEXT"
+			if strings.HasSuffix(syntax, "...") {
+				row.Value = syntax
+			} else {
+				row.Value = "TEXT"
+			}
 			row.Description = []string{"[required]"}
-		}
-		switch name {
-		case "service_id":
-			row.Description = append([]string{"服务 ID"}, row.Description...)
-		case "tenant_id":
-			row.Description = append([]string{"租户 ID"}, row.Description...)
 		}
 		page.Arguments = append(page.Arguments, row)
 	}
 	return page
 }
 
-func helpChildren(cmd *cobra.Command, pythonOrder []string) []output.HelpRow {
+func helpChildren(cmd *cobra.Command) []output.HelpRow {
 	children := cmd.Commands()
-	byName := make(map[string]*cobra.Command, len(children))
-	for _, child := range children {
-		if child.IsAvailableCommand() {
-			byName[child.Name()] = child
-		}
+	if helpPath(cmd) == "" {
+		children = slices.Clone(children)
+		slices.SortStableFunc(children, func(left, right *cobra.Command) int {
+			lo, lok := rootCommandOrder[left.Name()]
+			ro, rok := rootCommandOrder[right.Name()]
+			if !lok {
+				lo = 100
+			}
+			if !rok {
+				ro = 100
+			}
+			if lo != ro {
+				return lo - ro
+			}
+			return strings.Compare(left.Name(), right.Name())
+		})
 	}
 	var rows []output.HelpRow
-	appendChild := func(child *cobra.Command) {
-		if child == nil {
-			return
-		}
-		intro := child.Short
-		if page, ok := pythonHelp[helpPath(child)]; ok {
-			intro, _, _ = strings.Cut(page.Intro, "\n\n")
-		}
-		rows = append(rows, output.HelpRow{Label: child.Name(), Description: []string{intro}})
-		delete(byName, child.Name())
-	}
-	for _, name := range pythonOrder {
-		appendChild(byName[name])
-	}
 	for _, child := range children {
-		appendChild(byName[child.Name()])
+		if !child.IsAvailableCommand() {
+			continue
+		}
+		rows = append(rows, output.HelpRow{Label: child.Name(), Description: []string{child.Short}})
 	}
 	return rows
 }
 
-const helpDescription = "显示当前命令的帮助信息"
+func ignoresAgentHelp(cmd *cobra.Command) bool {
+	switch cmd.CommandPath() {
+	case "ml help", "ml auth ping tick", "ml jupyter terminal open", "ml jupyter terminal attach", "ml __complete", "ml __completeNoDesc":
+		return true
+	}
+	return false
+}
 
-func helpOptions(cmd *cobra.Command, reference []output.HelpRow) []output.HelpRow {
+func helpOptions(cmd *cobra.Command) []output.HelpRow {
 	cmd.InitDefaultHelpFlag()
 	cmd.InitDefaultVersionFlag()
 	cmd.InheritedFlags()
 	flags := cmd.Flags()
 	flags.SortFlags = false
-	exact := flags.Lookup("exact")
-	hasExactName := exact != nil && !exact.Hidden
 
-	var rows []output.HelpRow
-	listed := make(map[string]bool)
-	for _, source := range reference {
-		row := source
-		var labels []string
-		for _, label := range strings.Split(row.Label, ",") {
-			name := strings.TrimPrefix(label, "--")
-			if name == "help" || name == "agent" {
-				continue
-			}
-			if flag := flags.Lookup(name); flag != nil && !flag.Hidden {
-				labels = append(labels, label)
-				listed[name] = true
-				if desc, ok := currentOptionHelp(flag); ok {
-					row.Description, row.Wrap = []string{desc}, true
-					if row.Required {
-						row.Description = append(row.Description, "[required]")
-					}
-				} else if len(flag.Annotations[paginationRangeAnnotation]) > 0 || hasExactName && (name == "name" || name == "exact") {
-					row = liveHelpOption(flag)
-				} else if !hasHelpDescription(row.Description) {
-					_, description := pflag.UnquoteUsage(flag)
-					if strings.TrimSpace(description) != "" {
-						row.Description = append([]string{description}, row.Description...)
-					}
-				}
-				if isRequiredHelpFlag(flag) && !row.Required {
-					row.Required = true
-					row.Description = append(append([]string(nil), row.Description...), "[required]")
-				}
-			}
-		}
-		if len(labels) > 0 {
-			row.Label = strings.Join(labels, ",")
-			rows = append(rows, row)
-		}
-	}
+	var requiredBiz, optionalBiz, paged, outputRows, allBiz, globalRows []output.HelpRow
+	hideAgent := ignoresAgentHelp(cmd)
+
 	flags.VisitAll(func(flag *pflag.Flag) {
-		if !flag.Hidden && flag.Name != "help" && !listed[flag.Name] {
-			rows = append(rows, liveHelpOption(flag))
+		if flag.Hidden || flag.Name == "help" {
+			return
+		}
+		if flag.Name == "agent" && hideAgent {
+			return
+		}
+		row := liveHelpOption(flag)
+		switch flag.Name {
+		case "page", "page-size":
+			paged = append(paged, row)
+		case "output":
+			outputRows = append(outputRows, row)
+		case allBusinessFlag:
+			allBiz = append(allBiz, row)
+		case "agent":
+			globalRows = append(globalRows, row)
+		default:
+			if row.Required {
+				requiredBiz = append(requiredBiz, row)
+			} else {
+				optionalBiz = append(optionalBiz, row)
+			}
 		}
 	})
-	if hasExactName {
-		rows = groupExactNameHelp(rows)
+
+	exact := flags.Lookup("exact")
+	if exact != nil && !exact.Hidden {
+		optionalBiz = groupExactNameHelp(optionalBiz)
 	}
+
+	var rows []output.HelpRow
+	rows = append(rows, requiredBiz...)
+	rows = append(rows, optionalBiz...)
+	rows = append(rows, paged...)
+	rows = append(rows, outputRows...)
+	rows = append(rows, allBiz...)
+	rows = append(rows, globalRows...)
+
 	help := liveHelpOption(flags.Lookup("help"))
 	help.Description = []string{helpDescription}
 	return append(rows, help)
@@ -213,70 +224,141 @@ func isRequiredHelpFlag(flag *pflag.Flag) bool {
 	return len(flag.Annotations[cobra.BashCompOneRequiredFlag]) > 0
 }
 
-const currentOptionHelpAnnotation = "current-option-help"
-
-func setOptionHelp(cmd *cobra.Command, name, description string, values ...string) {
-	if len(values) > 0 {
-		description += "\n可选枚举值： " + strings.Join(values, "、 ")
-	}
+func ensureFlagAnnotation(cmd *cobra.Command, name, key, value string) {
 	flag := cmd.Flags().Lookup(name)
-	flag.Usage = description
+	if flag == nil {
+		return
+	}
 	if flag.Annotations == nil {
 		flag.Annotations = map[string][]string{}
 	}
-	flag.Annotations[currentOptionHelpAnnotation] = []string{description}
+	flag.Annotations[key] = []string{value}
+}
+
+func setOptionRange(cmd *cobra.Command, name, bounds string) {
+	ensureFlagAnnotation(cmd, name, paginationRangeAnnotation, bounds)
+}
+
+func setOptionType(cmd *cobra.Command, name, placeholder string) {
+	ensureFlagAnnotation(cmd, name, optionTypeAnnotation, placeholder)
+}
+
+func setOptionNoDefault(cmd *cobra.Command, name string) {
+	ensureFlagAnnotation(cmd, name, optionNoDefaultAnnotation, "true")
+}
+
+func setOptionHelp(cmd *cobra.Command, name, description string, values ...string) {
+	if len(values) > 0 {
+		description += "\n可选值：" + strings.Join(values, "、")
+	}
+	flag := cmd.Flags().Lookup(name)
+	if flag == nil {
+		return
+	}
+	flag.Usage = description
+	ensureFlagAnnotation(cmd, name, currentOptionHelpAnnotation, description)
 }
 
 func currentOptionHelp(flag *pflag.Flag) (string, bool) {
 	if text := flag.Annotations[currentOptionHelpAnnotation]; len(text) > 0 {
 		return text[0], true
 	}
-	if flag.Name == "studio-id" {
-		return flag.Usage, true
-	}
-	if flag.Name != "output" {
-		return "", false
-	}
-	const values = "\n可选枚举值： "
-	switch flag.DefValue {
-	case "":
-		return "输出格式，省略时使用当前环境的 output_format（未配置时为 table）" + values + "table、json", true
-	case "table":
-		return "输出格式，默认 table" + values + "table、json", true
-	case "text":
-		return "输出格式，默认 text" + values + "text、json", true
-	case "html":
-		return "输出格式，默认 html" + values + "html、table、json", true
+	switch flag.Name {
+	case "version":
+		if flag.Value.Type() == "bool" {
+			return "显示 CLI 版本号并退出", true
+		}
+	case "studio-id":
+		return "目标 Web Studio 实例 ID，省略时使用当前绑定的默认实例", true
+	case "output":
+		const values = "\n可选值："
+		switch flag.DefValue {
+		case "":
+			return "输出格式，省略时使用当前环境的 output_format（未配置时为 table）" + values + "table、json", true
+		case "table":
+			return "输出格式" + values + "table、json", true
+		case "text":
+			return "输出格式" + values + "text、json", true
+		case "html":
+			return "输出格式" + values + "html、table、json", true
+		}
 	}
 	return "", false
 }
 
+func flagGroupHint(flag *pflag.Flag, description string) string {
+	var hints []string
+	for _, group := range flag.Annotations[cobraMutuallyExclusiveKey] {
+		var peers []string
+		for _, member := range strings.Fields(group) {
+			if member != flag.Name && !strings.Contains(description, "--"+member) {
+				peers = append(peers, "--"+member)
+			}
+		}
+		if len(peers) > 0 {
+			hints = append(hints, "与 "+strings.Join(peers, "、")+" 互斥")
+		}
+	}
+	for _, group := range flag.Annotations[cobraOneRequiredKey] {
+		var peers []string
+		for _, member := range strings.Fields(group) {
+			if member != flag.Name && !strings.Contains(description, "--"+member) {
+				peers = append(peers, "--"+member)
+			}
+		}
+		if len(peers) > 0 {
+			hints = append(hints, "与 "+strings.Join(peers, "、")+" 至少指定其一")
+		}
+	}
+	if len(hints) == 0 {
+		return ""
+	}
+	return "（" + strings.Join(hints, "，") + "）"
+}
+
 func liveHelpOption(flag *pflag.Flag) output.HelpRow {
 	placeholder, description := pflag.UnquoteUsage(flag)
+	if desc, ok := currentOptionHelp(flag); ok {
+		description = desc
+	}
+	if hint := flagGroupHint(flag, description); hint != "" {
+		first, rest, hasRest := strings.Cut(description, "\n")
+		if hasRest {
+			description = first + hint + "\n" + rest
+		} else {
+			description += hint
+		}
+	}
 	row := output.HelpRow{
 		Label: "--" + flag.Name, Required: isRequiredHelpFlag(flag),
-		Description: []string{description},
+		Description: []string{description}, Wrap: true,
 	}
 	if flag.Shorthand != "" && flag.ShorthandDeprecated == "" {
 		row.Short = "-" + flag.Shorthand
 	}
-	switch flag.Value.Type() {
-	case "bool":
-	case "int", "int64", "uint", "uint64":
-		row.Value = "INTEGER"
-		if bounds := flag.Annotations[paginationRangeAnnotation]; len(bounds) > 0 {
-			row.Value += " RANGE " + bounds[0]
+	if custom := flag.Annotations[optionTypeAnnotation]; len(custom) > 0 {
+		row.Value = custom[0]
+	} else {
+		switch flag.Value.Type() {
+		case "bool":
+		case "int", "int64", "uint", "uint64":
+			row.Value = "INTEGER"
+			if bounds := flag.Annotations[paginationRangeAnnotation]; len(bounds) > 0 {
+				row.Value += " RANGE " + bounds[0]
+			}
+		case "float32", "float64":
+			row.Value = "FLOAT"
+			if bounds := flag.Annotations[paginationRangeAnnotation]; len(bounds) > 0 {
+				row.Value += " RANGE " + bounds[0]
+			}
+		case "string", "stringSlice", "stringArray":
+			row.Value = "TEXT"
+		default:
+			row.Value = strings.ToUpper(placeholder)
 		}
-	case "float32", "float64":
-		row.Value = "FLOAT"
-	case "string", "stringSlice", "stringArray":
-		row.Value = "TEXT"
-	default:
-		row.Value = strings.ToUpper(placeholder)
 	}
-	if desc, ok := currentOptionHelp(flag); ok {
-		row.Description, row.Wrap = []string{desc}, true
-	} else if flag.DefValue != "" && flag.DefValue != "[]" && flag.DefValue != "false" {
+	suppressDefault := len(flag.Annotations[optionNoDefaultAnnotation]) > 0
+	if !suppressDefault && flag.Value.Type() != "bool" && flag.DefValue != "" && flag.DefValue != "[]" {
 		row.Description = append(row.Description, "[default: "+flag.DefValue+"]")
 	}
 	if row.Required {

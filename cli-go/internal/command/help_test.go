@@ -6,6 +6,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/mossexplore/platform-cli/cli-go/internal/localstate"
 	"github.com/spf13/cobra"
@@ -14,13 +16,15 @@ import (
 
 func TestRegisteredCommandHelp(t *testing.T) {
 	t.Setenv("TERMINAL_WIDTH", "160")
-	root := newRoot(Options{Version: "test"})
+	paths := kbPaths(t)
+	root := newRoot(Options{Version: "test", KBSettings: paths.KBSettings})
 	root.InitDefaultHelpCmd()
 	var check func(*cobra.Command)
 	check = func(cmd *cobra.Command) {
 		t.Run(cmd.CommandPath(), func(t *testing.T) {
 			args := strings.Fields(cmd.CommandPath())[1:]
-			render := func(flag string) string {
+			render := func(width, flag string) string {
+				t.Setenv("TERMINAL_WIDTH", width)
 				var stdout, stderr bytes.Buffer
 				code := Run(context.Background(), Options{
 					Args: append(args, flag), Version: "test", Stdout: &stdout, Stderr: &stderr,
@@ -28,14 +32,15 @@ func TestRegisteredCommandHelp(t *testing.T) {
 						t.Fatal("help tried to read local state")
 						return localstate.Paths{}, nil
 					},
+					KBSettings: paths.KBSettings,
 				})
 				if code != 0 || stderr.Len() != 0 {
 					t.Fatalf("help %s: exit %d, stderr %q", flag, code, &stderr)
 				}
 				return stdout.String()
 			}
-			help := render("--help")
-			if shortHelp := render("-h"); shortHelp != help {
+			help := render("160", "--help")
+			if shortHelp := render("160", "-h"); shortHelp != help {
 				t.Fatal("-h differs from --help")
 			}
 			if !strings.Contains(help, " Usage: "+cmd.CommandPath()) ||
@@ -43,6 +48,23 @@ func TestRegisteredCommandHelp(t *testing.T) {
 				strings.Contains(help, "├") || strings.Contains(help, "╭─ 示例") {
 				t.Fatalf("unexpected help output:\n%s", help)
 			}
+			if strings.Contains(help, "可选枚举值") {
+				t.Fatalf("legacy enum label in help:\n%s", help)
+			}
+			for _, line := range strings.Split(help, "\n") {
+				content := strings.TrimRight(strings.Trim(line, "│"), " ")
+				if strings.Contains(content, "、 ") || strings.Contains(content, "： ") {
+					t.Fatalf("inconsistent spacing in help line %q:\n%s", line, help)
+				}
+			}
+			// Check Short has no trailing punctuation for visible commands.
+			if !cmd.Hidden && cmd.Short != "" {
+				last, _ := utf8.DecodeLastRuneInString(cmd.Short)
+				if unicode.IsPunct(last) {
+					t.Errorf("Short ends with punctuation: %q", cmd.Short)
+				}
+			}
+
 			var helpLine, agentLine bool
 			for _, line := range strings.Split(help, "\n") {
 				fields := strings.Fields(line)
@@ -53,24 +75,69 @@ func TestRegisteredCommandHelp(t *testing.T) {
 					helpLine = fields[2] == "-h" && strings.Contains(line, helpDescription)
 				}
 				if fields[1] == "--agent" {
-					agentLine = strings.Contains(line, "输出适合 Agent 的紧凑 JSON")
+					agentLine = strings.Contains(line, "输出适合 Agent 的紧凑 JSON（与 -o、--json 互斥）")
 				}
 			}
-			if !helpLine || !agentLine {
-				t.Fatalf("missing or incorrect --help or --agent option:\n%s", help)
+			if !helpLine {
+				t.Fatalf("missing or incorrect --help option:\n%s", help)
+			}
+			if ignoresAgentHelp(cmd) {
+				if agentLine {
+					t.Fatalf("command ignoring --agent should hide --agent in help:\n%s", help)
+				}
+			} else if !agentLine {
+				t.Fatalf("missing or incorrect --agent option:\n%s", help)
 			}
 
 			cmd.InitDefaultHelpFlag()
 			cmd.InitDefaultVersionFlag()
 			cmd.InheritedFlags()
 			cmd.Flags().VisitAll(func(flag *pflag.Flag) {
-				if !flag.Hidden && !strings.Contains(help, "--"+flag.Name) {
+				if flag.Hidden || (flag.Name == "agent" && ignoresAgentHelp(cmd)) {
+					return
+				}
+				if !strings.Contains(help, "--"+flag.Name) {
 					t.Errorf("flag --%s missing from help", flag.Name)
 				}
+				row := liveHelpOption(flag)
+				if !hasHelpDescription(row.Description) {
+					t.Errorf("flag --%s has empty help description", flag.Name)
+				}
 			})
+			for _, arg := range helpArguments(helpPath(cmd), liveHelpPage(cmd, len(helpChildren(cmd)) > 0).Arguments) {
+				if !hasHelpDescription(arg.Description) {
+					t.Errorf("argument %q has empty help description", arg.Label)
+				}
+			}
 			for _, child := range cmd.Commands() {
-				if child.IsAvailableCommand() && !strings.Contains(help, "│ "+child.Name()+" ") {
-					t.Errorf("child %q missing from Commands", child.Name())
+				if child.IsAvailableCommand() {
+					if !strings.Contains(help, "│ "+child.Name()+" ") {
+						t.Errorf("child %q missing from Commands", child.Name())
+					}
+					if !strings.Contains(help, child.Short) {
+						t.Errorf("child %q Short %q not matched in parent help:\n%s", child.Name(), child.Short, help)
+					}
+				}
+			}
+
+			// Verify 80-column rendering quality: no truncation, no trailing spaces on non-panel lines.
+			narrow := render("80", "--help")
+			if strings.Contains(narrow, "…") {
+				t.Errorf("80-column help contains truncation ellipsis:\n%s", narrow)
+			}
+			for _, line := range strings.Split(narrow, "\n") {
+				isPanel := strings.HasPrefix(line, "╭") || strings.HasPrefix(line, "│") || strings.HasPrefix(line, "╰")
+				if !isPanel && strings.HasSuffix(line, " ") {
+					t.Errorf("non-panel line has trailing spaces: %q", line)
+				}
+				if !isPanel {
+					trimmed := strings.TrimSpace(line)
+					if trimmed != "" {
+						first, _ := utf8.DecodeRuneInString(trimmed)
+						if strings.ContainsRune("，。、；：？！）】》”’", first) {
+							t.Errorf("closing punctuation at line start: %q", line)
+						}
+					}
 				}
 			}
 		})
@@ -101,7 +168,7 @@ func TestHelpLayout(t *testing.T) {
 			}
 			fixture := strings.ReplaceAll(string(want), "\r\n", "\n")
 			code, out, stderr := run(t, localstate.Paths{}, append(strings.Fields(tc.path), "--help")...)
-			if code != 0 || stderr != "" || trimHelpPadding(out) != fixture+"\n" {
+			if code != 0 || stderr != "" || out != fixture+"\n" {
 				t.Fatalf("help differs from fixture: exit %d, stderr %q\n%s", code, stderr, out)
 			}
 		})
@@ -111,11 +178,11 @@ func TestHelpLayout(t *testing.T) {
 func TestPaginationHelpUsesCurrentFlags(t *testing.T) {
 	t.Setenv("TERMINAL_WIDTH", "160")
 	paths := kbPaths(t)
-	for _, tc := range []struct{ path, sizeHelp string }{
-		{"train list", "[1<=x<=200] 每页条数 [default: 10]"},
-		{"quality feature list", "[1<=x<=100] 每页条数 [default: 10]"},
-		{"webstudio list", "[1<=x<=100] 每页条数 [default: 10]"},
-		{"kb file list", "[1<=x<=50] 每页扫描的知识条目数 [default: 20]"},
+	for _, tc := range []struct{ path, pageHelp, sizeHelp string }{
+		{"train list", "[x>=1] 查询页码 [default: 1]", "[1<=x<=200] 每页条数 [default: 10]"},
+		{"quality feature list", "[x>=1] 查询页码 [default: 1]", "[1<=x<=100] 每页条数 [default: 10]"},
+		{"webstudio list", "[x>=1] 查询页码 [default: 1]", "[1<=x<=100] 每页条数 [default: 10]"},
+		{"kb file list", "[x>=1] 查询页码（与 --all 互斥） [default: 1]", "[1<=x<=50] 每页扫描的知识条目数 [default: 20]"},
 	} {
 		t.Run(tc.path, func(t *testing.T) {
 			code, out, stderr := run(t, paths, append(strings.Fields(tc.path), "--help")...)
@@ -129,19 +196,12 @@ func TestPaginationHelpUsesCurrentFlags(t *testing.T) {
 					options = append(options, line)
 				}
 			}
-			if strings.Join(options, "\n") != "--page INTEGER RANGE [x>=1] 查询页码 [default: 1]\n--page-size INTEGER RANGE "+tc.sizeHelp {
-				t.Fatalf("unexpected pagination options: %q", options)
+			want := "--page INTEGER RANGE " + tc.pageHelp + "\n--page-size INTEGER RANGE " + tc.sizeHelp
+			if strings.Join(options, "\n") != want {
+				t.Fatalf("unexpected pagination options: got %q, want %q", strings.Join(options, "\n"), want)
 			}
 		})
 	}
-}
-
-func trimHelpPadding(help string) string {
-	lines := strings.Split(help, "\n")
-	for i, line := range lines {
-		lines[i] = strings.TrimRight(line, " ")
-	}
-	return strings.Join(lines, "\n")
 }
 
 func TestBusinessHelpAdvertisesDirectTenantSelection(t *testing.T) {
@@ -165,7 +225,7 @@ func TestBusinessHelpAdvertisesDirectTenantSelection(t *testing.T) {
 func TestExactNameLookupHelp(t *testing.T) {
 	t.Setenv("TERMINAL_WIDTH", "160")
 	for _, tc := range []struct{ path, subject string }{
-		{"train list", "任务"},
+		{"train list", "训练任务"},
 		{"model list", "模型"},
 		{"algorithm list", "算法仓"},
 		{"dataset list", "数据集"},
@@ -197,9 +257,9 @@ func TestExactNameLookupHelp(t *testing.T) {
 				if !strings.HasPrefix(line, "--name ") {
 					continue
 				}
-				if !strings.Contains(line, tc.subject+"名称，默认模糊匹配，加 --exact 精确查询，省略时不限") ||
+				if !strings.Contains(line, tc.subject+"名称（默认模糊匹配，加 --exact 精确查询）") ||
 					i+1 >= len(options) || !strings.HasPrefix(options[i+1], "--exact ") ||
-					!strings.Contains(options[i+1], "按完整"+tc.subject+"名称精确查询，须与 --name 一起使用") {
+					!strings.Contains(options[i+1], "按完整"+tc.subject+"名称精确查询，须与 --name 一起使用（名称不能包含英文逗号）") {
 					t.Fatalf("expected adjacent name and exact options with accurate descriptions:\n%s", help)
 				}
 				return
