@@ -274,10 +274,22 @@ func formatEnumValues(header string, values []string) string {
 	return strings.Join(lines, "\n")
 }
 
-func setOptionHelp(cmd *cobra.Command, name, description string, values ...string) {
-	if len(values) > 0 {
-		description += "\n" + formatEnumValues("可选值", values)
+func appendEnumHelp(description, header string, values []string) string {
+	if len(values) == 0 {
+		return description
 	}
+	enumText := formatEnumValues(header, values)
+	if description == "" {
+		return enumText
+	}
+	if strings.HasSuffix(description, "。") || strings.HasSuffix(description, "：") || strings.HasSuffix(description, "\n") {
+		return description + enumText
+	}
+	return description + "。" + enumText
+}
+
+func setOptionHelp(cmd *cobra.Command, name, description string, values ...string) {
+	description = appendEnumHelp(description, "可选值", values)
 	flag := cmd.Flags().Lookup(name)
 	if flag == nil {
 		return
@@ -300,11 +312,11 @@ func currentOptionHelp(flag *pflag.Flag) (string, bool) {
 	case "output":
 		switch flag.DefValue {
 		case "", "table":
-			return "结果输出格式\n" + formatEnumValues("可选值", []string{"table 表格", "json JSON"}), true
+			return appendEnumHelp("结果输出格式", "可选值", []string{"table 表格", "json JSON"}), true
 		case "text":
-			return "结果输出格式\n" + formatEnumValues("可选值", []string{"text 纯文本", "json JSON"}), true
+			return appendEnumHelp("结果输出格式", "可选值", []string{"text 纯文本", "json JSON"}), true
 		case "html":
-			return "结果输出格式\n" + formatEnumValues("可选值", []string{"html HTML 报告", "table 表格", "json JSON"}), true
+			return appendEnumHelp("结果输出格式", "可选值", []string{"html HTML 报告", "table 表格", "json JSON"}), true
 		}
 	}
 	return "", false
@@ -346,8 +358,9 @@ func liveHelpOption(flag *pflag.Flag) output.HelpRow {
 		description = desc
 	}
 	if hint := flagGroupHint(flag, description); hint != "" {
-		first, rest, hasRest := strings.Cut(description, "\n")
-		if hasRest {
+		if head, tail, ok := strings.Cut(description, "。可选值："); ok {
+			description = head + hint + "。可选值：" + tail
+		} else if first, rest, hasRest := strings.Cut(description, "\n"); hasRest {
 			description = first + hint + "\n" + rest
 		} else {
 			description += hint
