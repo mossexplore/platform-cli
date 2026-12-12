@@ -255,7 +255,11 @@ $fileInUseProcessLists = 'SELECT `Dialog_` FROM `Control` WHERE `Type` = ''ListB
 $listBoxTable = 'SELECT `Name` FROM `_Tables` WHERE `Name` = ''ListBox'''
 $successVersion = 'SELECT `Text` FROM `Control` WHERE `Dialog_` = ''InstallationComplete'' AND `Control` = ''CliVersion'''
 $progressQuery = 'SELECT `Dialog_` FROM `Control` WHERE `Type` = ''ProgressBar'''
-$completionBitmap = 'SELECT `Control` FROM `Control` WHERE `Dialog_` = ''InstallationComplete'' AND `Type` = ''Bitmap'''
+$arpIconQuery = 'SELECT `Value` FROM `Property` WHERE `Property` = ''ARPPRODUCTICON'''
+$iconTableQuery = 'SELECT `Name` FROM `Icon` WHERE `Name` = ''WiseRecIcon.ico'''
+$binaryTableQuery = 'SELECT `Name` FROM `Binary`'
+$dialogBitmapsQuery = 'SELECT `Dialog_` FROM `Control` WHERE `Type` = ''Bitmap'' AND `Text` = ''DialogBitmap'''
+$bannerBitmapsQuery = 'SELECT `Dialog_` FROM `Control` WHERE `Type` = ''Bitmap'' AND `Text` = ''BannerBitmap'''
 $productNameQuery = 'SELECT `Value` FROM `Property` WHERE `Property` = ''ProductName'''
 $usageTermsTitle = 'SELECT `Title` FROM `Dialog` WHERE `Dialog` = ''ConfirmUsageTerms'''
 $usageTermsText = 'SELECT `Text` FROM `Control` WHERE `Dialog_` = ''ConfirmUsageTerms'' AND `Control` = ''{0}'''
@@ -285,9 +289,28 @@ foreach ($package in @($baseline, $replacement, $upgrade)) {
         }
     }
     $progress = @(Get-MsiValues $package $progressQuery)
-    $bitmaps = @(Get-MsiValues $package $completionBitmap)
-    if ($progress.Count -ne 1 -or $progress[0] -ne 'Installing' -or $bitmaps.Count -ne 0) {
-        throw "Expected one Installing progress bar and no completion bitmap. Progress ($($progress.Count)): [$($progress -join ', ')]; bitmaps ($($bitmaps.Count)): [$($bitmaps -join ', ')]. MSI: $package"
+    if ($progress.Count -ne 1 -or $progress[0] -ne 'Installing') {
+        throw "Expected one Installing progress bar. Progress ($($progress.Count)): [$($progress -join ', ')]. MSI: $package"
+    }
+    if ((Get-MsiValues $package $arpIconQuery) -cne 'WiseRecIcon.ico' -or
+        (Get-MsiValues $package $iconTableQuery) -cne 'WiseRecIcon.ico') {
+        throw "MSI must register WiseRecIcon.ico as ARPPRODUCTICON. MSI: $package"
+    }
+    $binaries = @(Get-MsiValues $package $binaryTableQuery)
+    if ($binaries -cnotcontains 'DialogBitmap' -or $binaries -cnotcontains 'BannerBitmap') {
+        throw "MSI must embed DialogBitmap and BannerBitmap branding artwork. MSI: $package"
+    }
+    $dialogBitmaps = @(Get-MsiValues $package $dialogBitmapsQuery)
+    foreach ($dialog in @('ConfirmUsageTerms', 'InstallationComplete', 'InstallationCancelled', 'InstallationFailed')) {
+        if ($dialogBitmaps -cnotcontains $dialog) {
+            throw "MSI dialog $dialog must display DialogBitmap. MSI: $package"
+        }
+    }
+    $bannerBitmaps = @(Get-MsiValues $package $bannerBitmapsQuery)
+    foreach ($dialog in @('Installing', 'ConfirmSameVersionReplacement', 'ConfirmSamePackageReinstall', 'FilesInUse', 'MsiRMFilesInUse')) {
+        if ($bannerBitmaps -cnotcontains $dialog) {
+            throw "MSI dialog $dialog must display BannerBitmap. MSI: $package"
+        }
     }
     foreach ($sequence in $exitDialogs.Keys) {
         $query = ('SELECT `Action` FROM `InstallUISequence` WHERE `Sequence` = {0}' -f $sequence)

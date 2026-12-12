@@ -42,6 +42,10 @@
       </Directory>
     </StandardDirectory>
 
+    <Icon Id="WiseRecIcon.ico" SourceFile="$(var.Assets)\wiserec-cli.ico" />
+    <Property Id="ARPPRODUCTICON" Value="WiseRecIcon.ico" />
+    <Binary Id="DialogBitmap" SourceFile="$(var.Assets)\dialog.bmp" />
+    <Binary Id="BannerBitmap" SourceFile="$(var.Assets)\banner.bmp" />
     <Binary Id="InstallerHelper" SourceFile="$(var.Work)\msi-helper.exe" />
     <CustomAction Id="RestorePreviousMlPath" BinaryRef="InstallerHelper" Execute="rollback" Impersonate="yes" Return="ignore"
                   ExeCommand="rollback &quot;[LocalAppDataFolder]WiseRecCLI-PATH-[ProductCode].json&quot;" />
@@ -76,6 +80,16 @@
 
     <UI>
       <TextStyle Id="InstallerFont" FaceName="Segoe UI" Size="9" />
+      <TextStyle Id="HeadingFont" FaceName="Segoe UI" Size="13" Bold="yes" Red="15" Green="23" Blue="42" />
+      <TextStyle Id="BannerTitleFont" FaceName="Segoe UI" Size="11" Bold="yes" Red="15" Green="23" Blue="42" />
+      <TextStyle Id="SubTitleFont" FaceName="Segoe UI" Size="9" Red="100" Green="116" Blue="139" />
+      <TextStyle Id="AccentFont" FaceName="Segoe UI" Size="9" Bold="yes" Red="3" Green="105" Blue="161" />
+      <TextStyle Id="SuccessFont" FaceName="Segoe UI" Size="13" Bold="yes" Red="4" Green="120" Blue="87" />
+      <TextStyle Id="ErrorFont" FaceName="Segoe UI" Size="13" Bold="yes" Red="185" Green="28" Blue="28" />
+      <TextStyle Id="SidebarTitle" FaceName="Segoe UI" Size="12" Bold="yes" Red="240" Green="246" Blue="255" />
+      <TextStyle Id="SidebarAccent" FaceName="Segoe UI" Size="9" Bold="yes" Red="125" Green="211" Blue="252" />
+      <TextStyle Id="SidebarMuted" FaceName="Segoe UI" Size="8" Red="165" Green="185" Blue="210" />
+      <TextStyle Id="SidebarMeta" FaceName="Segoe UI" Size="8" Red="138" Green="163" Blue="193" />
       <Property Id="DefaultUIFont" Value="InstallerFont" />
       <Property Id="ErrorDialog" Value="InstallerError" />
       <ProgressText Action="CheckForExistingMl" Message="正在检查现有 CLI 和 PATH…" />
@@ -83,145 +97,275 @@
       <ProgressText Action="WriteEnvironmentStrings" Message="正在配置 CLI 命令…" />
       <ProgressText Action="InstallSkills" Message="正在安装 Skill…" />
       <ProgressText Action="InstallShortcuts" Message="正在注册 /ml 快捷命令…" />
-      <Dialog Id="Installing" Width="300" Height="105" Title="WiseRec CLI" Modeless="yes">
-        <Control Id="Cancel" Type="PushButton" X="232" Y="75" Width="56" Height="17"
+
+      <Dialog Id="Installing" Width="384" Height="190" Title="WiseRec CLI" Modeless="yes">
+        <Control Id="Cancel" Type="PushButton" X="306" Y="162" Width="64" Height="18"
                  Default="yes" Cancel="yes" EnableCondition="UILevel = 5" Text="取消">
           <Publish Event="SpawnDialog" Value="ConfirmCancel" />
         </Control>
-        <Control Id="Status" Type="Text" X="12" Y="14" Width="276" Height="13" Text="正在准备安装…">
+        <Control Id="Banner" Type="Bitmap" X="0" Y="0" Width="384" Height="44" TabSkip="yes" Text="BannerBitmap" />
+        <Control Id="BannerTitle" Type="Text" X="16" Y="8" Width="312" Height="18" Transparent="yes" NoPrefix="yes"
+                 Text="{\BannerTitleFont}正在安装 WiseRec CLI" />
+        <Control Id="BannerSubTitle" Type="Text" X="16" Y="26" Width="312" Height="13" Transparent="yes" NoPrefix="yes"
+                 Text="{\SubTitleFont}版本 $(var.Version) · 正在部署命令行程序、环境变量与 Agent 资源" />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="384" Height="0" />
+        <Control Id="PhaseHint" Type="Text" X="18" Y="64" Width="348" Height="14" NoPrefix="yes"
+                 Text="正在配置本地环境，通常仅需数秒，请稍候…" />
+        <Control Id="Status" Type="Text" X="18" Y="88" Width="348" Height="15" NoPrefix="yes" Text="正在准备安装…">
           <Subscribe Event="ActionText" Attribute="Text" />
         </Control>
-        <Control Id="Progress" Type="ProgressBar" X="12" Y="32" Width="276" Height="10">
+        <Control Id="Progress" Type="ProgressBar" X="18" Y="108" Width="348" Height="12">
           <Subscribe Event="SetProgress" Attribute="Progress" />
         </Control>
+        <Control Id="BottomLine" Type="Line" X="0" Y="152" Width="384" Height="0" />
       </Dialog>
-      <Dialog Id="ConfirmCancel" Width="240" Height="75" Title="WiseRec CLI">
-        <Control Id="Continue" Type="PushButton" X="116" Y="44" Width="56" Height="17" Default="yes" Cancel="yes" Text="继续安装">
+
+      <Dialog Id="ConfirmCancel" Width="260" Height="96" Title="WiseRec CLI">
+        <Control Id="Continue" Type="PushButton" X="124" Y="68" Width="60" Height="18" Default="yes" Cancel="yes" Text="继续安装">
           <Publish Event="EndDialog" Value="Return" />
         </Control>
-        <Control Id="Stop" Type="PushButton" X="176" Y="44" Width="56" Height="17" Text="取消安装">
+        <Control Id="Stop" Type="PushButton" X="190" Y="68" Width="58" Height="18" Text="取消安装">
           <Publish Event="EndDialog" Value="Exit" />
         </Control>
-        <Control Id="Question" Type="Text" X="12" Y="14" Width="216" Height="16" Text="确定要取消安装吗？" />
+        <Control Id="Question" Type="Text" X="16" Y="18" Width="228" Height="30" NoPrefix="yes"
+                 Text="确定要取消安装 WiseRec CLI 吗？已进行的变更将会回滚。" />
+        <Control Id="BottomLine" Type="Line" X="0" Y="58" Width="260" Height="0" />
       </Dialog>
+
       <!-- Windows Installer opens these by name when files are locked. -->
-      <Dialog Id="FilesInUse" Width="300" Height="160" Title="WiseRec CLI" KeepModeless="yes">
-        <Control Id="Retry" Type="PushButton" X="110" Y="130" Width="56" Height="17" Default="yes" Text="重试">
+      <Dialog Id="FilesInUse" Width="384" Height="226" Title="WiseRec CLI" KeepModeless="yes">
+        <Control Id="Retry" Type="PushButton" X="166" Y="198" Width="62" Height="18" Default="yes" Text="重试">
           <Publish Event="EndDialog" Value="Retry" />
         </Control>
-        <Control Id="Ignore" Type="PushButton" X="171" Y="130" Width="56" Height="17" Text="继续安装">
+        <Control Id="Ignore" Type="PushButton" X="234" Y="198" Width="66" Height="18" Text="继续安装">
           <Publish Event="EndDialog" Value="Ignore" />
         </Control>
-        <Control Id="Cancel" Type="PushButton" X="232" Y="130" Width="56" Height="17" Cancel="yes" Text="取消">
+        <Control Id="Cancel" Type="PushButton" X="306" Y="198" Width="64" Height="18" Cancel="yes" Text="取消">
           <Publish Event="EndDialog" Value="Exit" />
         </Control>
-        <Control Id="Message" Type="Text" X="12" Y="14" Width="276" Height="30"
+        <Control Id="Banner" Type="Bitmap" X="0" Y="0" Width="384" Height="44" TabSkip="yes" Text="BannerBitmap" />
+        <Control Id="BannerTitle" Type="Text" X="16" Y="8" Width="312" Height="18" Transparent="yes" NoPrefix="yes"
+                 Text="{\BannerTitleFont}检测到文件正在使用" />
+        <Control Id="BannerSubTitle" Type="Text" X="16" Y="26" Width="312" Height="13" Transparent="yes" NoPrefix="yes"
+                 Text="{\SubTitleFont}请先关闭占用 WiseRec CLI 安装目录的进程" />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="384" Height="0" />
+        <Control Id="Message" Type="Text" X="18" Y="56" Width="348" Height="28" NoPrefix="yes"
                  Text="安装所需的文件正在使用。请关闭下列程序后重试。继续安装可能需要重启电脑。" />
-        <Control Id="Processes" Type="ListBox" X="12" Y="48" Width="276" Height="72"
+        <Control Id="Processes" Type="ListBox" X="18" Y="88" Width="348" Height="90"
                  Property="FileInUseProcess" Sunken="yes" TabSkip="yes" />
+        <Control Id="BottomLine" Type="Line" X="0" Y="188" Width="384" Height="0" />
       </Dialog>
+
       <Property Id="InstallerRestartOption" Value="KeepApps" />
-      <Dialog Id="MsiRMFilesInUse" Width="300" Height="180" Title="WiseRec CLI" KeepModeless="yes">
-        <Control Id="Continue" Type="PushButton" X="171" Y="150" Width="56" Height="17" Default="yes" Text="继续安装">
+      <Dialog Id="MsiRMFilesInUse" Width="384" Height="244" Title="WiseRec CLI" KeepModeless="yes">
+        <Control Id="Continue" Type="PushButton" X="234" Y="216" Width="66" Height="18" Default="yes" Text="继续安装">
           <Publish Event="EndDialog" Value="Return" />
           <Publish Event="RMShutdownAndRestart" Value="0" Condition="InstallerRestartOption = &quot;CloseApps&quot;" />
         </Control>
-        <Control Id="Cancel" Type="PushButton" X="232" Y="150" Width="56" Height="17" Cancel="yes" Text="取消">
+        <Control Id="Cancel" Type="PushButton" X="306" Y="216" Width="64" Height="18" Cancel="yes" Text="取消">
           <Publish Event="EndDialog" Value="Exit" />
         </Control>
-        <Control Id="Message" Type="Text" X="12" Y="14" Width="276" Height="20" Text="下列程序正在使用安装所需的文件。" />
-        <Control Id="Processes" Type="ListBox" X="12" Y="37" Width="276" Height="60"
+        <Control Id="Banner" Type="Bitmap" X="0" Y="0" Width="384" Height="44" TabSkip="yes" Text="BannerBitmap" />
+        <Control Id="BannerTitle" Type="Text" X="16" Y="8" Width="312" Height="18" Transparent="yes" NoPrefix="yes"
+                 Text="{\BannerTitleFont}检测到文件正在使用" />
+        <Control Id="BannerSubTitle" Type="Text" X="16" Y="26" Width="312" Height="13" Transparent="yes" NoPrefix="yes"
+                 Text="{\SubTitleFont}请选择处理占用程序的方式以继续安装" />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="384" Height="0" />
+        <Control Id="Message" Type="Text" X="18" Y="56" Width="348" Height="18" NoPrefix="yes"
+                 Text="下列程序正在使用安装所需的文件。" />
+        <Control Id="Processes" Type="ListBox" X="18" Y="78" Width="348" Height="74"
                  Property="FileInUseProcess" Sunken="yes" TabSkip="yes" />
-        <Control Id="Options" Type="RadioButtonGroup" X="12" Y="104" Width="276" Height="38" Property="InstallerRestartOption">
+        <Control Id="Options" Type="RadioButtonGroup" X="18" Y="160" Width="348" Height="38" Property="InstallerRestartOption">
           <RadioButtonGroup Property="InstallerRestartOption">
-            <RadioButton Value="KeepApps" X="0" Y="0" Width="276" Height="16" Text="保留占用程序，安装后可能需要重启电脑" />
-            <RadioButton Value="CloseApps" X="0" Y="19" Width="276" Height="16" Text="由 Windows Installer 关闭并尝试重启占用程序" />
+            <RadioButton Value="KeepApps" X="0" Y="0" Width="348" Height="16" Text="保留占用程序，安装后可能需要重启电脑" />
+            <RadioButton Value="CloseApps" X="0" Y="19" Width="348" Height="16" Text="由 Windows Installer 关闭并尝试重启占用程序" />
           </RadioButtonGroup>
         </Control>
+        <Control Id="BottomLine" Type="Line" X="0" Y="206" Width="384" Height="0" />
       </Dialog>
-      <Dialog Id="ConfirmUsageTerms" Width="340" Height="178" Title="WiseRec CLI 与 Skill 使用规范">
-        <Control Id="Decline" Type="PushButton" X="164" Y="149" Width="80" Height="17" Cancel="yes" Text="不同意并退出">
+
+      <Dialog Id="ConfirmUsageTerms" Width="384" Height="272" Title="WiseRec CLI 与 Skill 使用规范">
+        <Control Id="Agree" Type="CheckBox" X="14" Y="246" Width="196" Height="16"
+                 Property="UsageTermsChecked" CheckBoxValue="1" Text="我已阅读并同意遵守上述使用规范" />
+        <Control Id="Decline" Type="PushButton" X="216" Y="244" Width="78" Height="18" Cancel="yes" Text="不同意并退出">
           <Publish Event="EndDialog" Value="Exit" />
         </Control>
-        <Control Id="Continue" Type="PushButton" X="250" Y="149" Width="78" Height="17"
+        <Control Id="Continue" Type="PushButton" X="300" Y="244" Width="70" Height="18"
                  EnableCondition="UsageTermsChecked = &quot;1&quot;" DisableCondition="NOT (UsageTermsChecked = &quot;1&quot;)" Text="继续安装">
           <Publish Property="WISECLI_ACCEPT_USAGE_TERMS" Value="1" Order="1" Condition="UsageTermsChecked = &quot;1&quot;" />
           <Publish Event="EndDialog" Value="Return" Order="2" Condition="UsageTermsChecked = &quot;1&quot;" />
         </Control>
-        <Control Id="ProperUse" Type="Text" X="12" Y="12" Width="316" Height="30" NoPrefix="yes"
+        <Control Id="Background" Type="Bitmap" X="0" Y="0" Width="384" Height="234" TabSkip="yes" Text="DialogBitmap" />
+        <Control Id="SidebarBrand" Type="Text" X="18" Y="84" Width="104" Height="18" Transparent="yes" NoPrefix="yes"
+                 Text="{\SidebarTitle}WiseRec CLI" />
+        <Control Id="SidebarVer" Type="Text" X="18" Y="104" Width="104" Height="14" Transparent="yes" NoPrefix="yes"
+                 Text="{\SidebarAccent}v$(var.Version)" />
+        <Control Id="SidebarDesc" Type="Text" X="18" Y="123" Width="104" Height="28" Transparent="yes" NoPrefix="yes"
+                 Text="{\SidebarMuted}搜推广平台原生命令行工具" />
+        <Control Id="SidebarFeat1" Type="Text" X="18" Y="178" Width="104" Height="13" Transparent="yes" NoPrefix="yes"
+                 Text="{\SidebarMeta}· 零依赖原生可执行文件" />
+        <Control Id="SidebarFeat2" Type="Text" X="18" Y="193" Width="104" Height="13" Transparent="yes" NoPrefix="yes"
+                 Text="{\SidebarMeta}· 免管理员权限快速安装" />
+        <Control Id="SidebarFeat3" Type="Text" X="18" Y="208" Width="104" Height="13" Transparent="yes" NoPrefix="yes"
+                 Text="{\SidebarMeta}· 内置 AI Agent Skill" />
+        <Control Id="Heading" Type="Text" X="144" Y="16" Width="226" Height="22" Transparent="yes" NoPrefix="yes"
+                 Text="{\HeadingFont}安装 WiseRec CLI" />
+        <Control Id="SubHeading" Type="Text" X="144" Y="39" Width="226" Height="14" Transparent="yes" NoPrefix="yes"
+                 Text="{\SubTitleFont}请先阅读并同意以下使用规范，确认后继续" />
+        <Control Id="HeaderLine" Type="Line" X="144" Y="57" Width="226" Height="0" />
+        <Control Id="ProperUse" Type="Text" X="144" Y="66" Width="226" Height="46" Transparent="yes" NoPrefix="yes"
                  Text="1. 规范使用。WiseRec CLI 与 Skill 用于提高日常工作效率。请在授权范围内使用，严禁滥用工具或将其用于违规操作。" />
-        <Control Id="OperatorResponsibility" Type="Text" X="12" Y="45" Width="316" Height="30" NoPrefix="yes"
+        <Control Id="OperatorResponsibility" Type="Text" X="144" Y="117" Width="226" Height="46" Transparent="yes" NoPrefix="yes"
                  Text="2. 操作责任。遵循「谁使用、谁负责」原则。使用人须对操作结果承担全部责任，包括由 Agent 执行的操作。" />
-        <Control Id="AgentResponsibility" Type="Text" X="12" Y="78" Width="316" Height="32" NoPrefix="yes"
+        <Control Id="AgentResponsibility" Type="Text" X="144" Y="168" Width="226" Height="56" Transparent="yes" NoPrefix="yes"
                  Text="3. Agent 使用责任。使用人须在启用自动化前明确并限制 Agent 的操作范围和权限。无法有效约束 Agent 行为时，不得启用自动化。" />
-        <Control Id="Agree" Type="CheckBox" X="12" Y="120" Width="316" Height="18"
-                 Property="UsageTermsChecked" CheckBoxValue="1" Text="我已阅读并同意遵守上述使用规范" />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="384" Height="0" />
       </Dialog>
-      <Dialog Id="ConfirmSameVersionReplacement" Width="300" Height="101" Title="WiseRec CLI 同版本重装">
-        <Control Id="Cancel" Type="PushButton" X="232" Y="72" Width="56" Height="17" Default="yes" Cancel="yes" Text="取消">
+
+      <Dialog Id="ConfirmSameVersionReplacement" Width="384" Height="186" Title="WiseRec CLI 同版本重装">
+        <Control Id="Cancel" Type="PushButton" X="306" Y="158" Width="64" Height="18" Default="yes" Cancel="yes" Text="取消">
           <Publish Event="EndDialog" Value="Exit" />
         </Control>
-        <Control Id="Replace" Type="PushButton" X="142" Y="72" Width="84" Height="17" Text="卸载并安装">
+        <Control Id="Replace" Type="PushButton" X="214" Y="158" Width="86" Height="18" Text="卸载并安装">
           <Publish Property="WISECLI_REPLACE_SAME_VERSION" Value="1" Order="1" />
           <Publish Event="EndDialog" Value="Return" Order="2" />
         </Control>
-        <Control Id="Warning" Type="Text" X="12" Y="14" Width="276" Height="46"
+        <Control Id="Banner" Type="Bitmap" X="0" Y="0" Width="384" Height="44" TabSkip="yes" Text="BannerBitmap" />
+        <Control Id="BannerTitle" Type="Text" X="16" Y="8" Width="312" Height="18" Transparent="yes" NoPrefix="yes"
+                 Text="{\BannerTitleFont}检测到已安装相同版本" />
+        <Control Id="BannerSubTitle" Type="Text" X="16" Y="26" Width="312" Height="13" Transparent="yes" NoPrefix="yes"
+                 Text="{\SubTitleFont}WiseRec CLI $(var.Version) · 覆盖替换不会影响本地环境配置" />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="384" Height="0" />
+        <Control Id="Warning" Type="Text" X="18" Y="64" Width="348" Height="44" NoPrefix="yes"
                  Text="已安装相同版本的 WiseRec CLI（$(var.Version)）。是否卸载现有安装，再安装此包？环境配置和登录数据会保留。" />
+        <Control Id="Tip" Type="Text" X="18" Y="112" Width="348" Height="20" NoPrefix="yes"
+                 Text="{\SubTitleFont}提示：若当前有正在运行的 ml 命令或保活进程，建议先结束后再继续。" />
+        <Control Id="BottomLine" Type="Line" X="0" Y="148" Width="384" Height="0" />
       </Dialog>
-      <Dialog Id="ConfirmSamePackageReinstall" Width="300" Height="101" Title="WiseRec CLI 同版本重装">
-        <Control Id="Cancel" Type="PushButton" X="232" Y="72" Width="56" Height="17" Default="yes" Cancel="yes" Text="取消">
+
+      <Dialog Id="ConfirmSamePackageReinstall" Width="384" Height="186" Title="WiseRec CLI 同版本重装">
+        <Control Id="Cancel" Type="PushButton" X="306" Y="158" Width="64" Height="18" Default="yes" Cancel="yes" Text="取消">
           <Publish Event="EndDialog" Value="Exit" />
         </Control>
-        <Control Id="Reinstall" Type="PushButton" X="142" Y="72" Width="84" Height="17" Text="重新安装">
+        <Control Id="Reinstall" Type="PushButton" X="214" Y="158" Width="86" Height="18" Text="重新安装">
           <Publish Property="WISECLI_REPLACE_SAME_VERSION" Value="1" Order="1" />
           <Publish Event="EndDialog" Value="Return" Order="2" />
         </Control>
-        <Control Id="Warning" Type="Text" X="12" Y="14" Width="276" Height="46"
+        <Control Id="Banner" Type="Bitmap" X="0" Y="0" Width="384" Height="44" TabSkip="yes" Text="BannerBitmap" />
+        <Control Id="BannerTitle" Type="Text" X="16" Y="8" Width="312" Height="18" Transparent="yes" NoPrefix="yes"
+                 Text="{\BannerTitleFont}当前安装包已安装" />
+        <Control Id="BannerSubTitle" Type="Text" X="16" Y="26" Width="312" Height="13" Transparent="yes" NoPrefix="yes"
+                 Text="{\SubTitleFont}WiseRec CLI $(var.Version) · 可用于修复程序文件与 Agent 资源" />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="384" Height="0" />
+        <Control Id="Warning" Type="Text" X="18" Y="64" Width="348" Height="44" NoPrefix="yes"
                  Text="此 WiseRec CLI 安装包（$(var.Version)）已安装。是否覆盖重装？环境配置和登录数据会保留。" />
+        <Control Id="Tip" Type="Text" X="18" Y="112" Width="348" Height="20" NoPrefix="yes"
+                 Text="{\SubTitleFont}提示：重新安装会校验并恢复 ml.exe、Skill 目录及 /ml 快捷命令。" />
+        <Control Id="BottomLine" Type="Line" X="0" Y="148" Width="384" Height="0" />
       </Dialog>
-      <Dialog Id="InstallationComplete" Width="300" Height="101" Title="WiseRec CLI">
-        <Control Id="Ok" Type="PushButton" X="232" Y="72" Width="56" Height="17" Default="yes" Cancel="yes" Text="确定">
+
+      <Dialog Id="InstallationComplete" Width="384" Height="272" Title="WiseRec CLI">
+        <Control Id="Ok" Type="PushButton" X="300" Y="244" Width="70" Height="18" Default="yes" Cancel="yes" Text="完成">
           <Publish Event="EndDialog" Value="Return" />
         </Control>
-        <Control Id="Status" Type="Text" X="12" Y="14" Width="276" Height="13" Text="WiseRec CLI 安装成功" />
-        <Control Id="CliVersion" Type="Text" X="12" Y="33" Width="276" Height="13" Text="当前安装版本：$(var.Version)" />
-        <Control Id="NextStep" Type="Text" X="12" Y="51" Width="276" Height="13" Text="请重新打开终端，运行 ml --version 验证。" />
+        <Control Id="Background" Type="Bitmap" X="0" Y="0" Width="384" Height="234" TabSkip="yes" Text="DialogBitmap" />
+        <Control Id="SidebarBrand" Type="Text" X="18" Y="84" Width="104" Height="18" Transparent="yes" NoPrefix="yes"
+                 Text="{\SidebarTitle}WiseRec CLI" />
+        <Control Id="SidebarVer" Type="Text" X="18" Y="104" Width="104" Height="14" Transparent="yes" NoPrefix="yes"
+                 Text="{\SidebarAccent}v$(var.Version)" />
+        <Control Id="SidebarDesc" Type="Text" X="18" Y="123" Width="104" Height="28" Transparent="yes" NoPrefix="yes"
+                 Text="{\SidebarMuted}搜推广平台原生命令行工具" />
+        <Control Id="SidebarFeat1" Type="Text" X="18" Y="178" Width="104" Height="13" Transparent="yes" NoPrefix="yes"
+                 Text="{\SidebarMeta}· 零依赖原生可执行文件" />
+        <Control Id="SidebarFeat2" Type="Text" X="18" Y="193" Width="104" Height="13" Transparent="yes" NoPrefix="yes"
+                 Text="{\SidebarMeta}· 免管理员权限快速安装" />
+        <Control Id="SidebarFeat3" Type="Text" X="18" Y="208" Width="104" Height="13" Transparent="yes" NoPrefix="yes"
+                 Text="{\SidebarMeta}· 内置 AI Agent Skill" />
+        <Control Id="Status" Type="Text" X="144" Y="18" Width="226" Height="22" Transparent="yes" NoPrefix="yes"
+                 Text="{\SuccessFont}WiseRec CLI 安装成功" />
+        <Control Id="CliVersion" Type="Text" X="144" Y="44" Width="226" Height="15" Transparent="yes" NoPrefix="yes"
+                 Text="当前安装版本：$(var.Version)" />
+        <Control Id="HeaderLine" Type="Line" X="144" Y="64" Width="226" Height="0" />
+        <Control Id="InstalledTitle" Type="Text" X="144" Y="74" Width="226" Height="14" Transparent="yes" NoPrefix="yes"
+                 Text="{\AccentFont}已自动完成以下配置" />
+        <Control Id="InstalledCli" Type="Text" X="144" Y="92" Width="226" Height="15" Transparent="yes" NoPrefix="yes"
+                 Text="· 已安装 ml.exe 并写入当前用户 PATH" />
+        <Control Id="InstalledAgent" Type="Text" X="144" Y="109" Width="226" Height="26" Transparent="yes" NoPrefix="yes"
+                 Text="· 已部署 wiserec-platform Skill 与 /ml 快捷命令" />
+        <Control Id="NextStepTitle" Type="Text" X="144" Y="144" Width="226" Height="14" Transparent="yes" NoPrefix="yes"
+                 Text="{\AccentFont}下一步快速验证" />
+        <Control Id="NextStep" Type="Text" X="144" Y="162" Width="226" Height="26" Transparent="yes" NoPrefix="yes"
+                 Text="请重新打开终端窗口，运行 ml --version 验证。" />
+        <Control Id="QuickCommands" Type="Text" X="144" Y="192" Width="226" Height="28" Transparent="yes" NoPrefix="yes"
+                 Text="{\SubTitleFont}常用起步命令：ml env list / ml login / ml tree" />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="384" Height="0" />
       </Dialog>
-      <Dialog Id="InstallationCancelled" Width="300" Height="75" Title="WiseRec CLI">
-        <Control Id="Ok" Type="PushButton" X="232" Y="44" Width="56" Height="17" Default="yes" Cancel="yes" Text="确定">
+
+      <Dialog Id="InstallationCancelled" Width="384" Height="272" Title="WiseRec CLI">
+        <Control Id="Ok" Type="PushButton" X="300" Y="244" Width="70" Height="18" Default="yes" Cancel="yes" Text="关闭">
           <Publish Event="EndDialog" Value="Exit" />
         </Control>
-        <Control Id="Message" Type="Text" X="12" Y="14" Width="276" Height="20" Text="WiseRec CLI 安装已取消。" />
+        <Control Id="Background" Type="Bitmap" X="0" Y="0" Width="384" Height="234" TabSkip="yes" Text="DialogBitmap" />
+        <Control Id="SidebarBrand" Type="Text" X="18" Y="84" Width="104" Height="18" Transparent="yes" NoPrefix="yes"
+                 Text="{\SidebarTitle}WiseRec CLI" />
+        <Control Id="SidebarVer" Type="Text" X="18" Y="104" Width="104" Height="14" Transparent="yes" NoPrefix="yes"
+                 Text="{\SidebarAccent}v$(var.Version)" />
+        <Control Id="SidebarDesc" Type="Text" X="18" Y="123" Width="104" Height="28" Transparent="yes" NoPrefix="yes"
+                 Text="{\SidebarMuted}搜推广平台原生命令行工具" />
+        <Control Id="Heading" Type="Text" X="144" Y="22" Width="226" Height="22" Transparent="yes" NoPrefix="yes"
+                 Text="{\HeadingFont}安装已取消" />
+        <Control Id="HeaderLine" Type="Line" X="144" Y="50" Width="226" Height="0" />
+        <Control Id="Message" Type="Text" X="144" Y="64" Width="226" Height="32" Transparent="yes" NoPrefix="yes"
+                 Text="WiseRec CLI 安装已取消，系统环境未被修改。" />
+        <Control Id="Hint" Type="Text" X="144" Y="102" Width="226" Height="32" Transparent="yes" NoPrefix="yes"
+                 Text="{\SubTitleFont}如需安装，您可以随时重新双击此安装包。" />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="384" Height="0" />
       </Dialog>
-      <Dialog Id="InstallationFailed" Width="300" Height="85" Title="WiseRec CLI">
-        <Control Id="Ok" Type="PushButton" X="232" Y="55" Width="56" Height="17" Default="yes" Cancel="yes" Text="确定">
+
+      <Dialog Id="InstallationFailed" Width="384" Height="272" Title="WiseRec CLI">
+        <Control Id="Ok" Type="PushButton" X="300" Y="244" Width="70" Height="18" Default="yes" Cancel="yes" Text="关闭">
           <Publish Event="EndDialog" Value="Exit" />
         </Control>
-        <Control Id="Message" Type="Text" X="12" Y="14" Width="276" Height="30"
+        <Control Id="Background" Type="Bitmap" X="0" Y="0" Width="384" Height="234" TabSkip="yes" Text="DialogBitmap" />
+        <Control Id="SidebarBrand" Type="Text" X="18" Y="84" Width="104" Height="18" Transparent="yes" NoPrefix="yes"
+                 Text="{\SidebarTitle}WiseRec CLI" />
+        <Control Id="SidebarVer" Type="Text" X="18" Y="104" Width="104" Height="14" Transparent="yes" NoPrefix="yes"
+                 Text="{\SidebarAccent}v$(var.Version)" />
+        <Control Id="SidebarDesc" Type="Text" X="18" Y="123" Width="104" Height="28" Transparent="yes" NoPrefix="yes"
+                 Text="{\SidebarMuted}搜推广平台原生命令行工具" />
+        <Control Id="Heading" Type="Text" X="144" Y="22" Width="226" Height="22" Transparent="yes" NoPrefix="yes"
+                 Text="{\ErrorFont}安装未能完成" />
+        <Control Id="HeaderLine" Type="Line" X="144" Y="50" Width="226" Height="0" />
+        <Control Id="Message" Type="Text" X="144" Y="64" Width="226" Height="46" Transparent="yes" NoPrefix="yes"
                  Text="WiseRec CLI 安装失败。请查看上一步的错误提示，或使用 msiexec 的 /l*v 选项记录安装日志。" />
+        <Control Id="LogHint" Type="Text" X="144" Y="118" Width="226" Height="36" Transparent="yes" NoPrefix="yes"
+                 Text="{\SubTitleFont}日志排查命令：msiexec /i &lt;安装包&gt;.msi /l*v install.log" />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="384" Height="0" />
       </Dialog>
-      <Dialog Id="InstallerError" Width="300" Height="120" Title="WiseRec CLI" ErrorDialog="yes">
-        <Control Id="ErrorText" Type="Text" X="12" Y="14" Width="276" Height="68" TabSkip="no" NoPrefix="yes" />
+
+      <Dialog Id="InstallerError" Width="320" Height="132" Title="WiseRec CLI" ErrorDialog="yes">
+        <Control Id="ErrorText" Type="Text" X="16" Y="16" Width="288" Height="74" TabSkip="no" NoPrefix="yes" />
+        <Control Id="BottomLine" Type="Line" X="0" Y="98" Width="320" Height="0" />
         <!-- Windows Installer chooses and positions the buttons for each error. -->
-        <Control Id="Y" Type="PushButton" X="122" Y="91" Width="56" Height="17" TabSkip="yes" Text="是">
+        <Control Id="Y" Type="PushButton" X="132" Y="106" Width="56" Height="18" TabSkip="yes" Text="是">
           <Publish Event="EndDialog" Value="ErrorYes" />
         </Control>
-        <Control Id="N" Type="PushButton" X="122" Y="91" Width="56" Height="17" TabSkip="yes" Text="否">
+        <Control Id="N" Type="PushButton" X="132" Y="106" Width="56" Height="18" TabSkip="yes" Text="否">
           <Publish Event="EndDialog" Value="ErrorNo" />
         </Control>
-        <Control Id="O" Type="PushButton" X="122" Y="91" Width="56" Height="17" TabSkip="yes" Text="确定">
+        <Control Id="O" Type="PushButton" X="132" Y="106" Width="56" Height="18" TabSkip="yes" Text="确定">
           <Publish Event="EndDialog" Value="ErrorOk" />
         </Control>
-        <Control Id="C" Type="PushButton" X="122" Y="91" Width="56" Height="17" TabSkip="yes" Text="取消">
+        <Control Id="C" Type="PushButton" X="132" Y="106" Width="56" Height="18" TabSkip="yes" Text="取消">
           <Publish Event="EndDialog" Value="ErrorCancel" />
         </Control>
-        <Control Id="A" Type="PushButton" X="122" Y="91" Width="56" Height="17" TabSkip="yes" Text="中止">
+        <Control Id="A" Type="PushButton" X="132" Y="106" Width="56" Height="18" TabSkip="yes" Text="中止">
           <Publish Event="EndDialog" Value="ErrorAbort" />
         </Control>
-        <Control Id="R" Type="PushButton" X="122" Y="91" Width="56" Height="17" TabSkip="yes" Text="重试">
+        <Control Id="R" Type="PushButton" X="132" Y="106" Width="56" Height="18" TabSkip="yes" Text="重试">
           <Publish Event="EndDialog" Value="ErrorRetry" />
         </Control>
-        <Control Id="I" Type="PushButton" X="122" Y="91" Width="56" Height="17" TabSkip="yes" Text="忽略">
+        <Control Id="I" Type="PushButton" X="132" Y="106" Width="56" Height="18" TabSkip="yes" Text="忽略">
           <Publish Event="EndDialog" Value="ErrorIgnore" />
         </Control>
       </Dialog>
