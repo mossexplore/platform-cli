@@ -77,7 +77,7 @@ func TestContinuousTrainingList(t *testing.T) {
 			defer server.Close()
 			paths := fixtureConfig(t, t.TempDir(), server.URL, server.URL, false, "wiserec", "")
 			saveState(t, paths, server.URL)
-			code, out, stderr := run(t, paths, append([]string{"model-build", "continuous", "list"}, tc.args...)...)
+			code, out, stderr := run(t, paths, append([]string{"model-build", "ct", "list"}, tc.args...)...)
 			if code != tc.code || (listCalls.Load() == 1) != (tc.query != nil) {
 				t.Fatalf("exit %d, calls %d, stdout %q, stderr %q", code, listCalls.Load(), out, stderr)
 			}

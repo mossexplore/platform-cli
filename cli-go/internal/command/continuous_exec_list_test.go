@@ -162,7 +162,7 @@ func TestContinuousExecDetailByID(t *testing.T) {
 	defer server.Close()
 	paths := fixtureConfig(t, t.TempDir(), server.URL, server.URL, false, "wiserec", "")
 	saveState(t, paths, server.URL)
-	code, out, stderr := run(t, paths, "model-build", "continuous", "exec", "detail", "job-id", "--agent")
+	code, out, stderr := run(t, paths, "model-build", "ct", "exec", "detail", "job-id", "--agent")
 	if code != 0 || calls.Load() != 1 || !strings.Contains(out, `"experimentJobId":"job-id"`) || !strings.Contains(out, `"experimentId":"exp"`) || !strings.Contains(out, "demo-model") {
 		t.Fatal(code, out, stderr)
 	}
@@ -178,8 +178,18 @@ func TestContinuousExecPolicyAndHelp(t *testing.T) {
 			t.Errorf("legacy rule %q missed %q", rule, path)
 		}
 	}
-	code, out, stderr := run(t, localstate.Paths{}, "model-build", "continuous", "exec", "detail", "--help")
+	code, out, stderr := run(t, localstate.Paths{}, "model-build", "ct", "exec", "detail", "--help")
 	if code != 0 || !strings.Contains(out, "ml model-build ct exec detail [OPTIONS] (JOB_ID | COMMAND [ARGS]...)") || !strings.Contains(out, "latest") {
 		t.Fatal(code, out, stderr)
+	}
+}
+
+func TestContinuousAliasRemoved(t *testing.T) {
+	root := newRoot(Options{Version: "test"})
+	if _, rest, err := root.Find([]string{"model-build", "continuous", "list"}); err == nil && len(rest) == 0 {
+		t.Fatal("continuous alias still resolves")
+	}
+	if _, _, err := resolveTreeTarget(root, []string{"model-build", "continuous"}); err == nil {
+		t.Fatal("tree still accepts continuous")
 	}
 }

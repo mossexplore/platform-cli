@@ -53,7 +53,7 @@ func resolveTreeTarget(root *cobra.Command, args []string) (*cobra.Command, stri
 			if child.Name() == "help" || child.Hidden || !child.IsAvailableCommand() {
 				continue
 			}
-			if child.Name() == segment || child.HasAlias(segment) {
+			if child.Name() == segment {
 				matched = child
 				break
 			}
@@ -76,7 +76,7 @@ func targetAvailability(root *cobra.Command, targetPath, platformType string, ru
 	for _, segment := range strings.Fields(targetPath) {
 		var matched *cobra.Command
 		for _, child := range current.Commands() {
-			if child.Name() == segment || child.HasAlias(segment) {
+			if child.Name() == segment {
 				matched = child
 				break
 			}
