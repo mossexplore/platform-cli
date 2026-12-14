@@ -1,6 +1,6 @@
 ---
 name: wiserec-platform
-description: 通过 WiseRec CLI（ml）在 WiseRec 和 WiseMLOps 环境中操作平台资源。用于登录与环境业务切换、训练/样本/特征任务及日志、WiseRec 算法仓、模型与模板部署、组件包查询与导入、服务与主机诊断、数据集、特征集与质量监控、离线实验、训练看板、Web Studio 和 Jupyter。
+description: 通过 WiseRec CLI（ml）在 WiseRec 和 WiseMLOps 环境中操作平台资源。用于登录与环境业务切换、训练/样本/特征任务及日志、持续训练链路日志分析与失败或阻塞诊断、WiseRec 算法仓、模型与模板部署、组件包查询与导入、服务与主机诊断、数据集、特征集与质量监控、离线实验、训练看板、Web Studio 和 Jupyter。
 metadata:
   category: domain-ai
   granularity: functional
@@ -94,9 +94,21 @@ ml webstudio list --status online --agent
 ml train logs download TASK_ID JOB_ID --directory 'D:\logs' --agent
 ```
 
-**持续训练执行详情默认用 HTML**。在 WiseRec 登录并选择业务后，用 `ml model-build ct exec list EXPERIMENT_ID --agent` 查询记录。查看指定记录时，用返回的 `experimentJobId` 运行 `ml model-build ct exec detail JOB_ID --agent=false`。查看最新执行时，运行 `ml model-build ct exec detail latest EXPERIMENT_ID --agent=false`，使用 CLI 的默认目录并打开报告。仅当用户明确要求 Mermaid 图时使用 `--mermaid`，原样展示代码块和归属提示。明确要求分析链路或读取结构化数据时使用 `--agent`。
+### 持续训练意图识别
 
-查询节点日志时，从同一份执行详情取 `experimentJobId` 和目标节点的 `jobId`，依次传给 `ct exec logs show`。作业 ID 为空时直接告知无日志。
+在 WiseRec 登录并选择业务后，结合上下文判断目标。先区分查看与诊断。用户即使只问“为什么失败了”或“怎么一直没动”，也要按诊断处理。分析或查日志时用 `--agent`，不自动生成 HTML。
+
+| 用户意图或说法 | 执行方式 |
+| --- | --- |
+| 查看执行详情、打开链路图 | 默认打开 HTML，运行 `ml model-build ct exec detail JOB_ID --agent=false` 或 `ml model-build ct exec detail latest EXPERIMENT_ID --agent=false`。仅明确要求 Mermaid 时使用 `--mermaid`，原样展示代码块和归属提示 |
+| 分析执行链路、看看各节点状态 | 用 `--agent` 读取执行详情，按节点状态和依赖关系总结 |
+| 查看某任务日志、打印某节点日志 | 按 [节点定位规则](references/training.md) 匹配 `taskName`，只查该节点 |
+| 分析节点日志、这个任务为什么报错 | 先查目标节点，按证据追查相关上游 |
+| 分析链路日志、为什么失败了 | 检查所有异常分支，结合上下游日志定位根因 |
+| 为什么卡住、一直等待 | 检查依赖、排队、资源和运行进展 |
+| 查看所有节点日志 | 逐节点查日志并记录覆盖范围，区分所有节点与每个节点的全部页 |
+
+遇到节点诊断、链路日志分析、失败或阻塞排查、所有节点日志查询，先读[持续训练诊断](references/continuous-training-diagnosis.md)。诊断只读，不自动重做、取消、停止或重新执行。始终使用同一份执行详情的 `experimentJobId` 和目标节点的 `jobId`。作业 ID 为空时标记无日志，多节点场景继续其余节点。
 
 ## 按任务按需读取参考
 
