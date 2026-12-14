@@ -68,6 +68,12 @@ def go_cli_tree(contract_path=CONTRACT):
         click.Argument(["job_id"]), click.Option(["--output-dir"]), click.Option(["--mermaid"], is_flag=True),
     ])
     continuous_job.add_command(detail)
+    node_logs = click.Group("logs")
+    continuous_job.add_command(node_logs)
+    node_logs.add_command(click.Command("show", params=[
+        click.Argument(["job_id"]), click.Argument(["node_job_id"]),
+        click.Option(["--page"]), click.Option(["--page-size"]), click.Option(["--output", "-o"]),
+    ]))
     detail.add_command(click.Command("latest", params=[
         click.Argument(["experiment_id"], required=False), click.Option(["--name"]), click.Option(["--output-dir"]),
         click.Option(["--mermaid"], is_flag=True),

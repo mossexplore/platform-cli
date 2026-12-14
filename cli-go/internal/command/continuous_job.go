@@ -2,6 +2,7 @@ package command
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -70,7 +71,9 @@ func newContinuousJob(options Options, load loadConfig) *cobra.Command {
 	group := &cobra.Command{Use: "exec", Short: "查询持续训练执行记录"}
 	detail := newContinuousDetail(options, load, false)
 	detail.AddCommand(newContinuousDetail(options, load, true))
-	group.AddCommand(detail, newContinuousExecList(options, load))
+	logs := &cobra.Command{Use: "logs", Short: "查询执行链路节点日志"}
+	logs.AddCommand(newContinuousLogShow(options, load))
+	group.AddCommand(detail, newContinuousExecList(options, load), logs)
 	return group
 }
 
@@ -156,13 +159,7 @@ ml model-build ct exec detail latest --name EXPERIMENT_NAME --mermaid`
 		if latest {
 			return checkContinuousSelector(cmd, args, *name)
 		}
-		if err := positional(1)(cmd, args); err != nil {
-			return err
-		}
-		if args[0] == "." || args[0] == ".." || strings.ContainsAny(args[0], `/\`) {
-			return usageError{errors.New("执行记录 ID 无效")}
-		}
-		return nil
+		return validateContinuousJobID(cmd, args)
 	}
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, _ string) error {
 		ctx := cmd.Context()
@@ -206,12 +203,7 @@ ml model-build ct exec detail latest --name EXPERIMENT_NAME --mermaid`
 		} else {
 			view.ExperimentJobID = args[0]
 		}
-		query := url.Values{"businessId": {api.BusinessID()}}
-		payload, err := api.JSON(ctx, http.MethodGet, continuousTrainingListPath+"/job/"+url.PathEscape(view.ExperimentJobID), query, nil)
-		if err != nil {
-			return err
-		}
-		result, err := platform.Result(payload, "查询持续训练执行链路", false)
+		result, err := queryContinuousGraph(ctx, api, view.ExperimentJobID)
 		if err != nil {
 			return err
 		}
@@ -322,6 +314,25 @@ func saveContinuousJobReport(cmd *cobra.Command, diagram workflowreport.Diagram,
 	}
 	if err := metricsreport.OpenStandaloneHTML(path); err != nil {
 		fmt.Fprintf(cmd.ErrOrStderr(), "[提示] 无法自动打开浏览器，请手动打开 %s（%v）\n", path, err)
+	}
+	return nil
+}
+
+func queryContinuousGraph(ctx context.Context, api *platform.API, jobID string) (platform.Record, error) {
+	query := url.Values{"businessId": {api.BusinessID()}}
+	payload, err := api.JSON(ctx, http.MethodGet, continuousTrainingListPath+"/job/"+url.PathEscape(jobID), query, nil)
+	if err != nil {
+		return nil, err
+	}
+	return platform.Result(payload, "查询持续训练执行链路", false)
+}
+
+func validateContinuousJobID(cmd *cobra.Command, args []string) error {
+	if err := positional(1)(cmd, args); err != nil {
+		return err
+	}
+	if args[0] == "." || args[0] == ".." || strings.ContainsAny(args[0], `/\`) {
+		return usageError{errors.New("执行记录 ID 无效")}
 	}
 	return nil
 }

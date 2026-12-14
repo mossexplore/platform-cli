@@ -17,8 +17,9 @@ func TestPythonCommandContract(t *testing.T) {
 	}
 	// Commands available only in Go.
 	expected := map[string]bool{
-		"train history logs show": true,
-		"auth ping tick":          true, "train dependency up": true, "train dependency down": true,
+		"train history logs show":       true,
+		"model-build ct exec logs show": true,
+		"auth ping tick":                true, "train dependency up": true, "train dependency down": true,
 		"model trace": true, "service metrics": true, "data-task list": true, "data-task detail": true,
 		"data-task dependency up": true, "data-task dependency down": true,
 		"model-build ct list": true, "model-build ct exec list": true, "model-build ct exec detail": true, "model-build ct exec detail latest": true,

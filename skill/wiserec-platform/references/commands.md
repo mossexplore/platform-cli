@@ -51,6 +51,7 @@
 | `ml model-build ct exec list EXPERIMENT_ID [--status STATUS] [--sort-field FIELD] [--sort-order asc\|desc] [--page N] [--page-size N]` / `ml model-build ct exec list --name NAME` | 分页查询当前业务的执行记录，状态可重复指定，每页最多 100 条 | | |
 | `ml model-build ct exec detail JOB_ID` | 按执行记录 ID 查询执行链路与模型输出，支持 `--output-dir DIR`、`--mermaid` 或 `--agent` | | 默认保存并打开本地 HTML |
 | `ml model-build ct exec detail latest EXPERIMENT_ID [--output-dir DIR]` / `ml model-build ct exec detail latest --name NAME [--mermaid]` | 按 ID 或完整名称查询最近一次持续训练的执行链路和模型输出，`--agent` 返回链路与原始输出记录或同名候选 | | 查看执行详情或链路图默认保存并打开本地 HTML。明确要求 Mermaid 图时用 `--mermaid` 输出 Markdown |
+| `ml model-build ct exec logs show JOB_ID NODE_JOB_ID [--page N] [--page-size N] [-o text\|json]` | 查看持续训练执行链路节点日志，使用同次执行的记录 ID 和节点作业 ID，默认最后一页，每页最多 5000 行 | | 只读，不归档或下载 |
 | `ml train list [--name NAME] [--exact] [--status STATUS]... [--task-id TASK_ID] [--job-id JOB_ID] [--sort-field FIELD] [--sort-order ascend\|descend] [--page N] [--page-size N]` | WiseRec 和 MLOps 的训练任务列表，支持 `-A`，每页最多 200 条。可按任务 ID、作业 ID 或状态筛选。状态仅接受 `WAIT_FOR_QUOTA_QUEUE`、`QUEUE`、`INIT`、`RUNNING`。排序字段和状态映射见训练任务指引 | | |
 | `ml train detail TASK_ID` | 查询训练任务详情（默认加 `--agent`；需原始完整字段时改用 `-o json`） | | |
 | `ml sample-task list [--source legacy\|new] [--name NAME] [--creator USER] [--updater USER] [--type TYPE] [--status all\|stopped\|started] [--sort desc] [--page N] [--page-size N]` | 样本任务列表，默认旧任务管理；`--source new` 查询新版并支持 `--sort desc`，可重复按来源传 `--type`，`--status` 仅旧版可用，输出的 `START`/`STOP` 对应筛选值 `started`/`stopped`，每页最多 50 条 | | |

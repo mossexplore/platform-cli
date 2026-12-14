@@ -71,7 +71,9 @@ ml                                              WiseRec 平台命令行工具
 │   │   ├── exec                                查询持续训练执行记录
 │   │   │   ├── detail                          查询指定执行记录的执行链路与模型输出
 │   │   │   │   └── latest                      查询持续训练的最新执行详情
-│   │   │   └── list                            分页查询持续训练执行记录
+│   │   │   ├── list                            分页查询持续训练执行记录
+│   │   │   └── logs                            查询执行链路节点日志
+│   │   │       └── show                        查看持续训练执行链路节点日志
 │   │   └── list                                分页查询持续训练列表
 │   └── experiment                              查询与克隆离线实验
 │       ├── clone                               克隆指定离线实验
@@ -660,6 +662,7 @@ ml model-build ct list [OPTIONS]
 ml model-build ct exec list (EXPERIMENT_ID | --name NAME) [OPTIONS]
 ml model-build ct exec detail JOB_ID [--output-dir DIR | --mermaid | --agent]
 ml model-build ct exec detail latest (EXPERIMENT_ID | --name NAME) [--output-dir DIR | --mermaid | --agent]
+ml model-build ct exec logs show JOB_ID NODE_JOB_ID [--page N] [--page-size N] [-o text|json | --agent]
 ```
 
 ### 10.2 参数与选项
@@ -673,6 +676,7 @@ ml model-build ct exec detail latest (EXPERIMENT_ID | --name NAME) [--output-dir
 | `model-build ct exec list` 排序 | `--sort-field` 支持 `startPeriod`（开始周期）、`endPeriod`（结束周期）、`createTime`（开始时间）、`statusTime`（结束时间）。`--sort-order` 支持 `asc`（升序）、`desc`（降序）。默认沿用平台排序 |
 | `model-build ct exec detail` | 必填执行记录 ID，取自执行列表的 JobId 列。默认保存并打开 HTML 报告。`--output-dir DIR` 指定本地目录，`--mermaid` 输出流程图，`--agent` 输出结构化数据，三项互斥 |
 | `model-build ct exec detail latest` | `EXPERIMENT_ID` 与 `--name NAME` 二选一。默认生成 HTML。`--output-dir DIR` 指定报告目录，`--mermaid` 输出 Markdown 流程图，`--agent` 输出结构化链路和模型输出。三项互斥。重名时返回候选 |
+| `model-build ct exec logs show` | 必填执行记录 ID 和节点作业 ID。`--page` 从 1 开始，默认最后一页。`--page-size` 默认 5000，范围 1 至 5000 行。`-o` 支持 text（默认）、json，与 `--agent` 互斥 |
 | 列表与克隆命令 | `--output` / `-o` 选择表格或 JSON。`--agent` 输出紧凑 JSON，与 `-o` 二选一 |
 
 Go CLI 的离线实验列表支持 `--all-business` / `-A`，默认查询当前业务。跨租户查询需先登录、选定业务，并具有超级管理员或超级管理员只读权限。
@@ -692,6 +696,8 @@ Go CLI 的离线实验列表支持 `--all-business` / `-A`，默认查询当前�
 `ml model-build ct exec list` 用持续训练 ID 或完整名称查询执行记录。表格依次显示 JobId、执行状态、开始周期、结束周期、触发方式、周期类型、周期间隔、调度策略、开始时间和结束时间。JobId 列最少占 36 格，按当页最长 ID 扩宽，方便完整复制。周期保留原值，时间按北京时间显示。执行状态用颜色区分。`--agent` 保留枚举原码、毫秒时间戳和持续训练 ID，通过 `fields` 解释枚举。`-o json` 返回完整响应。
 
 `ml model-build ct exec detail JOB_ID` 查看指定执行记录的链路和模型输出。`ml model-build ct exec detail latest` 按开始周期降序，从执行中、执行完成、执行失败和执行取消的记录中取第一条。两种详情查询使用相同的报告格式。
+
+查看节点日志需要执行详情和训练任务日志查询权限。在执行详情中点击目标节点，复制「作业 ID」作为 `NODE_JOB_ID`，与同一次执行的 `JOB_ID` 配对。作业 ID 为空时提示「无日志」。日落任务和训练任务可查询，不支持的类型会显示警告。默认按第一个 Pod 统计，先展示总行数、文件大小、页码和起止行，再显示日志正文。`-o json` 返回分页信息和接口响应，`--agent` 返回紧凑的日志统计及内容。
 
 执行列表和最新执行详情均可用完整名称定位持续训练。用 `--name` 时需有持续训练列表查询权限，按完整名称精确匹配。没有匹配时提示「未找到持续训练信息」。多个同名记录会按持续训练列表格式输出候选，此时请改用 ID。Windows 默认将交互式链路报告保存至 `D:\tmp\cli_continuous_jobs`。该目录不可用或在其他系统上运行时，报告保存到当前目录。用 `--output-dir` 可指定绝对或相对目录，缺失的目录会自动创建，指定目录不可用时会报错。命令打印文件路径并用默认浏览器打开。流程图按固定顺序显示有节点的模块，模块按节点列数取宽，同列数的模块等宽，打开时按窗口宽度显示整排模块，节点内的任务名称完整显示，每行最多 40 个字符。普通节点底部显示最新周期和中文任务状态。执行中为蓝色，等待和排队中为黄色，执行完成为绿色，失败和超时为红色。曲线箭头标注依赖周期类型，标签横排显示，并自动避开节点，节点边上的连接点隐藏。指向输出节点的模型连线用紫色显示，连接节点左侧或右侧。Switch 节点用蓝色虚线框显示，主备连线分别标注「主」和「备」。报告打开时默认选中最左侧模块中最上方的节点，并在画布下方显示详情。可缩放、拖动画布并点击其他节点切换详情。有模型输出时，右侧卡片展示模型名称、版本、MEP 模型名、发布状态、服务名称和服务状态，过长的值会自动换行。虚线箭头从输出节点指向对应卡片。点击右侧卡片可在画布下方查看完整信息，点击「输出」节点可查看它关联的所有卡片详情。没有模型输出时仍展示执行链路，无法确认归属的卡片会显示提示。没有执行记录时提示暂无记录。`--agent` 输出执行标识、节点、边、模块和 `outputs` 原始输出记录。
 
@@ -717,6 +723,9 @@ ml model-build ct exec detail latest EXPERIMENT_ID --agent
 ml model-build ct exec detail latest --name "持续训练名称"
 ml model-build ct exec detail latest --name "持续训练名称" --mermaid
 ml model-build ct exec detail latest EXPERIMENT_ID --output-dir "./执行报告"
+
+ml model-build ct exec logs show JOB_ID NODE_JOB_ID
+ml model-build ct exec logs show JOB_ID NODE_JOB_ID --page 1 --page-size 1000 --agent
 ```
 
 ## 11. 训练任务

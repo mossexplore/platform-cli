@@ -72,6 +72,10 @@ var argumentSpecs = map[string]map[string]argumentSpec{
 		"model_name":    {description: "要溯源的模型名称"},
 		"model_version": {description: "要溯源的模型版本，省略时使用 " + defaultTraceVersion},
 	},
+	"model-build ct exec logs show": {
+		"job_id":      {description: "持续训练执行记录 ID，取自执行记录列表的 JobId 列"},
+		"node_job_id": {description: "节点作业 ID，取自执行详情中目标节点的作业 ID"},
+	},
 	"model-build ct exec list":                 {"experiment_id": {value: "TEXT", description: "持续训练 ID，与 --name 二选一"}},
 	"model-build ct exec detail":               {"job_id": {description: "执行记录 ID，取自执行记录列表的 JobId 列"}},
 	"model-build ct exec detail latest":        {"experiment_id": {value: "TEXT", description: "持续训练 ID，与 --name 二选一"}},

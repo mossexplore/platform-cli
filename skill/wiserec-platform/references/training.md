@@ -107,6 +107,8 @@ ml model-build ct exec list EXPERIMENT_ID --status FAILED --sort-field createTim
 ml model-build ct exec detail JOB_ID --agent=false
 ml model-build ct exec detail latest EXPERIMENT_ID --agent=false
 ml model-build ct exec detail latest --name "持续训练名称" --agent=false
+ml model-build ct exec logs show JOB_ID NODE_JOB_ID --agent
+ml model-build ct exec logs show JOB_ID NODE_JOB_ID --page 1 --page-size 1000 --agent
 ```
 
 仅在 WiseRec 查询当前业务。支持 `--creator`、`--updater` 和名称筛选，类型只接受 `batch`、`streaming`。默认第 1 页、每页 10 条，最多 100 条。结果在 `items`，类型代码和调度布尔值可按 `fields` 解释。流量类型 `EXPERIMENT` 为实验流量，`MAIN` 为主流量，空值表示接口未提供。`returnedCount` 是当页实际条数，接口总数和记录矛盾时省略 `total`。需要完整接口响应时用 `-o json`。
@@ -114,6 +116,8 @@ ml model-build ct exec detail latest --name "持续训练名称" --agent=false
 用 `ct list` 返回的 `experimentId` 或完整名称 `--name NAME` 调用 `ct exec list`，两者二选一。按名称查询需要持续训练列表权限，重名时核对候选 ID。默认查询所有状态，`--status` 支持重复指定 `INIT`、`RUNNING`、`WAIT`、`COMPLETED`、`FAILED`、`CANCELED`。`--sort-field` 可选 `startPeriod`、`endPeriod`、`createTime`、`statusTime`，`--sort-order` 可选 `asc`、`desc`，默认沿用平台排序。分页参数与持续训练列表相同。表格首列按当页最长 JobId 扩宽，最少 36 格。`--agent` 保留毫秒时间戳和枚举原码，用 `fields` 解释。用 `items[].experimentJobId` 调用 `ct exec detail JOB_ID` 查看指定记录。列表只读，两种详情命令默认保存并打开 HTML。
 
 `ct exec detail latest` 仅从执行中、执行完成、执行失败和执行取消的记录中按开始周期降序取第一条。用持续训练列表返回的 `experimentId` 或 `--name` 指定的完整持续训练名称查询最新执行详情，两者二选一。按名称查询需有持续训练列表查询权限。若找不到持续训练，命令报错并结束。若有多个同名候选，`--agent` 按持续训练列表格式返回 `items` 与 `fields`，请核对后改用候选 ID。查到执行链路时，`--agent` 返回执行 ID 及完整 `nodes`、`edges`、`stages`，以及接口原始模型输出记录 `outputs`。连线的 `source` 和 `target` 对应节点 ID，`fields` 提供依赖周期类型和任务状态的中文映射，Agent 可用 `fields.taskStatus` 解析 `nodes[].taskStatus` 原码。HTML 在普通节点底部展示 `period` 和 `taskStatus`。输出节点使用 `model-left` 和 `model-right`，指向输出节点的专用连线类型为 `model`。Switch 节点的连接点为 `switch-top`、`switch-bottom`、`switch-left` 和 `switch-right`，`fields.edgeType` 提供 `primary`（主）和 `standby`（备）的显示映射。默认调用会生成本地 HTML 并打开浏览器，自动选中最左侧模块中最上方的节点并显示详情。流程图只展示有节点的模块，模块按节点列数取宽，同列数的模块等宽，打开时按窗口宽度显示整排模块，节点内的任务名称完整显示，每行最多 40 个字符，曲线箭头标注依赖周期类型，标签横排显示，并自动避开节点。存在模型输出时，图右侧展示发布和服务状态，从「输出」节点用虚线箭头关联卡片。卡片中的长值会自动换行。点击单张卡片可查看完整信息，点击「输出」节点可查看它关联的所有卡片详情。无法确认关联的输出仍展示卡片。用户要查看执行详情或链路图时，默认使用该模式。代用户生成报告时省略 `--output-dir`，让 CLI 在 Windows 上优先保存到 `D:\tmp\cli_continuous_jobs`。该目录不可用或在其他系统上运行时，保存到当前目录。用户指定目录时用 `--output-dir DIR`。用 `--agent=false` 确保宿主默认的结构化输出设置不会影响 HTML 生成。
+
+WiseRec 节点日志查询需要执行详情和训练任务日志权限。可用 `ml model-build ct exec detail JOB_ID --agent` 读取节点。把同一份详情的 `experimentJobId` 和目标节点的 `nodes[i].jobId` 依次传给 `ct exec logs show`，不要用节点 ID 或任务 ID 替代作业 ID。作业 ID 为空时告知无日志。日落任务和 `experiment_task` 复用训练日志，按第一个 Pod 统计，默认最后一页，页码从 1 开始，每页默认且最多 5000 行。读取日志统计、查询行范围和日志内容。遇到 `supported=false` 时转述 `message` 并停止。该命令只读，不生成报告、不归档或下载。
 
 仅当用户明确要求 Mermaid 图时使用 `--mermaid`。将 CLI 输出的 Mermaid 代码块和归属提示原样展示。普通节点在任务名下方分三行显示方括号包裹的任务类型、最新周期和执行状态。`--mermaid` 与 `--agent`、`--output-dir` 互斥。若用户需要 Agent 分析结构化数据，则调用 `--agent`。
 

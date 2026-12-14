@@ -283,7 +283,8 @@ func Denied(path string, rules []string) bool {
 		legacyPath = LegacyContinuousList
 	case "model-build ct exec detail latest":
 		legacyPath = LegacyContinuousLatest
-	case "model-build ct", "model-build ct exec", "model-build ct exec list", "model-build ct exec detail":
+	case "model-build ct", "model-build ct exec", "model-build ct exec list", "model-build ct exec detail",
+		"model-build ct exec logs", "model-build ct exec logs show":
 		legacyPath = strings.Replace(path, "model-build ct", "model-build continuous", 1)
 	case ModelBuildExperimentList:
 		legacyPath = LegacyExperimentList

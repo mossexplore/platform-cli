@@ -63,11 +63,7 @@ ml train history logs show JOB_ID --page 1
 # 每页 1000 行，查看第 2 页日志
 ml train history logs show JOB_ID --page 2 --page-size 1000`,
 	}
-	page, size := pagination(cmd, trainLogMaxLines, trainLogMaxLines)
-	setOptionHelp(cmd, "page", "查询页码，省略时查看最后一页")
-	setOptionNoDefault(cmd, "page")
-	setOptionHelp(cmd, "page-size", "每页日志行数")
-	outputFlag(cmd)
+	page, size := addHistoryLogFlags(cmd)
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		if err := positional(1)(cmd, args); err != nil {
 			return err
@@ -75,13 +71,26 @@ ml train history logs show JOB_ID --page 2 --page-size 1000`,
 		return validatePagination(*page, *size, trainLogMaxLines)
 	}
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
-		requested := int64(0)
-		if cmd.Flags().Changed("page") {
-			requested = int64(*page)
-		}
+		requested := historyLogRequestedPage(cmd, *page)
 		return showHistoryLog(cmd, api, args[0], requested, int64(*size), format)
 	})
 	return cmd
+}
+
+func addHistoryLogFlags(cmd *cobra.Command) (*int, *int) {
+	page, size := pagination(cmd, trainLogMaxLines, trainLogMaxLines)
+	setOptionHelp(cmd, "page", "查询页码，省略时查看最后一页")
+	setOptionNoDefault(cmd, "page")
+	setOptionHelp(cmd, "page-size", "每页日志行数")
+	outputFlag(cmd)
+	return page, size
+}
+
+func historyLogRequestedPage(cmd *cobra.Command, page int) int64 {
+	if !cmd.Flags().Changed("page") {
+		return 0
+	}
+	return int64(page)
 }
 
 func checkHistoryLogJob(ctx context.Context, api *platform.API, jobID string) error {

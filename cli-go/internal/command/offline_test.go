@@ -114,7 +114,7 @@ func TestModelBuildExperimentListRename(t *testing.T) {
 
 	code, tree, stderr := run(t, paths, "tree", "-l", "0")
 	for _, want := range []string{
-		"model-build  管理持续训练与离线实验\n│   ├── ct  查询持续训练及执行记录\n│   │   ├── exec  查询持续训练执行记录\n│   │   │   ├── detail  查询指定执行记录的执行链路与模型输出\n│   │   │   │   └── latest  查询持续训练的最新执行详情\n│   │   │   └── list  分页查询持续训练执行记录\n│   │   └── list  分页查询持续训练列表\n│   └── experiment  查询与克隆离线实验\n│       ├── clone  克隆指定离线实验\n│       └── list  分页查询离线实验列表\n",
+		"model-build  管理持续训练与离线实验\n│   ├── ct  查询持续训练及执行记录\n│   │   ├── exec  查询持续训练执行记录\n│   │   │   ├── detail  查询指定执行记录的执行链路与模型输出\n│   │   │   │   └── latest  查询持续训练的最新执行详情\n│   │   │   ├── list  分页查询持续训练执行记录\n│   │   │   └── logs  查询执行链路节点日志\n│   │   │       └── show  查看持续训练执行链路节点日志\n│   │   └── list  分页查询持续训练列表\n│   └── experiment  查询与克隆离线实验\n│       ├── clone  克隆指定离线实验\n│       └── list  分页查询离线实验列表\n",
 	} {
 		if code != 0 || stderr != "" || !strings.Contains(tree, want) {
 			t.Fatalf("missing command tree entry %q: %d %q\n%s", want, code, stderr, tree)
