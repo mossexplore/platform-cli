@@ -79,3 +79,18 @@ func TestTableRendersGrayStatus(t *testing.T) {
 		t.Fatalf("initial status lacks gray color: %q", colored)
 	}
 }
+
+func TestTableFlexibleIDWidth(t *testing.T) {
+	headers := []string{"JobId", "状态"}
+	for _, length := range []int{12, 36, 46, 51} {
+		rows := [][]string{{"short", "等待中"}, {strings.Repeat("a", length), "执行中"}}
+		if got := tableWidths(headers, rows, 40, tableStyle{flexibleID: true})[0]; got != max(36, length) {
+			t.Errorf("length %d: got width %d", length, got)
+		}
+		for _, style := range []tableStyle{{}, {unwrappedColumns: []int{0}}} {
+			if got := tableWidths(headers, rows, 40, style)[0]; got != 36 {
+				t.Errorf("fixed ID width changed to %d", got)
+			}
+		}
+	}
+}

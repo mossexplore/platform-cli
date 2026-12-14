@@ -149,7 +149,8 @@ ml model-build ct exec list EXPERIMENT_ID --sort-field startPeriod --sort-order 
 			}
 			return trainValue(row, key)
 		})
-		err = output.ColoredTable(out, headers, rows, func(row, col int) string {
+		// Execution IDs can exceed the standard 36-cell ID column.
+		err = output.ColoredTableWithFlexibleID(out, headers, rows, func(row, col int) string {
 			if continuousExecColumns[col].key == "status" {
 				return continuousNodeStatuses.Color(fieldText(items[row]["status"]))
 			}

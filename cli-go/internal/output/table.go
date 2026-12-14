@@ -22,11 +22,20 @@ func Table(out io.Writer, headers []string, rows [][]string, unwrappedColumns ..
 
 // ColoredTable applies semantic colors after laying out the cell text.
 func ColoredTable(out io.Writer, headers []string, rows [][]string, cellColor func(row, column int) string, unwrappedColumns ...int) error {
+	return coloredTable(out, headers, rows, cellColor, tableStyle{unwrappedColumns: unwrappedColumns})
+}
+
+// ColoredTableWithFlexibleID keeps the first ID column at least 36 cells wide
+// and expands it to fit the longest ID on this page.
+func ColoredTableWithFlexibleID(out io.Writer, headers []string, rows [][]string, cellColor func(row, column int) string) error {
+	return coloredTable(out, headers, rows, cellColor, tableStyle{flexibleID: true})
+}
+
+func coloredTable(out io.Writer, headers []string, rows [][]string, cellColor func(row, column int) string, style tableStyle) error {
 	color, restore := terminalColor(out)
 	if restore != nil {
 		defer restore()
 	}
-	style := tableStyle{unwrappedColumns: unwrappedColumns}
 	if color {
 		style.cellColor = cellColor
 	}
@@ -59,6 +68,7 @@ func HighlightedTable(out io.Writer, headers []string, rows [][]string, selected
 type tableStyle struct {
 	header, highlight string
 	selected          int
+	flexibleID        bool
 	unwrappedColumns  []int
 	cellColor         func(row, column int) string
 }
@@ -80,7 +90,7 @@ func tableText(headers []string, rows [][]string, limit int, style tableStyle) s
 	if len(headers) == 0 {
 		return "\n"
 	}
-	table := textTable{widths: tableWidths(headers, rows, limit, style.unwrappedColumns), keepFirst: idColumn(headers[0]), wrap: cells.Wrap}
+	table := textTable{widths: tableWidths(headers, rows, limit, style), keepFirst: idColumn(headers[0]), wrap: cells.Wrap}
 	table.border("┏", "┳", "┓", "━")
 	table.row(headers, "┃", style.header, nil)
 	table.border("┡", "╇", "┩", "━")
@@ -147,7 +157,7 @@ func (t *textTable) row(row []string, bar, color string, cellColor func(int) str
 	}
 }
 
-func tableWidths(headers []string, rows [][]string, limit int, unwrappedColumns []int) []int {
+func tableWidths(headers []string, rows [][]string, limit int, style tableStyle) []int {
 	widths := make([]int, len(headers))
 	minimums := make([]int, len(headers))
 	for i, header := range headers {
@@ -162,11 +172,14 @@ func tableWidths(headers []string, rows [][]string, limit int, unwrappedColumns 
 		}
 	}
 	if idColumn(headers[0]) {
-		// Platform IDs fit in 36 cells and must stay intact for copying.
-		widths[0] = 36
+		if style.flexibleID {
+			widths[0] = max(36, widths[0])
+		} else {
+			widths[0] = 36
+		}
 		minimums[0] = widths[0]
 	}
-	for _, index := range unwrappedColumns {
+	for _, index := range style.unwrappedColumns {
 		minimums[index] = widths[index]
 	}
 	remaining := 1 + 3*len(widths) - limit

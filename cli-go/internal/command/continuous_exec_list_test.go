@@ -10,17 +10,19 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/mattn/go-runewidth"
 	"github.com/mossexplore/platform-cli/cli-go/internal/localstate"
 )
 
 func TestContinuousExecList(t *testing.T) {
-	const id = "12345678-1234-1234-1234-123456789012"
+	const id = "1796875608bd9ead56-7eb7-4e52-b2eb-9ed77246a069"
 	const row = `{"experimentId":"exp","experimentJobId":"` + id + `","status":"COMPLETED","startPeriod":"20261214-000000","endPeriod":"20261215-000000","actionType":"triger","intervalType":"MINUTE","periodStep":0,"periodPolicy":"batch","createTime":1797177606000,"statusTime":1797207804000,"beginTime":1797177605000,"extra":42}`
 	for _, tc := range []struct {
 		name, args, data string
 		total            int
 	}{
 		{"table", "exp", "[" + row + "]", 56},
+		{"mixed", "exp", `[{"experimentJobId":"short","status":"WAIT"},` + row + "]", 2},
 		{"filtered", "exp --page 2 --page-size 100 --status WAIT --status FAILED --status WAIT --sort-field createTime --sort-order desc --agent", "[" + row + "]", 101},
 		{"raw", "exp -o json", "[" + row + "]", 56},
 		{"empty", "--name demo --agent", "[]", 0},
@@ -30,6 +32,9 @@ func TestContinuousExecList(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("ML_AGENT", "")
 			t.Setenv("COLUMNS", "240")
+			if tc.name == "mixed" {
+				t.Setenv("COLUMNS", "80")
+			}
 			var calls, access atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				assertBusinessHeader(t, r)
@@ -67,7 +72,23 @@ func TestContinuousExecList(t *testing.T) {
 				t.Fatal(code, out, stderr)
 			}
 			switch tc.name {
-			case "table":
+			case "table", "mixed":
+				lines := strings.Split(out, "\n")
+				if !strings.HasPrefix(lines[0], "┏"+strings.Repeat("━", len(id)+2)+"┳") || !strings.Contains(out, "│ "+id+" │") {
+					t.Fatal(out)
+				}
+				width := runewidth.StringWidth(lines[0])
+				for _, line := range lines {
+					if strings.HasPrefix(line, "│") && runewidth.StringWidth(line) != width {
+						t.Fatalf("border width %d, row width %d:\n%s", width, runewidth.StringWidth(line), out)
+					}
+				}
+				if tc.name == "mixed" {
+					if strings.Count(out, id) != 1 || !strings.Contains(out, "short") || !strings.Contains(out, "执行完成") {
+						t.Fatal(out)
+					}
+					return
+				}
 				for _, want := range []string{id, "执行完成", "20261214-000000", "20261215-000000", "触发器", "分钟", "批式并行", "2026-12-14 00:00:06", "2026-12-14 08:23:24", "共 56 条"} {
 					if !strings.Contains(out, want) {
 						t.Fatalf("missing %s in %s", want, out)
