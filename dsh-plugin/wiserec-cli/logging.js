@@ -11,6 +11,11 @@ const activeClaims = new Set()
 
 const levels = new Map([
   ['scheduler_started', 'info'],
+  ['title_started', 'info'],
+  ['title_updated', 'info'],
+  ['title_context_failed', 'warn'],
+  ['title_update_failed', 'warn'],
+  ['title_service_unavailable', 'warn'],
   ['keepalive_confirmed', 'info'],
   ['keepalive_unconfirmed', 'warn'],
   ['session_expired', 'warn'],
@@ -24,7 +29,7 @@ const levels = new Map([
 ])
 const failureReasons = new Set([
   'cli_access_failed', 'incompatible_cli', 'invalid_request', 'invalid_response', 'invalid_timeout',
-  'invocation_failed', 'local_error', 'missing_cli', 'unexpected_error',
+  'invocation_failed', 'local_error', 'missing_cli', 'unexpected_error', 'timeout', 'session_mismatch',
 ])
 const requestIDFormat = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i
 const cleanupReasons = new Set(['scan_failed', 'delete_failed'])
@@ -64,7 +69,7 @@ function logFields(event, source) {
   if (typeof source.requestID === 'string' && requestIDFormat.test(source.requestID)) {
     fields.requestID = source.requestID
   }
-  if (event === 'cli_failed') {
+  if (event === 'cli_failed' || event === 'title_context_failed') {
     fields.reason = failureReason(source.reason)
   }
   return fields

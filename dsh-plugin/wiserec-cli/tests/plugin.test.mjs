@@ -641,3 +641,44 @@ test('uses configured retention, capacity and cleanup interval in a test log dir
     await rm(root, { recursive: true, force: true })
   }
 })
+
+test('refreshes idle DSH agents after context failure without logging private errors or repeating warnings', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'wiserec-retry-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  const { ctx, emit } = host()
+  const a = agent('session-retry')
+  const events = []
+  const titles = []
+  ctx.sessionTitle = {
+    get: () => undefined,
+    rename(_, title) {
+      titles.push(title)
+      return { title, eventSeq: 1, updatedAt: 1 }
+    },
+  }
+  let attempts = 0
+  const stop = startSessionTitles(ctx, config, directory, async id => {
+    attempts++
+    if (attempts <= 2) throw new Error('incompatible_cli')
+    if (attempts === 3) throw new Error('secret detail')
+    return { '会话 ID': id, '当前环境': 'sit', '登录状态': '有效', '当前租户': '测试' }
+  }, (event, details) => events.push({ event, ...details }))
+  t.after(stop)
+  a.status = 'running'
+  emit('agent/created', a)
+  await setImmediate()
+  assert.equal(attempts, 0)
+  for (let i = 1; i <= 4; i++) {
+    a.status = 'idle'
+    emit('agent/status', a, 'idle')
+    await waitForTitle(() => attempts === i)
+  }
+  await waitForTitle(() => events.at(-1).event === 'title_updated')
+  assert.deepEqual(titles, ['sit环境 · 测试'])
+  assert.deepEqual(events, [
+    { event: 'title_started' },
+    { event: 'title_context_failed', sessionID: 'session-retry', reason: 'incompatible_cli' },
+    { event: 'title_context_failed', sessionID: 'session-retry', reason: 'unexpected_error' },
+    { event: 'title_updated', sessionID: 'session-retry' },
+  ])
+})

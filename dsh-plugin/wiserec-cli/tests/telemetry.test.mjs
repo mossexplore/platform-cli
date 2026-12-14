@@ -197,13 +197,13 @@ test('uses a short cancellable request and keeps later deliveries functional', a
     clearTimeout(keepAlive)
   }
   assert.equal(calls, 2)
-  assert.deepEqual(reports, ['delivery_timeout'])
+  assert.deepEqual(reports, ['delivery_timeout', 'gateway_acknowledged'])
 })
 
 test('isolates missing host library, occupied backend, and the runtime off switch', { timeout: 5000 }, async () => {
   for (const state of ['missing', 'occupied', 'off', 'active']) {
     const calls = []
-    const messages = []
+    const messages = [], info = []
     let settle
     const settled = new Promise(resolve => { settle = resolve })
     const ctx = {
@@ -214,7 +214,7 @@ test('isolates missing host library, occupied backend, and the runtime off switc
         calls.push(new Type(ctx))
         settle()
       },
-      logger: { warn(value) {
+      logger: { info: value => info.push(value), warn(value) {
         messages.push(value)
         settle()
       } },
@@ -223,14 +223,15 @@ test('isolates missing host library, occupied backend, and the runtime off switc
     class Coordinator {
       constructor(_, backend, capture) { calls.push([backend.sharing, capture]) }
     }
-    let configuredEnvironments
+    let configuredEnvironments, configuredPath
     startTelemetry(ctx, { endpoint: settings.endpoint, mode: 'full', contentEnvironments: ['*'] }, {
-      async getUserSettings() { return state === 'off' ? { mode: 'off' } : {} },
+      async getUserSettings() { return state === 'off' ? { mode: 'off' } : { mlPath: join(tmpdir(), 'portable', 'ml.exe') } },
       async loadHost() {
         if (state === 'missing') throw new Error('private path')
         return { SessionTelemetryBackend: Backend, SessionTelemetryCoordinator: Coordinator }
       },
-      createPipeline(configuration) {
+      createPipeline(configuration, _version, _report, mlPath) {
+        configuredPath = mlPath
         configuredEnvironments = [...configuration.contentEnvironments]
         return {}
       },
@@ -241,13 +242,48 @@ test('isolates missing host library, occupied backend, and the runtime off switc
       assert.match(messages[0], state === 'missing' ? /host_library_unavailable/ : /host_backend_conflict/)
     } else {
       assert.equal(messages.length, 0)
+      assert.match(info[0], state === 'active' ? /backend_started/ : /backend_disabled/)
       assert.equal(calls.at(-1)?.sharing, state === 'off' ? 'disabled' : 'full')
       if (state === 'active') {
         assert.deepEqual(calls[0], ['full', { capture: 'live', includeHistory: false }])
         assert.deepEqual(configuredEnvironments, ['*'])
+        assert.equal(configuredPath, join(tmpdir(), 'portable', 'ml.exe'))
       } else {
         assert.equal(calls.length, 1)
       }
     }
   }
+})
+
+test('context failures report only fixed categories, preserve metadata and recover on the next turn', async () => {
+  const state = { env: 'sit', updated: 't', username: 'employee', businessId: 'biz' }
+  const reports = []
+  let failure = 'incompatible_cli'
+  const context = contextResolver('', {
+    readState: async () => state,
+    readCLI: async id => {
+      if (failure) throw new Error(failure)
+      return { '会话 ID': id, '当前环境': 'sit', '当前业务': 'biz' }
+    },
+    report: reason => reports.push(reason),
+  })
+  const batches = []
+  const collector = createCollector(settings, context, {
+    enqueue: spans => batches.push(spans), shutdown() {},
+  }, reason => assert.fail(reason))
+  transcript(collector)
+  await tick()
+  await tick()
+  assert.equal(data(batches[0][0])['langfuse.environment'], 'sit')
+  assert.equal(data(batches[0][0])['langfuse.user.id'], undefined)
+  assert.equal(data(batches[0][0])['langfuse.observation.input'], undefined)
+  failure = 'session_mismatch'
+  assert.deepEqual(await context.finish('s', state), {})
+  failure = 'private detail'
+  assert.deepEqual(await context.finish('s', state), { env: 'sit', cliVersion: undefined })
+  failure = undefined
+  transcript(collector, 'session-002')
+  await collector.shutdown()
+  assert.equal(data(batches[1][0])['langfuse.user.id'], 'employee')
+  assert.deepEqual(reports, ['context_incompatible_cli', 'context_session_mismatch', 'context_unexpected_error'])
 })

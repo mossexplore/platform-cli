@@ -170,6 +170,8 @@ def build(output, revision=None, *, bundle_only=False, new_output_directory=Fals
         "version": versions["dsh_plugin"],
         "cli_version": versions["cli_go"],
         "cli_protocol": "dsh-keepalive-v1",
+        "cli_context_args": ["context", "-o", "json"],
+        "runner_sha256": digest(files["runner.js"]),
         "dsh_version": package["engines"]["dsh"],
         "platform": "windows-x64",
         "revision": revision,

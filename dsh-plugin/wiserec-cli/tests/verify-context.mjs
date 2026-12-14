@@ -1,0 +1,26 @@
+// Exercise the packaged runner against the actual Go binary without touching the user's CLI state.
+import assert from 'node:assert/strict'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+
+const bundle = resolve(process.argv[2])
+const binary = resolve(process.argv[3])
+const root = await mkdtemp(join(tmpdir(), 'wiserec-context-'))
+try {
+  Object.assign(process.env, { HOME: root, APPDATA: root, XDG_CONFIG_HOME: root,
+    ML_SESSION_ID: 'unrelated', DSH_SESSION_ID: 'parent', DSH_SHELL: '1' })
+  const { readCLIContext } = await import(pathToFileURL(join(bundle, 'runner.js')))
+  const release = JSON.parse(await readFile(join(bundle, 'release.json'), 'utf8'))
+  assert.deepEqual(release.cli_context_args, ['context', '-o', 'json'])
+  for (const id of ['session-a', 'session-b']) {
+    const context = await readCLIContext(id, binary)
+    assert.equal(context['会话 ID'], id)
+    assert.equal(context['CLI 版本'], release.cli_version)
+    assert.equal(context['当前环境'], '未绑定')
+    assert.equal(context['上下文模式'], '会话隔离 (dsh)')
+  }
+} finally {
+  await rm(root, { recursive: true, force: true })
+}

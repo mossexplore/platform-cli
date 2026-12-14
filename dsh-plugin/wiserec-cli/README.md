@@ -47,7 +47,7 @@ DSH 会话列表的行尾图标显示该会话所绑定的 WiseRec 环境状态�
 
 当前会话的 CLI 登录有效时，标题显示环境标识，例如 `sit环境`。选定租户后显示租户名称，例如 `sit环境 · 推荐平台`。选择租户下的团队时仍显示所属租户。登录过期或退出后保留最近一次确认的标题，可通过行尾图标查看状态。手动重命名优先，重启 DSH 后也会保留。
 
-会话打开、操作结束和插件轮询会刷新标题。两种 Bundle 都支持此功能，需要宿主提供会话标题服务，且 `ml context -o json` 输出 `登录状态` 和 `当前租户`。
+插件启动时检查已有会话，监听 `agent/created`、`agent/status` 和 `agent/disposed`。会话空闲时刷新标题，执行期间取消未完成的读取，并按轮询间隔重试。两种 Bundle 都支持此功能，需要宿主提供会话标题服务，且 `ml context -o json` 输出 `登录状态` 和 `当前租户`。
 
 ## 构建
 
@@ -77,7 +77,7 @@ DSH 会话列表的行尾图标显示该会话所绑定的 WiseRec 环境状态�
 python scripts/build_dsh_plugin.py --output dsh-plugin/wiserec-cli/dist --bundle-only --new-output-directory --verbose
 ```
 
-Windows CI 使用测试地址验证完整包与仅保活包，并验证 `build.cmd` 的产物路径、Bundle 校验值与 CLI 调度协议。
+Windows CI 使用测试地址验证完整包与仅保活包，并验证 `build.cmd` 的产物路径、Bundle 校验值与 CLI 调度协议。解包后还会用实际 Go CLI 验证两个隔离会话的 `ml context -o json` 输出。包内 `release.json` 的 `cli_context_args` 和 `runner_sha256` 可用于区分同版本的不同构建。
 
 ## 保活日志
 
@@ -93,7 +93,15 @@ Windows 上，日志默认位于 `%LOCALAPPDATA%\WiseRec\dsh-plugins\wiserec-cli
 
 `scheduler_started` 表示调度器已启动，`keepalive_confirmed` 表示平台确认续期。请求可用 `request_id` 与 `ml auth ping status` 对照。`keepalive_unconfirmed` 表示本次未获确认，`session_expired` 表示 CLI 判定平台会话已失效，`cli_timeout` 表示调用超时。`session_id` 来自 DSH，`env` 来自本次 CLI 响应。CLI 在返回环境或请求 ID 前中断时，对应字段省略。
 
-正常跳过探活不写日志。相同会话、环境和原因的重复警告五分钟内合并，成功确认逐次记录。清理摘要按宿主记录，会话与请求字段仅用于保活事件。
+正常跳过探活不写日志。相同会话、环境和原因的重复警告五分钟内合并，成功确认逐次记录。清理摘要按宿主记录，标题事件也可记录会话 ID。
+
+## 升级后排查
+
+1. 在目标 Desktop Profile 确认使用新构建的插件包，完全退出桌面端和托盘后重新启动。先检查保活日志中的 `scheduler_started`，再检查 `title_started`。若均缺失，检查 DSH 启动日志里的 `skipping profile bundle` 和 `disabling profile plugin`。
+2. 在目标会话执行 `ml context -o json`，核对会话 ID、环境、登录状态和租户。插件每次读取上下文最多等待 6 秒。若 `title_context_failed` 的原因是 `incompatible_cli`，核对插件 `mlPath` 指向的程序是否支持上述命令。插件不会回退到已移除的选项。`session_mismatch` 表示会话不匹配，`invalid_response` 表示返回格式异常。
+3. `title_updated` 表示已更新标题并保存记录。`title_service_unavailable` 表示标题服务接口不完整，`title_update_failed` 表示标题读写或本地记录操作失败。未登录、未绑定和保留手动标题时不会产生成功事件。
+4. 仅完整包需要在 DSH 宿主日志中查找 `WiseRec telemetry`。确认出现 `backend_started` 后再完成一轮新对话。`backend_disabled` 表示已关闭，`host_library_unavailable` 表示宿主遥测库无法加载，`host_backend_conflict` 表示已有后端占用服务。遇到冲突时核对当前 Profile 是否覆盖了完整包对 `session-telemetry-otel` 的设置。插件不会强制替换其他后端。
+5. `context_incompatible_cli` 表示遥测读取 CLI 参数不兼容。`context_unavailable` 或 `context_changed` 表示无法确认整轮的会话归属，此时不会附带用户、业务或正文。`gateway_acknowledged` 仅表示网关返回成功且未报告拒绝，不能证明下游已入库。若仍看不到数据，检查网关环境过滤和转发日志。请求异常可查 `gateway_rejected`、`gateway_partial`、`delivery_timeout` 和 `delivery_failed`。同类遥测日志每分钟最多记录一次，计数为累计值。
 
 ## 停止、恢复和卸载
 

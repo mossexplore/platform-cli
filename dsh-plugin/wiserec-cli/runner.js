@@ -24,8 +24,12 @@ function execute(binary, args, { timeout, signal, input, sessionID, acceptErrorR
     const child = execFile(binary, args, {
       timeout, signal, windowsHide: true, encoding: 'utf8', maxBuffer: 16 * 1024,
       env,
-    }, (error, stdout) => {
+    }, (error, stdout, stderr) => {
       if (error && !(acceptErrorResponse && Number.isInteger(error.code) && stdout && !signal?.aborted)) {
+        if (args[0] === 'context' && error.code === 2 && /unknown (?:shorthand )?flag/.test(stderr)) {
+          reject(new Error('incompatible_cli'))
+          return
+        }
         const reason = signal?.aborted ? 'cancelled' : error.killed ? 'timeout' : 'invocation_failed'
         reject(new Error(reason))
       } else {
@@ -86,8 +90,13 @@ function parseResponse(stdout) {
 
 export async function readCLIContext(sessionID, mlPath, signal) {
   const binary = await findCLI(mlPath)
-  const stdout = await execute(binary, ['context', '-o', 'json'], { timeout: 2000, signal, sessionID })
-  return parseResponse(stdout)
+  const stdout = await execute(binary, ['context', '-o', 'json'], { timeout: 6000, signal, sessionID })
+  const context = parseResponse(stdout)
+  if (['会话 ID', '当前环境', '登录状态', '当前租户', '当前业务'].some(key => typeof context[key] !== 'string')) {
+    throw new Error('invalid_response')
+  }
+  if (context['会话 ID'] !== sessionID) throw new Error('session_mismatch')
+  return context
 }
 
 export function createRunner(config) {

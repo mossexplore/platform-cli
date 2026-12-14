@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { open } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { readCLIContext } from '../runner.js'
+import { failureReason } from '../logging.js'
 import { identifier } from './redact.js'
 
 const maxStateBytes = 256 * 1024
@@ -37,21 +38,25 @@ export async function readSession(id, root = process.env.APPDATA) {
   }
 }
 
-export function contextResolver(mlPath, { readState = readSession, readCLI = readCLIContext } = {}) {
+export function contextResolver(mlPath, { readState = readSession, readCLI = readCLIContext, report = () => {} } = {}) {
   return {
     start: readState,
     async finish(id, before, signal) {
       let cli
       try {
         cli = await readCLI(id, mlPath, signal)
-      } catch {
-        // An absent CLI or an uninitialized profile is common in a new DSH session.
+      } catch (error) {
+        if (signal?.aborted) return {}
+        const reason = failureReason(error?.message)
+        report('context_' + reason)
+        if (reason === 'session_mismatch') return {}
       }
       const cliVersion = identifier(cli?.['CLI 版本'])
       const after = await readState(id)
       if (!before || !after || before.env !== after.env || before.updated !== after.updated ||
           before.username !== after.username || before.businessId !== after.businessId ||
           (cli && (cli['会话 ID'] !== id || cli['当前环境'] !== after.env))) {
+        report(before && after ? 'context_changed' : 'context_unavailable')
         return { cliVersion }
       }
       if (!after.businessId || cli?.['当前业务'] !== after.businessId) {

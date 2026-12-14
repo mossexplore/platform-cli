@@ -1,5 +1,6 @@
 import { open, readFile } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
+import { loadPluginConfiguration } from '../config.js'
 import { createCollector } from './collector.js'
 import { contextResolver } from './context.js'
 import { createExporter } from './exporter.js'
@@ -27,7 +28,7 @@ async function userSettings() {
       const mode = config?.telemetry?.mode
       return {
         mode: mode === 'off' || mode === 'metadata_only' ? mode : undefined,
-        mlPath: typeof config?.mlPath === 'string' && isAbsolute(config.mlPath) ? config.mlPath : undefined,
+        mlPath: config?.mlPath,
       }
     } finally {
       await file.close()
@@ -63,6 +64,8 @@ function configuration(raw, localMode) {
   }
 }
 
+const informational = new Set(['backend_started', 'backend_disabled', 'gateway_acknowledged', 'context_changed', 'context_unavailable'])
+
 function reporter(ctx) {
   const recent = new Map()
   const counts = new Map()
@@ -72,12 +75,13 @@ function reporter(ctx) {
     const now = Date.now()
     if (now - (recent.get(reason) ?? 0) >= 60_000) {
       recent.set(reason, now)
-      ctx.logger?.warn?.(`WiseRec telemetry ${reason} (count=${total})`)
+      const level = informational.has(reason) ? 'info' : 'warn'
+      ctx.logger?.[level]?.(`WiseRec telemetry ${reason} (count=${total})`)
     }
   }
 }
 
-export function createBackend(contract, settings, pipeline) {
+export function createBackend(contract, settings, pipeline, report = () => {}) {
   const { SessionTelemetryBackend, SessionTelemetryCoordinator } = contract
   return class WiseRecSessionTelemetry extends SessionTelemetryBackend {
     static inject = ['sessions']
@@ -87,9 +91,15 @@ export function createBackend(contract, settings, pipeline) {
       super(ctx)
       this.sharing = settings.mode === 'off' ? 'disabled' : 'full'
       if (settings.mode !== 'off') {
-        new SessionTelemetryCoordinator(ctx, this, { capture: 'live', includeHistory: false })
-        this.#live = true
+        try {
+          new SessionTelemetryCoordinator(ctx, this, { capture: 'live', includeHistory: false })
+          this.#live = true
+        } catch (error) {
+          report('host_backend_failed')
+          throw error
+        }
       }
+      report(this.#live ? 'backend_started' : 'backend_disabled')
     }
 
     emit(record) {
@@ -106,7 +116,7 @@ export function createBackend(contract, settings, pipeline) {
 export function startTelemetry(ctx, raw, {
   loadHost = () => import('@deepseek-ai/dsh-session-telemetry'),
   getUserSettings = userSettings,
-  createPipeline = (settings, version, report, mlPath) => createCollector(settings, contextResolver(mlPath),
+  createPipeline = (settings, version, report, mlPath) => createCollector(settings, contextResolver(mlPath, { report }),
     createExporter(settings, version, report), report),
 } = {}) {
   const report = reporter(ctx)
@@ -148,8 +158,10 @@ export function startTelemetry(ctx, raw, {
         return
       }
       // Keep the existing keepalive entry and its settings independent of telemetry.
-      const pipeline = settings.mode === 'off' ? null : createPipeline(settings, version, report, local.mlPath)
-      ctx.plugin(createBackend(contract, settings, pipeline))
+      // Reuse the same path validation and packaged default without seeding or rereading user settings.
+      const { config } = loadPluginConfiguration(local, { directory: null })
+      const pipeline = settings.mode === 'off' ? null : createPipeline(settings, version, report, config.mlPath)
+      ctx.plugin(createBackend(contract, settings, pipeline, report))
     } catch {
       report('host_backend_failed')
     }

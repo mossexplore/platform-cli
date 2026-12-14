@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { failureReason } from './logging.js'
 import { readCLIContext } from './runner.js'
 
 function desiredTitle(context, id) {
@@ -32,9 +33,20 @@ async function saveOwnership(path, accepted, desired) {
   }
 }
 
-export function startSessionTitles(ctx, config, directory, readContext = readCLIContext) {
+export function startSessionTitles(ctx, config, directory, readContext = readCLIContext, log = () => {}) {
   const titles = ctx.sessionTitle
-  if (typeof titles?.get !== 'function' || typeof titles.rename !== 'function') return
+  if (typeof titles?.get !== 'function' || typeof titles.rename !== 'function') {
+    log('title_service_unavailable')
+    return
+  }
+  const warnings = new WeakMap()
+  function warn(agent, id, event, reason) {
+    const previous = warnings.get(agent)
+    const now = Date.now()
+    if (previous?.id === id && previous.event === event && previous.reason === reason && now - previous.time < 300_000) return
+    warnings.set(agent, { id, event, reason, time: now })
+    log(event, { sessionID: id, reason })
+  }
   const pending = new Set()
   let active
   let closed = false
@@ -44,7 +56,13 @@ export function startSessionTitles(ctx, config, directory, readContext = readCLI
     const path = join(directory, `${key}.json`)
     const owned = await readOwnership(path)
     if (signal.aborted) return
-    const context = await readContext(id, config.mlPath, signal)
+    let context
+    try {
+      context = await readContext(id, config.mlPath, signal)
+    } catch (error) {
+      if (!signal.aborted) warn(agent, id, 'title_context_failed', failureReason(error?.message))
+      return
+    }
     const desired = desiredTitle(context, id)
     if (!desired) return
     await mkdir(directory, { recursive: true, mode: 0o700 })
@@ -62,6 +80,8 @@ export function startSessionTitles(ctx, config, directory, readContext = readCLI
     }
     const accepted = titles.rename(session, desired)
     await saveOwnership(path, accepted, desired)
+    warnings.delete(agent)
+    log('title_updated', { sessionID: id })
   }
 
   function drain() {
@@ -76,8 +96,9 @@ export function startSessionTitles(ctx, config, directory, readContext = readCLI
     }
     const controller = new AbortController()
     const done = update(agent, session, id, controller.signal)
-      // Old CLIs and temporarily unavailable sessions are retried on refresh.
-      .catch(() => {})
+      .catch(() => {
+        if (!controller.signal.aborted) warn(agent, id, 'title_update_failed')
+      })
       .finally(() => {
         active = undefined
         drain()
@@ -106,10 +127,10 @@ export function startSessionTitles(ctx, config, directory, readContext = readCLI
 
   const listeners = [
     ctx.on('agent/created', ({ agent }) => refresh(agent)),
-    ctx.on('agent/session-start', ({ agent }) => refresh(agent)),
     ctx.on('agent/status', ({ agent, status }) => refresh(agent, status)),
     ctx.on('agent/disposed', ({ agent }) => cancel(agent)),
   ]
+  log('title_started')
   refreshLiveAgents()
   const timer = setInterval(refreshLiveAgents, config.pollSeconds * 1000)
   timer.unref()

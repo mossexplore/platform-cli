@@ -78,7 +78,9 @@ export function createExporter(settings, version, report, send = globalThis.fetc
       }
       const result = await responseBody(response)
       const rejected = Number(result?.partialSuccess?.rejectedSpans ?? 0)
-      if (Number.isSafeInteger(rejected) && rejected > 0) report('gateway_partial', rejected)
+      if (!Number.isSafeInteger(rejected) || rejected < 0) report('gateway_invalid_response')
+      else if (rejected > 0) report('gateway_partial', rejected)
+      else report('gateway_acknowledged')
     } catch {
       report(signal.aborted ? 'delivery_timeout' : 'delivery_failed')
     } finally {

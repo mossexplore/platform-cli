@@ -140,7 +140,6 @@ export function startScheduler(ctx, config, run = createRunner(config), clock = 
 
   const listeners = [
     ctx.on('agent/created', ({ agent }) => refresh(agent)),
-    ctx.on('agent/session-start', ({ agent }) => refresh(agent)),
     ctx.on('agent/status', ({ agent, status }) => refresh(agent, status)),
     ctx.on('agent/disposed', ({ agent }) => dispose(agent)),
   ]
@@ -180,7 +179,7 @@ export function apply(ctx, rawConfig) {
       ? join(logOptions.directory, '..', '.session-titles')
       : join(homedir(), '.dsh', 'wiserec-cli', 'session-titles')
     ctx.inject(['sessionTitle'], titleCtx => {
-      titleCtx.effect(() => startSessionTitles(titleCtx, config, titleDirectory), 'wiserec-cli session titles')
+      titleCtx.effect(() => startSessionTitles(titleCtx, config, titleDirectory, undefined, log.record), 'wiserec-cli session titles')
     })
   }
   ctx.effect(() => {
