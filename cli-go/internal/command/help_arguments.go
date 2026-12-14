@@ -79,7 +79,7 @@ var argumentSpecs = map[string]map[string]argumentSpec{
 	"model-build ct exec list":                 {"experiment_id": {value: "TEXT", description: "持续训练 ID，与 --name 二选一"}},
 	"model-build ct exec detail":               {"job_id": {description: "执行记录 ID，取自执行记录列表的 JobId 列"}},
 	"model-build ct exec detail latest":        {"experiment_id": {value: "TEXT", description: "持续训练 ID，与 --name 二选一"}},
-	"model-build experiment clone":               {"project_id": {description: "源离线实验 ID"}},
+	"model-build exp clone":                      {"project_id": {description: "源离线实验 ID"}},
 	"mtp swanboard experiment config list":       {"experiment_id": {description: "训练看板实验 ID"}},
 	"mtp swanboard experiment environment get":   {"experiment_id": {description: "训练看板实验 ID"}},
 	"mtp swanboard experiment feature list":      {"experiment_id": {description: "训练看板实验 ID"}},

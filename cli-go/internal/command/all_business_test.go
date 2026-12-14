@@ -38,7 +38,7 @@ func TestAllBusinessListRequests(t *testing.T) {
 					var body map[string]any
 					if tc.command == localstate.ModelBuildExperimentList {
 						body = readRequest(t, r)
-						if body["command"] != command && body["command"] != "ml "+localstate.LegacyExperimentList {
+						if body["command"] != command && body["command"] != "ml model-build experiment list" && body["command"] != "ml "+localstate.LegacyExperimentList {
 							t.Errorf("unexpected access command: %v", body["command"])
 						}
 						fmt.Fprint(w, `{"allowed":true,"username":"preview-user","environment":"preview"}`)

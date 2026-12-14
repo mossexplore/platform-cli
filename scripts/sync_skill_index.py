@@ -22,7 +22,7 @@ def go_cli_tree(contract_path=CONTRACT):
         if path == ["offline", "experiment", "trial", "list"]:
             continue
         if path[:2] == ["offline", "experiment"] and path[2:] in (["list"], ["clone"]):
-            path[0] = "model-build"
+            path[:2] = ["model-build", "exp"]
         options = parts[2].split() if len(parts) > 2 else []
         if path == ["tree"]:
             options += ["--level", "-l", "--search", "-s"]

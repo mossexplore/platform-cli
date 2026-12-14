@@ -72,6 +72,7 @@ ml train dependency up TASK_ID --agent
 ml train dependency down TASK_ID --agent
 ml model list --name NAME --exact --agent
 ml model trace MODEL_NAME MODEL_VERSION --agent
+ml model-build exp list --name NAME --agent
 ml model-build ct list --name NAME --agent
 ml model-build ct exec list EXPERIMENT_ID --status FAILED --sort-field createTime --sort-order desc --agent
 ml model-build ct exec detail JOB_ID --agent=false

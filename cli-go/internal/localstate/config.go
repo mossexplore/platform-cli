@@ -268,34 +268,46 @@ func (p Profile) PublicEndpoint() string {
 }
 
 const (
-	ModelBuildExperimentList  = "model-build experiment list"
-	ModelBuildExperimentClone = "model-build experiment clone"
+	ModelBuildExperimentList  = "model-build exp list"
+	ModelBuildExperimentClone = "model-build exp clone"
 	LegacyContinuousList      = "model-build continuous list"
 	LegacyContinuousLatest    = "model-build continuous job latest"
 	LegacyExperimentList      = "offline experiment list"
 	LegacyExperimentClone     = "offline experiment clone"
 )
 
+// LegacyExperimentPaths covers both earlier command names for local and server policy checks.
+func LegacyExperimentPaths(path string) []string {
+	switch path {
+	case "model-build exp":
+		return []string{"model-build experiment", "offline experiment"}
+	case ModelBuildExperimentList:
+		return []string{"model-build experiment list", LegacyExperimentList}
+	case ModelBuildExperimentClone:
+		return []string{"model-build experiment clone", LegacyExperimentClone}
+	}
+	return nil
+}
+
 func Denied(path string, rules []string) bool {
-	var legacyPath string
+	var legacyPaths []string
 	switch path {
 	case "model-build ct list":
-		legacyPath = LegacyContinuousList
+		legacyPaths = []string{LegacyContinuousList}
 	case "model-build ct exec detail latest":
-		legacyPath = LegacyContinuousLatest
+		legacyPaths = []string{LegacyContinuousLatest}
 	case "model-build ct", "model-build ct exec", "model-build ct exec list", "model-build ct exec detail",
 		"model-build ct exec logs", "model-build ct exec logs show":
-		legacyPath = strings.Replace(path, "model-build ct", "model-build continuous", 1)
-	case ModelBuildExperimentList:
-		legacyPath = LegacyExperimentList
-	case ModelBuildExperimentClone:
-		legacyPath = LegacyExperimentClone
+		legacyPaths = []string{strings.Replace(path, "model-build ct", "model-build continuous", 1)}
+	default:
+		legacyPaths = LegacyExperimentPaths(path)
 	}
-	for _, rule := range rules {
-		rule = strings.TrimPrefix(rule, "ml ")
-		if path == rule || strings.HasPrefix(path, rule+" ") ||
-			(legacyPath != "" && (legacyPath == rule || strings.HasPrefix(legacyPath, rule+" "))) {
-			return true
+	for _, candidate := range append(legacyPaths, path) {
+		for _, rule := range rules {
+			rule = strings.TrimPrefix(rule, "ml ")
+			if candidate == rule || strings.HasPrefix(candidate, rule+" ") {
+				return true
+			}
 		}
 	}
 	return false

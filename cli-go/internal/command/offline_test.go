@@ -21,7 +21,7 @@ func TestOfflineExperimentListColumns(t *testing.T) {
 		switch r.URL.Path {
 		case "/cli-permission/api/v1/access/check":
 			body := readRequest(t, r)
-			if body["command"] != "ml "+localstate.ModelBuildExperimentList && body["command"] != "ml "+localstate.LegacyExperimentList {
+			if body["command"] != "ml "+localstate.ModelBuildExperimentList && body["command"] != "ml model-build experiment list" && body["command"] != "ml "+localstate.LegacyExperimentList {
 				t.Errorf("unexpected access command: %v", body["command"])
 			}
 			fmt.Fprint(w, `{"allowed":true,"username":"preview-user","environment":"preview"}`)
@@ -93,7 +93,7 @@ func TestModelBuildExperimentListRename(t *testing.T) {
 		case "/cli-permission/api/v1/access/check":
 			body := readRequest(t, r)
 			switch body["command"] {
-			case "ml " + localstate.ModelBuildExperimentList:
+			case "ml " + localstate.ModelBuildExperimentList, "ml model-build experiment list":
 				fmt.Fprint(w, `{"allowed":true,"username":"preview-user","environment":"preview"}`)
 			case "ml " + localstate.LegacyExperimentList:
 				legacyChecks.Add(1)
@@ -114,7 +114,7 @@ func TestModelBuildExperimentListRename(t *testing.T) {
 
 	code, tree, stderr := run(t, paths, "tree", "-l", "0")
 	for _, want := range []string{
-		"model-build  管理持续训练与离线实验\n│   ├── ct  查询持续训练及执行记录\n│   │   ├── exec  查询持续训练执行记录\n│   │   │   ├── detail  查询指定执行记录的执行链路与模型输出\n│   │   │   │   └── latest  查询持续训练的最新执行详情\n│   │   │   ├── list  分页查询持续训练执行记录\n│   │   │   └── logs  查询执行链路节点日志\n│   │   │       └── show  查看持续训练执行链路节点日志\n│   │   └── list  分页查询持续训练列表\n│   └── experiment  查询与克隆离线实验\n│       ├── clone  克隆指定离线实验\n│       └── list  分页查询离线实验列表\n",
+		"model-build  管理持续训练与离线实验\n│   ├── ct  查询持续训练及执行记录\n│   │   ├── exec  查询持续训练执行记录\n│   │   │   ├── detail  查询指定执行记录的执行链路与模型输出\n│   │   │   │   └── latest  查询持续训练的最新执行详情\n│   │   │   ├── list  分页查询持续训练执行记录\n│   │   │   └── logs  查询执行链路节点日志\n│   │   │       └── show  查看持续训练执行链路节点日志\n│   │   └── list  分页查询持续训练列表\n│   └── exp  查询与克隆离线实验\n│       ├── clone  克隆指定离线实验\n│       └── list  分页查询离线实验列表\n",
 	} {
 		if code != 0 || stderr != "" || !strings.Contains(tree, want) {
 			t.Fatalf("missing command tree entry %q: %d %q\n%s", want, code, stderr, tree)
@@ -162,7 +162,7 @@ func TestModelBuildExperimentClone(t *testing.T) {
 				case "/cli-permission/api/v1/access/check":
 					body := readRequest(t, r)
 					switch body["command"] {
-					case "ml " + localstate.ModelBuildExperimentClone:
+					case "ml " + localstate.ModelBuildExperimentClone, "ml model-build experiment clone":
 					case "ml " + localstate.LegacyExperimentClone:
 						if legacyChecks.Add(1) == 2 && tc.deniedAfterPreview {
 							fmt.Fprint(w, `{"allowed":false,"reason":"COMMAND_DISABLED"}`)
@@ -217,5 +217,50 @@ func TestModelBuildExperimentClone(t *testing.T) {
 	}
 	if !localstate.Denied(localstate.ModelBuildExperimentClone, []string{"ml " + localstate.LegacyExperimentClone}) {
 		t.Fatal("legacy clone policy did not cover the renamed command")
+	}
+}
+
+func TestExperimentShortPathPolicy(t *testing.T) {
+	t.Setenv("ML_AGENT", "")
+	for _, action := range []string{"list", "clone"} {
+		t.Run(action, func(t *testing.T) {
+			current := "model-build exp " + action
+			old := "model-build experiment " + action
+			for _, rule := range []string{"model-build experiment", "ml " + old, "offline experiment", "ml offline experiment " + action} {
+				if !localstate.Denied(current, []string{rule}) || localstate.Denied("model-build ct list", []string{rule}) {
+					t.Errorf("incorrect scope for %q", rule)
+				}
+			}
+			var checks atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/cli-permission/api/v1/access/check" {
+					t.Error("unexpected API call", r.URL)
+					http.NotFound(w, r)
+					return
+				}
+				switch readRequest(t, r)["command"] {
+				case "ml " + current:
+					fmt.Fprint(w, `{"allowed":true,"username":"preview-user","environment":"preview"}`)
+				case "ml " + old:
+					checks.Add(1)
+					fmt.Fprint(w, `{"allowed":false,"reason":"COMMAND_DISABLED"}`)
+				default:
+					t.Error("unexpected permission check")
+				}
+			}))
+			defer server.Close()
+			paths := fixtureConfig(t, t.TempDir(), server.URL, server.URL, false, "wiserec", "")
+			saveState(t, paths, server.URL)
+			if code, _, stderr := run(t, paths, "model-build", "experiment", action); code != 2 || !strings.Contains(stderr, "ml model-build exp") {
+				t.Fatal("expected migration hint", code, stderr)
+			}
+			args := strings.Fields(current)
+			if action == "clone" {
+				args = append(args, "source", "--name", "copy", "--yes")
+			}
+			if code, _, stderr := run(t, paths, args...); code == 0 || checks.Load() != 1 || !strings.Contains(stderr, "服务端拒绝命令") {
+				t.Fatal(code, checks.Load(), stderr)
+			}
+		})
 	}
 }

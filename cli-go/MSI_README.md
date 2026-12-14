@@ -118,7 +118,7 @@ ml train logs download <TASK_ID> [JOB_ID]
 | 命令组 | 功能说明 | 适用说明 |
 | --- | --- | --- |
 | `ml algorithm` | 算法仓查询、文件下载（`download`）及按名称/版本克隆（`clone`） | 通用 |
-| `ml model-build experiment` | 分页查询和克隆离线实验 | 搜推广平台 |
+| `ml model-build exp` | 分页查询和克隆离线实验 | 搜推广平台 |
 | `ml model-build ct list` | 分页查询持续训练 | 搜推广平台 |
 | `ml model-build ct exec list` | 分页查询持续训练执行记录 | 搜推广平台 |
 | `ml model-build ct exec detail` | 按 JobId 查看执行链路与模型输出，默认生成 HTML | 搜推广平台 |

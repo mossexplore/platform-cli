@@ -92,12 +92,12 @@ ml algorithm clone ALGORITHM_ID --name NEW_NAME --version VERSION --yes --agent
 ## 离线实验
 
 ```powershell
-ml model-build experiment list --name NAME --agent
-ml model-build experiment clone PROJECT_ID --name NEW_NAME --dry-run --agent
-ml model-build experiment clone PROJECT_ID --name NEW_NAME --yes --agent
+ml model-build exp list --name NAME --agent
+ml model-build exp clone PROJECT_ID --name NEW_NAME --dry-run --agent
+ml model-build exp clone PROJECT_ID --name NEW_NAME --yes --agent
 ```
 
-`model-build experiment list` 每页最多 100 条。克隆先 `--dry-run` 核对，用户授权后再 `--yes` 提交。
+`model-build exp list` 每页最多 100 条。克隆先 `--dry-run` 核对，用户授权后再 `--yes` 提交。
 
 ## 持续训练
 

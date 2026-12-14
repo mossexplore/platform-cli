@@ -1,6 +1,7 @@
 package command
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -25,8 +26,8 @@ var offlineContinuousTraining = EnumSpec{
 }
 
 func newOffline() *cobra.Command {
-	root := &cobra.Command{Use: "offline", Short: "（已迁移）离线实验命令已迁移至 ml model-build experiment", Hidden: true}
-	experiment := &cobra.Command{Use: "experiment", Short: "（已迁移）请改用 ml model-build experiment", Hidden: true, Args: cobra.NoArgs,
+	root := &cobra.Command{Use: "offline", Short: "（已迁移）离线实验命令已迁移至 ml model-build exp", Hidden: true}
+	experiment := &cobra.Command{Use: "experiment", Short: "（已迁移）请改用 ml model-build exp", Hidden: true, Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() }}
 	experiment.AddCommand(
 		retiredOfflineCommand("list", localstate.ModelBuildExperimentList),
@@ -43,13 +44,33 @@ func retiredOfflineCommand(name, target string) *cobra.Command {
 }
 
 func newModelBuild(options Options, load loadConfig) *cobra.Command {
-	group := &cobra.Command{Use: "model-build", Short: "管理持续训练与离线实验"}
-	experiment := &cobra.Command{Use: "experiment", Short: "查询与克隆离线实验"}
+	group := &cobra.Command{
+		Use: "model-build", Short: "管理持续训练与离线实验",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if len(args) == 0 {
+				return cmd.Help()
+			}
+			if args[0] == "experiment" {
+				return usageError{errors.New("离线实验命令已更名，请使用 ml model-build exp")}
+			}
+			return usageError{fmt.Errorf("unknown command %q for %q", args[0], cmd.CommandPath())}
+		},
+	}
+	experiment := &cobra.Command{Use: "exp", Short: "查询与克隆离线实验"}
 	experiment.AddCommand(newOfflineList(options, load), newOfflineClone(options, load))
 	continuous := &cobra.Command{Use: "ct", Short: "查询持续训练及执行记录"}
 	continuous.AddCommand(newContinuousTrainingList(options, load), newContinuousJob(options, load))
 	group.AddCommand(continuous, experiment)
 	return group
+}
+
+func checkExperimentPolicies(ctx context.Context, api *platform.API, path string) error {
+	for _, old := range localstate.LegacyExperimentPaths(path) {
+		if err := api.RequireRelatedCommand(ctx, old); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // The offline project list returns these fields in result.data[].
@@ -86,6 +107,11 @@ func newOfflineList(options Options, load loadConfig) *cobra.Command {
 		{"trial数量", "experimentCount"}, {"模型身份", "modelIdentityName"}, {"描述", "description"}, {"创建者", "createUser"},
 		{"修改者", "updateUser"}, {"创建时间", "createTime"}, {"更新时间", "updateTime"}, {"运行配置模板", "configName"}}
 	cmd := &cobra.Command{Use: "list", Short: "分页查询离线实验列表", Args: positional(0), Annotations: map[string]string{"platform": "wiserec"}}
+	cmd.Example = `# 按名称查询离线实验
+ml model-build exp list --name NAME
+
+# 跨业务查询并输出 JSON
+ml model-build exp list -A --name NAME -o json`
 	const maxPageSize = 100
 	page, pageSize := pagination(cmd, 10, maxPageSize)
 	outputFlag(cmd)
@@ -98,7 +124,7 @@ func newOfflineList(options Options, load loadConfig) *cobra.Command {
 			return err
 		}
 		// Existing server policies may still deny the former path or its group.
-		if err := api.RequireRelatedCommand(cmd.Context(), localstate.LegacyExperimentList); err != nil {
+		if err := checkExperimentPolicies(cmd.Context(), api, localstate.ModelBuildExperimentList); err != nil {
 			return err
 		}
 		query := url.Values{"businessId": {api.BusinessID()}, "pageIndex": {strconv.Itoa(*page)}, "pageSize": {strconv.Itoa(*pageSize)}}
@@ -169,9 +195,14 @@ func newOfflineList(options Options, load loadConfig) *cobra.Command {
 
 func newOfflineClone(options Options, load loadConfig) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:         "clone PROJECT_ID",
-		Short:       "克隆指定离线实验",
-		Long:        "基于源离线实验配置创建副本，仅修改新实验名称（默认需确认，非交互请加 --yes）。仅 wiserec 管理台可用。",
+		Use:   "clone PROJECT_ID",
+		Short: "克隆指定离线实验",
+		Long:  "基于源离线实验配置创建副本，仅修改新实验名称。\n\n默认需要确认，非交互提交请加 --yes。使用 --dry-run 仅预览配置。",
+		Example: `# 预览克隆配置
+ml model-build exp clone PROJECT_ID --name NAME --dry-run
+
+# 克隆离线实验并在提交前确认
+ml model-build exp clone PROJECT_ID --name NAME`,
 		Args:        positional(1),
 		Annotations: map[string]string{"platform": "wiserec"},
 	}
@@ -186,7 +217,7 @@ func newOfflineClone(options Options, load loadConfig) *cobra.Command {
 			return usageError{errors.New("克隆后的实验名称不能为空")}
 		}
 		ctx := cmd.Context()
-		if err := api.RequireRelatedCommand(ctx, localstate.LegacyExperimentClone); err != nil {
+		if err := checkExperimentPolicies(ctx, api, localstate.ModelBuildExperimentClone); err != nil {
 			return err
 		}
 		raw, err := api.JSON(ctx, http.MethodGet, offlinePrefix+"/project/"+url.PathEscape(args[0]), url.Values{"businessId": {api.BusinessID()}}, nil)
@@ -227,7 +258,7 @@ func newOfflineClone(options Options, load loadConfig) *cobra.Command {
 			fmt.Fprintln(cmd.ErrOrStderr(), "已取消克隆")
 			return err
 		}
-		if err := api.RequireRelatedCommand(ctx, localstate.LegacyExperimentClone); err != nil {
+		if err := checkExperimentPolicies(ctx, api, localstate.ModelBuildExperimentClone); err != nil {
 			return err
 		}
 		raw, err = api.Mutation(ctx, http.MethodPost, offlinePrefix+"/project", nil, body)
