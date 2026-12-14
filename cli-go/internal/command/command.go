@@ -41,6 +41,15 @@ func Run(ctx context.Context, options Options) (code int) {
 			return paths.KBSettings()
 		}
 	}
+	// Older DSH plugins send exactly this argument pair. Keep it out of
+	// Cobra's public flags and execute against the same verified session.
+	if len(options.Args) == 2 && options.Args[0] == "context" && options.Args[1] == "--json" {
+		paths, err := options.Paths()
+		if err == nil && paths.Session.Mode == localstate.SessionModeDSH && paths.Session.ID != "" && paths.ValidateSession() == nil {
+			options.Args = []string{"context", "-o", "json"}
+			options.Paths = func() (localstate.Paths, error) { return paths, nil }
+		}
+	}
 	root := newRoot(options)
 	var invocation *historyInvocation
 	root.PersistentPreRunE = func(cmd *cobra.Command, args []string) error {

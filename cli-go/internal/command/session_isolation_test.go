@@ -88,6 +88,39 @@ func saveSharedEnvState(t *testing.T, paths localstate.Paths, profileName, origi
 	}
 }
 
+func TestLegacyContextJSONOnlyForDSHPluginInvocation(t *testing.T) {
+	base := multiEnvFixture(t, "https://dev.example.test", "https://uat.example.test")
+	for _, env := range []map[string]string{
+		{},
+		{"DSH_SESSION_ID": "unmanaged"},
+		{"DSH_SHELL": "1"},
+		{"DSH_SHELL": "1", "DSH_SESSION_ID": " invalid "},
+		{"DSH_SHELL": "1", "DSH_SESSION_ID": "dsh", "ML_SESSION_ID": "override"},
+	} {
+		scope := localstate.DetectSessionScope(func(key string) (string, bool) {
+			value, ok := env[key]
+			return value, ok
+		})
+		code, out, stderr := run(t, base.WithSession(scope), "context", "--json")
+		if code != 2 || out != "" || !strings.Contains(stderr, "unknown flag: --json") {
+			t.Fatalf("unexpected legacy invocation for %v: %d %q %q", env, code, out, stderr)
+		}
+	}
+	dsh := base.WithSession(localstate.SessionScope{Mode: localstate.SessionModeDSH, ID: "dsh"})
+	for _, args := range [][]string{
+		{"context", "--json", "--agent"}, {"--agent", "context", "--json"},
+		{"context", "--json", "-o", "table"}, {"context", "--json=true"},
+		{"context", "--json", "--json"}, {"tree", "--json"},
+	} {
+		if code, out, stderr := run(t, dsh, args...); code != 2 || out != "" || !strings.Contains(stderr, "unknown flag") {
+			t.Fatalf("unexpected compatibility for %v: %d %q %q", args, code, out, stderr)
+		}
+	}
+	if code, out, stderr := run(t, dsh, "context", "--help"); code != 0 || strings.Contains(out, "--json") || !strings.Contains(out, "--output") {
+		t.Fatalf("unexpected help: %d %q %q", code, out, stderr)
+	}
+}
+
 func TestContextReportsTenantNameForTeamWithoutInheritingAnotherSession(t *testing.T) {
 	origin := "https://preview.example.test"
 	base := multiEnvFixture(t, origin, origin)
@@ -124,6 +157,10 @@ func TestContextReportsTenantNameForTeamWithoutInheritingAnotherSession(t *testi
 	assertContext := func(paths localstate.Paths, login, tenant, business string) {
 		t.Helper()
 		code, out, stderr := run(t, paths, "context", "-o", "json")
+		legacyCode, legacyOut, legacyErr := run(t, paths, "context", "--json")
+		if legacyCode != code || legacyOut != out || legacyErr != stderr {
+			t.Fatalf("DSH plugin context differs from -o json: %d %q %q", legacyCode, legacyOut, legacyErr)
+		}
 		var fields map[string]string
 		if code != 0 || stderr != "" || json.Unmarshal([]byte(out), &fields) != nil {
 			t.Fatalf("context command failed: code=%d out=%s stderr=%s", code, out, stderr)

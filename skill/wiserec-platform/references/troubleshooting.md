@@ -23,6 +23,7 @@
 | `安装包中缺少 config.json` / 内置配置无效 | 查 `Get-Command ml` 与 `ml --version`，请用户用完整安装包重装 |
 | 认证过期或缺失 | 引导并执行 `ml login --agent`（预留 ≥ 600 秒） |
 | 当前会话未绑定环境 | 确认目标环境后执行 `ml env use NAME --agent` |
+| DSH 自动标题未更新或遥测缺少业务 | 在目标会话执行 `ml context --agent`，核对会话模式、环境、登录状态和业务。脚本读取 JSON 统一使用 `ml context -o json`，不要照搬插件内部参数 |
 | `ml env use` 报“本地状态正在使用” | 同会话运行 `ml context --agent`；仍在原环境时稍后重试 |
 | 未选业务或业务绑定失效 | `ml business list --agent` 查候选并按用户选择绑定 |
 | `selected.businessId 与业务目录不一致` | 运行 `ml business refresh --agent` 后用 `ml business show --agent` 核对 |

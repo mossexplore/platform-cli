@@ -49,6 +49,8 @@ DSH 会话列表的行尾图标显示该会话所绑定的 WiseRec 环境状态�
 
 插件启动时检查已有会话，监听 `agent/created`、`agent/status` 和 `agent/disposed`。会话空闲时刷新标题，执行期间取消未完成的读取，并按轮询间隔重试。两种 Bundle 都支持此功能，需要宿主提供会话标题服务，且 `ml context -o json` 输出 `登录状态` 和 `当前租户`。
 
+部分 0.0.1 构建调用 `ml context --json`。支持该兼容调用的 Go CLI 仅在识别为有效 DSH 会话且没有其他参数时，按 `ml context -o json` 处理。普通终端和显式指定 `ML_SESSION_ID` 的会话不适用。插件无需为此更换，手动调用和新脚本仍使用 `-o json`。
+
 ## 构建
 
 交付人员在仓库的 [config.json](config.json) 中配置打包范围。
