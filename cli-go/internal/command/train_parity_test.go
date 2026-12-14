@@ -420,3 +420,70 @@ func TestTrainPeriodicAndHistorySortFilter(t *testing.T) {
 		})
 	}
 }
+
+func TestTrainJobListsLookupByTaskID(t *testing.T) {
+	for _, manager := range []string{"wiserec", "mlops"} {
+		for _, group := range []string{"instance", "history"} {
+			for _, target := range []string{"target", "missing"} {
+				t.Run(manager+"/"+group+"/"+target, func(t *testing.T) {
+					var lookups, jobs atomic.Int32
+					lookupPath := "/ai/backend/modelDev/modelTrain/list"
+					if manager == "mlops" {
+						lookupPath = "/ai/backend/mtp/traintask/queryList"
+					}
+					jobPath := "/ai/backend/mtp/traintask/queryJobInstanceByTaskId"
+					if group == "history" {
+						jobPath = "/ai/backend/mtp/traintask/queryScheduleTaskList"
+					}
+					server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+						assertBusinessHeader(t, r)
+						switch r.URL.Path {
+						case "/cli-permission/api/v1/access/check":
+							assertAccess(t, w, r, "ml train "+group+" list")
+						case lookupPath:
+							body := readRequest(t, r)
+							if manager == "wiserec" {
+								body, _ = body["data"].(map[string]any)
+							}
+							if lookups.Add(1) != 1 || body["taskId"] != target || body["pageIndex"] != float64(1) || body["businessId"] != "business-real" {
+								t.Errorf("unexpected task lookup: %v", body)
+								http.Error(w, "bad lookup", 400)
+								return
+							}
+							// A large count must not trigger a tenant-wide scan when the ID is absent.
+							rows := `"count":501,"taskInfos":[{"taskId":"other"},{"taskId":"target","taskType":"train","businessId":"business-real"}]`
+							if manager == "wiserec" {
+								rows = `"data":{` + rows + `}`
+							}
+							fmt.Fprintf(w, `{"result":{"code":0,%s}}`, rows)
+						case jobPath:
+							jobs.Add(1)
+							body := readRequest(t, r)
+							if body["taskId"] != "target" || body["pageIndex"] != float64(2) || body["pageSize"] != float64(20) {
+								t.Errorf("unexpected job query: %v", body)
+							}
+							fmt.Fprint(w, `{"result":{"code":0,"count":0,"jobs":[]}}`)
+						default:
+							t.Errorf("unexpected path: %s", r.URL)
+							http.NotFound(w, r)
+						}
+					}))
+					defer server.Close()
+					paths := fixtureConfig(t, t.TempDir(), server.URL, server.URL, false, manager, "")
+					saveState(t, paths, server.URL)
+					code, out, stderr := run(t, paths, "train", group, "list", target, "--page", "2", "--page-size", "20", "-o", "json")
+					if lookups.Load() != 1 {
+						t.Fatalf("task lookups: %d", lookups.Load())
+					}
+					if target == "missing" {
+						if code != 1 || jobs.Load() != 0 || !strings.Contains(stderr, "未找到 taskId missing") {
+							t.Fatal(code, jobs.Load(), out, stderr)
+						}
+					} else if code != 0 || jobs.Load() != 1 {
+						t.Fatal(code, jobs.Load(), out, stderr)
+					}
+				})
+			}
+		}
+	}
+}

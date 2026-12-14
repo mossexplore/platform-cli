@@ -781,7 +781,7 @@ WiseRec 和 MLOps 均可跨租户查询训练任务，表格追加业务编码�
 
 `detail` 按任务 ID 查询。表格按 1 至 7 编号，依次展示基本信息、数据集、输出引用、组合配置引用、特征集引用、参数和自定义参数。数据集和样本配置引用取自首个样本，输出引用列出输出目录和输出名称。时间按北京时间显示。自定义参数为 JSON 时缩进展示，普通文本按行显示。支持配色的终端以粗体亮青色显示标题，重定向或设置 `NO_COLOR` 时保留纯文本编号。使用 `-o json` 获取完整原始详情。
 
-先用 `list` 获取任务 ID，`history list` 获取作业 ID。执行实例和执行记录按接口返回顺序展示所请求的页，并显示总条数。周期任务默认按 `periodDate` 排序，非周期任务默认按 `createTime` 排序；执行实例默认升序（`ascend`），执行记录默认降序（`descend`）。执行记录支持通过 `--status` 筛选状态，以及通过 `--sort-field` 和 `--sort-order` 调整排序（周期任务用 `periodDate` 替代 `createTime`）。`start` 会立即提交执行并在平台返回作业 ID 时显示该 ID。通过 `history list` 查看执行状态。
+用 `ml train list` 获取当前业务的任务 ID。已有完整任务 ID 时，可直接运行 `ml train instance list TASK_ID` 或 `ml train history list TASK_ID`。从执行记录第一列获取作业 ID。执行实例和执行记录按接口返回顺序展示所请求的页，并显示总条数。周期任务默认按 `periodDate` 排序，非周期任务默认按 `createTime` 排序；执行实例默认升序（`ascend`），执行记录默认降序（`descend`）。执行记录支持通过 `--status` 筛选状态，以及通过 `--sort-field` 和 `--sort-order` 调整排序（周期任务用 `periodDate` 替代 `createTime`）。`start` 会立即提交执行并在平台返回作业 ID 时显示该 ID。通过 `history list` 查看执行状态。
 
 `history list` 的状态列将 `FAILED` 显示为红色“执行失败”，`COMPLETED` 显示为绿色“执行完成”，`CANCELED` 显示为黄色“取消”，`TIMEOUT` 显示为黄色“超时”，`LACK_RESOURCE` 显示为黄色“资源不足”。其他状态按原值展示，空值显示 `-`。
 

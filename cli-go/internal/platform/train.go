@@ -174,9 +174,17 @@ func findTrainRecord(ctx context.Context, id, key string, query func(context.Con
 }
 
 func (a *API) TrainTask(ctx context.Context, taskID string) (Record, error) {
-	return findTrainRecord(ctx, taskID, "taskId", func(ctx context.Context, page int) (Page, error) {
-		return a.TrainList(ctx, TrainListQuery{Page: page, Size: 10})
-	})
+	// Filter on the server and verify the exact ID before using any task metadata.
+	result, err := a.TrainList(ctx, TrainListQuery{TaskID: taskID, Page: 1, Size: 10})
+	if err != nil {
+		return nil, err
+	}
+	for _, task := range result.Items {
+		if task.Text("taskId") == taskID {
+			return task, nil
+		}
+	}
+	return nil, fmt.Errorf("当前业务下未找到 taskId %s", taskID)
 }
 
 func (a *API) TrainDetail(ctx context.Context, taskID, teamID string, strict bool) (Record, error) {
