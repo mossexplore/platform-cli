@@ -21,7 +21,7 @@ func newTrainLogs(options Options, load loadConfig, history bool) *cobra.Command
 	short := "归档并下载运行中执行实例日志"
 	long := ""
 	if history {
-		groupShort = "下载训练任务执行记录日志"
+		groupShort = "查看与下载训练任务执行记录日志"
 		short = "检查归档并下载执行记录日志"
 		long = "检查归档状态并下载已结束执行记录的日志；未就绪时自动触发归档。分布式记录在非交互或 JSON 模式下须指定 --role-job-id。"
 	}
@@ -57,6 +57,9 @@ func newTrainLogs(options Options, load loadConfig, history bool) *cobra.Command
 		return historyTrainDownload(cmd, api, args[0], args[1], strings.TrimSpace(role), *dir, format, kind == "plog")
 	})
 	group.AddCommand(cmd)
+	if history {
+		group.AddCommand(newTrainHistoryLogShow(options, load))
+	}
 	return group
 }
 

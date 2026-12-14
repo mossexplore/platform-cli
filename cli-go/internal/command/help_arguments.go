@@ -117,7 +117,8 @@ var argumentSpecs = map[string]map[string]argumentSpec{
 		"task_id": {description: "训练任务 ID"},
 		"job_id":  {description: "执行记录作业 ID（jobId）"},
 	},
-	"train instance list": {"task_id": {description: "训练任务 ID"}},
+	"train history logs show": {"job_id": {description: "训练任务执行记录的作业 ID"}},
+	"train instance list":     {"task_id": {description: "训练任务 ID"}},
 	"train instance logs download": {
 		"task_id": {description: "训练任务 ID"},
 		"job_id":  {description: "执行实例作业 ID（jobId）"},

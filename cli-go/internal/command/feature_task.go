@@ -118,7 +118,7 @@ func newFeatureLogs(options Options, load loadConfig) *cobra.Command {
 			}
 			data["searchScopeLine"] = *lines
 		}
-		payload, err := api.JSON(cmd.Context(), http.MethodPost, "/ai/backend/mtp/traintask/advancedLogSearch", nil,
+		payload, err := api.JSON(cmd.Context(), http.MethodPost, advancedLogSearchPath, nil,
 			map[string]any{"version": "1.0", "meta": map[string]string{"uuid": localstate.NewID()}, "data": data})
 		if err != nil {
 			return err
@@ -137,22 +137,31 @@ func newFeatureLogs(options Options, load loadConfig) *cobra.Command {
 		if strings.EqualFold(*format, "json") {
 			return output.JSON(cmd.OutOrStdout(), payload)
 		}
-		var logs []json.RawMessage
-		if json.Unmarshal(record["logs"], &logs) != nil || logs == nil {
-			return errors.New("日志响应缺少有效的 logs 数组")
+		text, err := firstLogText(record)
+		if err != nil || text == "" {
+			return err
 		}
-		if len(logs) == 0 {
-			return nil
-		}
-		var first platform.Record
-		var log *string
-		if json.Unmarshal(logs[0], &first) != nil || json.Unmarshal(first["log"], &log) != nil || log == nil {
-			return errors.New("日志响应缺少有效的 logs[0].log 文本")
-		}
-		_, err = io.WriteString(cmd.OutOrStdout(), *log)
+		_, err = io.WriteString(cmd.OutOrStdout(), text)
 		return err
 	})
 	return search
+}
+
+// firstLogText decodes the first log once, preserving tabs, line endings and literal escapes.
+func firstLogText(record platform.Record) (string, error) {
+	var logs []json.RawMessage
+	if json.Unmarshal(record["logs"], &logs) != nil || logs == nil {
+		return "", errors.New("日志响应缺少有效的 logs 数组")
+	}
+	if len(logs) == 0 {
+		return "", nil
+	}
+	var first platform.Record
+	var log *string
+	if json.Unmarshal(logs[0], &first) != nil || json.Unmarshal(first["log"], &log) != nil || log == nil {
+		return "", errors.New("日志响应缺少有效的 logs[0].log 文本")
+	}
+	return *log, nil
 }
 
 func featureTaskValue(record platform.Record, field string) string {

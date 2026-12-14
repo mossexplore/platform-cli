@@ -210,6 +210,7 @@ func TestPaginationHelpUsesCurrentFlags(t *testing.T) {
 	t.Setenv("TERMINAL_WIDTH", "160")
 	paths := kbPaths(t)
 	for _, tc := range []struct{ path, pageHelp, sizeHelp string }{
+		{"train history logs show", "[x>=1] 查询页码，省略时查看最后一页", "[1<=x<=5000] 每页日志行数 [default: 5000]"},
 		{"train list", "[x>=1] 查询页码 [default: 1]", "[1<=x<=200] 每页条数 [default: 10]"},
 		{"quality feature list", "[x>=1] 查询页码 [default: 1]", "[1<=x<=100] 每页条数 [default: 10]"},
 		{"webstudio list", "[x>=1] 查询页码 [default: 1]", "[1<=x<=100] 每页条数 [default: 10]"},

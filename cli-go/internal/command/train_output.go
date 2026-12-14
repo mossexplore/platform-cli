@@ -103,16 +103,7 @@ func trainValue(record platform.Record, key string) string {
 			return text
 		}
 		if key == "fileSize" {
-			switch {
-			case number >= 1<<30:
-				return fmt.Sprintf("%.2fG", number/(1<<30))
-			case number >= 1<<20:
-				return fmt.Sprintf("%.2fM", number/(1<<20))
-			case number >= 1<<10:
-				return fmt.Sprintf("%.2fK", number/(1<<10))
-			default:
-				return fmt.Sprintf("%gB", number)
-			}
+			return trainFileSize(number)
 		}
 		seconds := ""
 		if key == "waitTime" {
@@ -240,4 +231,17 @@ func renderTrainHistoryDetail(out io.Writer, item platform.Record, taskID, jobID
 		return err
 	}
 	return nil
+}
+
+func trainFileSize(number float64) string {
+	switch {
+	case number >= 1<<30:
+		return fmt.Sprintf("%.2fG", number/(1<<30))
+	case number >= 1<<20:
+		return fmt.Sprintf("%.2fM", number/(1<<20))
+	case number >= 1<<10:
+		return fmt.Sprintf("%.2fK", number/(1<<10))
+	default:
+		return fmt.Sprintf("%gB", number)
+	}
 }

@@ -90,8 +90,9 @@ ml                                              WiseRec 平台命令行工具
 │   ├── history                                 查询训练任务历史执行记录与日志
 │   │   ├── detail                              查询执行记录详情及分布式角色列表
 │   │   ├── list                                分页查询训练任务执行记录
-│   │   └── logs                                下载训练任务执行记录日志
-│   │       └── download                        检查归档并下载执行记录日志
+│   │   └── logs                                查看与下载训练任务执行记录日志
+│   │       ├── download                        检查归档并下载执行记录日志
+│   │       └── show                            查看训练任务执行记录日志
 │   ├── instance                                查询训练任务运行中执行实例与日志
 │   │   ├── list                                分页查询训练任务运行中执行实例
 │   │   └── logs                                归档并下载执行实例日志
@@ -733,6 +734,7 @@ ml train history detail TASK_ID JOB_ID [-o table|json]
 ml train start TASK_ID
 ml train config export TASK_ID [--file PATH]
 ml train logs download TASK_ID [JOB_ID] [--type log|plog] [--role-job-id ID | --all] [--retry] [--directory DIR] [--wait | --no-wait] [--poll-interval SECONDS] [--wait-timeout SECONDS] [-o table|json]
+ml train history logs show JOB_ID [--page PAGE] [--page-size LINES] [-o text|json | --agent]
 ml train history logs download TASK_ID JOB_ID [--type log|plog] [--role-job-id ROLE_JOB_ID] [--directory DIR] [-o table|json]
 ml train instance logs download TASK_ID JOB_ID [--select SELECTION] [--directory DIR] [-o table|json]
 ml train cancel TASK_ID [--yes]
@@ -756,6 +758,7 @@ ml train config update TASK_ID --customize-config VALUE
 | `start` | 必填 `TASK_ID`；执行后显示作业 ID |
 | `config export` | 必填 `TASK_ID`；可选 `--file PATH` 指定保存位置 |
 | `logs download` | 默认下载普通日志到当前目录。`--type plog` 仅用于历史作业；`--role-job-id` 可重复，与 `--all` 互斥。历史日志只查一轮。执行实例默认每 30 秒复查仍在归档的角色，到第 120 秒做最后一次检查，含首次最多 5 轮。用 `--poll-interval` 和 `--wait-timeout` 调整；`--no-wait` 或等待上限 0 只查一轮。`--retry` 需显式指定原作业 ID，覆盖整个执行实例作业 |
+| `history logs show` | 必填执行记录的作业 ID `JOB_ID`。`--page` 从 1 开始，省略时查看最后一页。`--page-size` 每页 1 至 5000 行，默认 5000。`-o` / `--output` 支持 `text`（默认）和 `json`，与 `--agent` 互斥 |
 | `history logs download` | 必填 `TASK_ID`、`JOB_ID`；`--type` 默认 `log`，也可选 `plog`；`--role-job-id ROLE_JOB_ID` 仅用于 `jobType=dps-train` 的分布式训练，非交互下载和 JSON 模式必填；可选 `--directory DIR`、`--output` / `-o` |
 | `instance logs download` | 必填 `TASK_ID`、`JOB_ID`；可选 `--select SELECTION`、`--directory DIR`、`--output` / `-o` |
 | `cancel`、`delete` | 必填 `TASK_ID`；可选 `--yes` / `-y` 跳过确认 |
@@ -795,6 +798,10 @@ WiseRec 和 MLOps 的 `history list` 表格的最后三列依次是“执行时�
 优先用 `logs download`。省略作业 ID 时，命令从当前任务跨页选择最新的运行中作业，无执行实例时选择最新历史作业。历史日志只读查询。执行实例首次提交作业归档，成功项直接下载，已下载的角色跳过后续复查。单轮查询仍在归档或服务端尚未返回任何归档记录时，返回 `archiving`。出现归档失败时，由用户确认是否重新下载整个作业，再传 `--retry`；服务端决定是否实际重新归档。保存目录须已存在，同名文件自动编号。结果给出来源、作业 ID 和各文件状态及路径；`succeeded` 表示全部成功，`partial` 表示部分成功，`failed` 表示失败。`not_ready` 表示历史日志暂不可用，`wait_timeout` 表示执行实例等待到期仍在归档，结果中列出对应角色。部分成功、失败及等待到期返回退出码 1。运行中分布式作业的角色表会显示未知归档码的原值；该角色的下载结果仍为 `failed`，并附原因。
 
 `logs download` 查询历史作业时，先展示与 `history list` 相同的作业表，再列出分布式角色。执行实例的角色选择表显示归档状态和原因。交互选择时输入 `q` 正常退出。等待期间显示待下载角色和剩余时间。每次复查开始时打印一行，列出复查次数、已等待秒数和本轮目标。完成后按文件列出大小、路径或失败原因。使用 `--agent` 时表格和进度写入标准错误，标准输出保留单个 JSON 结果。
+
+在 WiseRec 或 MLOps 登录并选择业务后，从 `ml train history list TASK_ID --latest-flag all` 的第一列复制目标作业 ID，用 `ml train history logs show JOB_ID` 在线查看日志。命令只读取一页，不触发归档或下载。若任务详情查询失败，按提示检查错误码和描述。
+
+有多个 Pod 时，以第一个 Pod 的总行数和文件大小计算分页。文本先显示这两项统计，再原样输出首条日志正文，保留制表符和换行。例如共 7543 行时，默认显示第 5001 至 7543 行，可用 `--page 1` 查看前 5000 行。没有日志时提示“暂无日志”。`-o json` 返回分页范围、完整统计响应和日志查询响应。`--agent` 返回行数、字节数、页码、总页数、行范围及 `logs` 数组。
 
 `history logs download` 需先登录并选择业务。已有任务 ID 和作业 ID 时可直接下载最新或历史实例的日志。WiseRec 和 MLOps 的普通训练、分布式训练下载普通日志前，均先检查日志是否存在；日志存在时获取下载链接。日志未就绪，或下载链接接口返回需要归档（`failedUploadSwitch=false`）时，按作业提交手动归档。提交成功后立即提示“手动归档中，请稍后再次下载日志！”。稍后重新运行下载命令。批量下载仍处理其他选中角色，同一次命令内每个作业只提交一次归档请求。
 
@@ -838,6 +845,9 @@ ml train logs download TASK_ID --directory ./logs --agent
 ml train logs download TASK_ID JOB_ID --all --no-wait --directory ./logs --agent
 # 仅在用户确认重新下载该执行实例作业的全部日志后执行
 ml train logs download TASK_ID JOB_ID --retry --directory ./logs --agent
+ml train history logs show JOB_ID
+ml train history logs show JOB_ID --page 1
+ml train history logs show JOB_ID --page 2 --page-size 1000 --agent
 ml train history logs download TASK_ID JOB_ID --directory ./logs
 ml train history logs download TASK_ID JOB_ID --role-job-id ROLE_JOB_ID --directory ./logs
 ml train history logs download TASK_ID JOB_ID --type plog --directory ./logs

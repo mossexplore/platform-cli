@@ -33,6 +33,19 @@ ml train logs download TASK_ID JOB_ID --role-job-id ROLE_JOB_ID --type plog --di
 - 先登录当前环境并选择业务，通过 `ml train list` 查询训练任务 ID。`up` 查询上游依赖，`down` 查询下游任务。每次只读查询首页，按每页 1000 条请求。CLI 按当前任务 ID 核对关系，上游取依赖目标，下游取依赖当前任务的一方。
 - `--agent` 通过 `returnedCount` 和 `total` 分别报告当页匹配条数和接口总数。`depTaskId`、`depTaskName` 和 `depTaskClass` 是实际关联任务的信息。任务类型和依赖相关枚举保留原值，`fields` 提供对应的表格文案。表格依赖类型按 `0` 至 `3` 依次显示普通依赖、全周期依赖、T-N依赖、T+N依赖，错误处理显示“不忽略错误”或“忽略错误”。表格中的任务 ID 和子数据域 ID 单行完整显示。需要响应中的其他字段时使用 `-o json`。
 
+### 在线查看训练任务执行记录日志
+
+在 WiseRec 或 MLOps 登录并选择业务。用户要查看或分析历史日志时，从 `ml train history list TASK_ID --latest-flag all --agent` 的 `items[].jobId` 取目标作业 ID。已有作业 ID 时直接查询。
+
+```powershell
+ml train history logs show JOB_ID --agent
+ml train history logs show JOB_ID --page 1 --page-size 1000 --agent
+```
+
+- 命令只读，不触发归档，不保存文件。多个 Pod 时按第一个 Pod 的统计分页。任务详情查询失败时报告 `code` 和 `des`，不自动改为下载。
+- 默认查看最后一页，`--page-size` 默认 5000，可设为 1 至 5000 行。`--page` 从 1 开始。共 7543 行时默认读取第 5001 至 7543 行。翻页时保持每页行数一致。
+- `--agent` 返回 `totalLineNum`、`fileSize`（字节）、`pageIndex`、`totalPages`、行范围和 `logs` 数组。空日志时 `logs` 为 `[]`。需要完整统计及查询响应时改用 `-o json`。默认文本在两行统计后原样打印首条日志正文。
+
 ### 训练日志统一下载
 
 - WiseRec 和 MLOps 均需先登录并选择业务。保存目录须已存在。省略作业 ID 时优先选最新执行实例，其次选最新历史记录，选定后锁定作业。下载前先核对任务/作业类型（`train list` 的 `taskType`、`train instance list` / `train history list` 的 `jobType`）：类型为 `dps-train`（分布式多角色）时，**用户未指定具体角色默认直接加 `--all` 下载全部角色**；用户明确指定具体角色（如 `worker`/`server` 或 `roleJobId`）时再传可重复的 `--role-job-id`（优先从 `history list` 或 `instance list` 返回的 `roleJobInfo` 取 `roleJobId`）。非 `dps-train`（单机）不传 `--all` 或 `--role-job-id`。

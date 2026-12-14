@@ -40,6 +40,11 @@ def go_cli_tree(contract_path=CONTRACT):
             group = child
         params = [click.Option([opt], is_flag=True) for opt in options if opt.startswith("-")]
         group.add_command(click.Command(path[-1], params=params))
+    history_logs = root.commands["train"].commands["history"].commands["logs"]
+    history_logs.add_command(click.Command("show", params=[
+        click.Argument(["job_id"]), click.Option(["--page"]), click.Option(["--page-size"]),
+        click.Option(["--output", "-o"]),
+    ]))
     ping = root.commands["auth"].commands["ping"]
     ping.add_command(click.Command("tick", params=[
         click.Option(["--capabilities"], is_flag=True),

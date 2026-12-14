@@ -102,6 +102,7 @@ ml train list
 ### 2. 训练任务与日志管理（`ml train`）
 
 - **任务全生命周期管理**：支持训练任务列表查询、详情查看（`detail`）、立即启动（`start`）、批量取消执行实例（`cancel`）、软删除（`delete`）、任务克隆（`clone`）、YAML 配置导出（`export`）以及自定义参数更新（`config update`）。
+- **在线查看执行记录日志**：使用 `ml train history logs show JOB_ID` 查看最后一页日志，或用 `--page` 和 `--page-size` 指定页码和每页行数。
 - **执行实例与历史记录**：支持查询运行中的执行实例（`ml train instance`）与历史执行记录及分布式角色列表（`ml train history`）。
 - **统一训练日志下载**：新增 `ml train logs download TASK_ID [JOB_ID]`，按作业状态自动适配历史普通日志或执行实例归档日志，支持限时等待、代理感知、归档失败重试（`--retry`）与下载进度展示。
 
