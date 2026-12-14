@@ -186,10 +186,33 @@ func showHistoryLog(cmd *cobra.Command, api *platform.API, jobID string, request
 	if text == "" {
 		text = "暂无日志\n"
 	}
-	displaySize := trainFileSize(float64(fileSize))
-	if _, err = fmt.Fprintf(out, "日志总行数：%d\n当前日志文件大小：%s\n\n", total, displaySize); err != nil {
+	return renderHistoryLogText(out, page, total, fileSize, text)
+}
+
+func renderHistoryLogText(out io.Writer, page trainLogPage, total, fileSize int64, text string) error {
+	start, end := "-", "-"
+	if total > 0 {
+		start, end = fmt.Sprint(page.Start), fmt.Sprint(page.End)
+	}
+	fields := output.Fields{
+		{Key: "日志总行数", Value: fmt.Sprint(total)},
+		{Key: "当前日志文件大小", Value: trainFileSize(float64(fileSize))},
+		{Key: "页码", Value: fmt.Sprintf("%d（共 %d 页）", page.PageIndex, page.TotalPages)},
+		{Key: "查询起始行", Value: start},
+		{Key: "查询结束行", Value: end},
+	}
+	if err := output.WriteSectionHeading(out, "日志元数据信息", 1); err != nil {
 		return err
 	}
-	_, err = io.WriteString(out, text)
+	if err := fields.Table(out); err != nil {
+		return err
+	}
+	if _, err := fmt.Fprintln(out); err != nil {
+		return err
+	}
+	if err := output.WriteSectionHeading(out, "日志内容：", 2); err != nil {
+		return err
+	}
+	_, err := io.WriteString(out, text)
 	return err
 }

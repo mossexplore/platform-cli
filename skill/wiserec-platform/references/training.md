@@ -44,7 +44,7 @@ ml train history logs show JOB_ID --page 1 --page-size 1000 --agent
 
 - 命令只读，不触发归档，不保存文件。多个 Pod 时按第一个 Pod 的统计分页。任务详情查询失败时报告 `code` 和 `des`，不自动改为下载。
 - 默认查看最后一页，`--page-size` 默认 5000，可设为 1 至 5000 行。`--page` 从 1 开始。共 7543 行时默认读取第 5001 至 7543 行。翻页时保持每页行数一致。
-- `--agent` 返回 `totalLineNum`、`fileSize`（字节）、`pageIndex`、`totalPages`、行范围和 `logs` 数组。空日志时 `logs` 为 `[]`。需要完整统计及查询响应时改用 `-o json`。默认文本在两行统计后原样打印首条日志正文。
+- `--agent` 返回 `totalLineNum`、`fileSize`（字节）、`pageIndex`、`totalPages`、行范围和 `logs` 数组。空日志时 `logs` 为 `[]`。需要完整统计及查询响应时改用 `-o json`。默认文本先用表格展示总行数、文件大小、页码及总页数、查询起止行，再原样打印首条日志正文。总行数为 0 时，起止行显示为 `-`。
 
 ### 训练日志统一下载
 

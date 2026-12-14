@@ -34,19 +34,34 @@ func TestHistoryLogShow(t *testing.T) {
 	const logs = `{"extra":"kept","result":{"code":0,"logs":[{"log":"  abc\tline\r\n\n\\tend","extra":1},{"log":"second"}]}}`
 	const zero = `{"result":{"code":0,"data":[{"totalLineNum":0,"fileSize":0}]}}`
 	const fail = `{"result":{"code":712,"des":"作业不可用"}}`
-	const header = "日志总行数：7543\n当前日志文件大小：1.29M\n\n"
+	const header = `1. 日志元数据信息
+┏━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┓
+┃ 字段             ┃ 值           ┃
+┡━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━┩
+│ 日志总行数       │ %-12s │
+│ 当前日志文件大小 │ %-12s │
+│ 页码             │ %d（共 %d 页） │
+│ 查询起始行       │ %-12s │
+│ 查询结束行       │ %-12s │
+└──────────────────┴──────────────┘
+
+2. 日志内容：
+`
+	last := fmt.Sprintf(header, "7543", "1.29M", 2, 2, "5001", "7543")
+	first := fmt.Sprintf(header, "7543", "1.29M", 1, 8, "1", "1000")
+	empty := fmt.Sprintf(header, "0", "0B", 0, 0, "-", "-")
 	for _, tc := range []struct {
 		name, args, detail, stats, search string
 		start, end, calls, code           int
 		want                              string
 	}{
-		{"last", "", valid, summary, logs, 5001, 7543, 3, 0, header + "  abc\tline\r\n\n\\tend"},
-		{"first", "--page 1 -o text", valid, summary, logs, 1, 5000, 3, 0, header + "  abc\tline\r\n\n\\tend"},
+		{"last", "", valid, summary, logs, 5001, 7543, 3, 0, last + "  abc\tline\r\n\n\\tend"},
+		{"first", "--page 1 --page-size 1000 -o text", valid, summary, logs, 1, 1000, 3, 0, first + "  abc\tline\r\n\n\\tend"},
 		{"raw", "--page 2 --page-size 1000 -o json", valid, summary, logs, 1001, 2000, 3, 0, ""},
 		{"agent", "--page-size 1000 --agent", valid, summary, logs, 7001, 7543, 3, 0, ""},
-		{"empty", "", valid, zero, "", 0, 0, 2, 0, "日志总行数：0\n当前日志文件大小：0B\n\n暂无日志\n"},
+		{"empty", "", valid, zero, "", 0, 0, 2, 0, empty + "暂无日志\n"},
 		{"no pods", "--agent", valid, `{"result":{"code":0,"data":[]}}`, "", 0, 0, 2, 0, ""},
-		{"empty logs", "", valid, summary, `{"result":{"code":0,"logs":[]}}`, 5001, 7543, 3, 0, header + "暂无日志\n"},
+		{"empty logs", "", valid, summary, `{"result":{"code":0,"logs":[]}}`, 5001, 7543, 3, 0, last + "暂无日志\n"},
 		{"detail denied", "", fail, "", "", 0, 0, 1, 1, "code：712\ndes：作业不可用"},
 		{"missing code", "", `{"result":{}}`, "", "", 0, 0, 1, 1, "result.code"},
 		{"bad stats", "", valid, fail, "", 0, 0, 2, 1, "查询训练日志总行数"},
@@ -57,6 +72,7 @@ func TestHistoryLogShow(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("ML_AGENT", "")
+			t.Setenv("COLUMNS", "80")
 			var calls atomic.Int32
 			var firstUUID string
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
