@@ -46,7 +46,7 @@ func newModelBuild(options Options, load loadConfig) *cobra.Command {
 	group := &cobra.Command{Use: "model-build", Short: "管理持续训练与离线实验"}
 	experiment := &cobra.Command{Use: "experiment", Short: "查询与克隆离线实验"}
 	experiment.AddCommand(newOfflineList(options, load), newOfflineClone(options, load))
-	continuous := &cobra.Command{Use: "continuous", Short: "查询持续训练及最新执行详情"}
+	continuous := &cobra.Command{Use: "ct", Aliases: []string{"continuous"}, Short: "查询持续训练及执行记录"}
 	continuous.AddCommand(newContinuousTrainingList(options, load), newContinuousJob(options, load))
 	group.AddCommand(continuous, experiment)
 	return group

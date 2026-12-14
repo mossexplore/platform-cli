@@ -1,0 +1,185 @@
+package command
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"reflect"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/mossexplore/platform-cli/cli-go/internal/localstate"
+)
+
+func TestContinuousExecList(t *testing.T) {
+	const id = "12345678-1234-1234-1234-123456789012"
+	const row = `{"experimentId":"exp","experimentJobId":"` + id + `","status":"COMPLETED","startPeriod":"20261214-000000","endPeriod":"20261215-000000","actionType":"triger","intervalType":"MINUTE","periodStep":0,"periodPolicy":"batch","createTime":1797177606000,"statusTime":1797207804000,"beginTime":1797177605000,"extra":42}`
+	for _, tc := range []struct {
+		name, args, data string
+		total            int
+	}{
+		{"table", "exp", "[" + row + "]", 56},
+		{"filtered", "exp --page 2 --page-size 100 --status WAIT --status FAILED --status WAIT --sort-field createTime --sort-order desc --agent", "[" + row + "]", 101},
+		{"raw", "exp -o json", "[" + row + "]", 56},
+		{"empty", "--name demo --agent", "[]", 0},
+		{"fallback", "exp --agent", "[" + row + "]", 0},
+		{"unknown", "exp", `[{"status":"TIMEOUT","actionType":"new-action","intervalType":null,"periodPolicy":"stream"}]`, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("ML_AGENT", "")
+			t.Setenv("COLUMNS", "240")
+			var calls, access atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				assertBusinessHeader(t, r)
+				switch r.URL.Path {
+				case "/cli-permission/api/v1/access/check":
+					checks := []string{"ml model-build ct exec list", "ml model-build ct list", "ml model-build continuous list"}
+					assertAccess(t, w, r, checks[access.Add(1)-1])
+				case continuousTrainingListPath:
+					if tc.name != "empty" || r.URL.Query().Get("experimentNameRef") != "demo" || access.Load() != 3 {
+						t.Errorf("unexpected name lookup: %s", r.URL)
+					}
+					fmt.Fprint(w, `{"result":{"code":0,"data":[{"experimentId":"exp","experimentName":"demo"}],"total":1}}`)
+				case "/ai/backend/pipeline/job/list":
+					calls.Add(1)
+					body := readRequest(t, r)
+					want := map[string]any{"businessId": "business-real", "experimentId": "exp", "pageIndex": float64(1), "pageSize": float64(10), "sortField": "", "sortOrder": "", "statusList": []any{}}
+					if tc.name == "filtered" {
+						want["pageIndex"], want["pageSize"] = float64(2), float64(100)
+						want["sortField"], want["sortOrder"], want["statusList"] = "createTime", "desc", []any{"WAIT", "FAILED"}
+					}
+					if r.Method != "POST" || body["version"] != "1.0" || !reflect.DeepEqual(body["data"], want) || len(body["meta"].(map[string]any)["uuid"].(string)) != 36 {
+						t.Errorf("request %v", body)
+					}
+					fmt.Fprintf(w, `{"result":{"code":0,"data":%s,"count":10,"total":%d},"additional":true}`, tc.data, tc.total)
+				default:
+					t.Errorf("unexpected request %s", r.URL)
+					http.NotFound(w, r)
+				}
+			}))
+			defer server.Close()
+			paths := fixtureConfig(t, t.TempDir(), server.URL, server.URL, false, "wiserec", "")
+			saveState(t, paths, server.URL)
+			code, out, stderr := run(t, paths, append([]string{"model-build", "ct", "exec", "list"}, strings.Fields(tc.args)...)...)
+			if code != 0 || calls.Load() != 1 || stderr != "" {
+				t.Fatal(code, out, stderr)
+			}
+			switch tc.name {
+			case "table":
+				for _, want := range []string{id, "执行完成", "20261214-000000", "20261215-000000", "触发器", "分钟", "批式并行", "2026-12-14 00:00:06", "2026-12-14 08:23:24", "共 56 条"} {
+					if !strings.Contains(out, want) {
+						t.Fatalf("missing %s in %s", want, out)
+					}
+				}
+			case "unknown":
+				if !strings.Contains(out, "超时") || !strings.Contains(out, "new-action") || !strings.Contains(out, "流式") {
+					t.Fatal(out)
+				}
+			case "raw":
+				if !json.Valid([]byte(out)) || !strings.Contains(out, "additional") || !strings.Contains(out, "extra") {
+					t.Fatal(out)
+				}
+			default:
+				var v struct {
+					Pagination                         string
+					PageIndex, PageSize, ReturnedCount int
+					Total                              *int
+					Items                              []map[string]any
+					Fields                             map[string]string
+				}
+				if json.Unmarshal([]byte(out), &v) != nil || v.Pagination != "paged" || v.Items == nil || len(v.Items) != v.ReturnedCount {
+					t.Fatal(out)
+				}
+				if tc.name == "empty" {
+					if len(v.Items) != 0 || v.Total == nil || *v.Total != 0 {
+						t.Fatal(out)
+					}
+					return
+				}
+				if tc.name == "fallback" && v.Total != nil {
+					t.Fatal(out)
+				}
+				if tc.name == "filtered" && (v.Total == nil || *v.Total != 101 || v.PageIndex != 2 || v.PageSize != 100) {
+					t.Fatal(out)
+				}
+				if len(v.Items) != 1 || v.Items[0]["status"] != "COMPLETED" || v.Items[0]["createTime"] != float64(1797177606000) || v.Items[0]["periodStep"] != float64(0) || v.Items[0]["experimentId"] != "exp" || v.Items[0]["extra"] != nil {
+					t.Fatal(out)
+				}
+				for key, want := range map[string]string{"status": "COMPLETED=执行完成", "actionType": "triger=触发器", "periodPolicy": "batch=批式并行", "intervalType": "MINUTE=分钟"} {
+					if !strings.Contains(v.Fields[key], want) {
+						t.Fatal(out)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestContinuousExecArguments(t *testing.T) {
+	for _, args := range []string{"", "exp --name x", "exp --page 0", "exp --page-size 101", "exp --page-size 0", "exp --status TIMEOUT", "exp --sort-field beginTime", "exp --sort-order descend"} {
+		cmd := newContinuousExecList(Options{}, nil)
+		if err := cmd.ParseFlags(strings.Fields(args)); err != nil {
+			t.Fatal(err)
+		}
+		if cmd.Args(cmd, cmd.Flags().Args()) == nil {
+			t.Errorf("accepted %q", args)
+		}
+	}
+	for _, args := range []string{"exp --status INIT --status RUNNING --status WAIT --status COMPLETED --status FAILED --status CANCELED", "exp --sort-order asc", "exp --sort-field endPeriod", "exp --sort-field startPeriod", "exp --sort-field statusTime"} {
+		cmd := newContinuousExecList(Options{}, nil)
+		if err := cmd.ParseFlags(strings.Fields(args)); err != nil {
+			t.Fatal(err)
+		}
+		if err := cmd.Args(cmd, cmd.Flags().Args()); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestContinuousExecDetailByID(t *testing.T) {
+	t.Setenv("ML_AGENT", "")
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assertBusinessHeader(t, r)
+		switch r.URL.Path {
+		case "/cli-permission/api/v1/access/check":
+			assertAccess(t, w, r, "ml model-build ct exec detail")
+		case continuousTrainingListPath + "/job/job-id":
+			calls.Add(1)
+			fmt.Fprint(w, `{"result":{"code":0,"data":{"experimentId":"exp","experimentName":"demo","nodes":[{"id":"node"}]}}}`)
+		case continuousOutputPath:
+			if r.URL.Query().Get("runId") != "job-id" {
+				t.Error(r.URL)
+			}
+			fmt.Fprint(w, `{"result":{"code":0,"data":[{"modelName":"demo-model"}]}}`)
+		default:
+			t.Errorf("unexpected request %s", r.URL)
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	paths := fixtureConfig(t, t.TempDir(), server.URL, server.URL, false, "wiserec", "")
+	saveState(t, paths, server.URL)
+	code, out, stderr := run(t, paths, "model-build", "continuous", "exec", "detail", "job-id", "--agent")
+	if code != 0 || calls.Load() != 1 || !strings.Contains(out, `"experimentJobId":"job-id"`) || !strings.Contains(out, `"experimentId":"exp"`) || !strings.Contains(out, "demo-model") {
+		t.Fatal(code, out, stderr)
+	}
+}
+
+func TestContinuousExecPolicyAndHelp(t *testing.T) {
+	for path, rule := range map[string]string{
+		"model-build ct list":               "ml model-build continuous list",
+		"model-build ct exec detail latest": "model-build continuous job latest",
+		"model-build ct exec list":          "model-build continuous",
+	} {
+		if !localstate.Denied(path, []string{rule}) {
+			t.Errorf("legacy rule %q missed %q", rule, path)
+		}
+	}
+	code, out, stderr := run(t, localstate.Paths{}, "model-build", "continuous", "exec", "detail", "--help")
+	if code != 0 || !strings.Contains(out, "ml model-build ct exec detail [OPTIONS] (JOB_ID | COMMAND [ARGS]...)") || !strings.Contains(out, "latest") {
+		t.Fatal(code, out, stderr)
+	}
+}

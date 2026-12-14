@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>持续训练 · 最新执行详情</title>
+  <title>持续训练 · {{if not .Diagram.SpecificJob}}最新{{end}}执行详情</title>
   <style>{{.CSS}}</style>
 </head>
 <body>
   <header class="heading">
     <div>
-      <h1>持续训练 · 最新执行详情</h1>
+      <h1>持续训练 · {{if not .Diagram.SpecificJob}}最新{{end}}执行详情</h1>
       <p class="name">{{if .Diagram.ExperimentName}}{{.Diagram.ExperimentName}}{{else}}{{.Diagram.ExperimentID}}{{end}}</p>
     </div>
     <dl class="run">

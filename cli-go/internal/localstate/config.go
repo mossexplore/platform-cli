@@ -270,6 +270,8 @@ func (p Profile) PublicEndpoint() string {
 const (
 	ModelBuildExperimentList  = "model-build experiment list"
 	ModelBuildExperimentClone = "model-build experiment clone"
+	LegacyContinuousList      = "model-build continuous list"
+	LegacyContinuousLatest    = "model-build continuous job latest"
 	LegacyExperimentList      = "offline experiment list"
 	LegacyExperimentClone     = "offline experiment clone"
 )
@@ -277,6 +279,12 @@ const (
 func Denied(path string, rules []string) bool {
 	var legacyPath string
 	switch path {
+	case "model-build ct list":
+		legacyPath = LegacyContinuousList
+	case "model-build ct exec detail latest":
+		legacyPath = LegacyContinuousLatest
+	case "model-build ct", "model-build ct exec", "model-build ct exec list", "model-build ct exec detail":
+		legacyPath = strings.Replace(path, "model-build ct", "model-build continuous", 1)
 	case ModelBuildExperimentList:
 		legacyPath = LegacyExperimentList
 	case ModelBuildExperimentClone:

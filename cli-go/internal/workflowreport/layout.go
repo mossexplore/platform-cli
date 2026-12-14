@@ -93,6 +93,7 @@ type linkView struct {
 }
 
 type Diagram struct {
+	SpecificJob                         bool
 	ExperimentID, ExperimentName, JobID string
 	Width, Height                       float64
 	Stages                              []stageView

@@ -71,9 +71,11 @@ ml train dependency up TASK_ID --agent
 ml train dependency down TASK_ID --agent
 ml model list --name NAME --exact --agent
 ml model trace MODEL_NAME MODEL_VERSION --agent
-ml model-build continuous list --name NAME --agent
-ml model-build continuous job latest EXPERIMENT_ID --agent=false
-ml model-build continuous job latest --name NAME --agent=false
+ml model-build ct list --name NAME --agent
+ml model-build ct exec list EXPERIMENT_ID --status FAILED --sort-field createTime --sort-order desc --agent
+ml model-build ct exec detail JOB_ID --agent=false
+ml model-build ct exec detail latest EXPERIMENT_ID --agent=false
+ml model-build ct exec detail latest --name NAME --agent=false
 ml service list --name NAME --exact --agent
 ml service metrics MODEL_NAME --agent
 ml service host list SERVICE_ID --page 1 --page-size 10 --agent
@@ -90,7 +92,7 @@ ml webstudio list --status online --agent
 ml train logs download TASK_ID JOB_ID --directory 'D:\logs' --agent
 ```
 
-**持续训练执行详情默认用 HTML**。用户要查看执行详情或链路图时，运行 `ml model-build continuous job latest EXPERIMENT_ID --agent=false`，使用 CLI 的默认目录并打开报告。仅当用户明确要求 Mermaid 图时使用 `--mermaid`，原样展示代码块和归属提示。明确要求分析链路或读取结构化数据时使用 `--agent`。
+**持续训练执行详情默认用 HTML**。在 WiseRec 登录并选择业务后，用 `ml model-build ct exec list EXPERIMENT_ID --agent` 查询记录。查看指定记录时，用返回的 `experimentJobId` 运行 `ml model-build ct exec detail JOB_ID --agent=false`。查看最新执行时，运行 `ml model-build ct exec detail latest EXPERIMENT_ID --agent=false`，使用 CLI 的默认目录并打开报告。仅当用户明确要求 Mermaid 图时使用 `--mermaid`，原样展示代码块和归属提示。明确要求分析链路或读取结构化数据时使用 `--agent`。
 
 ## 按任务按需读取参考
 

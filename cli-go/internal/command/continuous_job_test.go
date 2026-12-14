@@ -30,12 +30,16 @@ func TestLatestContinuousJob(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("ML_AGENT", "")
-			var traceCalls, outputCalls atomic.Int32
+			var traceCalls, outputCalls, accessCalls atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				assertBusinessHeader(t, r)
 				switch r.URL.Path {
 				case "/cli-permission/api/v1/access/check":
-					assertAccess(t, w, r, "ml model-build continuous job latest")
+					if accessCalls.Add(1) == 1 {
+						assertAccess(t, w, r, "ml model-build ct exec detail latest")
+					} else {
+						assertAccess(t, w, r, "ml model-build continuous job latest")
+					}
 				case "/ai/backend/pipeline/job/list":
 					body := readRequest(t, r)
 					meta, _ := body["meta"].(map[string]any)
@@ -72,7 +76,7 @@ func TestLatestContinuousJob(t *testing.T) {
 			defer server.Close()
 			paths := fixtureConfig(t, t.TempDir(), server.URL, server.URL, false, "wiserec", "")
 			saveState(t, paths, server.URL)
-			args := []string{"model-build", "continuous", "job", "latest", experimentID}
+			args := []string{"model-build", "ct", "exec", "detail", "latest", experimentID}
 			if tc.agent {
 				args = append(args, "--agent")
 			}
@@ -107,7 +111,7 @@ func TestLatestContinuousJob(t *testing.T) {
 				}
 				return
 			}
-			var view latestContinuousJob
+			var view continuousJobDetail
 			if err := json.Unmarshal([]byte(out), &view); err != nil || view.ExperimentID != experimentID ||
 				view.Nodes == nil || view.Edges == nil || view.Stages == nil || view.Outputs == nil || !strings.Contains(view.Fields["dependCycleType"], "T_MINUS_N=T-N") ||
 				!strings.Contains(view.Fields["edgeType"], "primary=主") || !strings.Contains(view.Fields["edgeType"], "standby=备") ||
@@ -161,17 +165,14 @@ func TestLatestContinuousJobByName(t *testing.T) {
 				assertBusinessHeader(t, r)
 				switch r.URL.Path {
 				case "/cli-permission/api/v1/access/check":
-					if accessCalls.Add(1) == 1 {
-						assertAccess(t, w, r, "ml model-build continuous job latest")
-					} else {
-						assertAccess(t, w, r, "ml model-build continuous list")
-					}
+					checks := []string{"ml model-build ct exec detail latest", "ml model-build continuous job latest", "ml model-build ct list", "ml model-build continuous list"}
+					assertAccess(t, w, r, checks[accessCalls.Add(1)-1])
 				case continuousTrainingListPath:
 					page := int(listCalls.Add(1))
 					q := r.URL.Query()
 					if page > len(tc.pages) || r.Method != http.MethodGet || q.Get("businessId") != "business-real" ||
 						q.Get("experimentNameRef") != name || q.Get("pageIndex") != strconv.Itoa(page) ||
-						q.Get("pageSize") != strconv.Itoa(continuousTrainingMaxPageSize) || accessCalls.Load() != 2 {
+						q.Get("pageSize") != strconv.Itoa(continuousTrainingMaxPageSize) || accessCalls.Load() != 4 {
 						t.Errorf("unexpected continuous list request: %s %s", r.Method, r.URL)
 						http.NotFound(w, r)
 						return
@@ -193,7 +194,7 @@ func TestLatestContinuousJobByName(t *testing.T) {
 			defer server.Close()
 			paths := fixtureConfig(t, t.TempDir(), server.URL, server.URL, false, "wiserec", "")
 			saveState(t, paths, server.URL)
-			args := []string{"model-build", "continuous", "job", "latest", "--name", name}
+			args := []string{"model-build", "ct", "exec", "detail", "latest", "--name", name}
 			if tc.agent {
 				args = append(args, "--agent")
 			}
@@ -225,7 +226,7 @@ func TestLatestContinuousJobSelectorArguments(t *testing.T) {
 		{"blank directory", "--output-dir 不能为空", []string{"id", "--output-dir", " "}},
 	} {
 		t.Run(tc.title, func(t *testing.T) {
-			cmd := newContinuousJob(Options{}, nil).Commands()[0]
+			cmd := newContinuousDetail(Options{}, nil, true)
 			if err := cmd.ParseFlags(tc.args); err != nil {
 				t.Fatal(err)
 			}
@@ -240,7 +241,7 @@ func TestLatestContinuousJobSelectorArguments(t *testing.T) {
 func TestLatestContinuousJobOutputDirWithAgent(t *testing.T) {
 	t.Setenv("ML_AGENT", "")
 	paths := fixtureConfig(t, t.TempDir(), "https://platform.example.test", "", false, "wiserec", "")
-	code, out, stderr := run(t, paths, "model-build", "continuous", "job", "latest", "id", "--output-dir", "reports", "--agent")
+	code, out, stderr := run(t, paths, "model-build", "ct", "exec", "detail", "latest", "id", "--output-dir", "reports", "--agent")
 	if code != 2 || out != "" || !strings.Contains(stderr, "--output-dir 仅用于生成 HTML，不能与 --agent 同时使用") {
 		t.Fatalf("unexpected agent option validation: %d, %q, %q", code, out, stderr)
 	}
@@ -250,7 +251,7 @@ func TestLatestContinuousJobMermaidConflicts(t *testing.T) {
 	t.Setenv("ML_AGENT", "")
 	paths := fixtureConfig(t, t.TempDir(), "https://platform.example.test", "", false, "wiserec", "")
 	for _, other := range [][]string{{"--agent"}, {"--output-dir", "reports"}} {
-		args := append([]string{"model-build", "continuous", "job", "latest", "id", "--mermaid"}, other...)
+		args := append([]string{"model-build", "ct", "exec", "detail", "latest", "id", "--mermaid"}, other...)
 		code, out, stderr := run(t, paths, args...)
 		if code != 2 || out != "" || !strings.Contains(stderr, "--mermaid 不能与 --agent 或 --output-dir 同时使用") {
 			t.Fatalf("unexpected Mermaid option validation: %d, %q, %q", code, out, stderr)

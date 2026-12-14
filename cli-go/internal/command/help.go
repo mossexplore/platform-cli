@@ -76,6 +76,8 @@ func liveHelpPage(cmd *cobra.Command, group bool) helpPage {
 	}
 	page := helpPage{Usage: "[OPTIONS]", Intro: intro}
 	switch {
+	case group && positional != "" && !strings.HasPrefix(positional, "["):
+		page.Usage += " (" + positional + " | COMMAND [ARGS]...)"
 	case group && positional != "":
 		page.Usage += " [" + strings.Trim(positional, "[]") + " | COMMAND [ARGS]...]"
 	case group:

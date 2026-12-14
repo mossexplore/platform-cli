@@ -107,6 +107,11 @@ func TestWorkflowLayoutAndHTML(t *testing.T) {
 			t.Errorf("HTML missing %q", want)
 		}
 	}
+	report.SpecificJob = true
+	html.Reset()
+	if err := Render(&html, report); err != nil || strings.Contains(html.String(), "最新执行详情") || !strings.Contains(html.String(), "持续训练 · 执行详情") {
+		t.Fatalf("incorrect title for specific job: %v", err)
+	}
 }
 
 func TestSixStagesUseCompactNodeBounds(t *testing.T) {

@@ -69,7 +69,7 @@ func TestWrapHelpCJKAndNoTruncation(t *testing.T) {
 	options := []HelpRow{
 		{Label: "--name", Value: "TEXT", Description: []string{"持续训练完整名称（当前租户内），与位置参数 EXPERIMENT_ID 二选一"}},
 	}
-	rendered := renderHelp("ml model-build continuous job latest", "[OPTIONS]", "", nil, options, nil, 80, 80, helpStyle{})
+	rendered := renderHelp("ml model-build ct exec detail latest", "[OPTIONS]", "", nil, options, nil, 80, 80, helpStyle{})
 	if strings.Contains(rendered, "…") {
 		t.Fatalf("description cell was truncated:\n%s", rendered)
 	}

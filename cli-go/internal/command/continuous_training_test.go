@@ -53,12 +53,16 @@ func TestContinuousTrainingList(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("ML_AGENT", "")
 			t.Setenv("COLUMNS", "220")
-			var listCalls atomic.Int32
+			var listCalls, accessCalls atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				assertBusinessHeader(t, r)
 				switch r.URL.Path {
 				case "/cli-permission/api/v1/access/check":
-					assertAccess(t, w, r, "ml model-build continuous list")
+					if accessCalls.Add(1) == 1 {
+						assertAccess(t, w, r, "ml model-build ct list")
+					} else {
+						assertAccess(t, w, r, "ml model-build continuous list")
+					}
 				case continuousTrainingListPath:
 					listCalls.Add(1)
 					if r.Method != http.MethodGet || !reflect.DeepEqual(r.URL.Query(), tc.query) {

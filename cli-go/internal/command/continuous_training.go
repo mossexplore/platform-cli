@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/mossexplore/platform-cli/cli-go/internal/localstate"
 	"github.com/mossexplore/platform-cli/cli-go/internal/output"
 	"github.com/mossexplore/platform-cli/cli-go/internal/platform"
 	"github.com/spf13/cobra"
@@ -44,6 +45,11 @@ var continuousTrainingColumns = []recordColumn{
 func newContinuousTrainingList(options Options, load loadConfig) *cobra.Command {
 	cmd := &cobra.Command{Use: "list", Short: "分页查询持续训练列表", Args: positional(0),
 		Annotations: map[string]string{"platform": "wiserec"}}
+	cmd.Example = `# 按名称查询持续训练
+ml model-build ct list --name EXPERIMENT_NAME
+
+# 查询指定创建者的流式持续训练
+ml model-build ct list --creator USER --type streaming`
 	page, pageSize := pagination(cmd, 10, continuousTrainingMaxPageSize)
 	name := cmd.Flags().String("name", "", "持续训练名称")
 	creator := cmd.Flags().String("creator", "", "创建者账号")
@@ -67,6 +73,9 @@ func newContinuousTrainingList(options Options, load loadConfig) *cobra.Command 
 				return usageError{fmt.Errorf("--type 仅支持 %s", typeHelp)}
 			}
 			apiType = filter.APICode
+		}
+		if err := api.RequireRelatedCommand(cmd.Context(), localstate.LegacyContinuousList); err != nil {
+			return err
 		}
 		query := continuousTrainingQuery(api.BusinessID(), *name, *page, *pageSize)
 		query.Set("experimentType", apiType)
@@ -118,7 +127,10 @@ func continuousTrainingQuery(businessID, name string, page, size int) url.Values
 }
 
 func findContinuousTrainingByName(ctx context.Context, api *platform.API, name string) ([]platform.Record, error) {
-	if err := api.RequireRelatedCommand(ctx, "model-build continuous list"); err != nil {
+	if err := api.RequireRelatedCommand(ctx, "model-build ct list"); err != nil {
+		return nil, err
+	}
+	if err := api.RequireRelatedCommand(ctx, localstate.LegacyContinuousList); err != nil {
 		return nil, err
 	}
 	const size = continuousTrainingMaxPageSize

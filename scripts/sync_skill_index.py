@@ -50,11 +50,20 @@ def go_cli_tree(contract_path=CONTRACT):
     for direction in ("up", "down"):
         dependency.add_command(click.Command(direction, params=[click.Option(["--output", "-o"])]))
     root.commands["model"].add_command(click.Command("trace", params=[click.Option(["--output", "-o"])]))
-    continuous = click.Group("continuous")
+    continuous = click.Group("ct")
     root.commands["model-build"].add_command(continuous)
-    continuous_job = click.Group("job")
+    continuous_job = click.Group("exec")
     continuous.add_command(continuous_job)
-    continuous_job.add_command(click.Command("latest", params=[
+    continuous_job.add_command(click.Command("list", params=[
+        click.Argument(["experiment_id"], required=False), click.Option(["--name"]),
+        click.Option(["--status"], multiple=True), click.Option(["--sort-field"]), click.Option(["--sort-order"]),
+        click.Option(["--page"]), click.Option(["--page-size"]), click.Option(["--output", "-o"]),
+    ]))
+    detail = click.Group("detail", params=[
+        click.Argument(["job_id"]), click.Option(["--output-dir"]), click.Option(["--mermaid"], is_flag=True),
+    ])
+    continuous_job.add_command(detail)
+    detail.add_command(click.Command("latest", params=[
         click.Argument(["experiment_id"], required=False), click.Option(["--name"]), click.Option(["--output-dir"]),
         click.Option(["--mermaid"], is_flag=True),
     ]))

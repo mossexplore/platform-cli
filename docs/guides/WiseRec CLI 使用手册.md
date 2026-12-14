@@ -17,11 +17,6 @@ ml                                              WiseRec 平台命令行工具
 │   │   ├── list                                列出知识库页面目录
 │   │   └── show                                查看 Wiki 页面预览及来源
 │   └── search                                  按关键词检索已发布的知识库页面
-├── component-pkg                               查询与导入组件包
-│   ├── clodeye-pkg                             查询可导入的云眼软件包
-│   │   └── list                                查询可导入的云眼软件包
-│   ├── import                                  从云眼软件包导入组件包
-│   └── list                                    分页查询组件包
 ├── context                                     查看当前运行模式及生效配置路径
 ├── login                                       打开 Edge 登录并刷新当前环境的本地认证信息
 ├── logout                                      清除当前环境的本地认证信息
@@ -49,6 +44,11 @@ ml                                              WiseRec 平台命令行工具
 │   └── use                                     切换当前运行环境
 ├── user                                        查看当前登录用户信息
 │   └── info                                    查询当前登录用户信息
+├── component-pkg                               查询与导入组件包
+│   ├── clodeye-pkg                             查询可导入的云眼软件包
+│   │   └── list                                查询可导入的云眼软件包
+│   ├── import                                  从云眼软件包导入组件包
+│   └── list                                    分页查询组件包
 ├── mtp                                         查询 MTP 训练看板数据
 │   └── swanboard                               查询训练看板项目与实验数据
 │       ├── experiment                          查询训练看板实验详情与指标
@@ -67,9 +67,11 @@ ml                                              WiseRec 平台命令行工具
 │           └── namespace                       查询训练看板项目空间
 │               └── list                        列出训练看板项目下的全部项目空间
 ├── model-build                                 管理持续训练与离线实验
-│   ├── continuous                              查询持续训练及最新执行详情
-│   │   ├── job                                 查询持续训练执行记录
-│   │   │   └── latest                          查询持续训练最近一次执行及模型输出
+│   ├── ct                                      查询持续训练及执行记录
+│   │   ├── exec                                查询持续训练执行记录
+│   │   │   ├── detail                          查询指定执行记录的执行链路与模型输出
+│   │   │   │   └── latest                      查询持续训练的最新执行详情
+│   │   │   └── list                            分页查询持续训练执行记录
 │   │   └── list                                分页查询持续训练列表
 │   └── experiment                              查询与克隆离线实验
 │       ├── clone                               克隆指定离线实验
@@ -653,8 +655,10 @@ ml mtp swanboard experiment inspect EXPERIMENT_ID -o json
 ```text
 ml model-build experiment list [--all-business] [OPTIONS]
 ml model-build experiment clone PROJECT_ID --name NAME [OPTIONS]
-ml model-build continuous list [OPTIONS]
-ml model-build continuous job latest (EXPERIMENT_ID | --name NAME) [--output-dir DIR | --mermaid | --agent]
+ml model-build ct list [OPTIONS]
+ml model-build ct exec list (EXPERIMENT_ID | --name NAME) [OPTIONS]
+ml model-build ct exec detail JOB_ID [--output-dir DIR | --mermaid | --agent]
+ml model-build ct exec detail latest (EXPERIMENT_ID | --name NAME) [--output-dir DIR | --mermaid | --agent]
 ```
 
 ### 10.2 参数与选项
@@ -663,8 +667,11 @@ ml model-build continuous job latest (EXPERIMENT_ID | --name NAME) [--output-dir
 | --- | --- |
 | `model-build experiment list` | `--page`、`--page-size`（1 至 100，默认 10）、`--name`、`--description`、`--create-user`、`--update-user`、`--team-id` |
 | `model-build experiment clone` | 必填 `--name`；可选 `--dry-run` 预览、`--yes` / `-y` 跳过确认 |
-| `model-build continuous list` | 可用 `--name`、`--type batch\|streaming`、`--creator`、`--updater` 筛选。`--page` 默认 1，`--page-size` 默认 10，可设为 1 至 100 |
-| `model-build continuous job latest` | `EXPERIMENT_ID` 与 `--name NAME` 二选一。默认生成 HTML。`--output-dir DIR` 指定报告目录，`--mermaid` 输出 Markdown 流程图，`--agent` 输出结构化链路和模型输出。三项互斥。重名时返回候选 |
+| `model-build ct list` | 可用 `--name`、`--type batch\|streaming`、`--creator`、`--updater` 筛选。`--page` 默认 1，`--page-size` 默认 10，可设为 1 至 100 |
+| `model-build ct exec list` | 持续训练 ID 与完整名称二选一。`--status` 可重复指定，支持 `INIT`、`RUNNING`、`WAIT`、`COMPLETED`、`FAILED`、`CANCELED`，默认查询全部状态。`--page` 从 1 开始，默认 1。`--page-size` 默认 10，范围 1 至 100 |
+| `model-build ct exec list` 排序 | `--sort-field` 支持 `startPeriod`（开始周期）、`endPeriod`（结束周期）、`createTime`（开始时间）、`statusTime`（结束时间）。`--sort-order` 支持 `asc`（升序）、`desc`（降序）。默认沿用平台排序 |
+| `model-build ct exec detail` | 必填执行记录 ID，取自执行列表的 JobId 列。默认保存并打开 HTML 报告。`--output-dir DIR` 指定本地目录，`--mermaid` 输出流程图，`--agent` 输出结构化数据，三项互斥 |
+| `model-build ct exec detail latest` | `EXPERIMENT_ID` 与 `--name NAME` 二选一。默认生成 HTML。`--output-dir DIR` 指定报告目录，`--mermaid` 输出 Markdown 流程图，`--agent` 输出结构化链路和模型输出。三项互斥。重名时返回候选 |
 | 列表与克隆命令 | `--output` / `-o` 选择表格或 JSON。`--agent` 输出紧凑 JSON，与 `-o` 二选一 |
 
 Go CLI 的离线实验列表支持 `--all-business` / `-A`，默认查询当前业务。跨租户查询需先登录、选定业务，并具有超级管理员或超级管理员只读权限。
@@ -677,9 +684,15 @@ Go CLI 的离线实验列表支持 `--all-business` / `-A`，默认查询当前�
 
 克隆会创建新实验，不复制 trial；默认先预览并询问确认。仅想核对创建内容时使用 `--dry-run`。
 
-`ml model-build continuous list` 查询当前业务的持续训练。先登录并选择业务。表格用北京时间展示创建和更新时间，支持颜色的终端以绿色显示调度启动、黄色显示调度停止。流量类型显示为「实验流量」或「主流量」，空值显示 `-`。`--agent` 提供字段映射，保留类型代码和接口返回的布尔值。接口总数与当页记录矛盾时，表格只显示当页条数，Agent 输出省略 `total`。`-o json` 返回完整接口响应。
+持续训练命令仅支持 WiseRec，需先登录并选择业务。`ct` 也可写作 `continuous`。
 
-`ml model-build continuous job latest` 查询当前业务中按开始周期排序的最近一次执行。用 `--name` 时需有持续训练列表查询权限，按完整名称精确匹配。没有匹配时提示「未找到持续训练信息」。多个同名记录会按持续训练列表格式输出候选，此时请改用 ID。Windows 默认将交互式链路报告保存至 `D:\tmp\cli_continuous_jobs`。该目录不可用或在其他系统上运行时，报告保存到当前目录。用 `--output-dir` 可指定绝对或相对目录，缺失的目录会自动创建，指定目录不可用时会报错。命令打印文件路径并用默认浏览器打开。流程图按固定顺序显示有节点的模块，模块按节点列数取宽，同列数的模块等宽，打开时按窗口宽度显示整排模块，节点内的任务名称完整显示，每行最多 40 个字符。普通节点底部显示最新周期和中文任务状态。执行中为蓝色，等待和排队中为黄色，执行完成为绿色，失败和超时为红色。曲线箭头标注依赖周期类型，标签横排显示，并自动避开节点，节点边上的连接点隐藏。指向输出节点的模型连线用紫色显示，连接节点左侧或右侧。Switch 节点用蓝色虚线框显示，主备连线分别标注「主」和「备」。报告打开时默认选中最左侧模块中最上方的节点，并在画布下方显示详情。可缩放、拖动画布并点击其他节点切换详情。有模型输出时，右侧卡片展示模型名称、版本、MEP 模型名、发布状态、服务名称和服务状态，过长的值会自动换行。虚线箭头从输出节点指向对应卡片。点击右侧卡片可在画布下方查看完整信息，点击「输出」节点可查看它关联的所有卡片详情。没有模型输出时仍展示执行链路，无法确认归属的卡片会显示提示。没有执行记录时提示暂无记录。`--agent` 输出执行标识、节点、边、模块和 `outputs` 原始输出记录。
+`ml model-build ct list` 查询当前业务的持续训练。表格用北京时间展示创建和更新时间，支持颜色的终端以绿色显示调度启动、黄色显示调度停止。流量类型显示为「实验流量」或「主流量」，空值显示 `-`。`--agent` 提供字段映射，保留类型代码和接口返回的布尔值。接口总数与当页记录矛盾时，表格只显示当页条数，Agent 输出省略 `total`。`-o json` 返回完整接口响应。
+
+`ml model-build ct exec list` 用持续训练 ID 或完整名称查询执行记录。表格依次显示 JobId、执行状态、开始周期、结束周期、触发方式、周期类型、周期间隔、调度策略、开始时间和结束时间。周期保留原值，时间按北京时间显示。执行状态用颜色区分。`--agent` 保留枚举原码、毫秒时间戳和持续训练 ID，通过 `fields` 解释枚举。`-o json` 返回完整响应。
+
+`ml model-build ct exec detail JOB_ID` 查看指定执行记录的链路和模型输出。`ml model-build ct exec detail latest` 按开始周期降序，从执行中、执行完成、执行失败和执行取消的记录中取第一条。两种详情查询使用相同的报告格式。
+
+执行列表和最新执行详情均可用完整名称定位持续训练。用 `--name` 时需有持续训练列表查询权限，按完整名称精确匹配。没有匹配时提示「未找到持续训练信息」。多个同名记录会按持续训练列表格式输出候选，此时请改用 ID。Windows 默认将交互式链路报告保存至 `D:\tmp\cli_continuous_jobs`。该目录不可用或在其他系统上运行时，报告保存到当前目录。用 `--output-dir` 可指定绝对或相对目录，缺失的目录会自动创建，指定目录不可用时会报错。命令打印文件路径并用默认浏览器打开。流程图按固定顺序显示有节点的模块，模块按节点列数取宽，同列数的模块等宽，打开时按窗口宽度显示整排模块，节点内的任务名称完整显示，每行最多 40 个字符。普通节点底部显示最新周期和中文任务状态。执行中为蓝色，等待和排队中为黄色，执行完成为绿色，失败和超时为红色。曲线箭头标注依赖周期类型，标签横排显示，并自动避开节点，节点边上的连接点隐藏。指向输出节点的模型连线用紫色显示，连接节点左侧或右侧。Switch 节点用蓝色虚线框显示，主备连线分别标注「主」和「备」。报告打开时默认选中最左侧模块中最上方的节点，并在画布下方显示详情。可缩放、拖动画布并点击其他节点切换详情。有模型输出时，右侧卡片展示模型名称、版本、MEP 模型名、发布状态、服务名称和服务状态，过长的值会自动换行。虚线箭头从输出节点指向对应卡片。点击右侧卡片可在画布下方查看完整信息，点击「输出」节点可查看它关联的所有卡片详情。没有模型输出时仍展示执行链路，无法确认归属的卡片会显示提示。没有执行记录时提示暂无记录。`--agent` 输出执行标识、节点、边、模块和 `outputs` 原始输出记录。
 
 使用 `--mermaid` 时，命令直接输出 Markdown，可将结果贴到支持 Mermaid 的客户端查看。图中包含模块、依赖和模型输出，归属未确认的模型输出会注明。普通节点在任务名下方分三行显示任务类型、最新周期和执行状态，每项用方括号包裹。
 
@@ -692,13 +705,17 @@ ml model-build experiment list --name EXPERIMENT_NAME --agent
 ml model-build experiment clone PROJECT_ID --name 训练副本 --dry-run
 ml model-build experiment clone PROJECT_ID --name NAME --dry-run --agent
 ml model-build experiment clone PROJECT_ID --name 训练副本
-ml model-build continuous list
-ml model-build continuous list --name NAME --type batch --creator USER --agent
-ml model-build continuous job latest EXPERIMENT_ID
-ml model-build continuous job latest EXPERIMENT_ID --agent
-ml model-build continuous job latest --name "持续训练名称"
-ml model-build continuous job latest --name "持续训练名称" --mermaid
-ml model-build continuous job latest EXPERIMENT_ID --output-dir "./执行报告"
+ml model-build ct list
+ml model-build ct list --name NAME --type batch --creator USER --agent
+ml model-build ct exec list EXPERIMENT_ID --status FAILED --status CANCELED
+ml model-build ct exec list --name NAME --sort-field createTime --sort-order desc --page 1 --page-size 20 --agent
+ml model-build ct exec detail JOB_ID
+ml model-build ct exec detail JOB_ID --mermaid
+ml model-build ct exec detail latest EXPERIMENT_ID
+ml model-build ct exec detail latest EXPERIMENT_ID --agent
+ml model-build ct exec detail latest --name "持续训练名称"
+ml model-build ct exec detail latest --name "持续训练名称" --mermaid
+ml model-build ct exec detail latest EXPERIMENT_ID --output-dir "./执行报告"
 ```
 
 ## 11. 训练任务

@@ -138,7 +138,7 @@ func TestAgentRegisteredInvocations(t *testing.T) {
 					args = append(args, "tenant")
 				case "ml auth ping tick":
 					args = append(args, "--capabilities")
-				case "ml model-build continuous job latest":
+				case "ml model-build ct exec list", "ml model-build ct exec detail latest":
 					args = append(args, "--name", "fixture")
 				}
 				var result, diagnostic bytes.Buffer
