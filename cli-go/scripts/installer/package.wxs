@@ -47,6 +47,16 @@
     <Binary Id="DialogBitmap" SourceFile="$(var.Assets)\dialog.bmp" />
     <Binary Id="BannerBitmap" SourceFile="$(var.Assets)\banner.bmp" />
     <Binary Id="InstallerHelper" SourceFile="$(var.Work)\msi-helper.exe" />
+    <Property Id="WISECLI_RESOLVED_DIR" Secure="yes">
+      <RegistrySearch Id="FindResolvedDirectory" Root="HKCU" Key="Software\WiseRec\CLIGo"
+                      Name="PendingDirectory" Type="raw" Bitness="always64" />
+    </Property>
+    <CustomAction Id="ResolveInstallDirectory" BinaryRef="InstallerHelper" Return="check"
+                  ExeCommand="resolve-install install [UILevel]" />
+    <CustomAction Id="ResolveMaintenanceDirectory" BinaryRef="InstallerHelper" Return="check"
+                  ExeCommand="resolve-install maintenance [UILevel]" />
+    <CustomAction Id="ClearPendingDirectory" BinaryRef="InstallerHelper" Return="ignore" ExeCommand="clear-install" />
+    <CustomAction Id="UseResolvedDirectory" Property="INSTALLFOLDER" Value="[WISECLI_RESOLVED_DIR]" />
     <CustomAction Id="RestorePreviousMlPath" BinaryRef="InstallerHelper" Execute="rollback" Impersonate="yes" Return="ignore"
                   ExeCommand="rollback &quot;[LocalAppDataFolder]WiseRecCLI-PATH-[ProductCode].json&quot;" />
     <CustomAction Id="CheckForExistingMl" BinaryRef="InstallerHelper" Return="check"
@@ -62,6 +72,11 @@
     <CustomAction Id="RemoveSkills" BinaryRef="InstallerHelper" Return="ignore" ExeCommand="remove-skills" />
     <CustomAction Id="RemoveAgentShortcuts" BinaryRef="InstallerHelper" Return="ignore" ExeCommand="remove-shortcuts" />
     <InstallExecuteSequence>
+      <Custom Action="ResolveInstallDirectory" Before="AppSearch" Condition="NOT Installed" />
+      <Custom Action="ResolveMaintenanceDirectory" Before="AppSearch" Condition="Installed" />
+      <AppSearch Sequence="750" />
+      <Custom Action="UseResolvedDirectory" After="AppSearch" Condition="WISECLI_RESOLVED_DIR" />
+      <Custom Action="ClearPendingDirectory" After="UseResolvedDirectory" />
       <Custom Action="CheckForExistingMl" Before="ProcessComponents" Condition="NOT Installed" />
       <!-- Roll back the user PATH edit before MSI reverses its own PATH registration. -->
       <Custom Action="RestorePreviousMlPath" After="WriteEnvironmentStrings" Condition="NOT Installed" />
@@ -330,6 +345,11 @@
         </Control>
       </Dialog>
       <InstallUISequence>
+        <Custom Action="ResolveInstallDirectory" Before="AppSearch" Condition="NOT Installed" />
+        <Custom Action="ResolveMaintenanceDirectory" Before="AppSearch" Condition="Installed" />
+        <AppSearch Sequence="750" />
+        <Custom Action="UseResolvedDirectory" After="AppSearch" Condition="WISECLI_RESOLVED_DIR" />
+        <Custom Action="ClearPendingDirectory" After="UseResolvedDirectory" />
         <Show Dialog="ConfirmUsageTerms" Before="ConfirmSamePackageReinstall"
               Condition="UILevel = 5 AND NOT WIX_DOWNGRADE_DETECTED AND NOT REMOVE AND NOT (Installed AND REINSTALL AND NOT WISECLI_REPLACE_SAME_VERSION)" />
         <Show Dialog="ConfirmSamePackageReinstall" Before="ConfirmSameVersionReplacement"

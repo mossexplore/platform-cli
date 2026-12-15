@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/mossexplore/platform-cli/cli-go/internal/pathresolve"
 )
 
 type Paths struct {
@@ -28,13 +30,21 @@ type Paths struct {
 //go:embed config.embedded.json
 var packagedConfig []byte
 
-func DefaultPaths() (Paths, error) {
+func StateDir() (string, error) {
 	// Keep the Go client's state independent of the Python client.
 	root, err := os.UserConfigDir()
 	if err != nil {
-		return Paths{}, errors.New("无法定位当前账号的用户配置目录")
+		return "", errors.New("无法定位当前账号的用户配置目录")
 	}
-	paths, err := NewPaths(filepath.Join(root, "ml-go-preview"), packagedConfig)
+	return pathresolve.Directory(filepath.Join(root, "ml-go-preview"))
+}
+
+func DefaultPaths() (Paths, error) {
+	dir, err := StateDir()
+	if err != nil {
+		return Paths{}, err
+	}
+	paths, err := NewPaths(dir, packagedConfig)
 	if err != nil {
 		return Paths{}, err
 	}

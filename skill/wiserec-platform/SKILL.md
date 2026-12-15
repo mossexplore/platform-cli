@@ -12,6 +12,8 @@ metadata:
 
 通过已安装的 `ml` 查询和操作平台。业务规则不依赖 Agent 产品或版本；不探测 Agent 版本，不自动切换 Agent 或扩大权限。
 
+Windows 用户可用 `ml context` 核对重定向后的配置路径。MSI 修复和升级会整体替换 `wiserec-platform`，卸载会清理该目录。不要将用户文件保存在此目录。需要重定向时请使用上级 `skills` 目录。
+
 ## 核心红线
 
 1. **禁止改码**：本 skill 不承担开发或修复。严禁修改 CLI 源码/安装包、业务代码、脚本、Notebook 代码单元或 skill/权限配置；遇到命令缺失或程序缺陷立即停止并报告。`ml jupyter files write` 仅可按用户授权传输现有源码原文，调用前须在会话中展示合规提示，详见 [Jupyter 文件操作](references/jupyter.md)。

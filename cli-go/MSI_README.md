@@ -45,6 +45,10 @@ msiexec /i "wiserec-cli-<版本>-windows-x64.msi"
   - Skill 目录：`~/.agents/skills/wiserec-platform`、`~/.cac/skills/wiserec-platform`
   - `/ml` 快捷命令：`~/.config/opencode/commands/ml.md`、`~/.cac/commands/ml.md`
 
+Windows 安装程序会解析程序目录、Skill 和快捷命令父目录中的目录联接、符号链接及同名 `.lnk` 快捷方式。CLI 也会解析 `%APPDATA%\ml-go-preview` 及其上级目录。真实目录优先，快捷方式目标须已存在且可访问。请将登录数据保存在仅本人可访问的目录。使用 `where.exe ml` 和 `ml context` 核对实际路径。Agent 还需能读取重定向后的目录。
+
+**请将个人文件放在 `wiserec-platform` 之外。** 安装、修复和升级会整体替换该目录，卸载会清理整个目录，包括自行添加的文件。可以重定向 `skills`，请勿将 `wiserec-platform` 本身设为链接。共享的 `commands` 目录只清理 `ml.md` 和历史入口 `ml-lab.md`。旧资源优先移入 Windows 回收站，系统不支持回收时会直接删除。卸载保留 CLI 配置和登录数据。
+
 ### 2. 验证安装
 
 **关闭并重新打开** PowerShell 或 CMD（让新的 `PATH` 生效；如使用 AI Agent 也建议重启），运行：

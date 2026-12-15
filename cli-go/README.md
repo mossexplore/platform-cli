@@ -122,6 +122,10 @@ ml tree --all
 
 升级或卸载前，结束仍在执行的 Go 命令，并对正在保活的环境运行 `ml auth ping stop`。运行更高版本 MSI 并确认使用规范即可升级。旧版 CLI 发起升级时若提示需确认使用规范，请下载并双击 MSI。修复可在 Windows“已安装的应用”中操作，或执行 `msiexec /fa "PATH_TO_INSTALLED_MSI"`。卸载可在同一界面执行，或运行 `msiexec /x "PATH_TO_INSTALLED_MSI"`。批量静默安装或升级时，部署方先阅读并确认使用规范，再传入 `WISECLI_ACCEPT_USAGE_TERMS=1 /qn /norestart /l*v "PATH_TO_LOG"`。修复和卸载可直接使用 `/qn`。CLI 安装完成后分别安装 Skill 和注册 `/ml`。Skill 写入失败时，交互安装会提示「Skill 安装失败」并列出出错目录。`/ml` 写入失败时会提示「/ml 命令注册失败」。各阶段独立执行，CLI 和 PATH 入口可继续使用。可使用上述修复命令重试，也可解压同批便携 ZIP，按下方目录说明手动复制 `agent/` 中的 Skill 和快捷命令。静默安装可从 MSI 日志查看 Skill 安装结果。升级拒绝降级覆盖。卸载移除 MSI 安装的程序、PATH 条目、Skill 和快捷命令，保留两套客户端的配置和登录数据。恢复使用 Python 时先卸载 Go MSI，再恢复 Python PATH 或重跑 Python 安装包。
 
+Windows 安装程序会解析程序目录、Skill 和快捷命令父目录中的目录联接、符号链接及同名 `.lnk` 快捷方式。CLI 也会解析 `%APPDATA%\ml-go-preview` 及其上级目录。真实目录优先，快捷方式目标须已存在且可访问。请将登录数据保存在仅本人可访问的目录。使用 `where.exe ml` 和 `ml context` 核对实际路径。Agent 还需能读取重定向后的目录。
+
+**请将个人文件放在 `wiserec-platform` 之外。** 安装、修复和升级会整体替换该目录，卸载会清理整个目录，包括自行添加的文件。可以重定向 `skills`，请勿将 `wiserec-platform` 本身设为链接。共享的 `commands` 目录只清理 `ml.md` 和历史入口 `ml-lab.md`。旧资源优先移入 Windows 回收站，系统不支持回收时会直接删除。卸载保留 CLI 配置和登录数据。
+
 MSI 将 Skill 写入 `~/.agents/skills/wiserec-platform` 和 `~/.cac/skills/wiserec-platform`，将 `/ml` 快捷命令写入 `~/.config/opencode/commands/ml.md` 和 `~/.cac/commands/ml.md`。这些位置均相对当前 Windows 用户主目录，安装无需设置 `OPENCODE_CONFIG_DIR`。修复、升级和卸载使用这些固定位置。MSI 在默认目录停用历史 `ml-lab.md` 和旧 Skill 入口。历史自定义目录中的文件由用户自行管理。
 
 ### 版本拒绝时从终端升级

@@ -274,6 +274,10 @@ MSI 将 OpenCode 的 Skill 安装到 `~/.agents/skills/wiserec-platform`，将 `
 
 Go 用户可双击 MSI 或通过 `msiexec` 安装。若 Skill 安装失败，按提示手动安装，仍可继续使用 CLI。安装后重新打开终端和 Agent，即可使用 `ml` 和 `/ml`。Go 使用 EXE 内置的部署配置，当前环境保存在 `%APPDATA%\\ml-go-preview\\config.json`。Go 业务命令需要在线权限校验。便携 ZIP 解压后可用 `.\\ml.exe` 或绝对路径运行，也可以把解压目录加入当前终端的 PATH。详见 [Go Windows 安装说明](../../cli-go/README.md)。
 
+Windows 安装程序会解析程序目录、Skill 和快捷命令父目录中的目录联接、符号链接及同名 `.lnk` 快捷方式。CLI 也会解析 `%APPDATA%\ml-go-preview` 及其上级目录。真实目录优先，快捷方式目标须已存在且可访问。请将登录数据保存在仅本人可访问的目录。使用 `where.exe ml` 和 `ml context` 核对实际路径。Agent 还需能读取重定向后的目录。
+
+**请将个人文件放在 `wiserec-platform` 之外。** 安装、修复和升级会整体替换该目录，卸载会清理整个目录，包括自行添加的文件。可以重定向 `skills`，请勿将 `wiserec-platform` 本身设为链接。共享的 `commands` 目录只清理 `ml.md` 和历史入口 `ml-lab.md`。旧资源优先移入 Windows 回收站，系统不支持回收时会直接删除。卸载保留 CLI 配置和登录数据。
+
 Python 客户端需要 Python 运行环境。浏览器登录需要 Microsoft Edge。首次使用依次选择环境、登录、选择业务。
 
 安装器提示覆盖时，选择「卸载并安装」或「重新安装」即可自动完成覆盖，并保留环境配置和登录数据。点击「取消」可保留现有安装。

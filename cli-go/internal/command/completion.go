@@ -85,11 +85,11 @@ func installCompletion(ctx context.Context, shell string, script []byte) (string
 		path := filepath.Join(config, "fish", "completions", "ml.fish")
 		return path, localstate.WritePrivate(path, script)
 	case "powershell", "pwsh":
-		config, err := os.UserConfigDir()
+		config, err := localstate.StateDir()
 		if err != nil {
 			return "", err
 		}
-		path := filepath.Join(config, "ml-go-preview", "completion.ps1")
+		path := filepath.Join(config, "completion.ps1")
 		if err := localstate.WritePrivate(path, script); err != nil {
 			return "", err
 		}

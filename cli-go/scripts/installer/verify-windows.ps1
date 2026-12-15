@@ -531,10 +531,12 @@ try {
         throw 'Uninstall changed user configuration or unrelated resources'
     }
 
-    # Block one Skill file. Both shortcut locations and the other Skill copy still install.
+    # Never follow a redirected exclusive Skill root.
     [Environment]::SetEnvironmentVariable('OPENCODE_CONFIG_DIR', $null, 'User')
-    $blockedSkillPath = Join-Path $agents 'skills/wiserec-platform/SKILL.md'
-    New-Item -ItemType Directory -Path $blockedSkillPath -Force | Out-Null
+    $blockedSkillPath = Join-Path $agents 'skills/wiserec-platform'
+    $outside = New-Item -ItemType Directory -Path (Join-Path $Work 'protected')
+    Set-Content -LiteralPath (Join-Path $outside 'SKILL.md') -Value 'keep'
+    New-Item -ItemType Junction -Path $blockedSkillPath -Target $outside.FullName | Out-Null
     $log = Invoke-Msi '/i' $baseline 'install-with-skill-failure'
     $installedMsi = $baseline
     Refresh-Path
@@ -548,6 +550,7 @@ try {
         (Join-Path $cac 'skills/wiserec-platform/SKILL.md'))) {
         if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Skill failure prevented installation of $path" }
     }
+    if ((Get-Content (Join-Path $outside 'SKILL.md')) -ne 'keep') { throw 'Followed a protected link' }
     Remove-Item -LiteralPath $blockedSkillPath
     Invoke-Msi '/fa' $baseline 'repair-skill-failure' | Out-Null
     Assert-Installed $portable
@@ -567,6 +570,53 @@ try {
         Invoke-Msi '/x' $baseline 'uninstall-upgraded-go' | Out-Null
         $installedMsi = $null
     }
+
+    # Exercise real Shell links without redirecting the runner's whole profile.
+    $shell = New-Object -ComObject WScript.Shell
+    $program = Split-Path $installedExe
+    $shared = Join-Path $Work '共享 skills'
+    $redirect = Join-Path $Work 'redirected program'
+    $data = Join-Path $Work 'redirected config'
+    $profileRoot = Join-Path $Work 'profile fixture'
+    New-Item -ItemType Directory -Path $shared,$redirect,$data,$profileRoot -Force | Out-Null
+    $links = @{
+        $program = $redirect
+        (Join-Path $agents 'skills') = $shared
+        (Join-Path $profileRoot 'ml-go-preview') = $data
+    }
+    foreach ($dir in $links.Keys) {
+        if (Test-Path -LiteralPath $dir) { [IO.Directory]::Delete($dir, $false) }
+        $link = $shell.CreateShortcut("$dir.lnk")
+        $link.TargetPath = $links[$dir]
+        $link.Save()
+    }
+    $alias = Join-Path $openCode 'skills'
+    New-Item -ItemType Junction -Path $alias -Target $shared | Out-Null
+    Invoke-Msi '/i' $baseline 'redirect-install' | Out-Null
+    $installedMsi = $baseline
+    Refresh-Path
+    $skillDir = Join-Path $shared 'wiserec-platform'
+    if ((Get-Command ml).Source -ne (Join-Path $redirect 'ml.exe') -or
+        -not (Test-Path (Join-Path $skillDir 'SKILL.md')) -or (Test-Path $program)) {
+        throw 'MSI missed the redirected program or shared Skill'
+    }
+    $savedAppData = $env:APPDATA
+    try {
+        $env:APPDATA = $profileRoot
+        $ctx = ml context -o json | ConvertFrom-Json
+        if ($LASTEXITCODE -or $ctx.'配置路径' -ne (Join-Path $data 'config.json')) { throw 'Redirected configuration not used' }
+    } finally { $env:APPDATA = $savedAppData }
+    Set-Content (Join-Path $skillDir 'obsolete.md') 'obsolete'
+    New-Item -ItemType Junction -Path (Join-Path $skillDir 'nested') -Target $outside.FullName | Out-Null
+    Invoke-Msi '/fa' $baseline 'redirect-repair' | Out-Null
+    if ((Test-Path (Join-Path $skillDir 'obsolete.md')) -or (Get-Content (Join-Path $outside 'SKILL.md')) -ne 'keep' -or
+        -not (Test-Path (Join-Path $skillDir 'SKILL.md'))) { throw 'Unsafe or incomplete Skill replacement' }
+    Invoke-Msi '/x' $baseline 'redirect-uninstall' | Out-Null
+    $installedMsi = $null
+    if ((Test-Path $skillDir) -or (Test-Path (Join-Path $redirect 'ml.exe')) -or
+        -not (Test-Path (Join-Path $data 'config.json'))) { throw 'Redirected uninstall failed' }
+    Remove-Item -LiteralPath $alias
+    foreach ($dir in $links.Keys) { Remove-Item -LiteralPath "$dir.lnk" }
 } finally {
     $env:ML_HISTORY = $saveHistory
     if ($installedMsi) { Invoke-Msi '/x' $installedMsi 'cleanup' | Out-Null }
