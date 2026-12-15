@@ -1,6 +1,6 @@
 ---
 name: wiserec-platform
-description: 通过 WiseRec CLI（ml）在 WiseRec 和 WiseMLOps 环境中操作平台资源。用于登录与环境业务切换、训练/样本/特征任务及日志、持续训练链路日志分析与失败或阻塞诊断、WiseRec 算法仓、模型与模板部署、组件包查询与导入、服务与主机诊断、数据集、特征集与质量监控、离线实验、Trial 执行记录与链路日志、训练看板、Web Studio 和 Jupyter。
+description: 通过 WiseRec CLI（ml）在 WiseRec 和 WiseMLOps 环境中操作平台资源。用于登录与环境业务切换、训练/样本/特征任务及日志、Trial 与持续训练的链路、节点日志和失败或阻塞诊断、WiseRec 算法仓、模型与模板部署、组件包查询与导入、服务与主机诊断、数据集、特征集与质量监控、离线实验、训练看板、Web Studio 和 Jupyter。
 metadata:
   category: domain-ai
   granularity: functional
@@ -112,25 +112,34 @@ ml webstudio list --status online --agent
 ml train logs download TASK_ID JOB_ID --directory 'D:\logs' --agent
 ```
 
-### 持续训练意图识别
+### Trial 与持续训练意图识别
 
-Trial 也适用下方的查看和诊断规则。操作 Trial 时使用 `ml model-build exp trial exec`，从 Trial 列表取 `experimentId` 作为 `TRIAL_ID`，不使用持续训练名称。具体命令见[训练参考](references/training.md)。
+仅支持 WiseRec。先核对环境和业务，再根据用户的目标选择命令。普通训练任务用 `ml train`，离线实验用 `ml model-build exp`。离线实验语境中的 trial、Trial、误拼的 trail 都指 Trial，命令始终拼作 `trial`。
 
-在 WiseRec 登录并选择业务后，结合上下文判断目标。先区分查看与诊断。用户即使只问“为什么失败了”或“怎么一直没动”，也要按诊断处理。分析或查日志时用 `--agent`，不自动生成 HTML。
+每个 Trial 都可以转为持续训练，每个持续训练都由 Trial 转换而来。Trial 的 `associateContinuousTrainName` 对应持续训练的 `experimentName`。两边的 `experimentId` 分别标识各自的对象，不能直接关联。
 
-**持续训练状态与时间**。查执行详情时加 `--agent`，用 `execution.status` 判断整体状态，用 `nodes[i].taskStatus` 判断节点状态。不要从节点状态推断整体结果。用户问“什么时候开始”“什么时候结束”“跑了多久”或排查慢任务时，读取 `execution.beginTime`、`execution.endTime` 和 `execution.elapsedTime`（毫秒），起止时间转换为北京时间。流水线创建时间和流水线结束时间描述用户创建链路的过程，仅在询问链路创建过程或对比等待时间时单独说明。不得用这两个时间替代实际执行时间。实际时间缺失时按[训练参考](references/training.md)说明数据限制。
+| 用户要查的对象 | 操作 |
+| --- | --- |
+| Trial 自身，包括已转换的 Trial | 用 `ml model-build exp trial exec`。执行列表与最新详情用 Trial ID，不支持 `--name` |
+| 是否已转、转成了哪个持续训练 | 根据 Trial 列表的关联字段回答 |
+| 转换后的持续训练 | 按[关联查询步骤](references/model-build.md#trial-与持续训练的关联)核对完整名称，取得持续训练 ID 后使用 `ml model-build ct exec` |
+| 直接指定的持续训练 | 使用 `ml model-build ct exec`，执行列表和最新详情可按 ID 或完整名称查询 |
+
+追问“它”“刚才那个”时沿用已选对象和执行记录。按序号选择时以实际展示的列表为准。切换对象、环境或业务后重新定位。已知业务对象和执行记录 ID 时直接查指定详情。需要按名称定位或消除重名时读[模型构建](references/model-build.md)。
 
 | 用户意图或说法 | 执行方式 |
 | --- | --- |
-| 查看执行详情、打开链路图 | 默认打开 HTML，运行 `ml model-build ct exec detail JOB_ID --agent=false` 或 `ml model-build ct exec detail latest EXPERIMENT_ID --agent=false`。仅明确要求 Mermaid 时使用 `--mermaid`，原样展示代码块和归属提示 |
+| 查看执行详情、打开链路图 | 用[对应对象的详情命令](references/model-build-execution.md#展示与分析)加 `--agent=false` 打开 HTML。仅明确要求 Mermaid 时使用 `--mermaid` |
 | 分析执行链路、看看各节点状态 | 用 `--agent` 读取执行详情，按节点状态和依赖关系总结 |
-| 查看某任务日志、打印某节点日志 | 按 [节点定位规则](references/training.md) 匹配 `taskName`，只查该节点 |
+| 查看某任务日志、打印某节点日志 | 按 [节点定位规则](references/model-build-execution.md#节点定位与日志查询) 匹配 `taskName`，只查该节点 |
 | 分析节点日志、这个任务为什么报错 | 先查目标节点，按证据追查相关上游 |
 | 分析链路日志、为什么失败了 | 检查所有异常分支，结合上下游日志定位根因 |
-| 为什么卡住、一直等待 | 检查依赖、排队、资源和运行进展 |
+| 为什么卡住、一直等待 | 已选定执行时沿用该记录，否则先查等待、初始化或运行中的记录。检查依赖、排队、资源和运行进展 |
 | 查看所有节点日志 | 逐节点查日志并记录覆盖范围，区分所有节点与每个节点的全部页 |
 
-遇到节点诊断、链路日志分析、失败或阻塞排查、所有节点日志查询，先读[持续训练诊断](references/continuous-training-diagnosis.md)。诊断只读，不自动重做、取消、停止或重新执行。始终使用同一份执行详情的 `experimentJobId` 和目标节点的 `jobId`。作业 ID 为空时标记无日志，多节点场景继续其余节点。
+询问状态或“跑了多久”时用 `--agent` 取详情，整体看 `execution.status`，节点看 `nodes[i].taskStatus`。按[执行时间口径](references/model-build-execution.md#执行时间口径)使用实际起止时间和耗时。流水线创建时间和结束时间描述创建过程，不得用这两个时间替代实际执行时间。
+
+分析或查日志时使用 `--agent`，不自动打开 HTML。节点诊断、失败或阻塞排查、所有节点日志查询先读[链路诊断](references/model-build-diagnosis.md)。始终配对使用同一次执行的 `experimentJobId` 和目标节点的 `jobId`。诊断只读，不自动重做、取消、停止或重新执行。
 
 ## 按任务按需读取参考
 
@@ -141,7 +150,10 @@ Trial 也适用下方的查看和诊断规则。操作 Trial 时使用 `ml model
 | 全部命令参数签名、确认提示与副作用速查 | [commands.md](references/commands.md) |
 | 登录细节、会话隔离、业务切换、Windows PowerShell 引号 | [session.md](references/session.md) |
 | 报错分类、环境禁用排查、CA 证书、Harness 保活异常 | [troubleshooting.md](references/troubleshooting.md) |
-| 训练任务、依赖查询、日志查看与下载、样本任务、离线实验及 Trial、算法仓、训练看板 | [training.md](references/training.md) |
+| 训练任务、依赖查询、日志查看与下载、样本任务、算法仓、训练看板 | [training.md](references/training.md) |
+| 离线实验、Trial 与持续训练的定位和关联 | [model-build.md](references/model-build.md) |
+| 执行记录选择、链路展示、运行耗时和节点日志 | [model-build-execution.md](references/model-build-execution.md) |
+| 失败、阻塞、依赖与多节点日志诊断 | [model-build-diagnosis.md](references/model-build-diagnosis.md) |
 | 模型查询与溯源、资源/部署模板、模型部署、组件包查询与导入 | [deployment.md](references/deployment.md) |
 | 服务与主机查询、24 小时服务监控与 HTML 报告、mock 测试、Pod 事件、标准输出与业务日志检索 | [services.md](references/services.md) |
 | 数据任务、数据集文件、特征任务详情与日志、特征集导出、质量监控 | [data.md](references/data.md) |

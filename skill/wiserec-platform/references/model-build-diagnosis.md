@@ -1,24 +1,26 @@
-# 持续训练链路日志诊断
+# Trial 与持续训练执行链路诊断
 
 ## 1. 确定范围并固定执行记录
 
-诊断 Trial 时，使用[训练参考](training.md)中的 `ml model-build exp trial exec` 命令。最新详情使用 `detail latest TRIAL_ID --agent`，指定执行和日志沿用下文的 ID 配对与分页规则。下文的 `ct exec` 示例仅用于持续训练。
+仅用于 WiseRec。按[对象定位](model-build.md)确认当前业务及用户要查的对象，按[执行选择规则](model-build-execution.md#选择执行记录)确定范围。查询已转换的 Trial 自身仍用 Trial 命令。以下成对示例每次只运行与目标相符的一条，第一条用于 Trial，第二条用于持续训练。
 
-仅用于 WiseRec。按[训练参考中的节点定位规则](training.md)核对当前业务、执行记录和目标节点。已指定节点时从该节点开始，整条链路诊断不要求用户逐个提供作业 ID。只读查询，不主动下载、归档、重做、停止、取消任务或修改配置。
+用户问“最新执行为什么失败”时，若尚未选定记录，先查最新执行。已有执行 ID 则直接查指定记录。问“最近一次失败”时按 FAILED 筛选并核对周期和时间。未固定执行记录且问“为什么一直等待”时先从列表检查 WAIT、INIT、RUNNING，避免 latest 漏掉等待中的记录。
 
-例如用户问“推荐模型最近一次执行为什么失败了”，先按持续训练完整名称取最新执行详情。
-
-```bash
-ml model-build ct exec detail latest --name NAME --agent
+```powershell
+ml model-build exp trial exec detail latest TRIAL_ID --agent
+ml model-build ct exec detail latest EXPERIMENT_ID --agent
 ```
 
-先查 `execution.status` 确认整体状态，再用 `nodes[i].taskStatus` 定位异常节点。整体状态缺失时明确说明未知，不根据节点推断。若与用户描述冲突，说明实际状态并核对目标。“最近一次失败”与“最近一次执行”范围不同，前者用执行列表筛选失败记录并核对周期和时间。已确定的执行记录始终用以下命令刷新，避免两次查询间切换到新执行。
+先查 `execution.status` 确认整体状态，再用 `nodes[i].taskStatus` 定位异常节点。整体状态缺失时说明未知，不根据节点推断。若与用户描述冲突，核对目标。取得 `experimentJobId` 后，后续追问或刷新固定使用同一个 ID。
 
-```bash
+```powershell
+ml model-build exp trial exec detail JOB_ID --agent
 ml model-build ct exec detail JOB_ID --agent
 ```
 
-分析耗时或阻塞时，先按[持续训练时间口径](training.md#持续训练时间口径)核对 `execution.beginTime`、`execution.endTime` 和 `execution.elapsedTime`。执行中返回的结束时间可能只覆盖已完成的节点，不作为最终结束时间或最终耗时。禁止用流水线创建时间推断任务已运行或已阻塞多久。创建与执行之间的间隔可能来自计划调度，单凭这一间隔不能认定排队或资源不足。
+按[节点定位规则](model-build-execution.md#节点定位与日志查询)匹配节点。整条链路诊断无需用户逐个提供作业 ID。只读查询，不主动下载、归档、重做、停止、取消任务或修改配置。
+
+分析耗时或阻塞时，先按[执行时间口径](model-build-execution.md#执行时间口径)核对 `execution.beginTime`、`execution.endTime` 和 `execution.elapsedTime`。执行中返回的结束时间可能只覆盖已完成的节点，不作为最终结束时间或最终耗时。禁止用流水线创建时间推断任务已运行或已阻塞多久。创建与执行之间的间隔可能来自计划调度，单凭这一间隔不能认定排队或资源不足。
 
 先整理依赖和状态，再决定查哪些日志。查询中持续更新已查范围、证据和待验证问题。证据已足以回答问题、相关页已查完或受权限等条件限制时停止，明确剩余疑点。
 
@@ -47,6 +49,7 @@ ml model-build ct exec detail JOB_ID --agent
 每次使用同一份详情的 `experimentJobId` 和所选节点的 `nodes[i].jobId`。直接查看时遵循用户分页参数或 CLI 默认值。诊断初查从每页 500 行的最后一页开始。
 
 ```bash
+ml model-build exp trial exec logs show JOB_ID NODE_JOB_ID --page-size 500 --agent
 ml model-build ct exec logs show JOB_ID NODE_JOB_ID --page-size 500 --agent
 ```
 
@@ -54,6 +57,7 @@ ml model-build ct exec logs show JOB_ID NODE_JOB_ID --page-size 500 --agent
 - 只有清理信息、堆栈不完整或需要追查首次异常时，在 `pageIndex > 1` 时请求前一页。前翻保持相同的 `--page-size`，按行范围从早到晚拼接跨页堆栈。比如总计 7543 行、当前第 16 页只有 43 行，下一次查第 15 页。
 
 ```bash
+ml model-build exp trial exec logs show JOB_ID NODE_JOB_ID --page 15 --page-size 500 --agent
 ml model-build ct exec logs show JOB_ID NODE_JOB_ID --page 15 --page-size 500 --agent
 ```
 
@@ -98,7 +102,7 @@ ml model-build ct exec logs show JOB_ID NODE_JOB_ID --page 15 --page-size 500 --
 按需使用下列顺序，简单问题直接回答。区分已证实结论、推测和缺少的证据。
 
 1. **结论**。说明直接异常、根因和判断依据。无法确定时说明最有可能的原因及待验证项。
-2. **执行概况**。给出持续训练、执行记录 ID、周期和节点状态统计。优先报告同次执行的实际开始时间、结束时间和耗时，缺失项注明未知。默认省略流水线创建和结束时间。
+2. **执行概况**。给出对象类型（Trial 或持续训练）、名称、执行记录 ID、周期和节点状态统计。优先报告同次执行的实际开始时间、结束时间和耗时，缺失项注明未知。默认省略流水线创建和结束时间。
 3. **异常传播链路**。按分支说明起点、受影响节点及依据，区分独立故障与连锁反应。
 4. **关键日志**。标明任务名、作业 ID 和实际查询行范围，引用最短必要的脱敏片段。无法确定精确行号时不要编造。
 5. **根因分析**。解释证据如何支持结论，以及尚未排除的原因。

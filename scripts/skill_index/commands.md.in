@@ -1,6 +1,6 @@
 # `ml` 命令速查
 
-本表列出全部命令、常用选项与副作用。**业务与查询命令直接按签名加 `--agent` 调用，不要预先执行 `--help`**（宿主协议 `auth ping tick` 与禁止的交互终端除外；`jupyter exec` 须把 `--agent` 放在 `--` 之前；严禁 `--agent` 与 `-o`/`--output` 同传；仅需原始全量字段时改用 `-o json`）。遇到用法错误（退出码 2 且 stderr 含 `[用法]`/`[选项]`）时按提示直接修正；`jupyter exec` 的退出码 2 也可能表示 `LOST`，不可当参数错重跑。
+本表列出全部命令、常用选项与副作用。**业务与查询命令直接按签名加 `--agent` 调用，不要预先执行 `--help`**（查看 Trial 或持续训练链路图用 `--agent=false` 打开 HTML，分析链路和查日志用 `--agent`。宿主协议 `auth ping tick` 与禁止的交互终端除外；`jupyter exec` 须把 `--agent` 放在 `--` 之前；严禁 `--agent` 与 `-o`/`--output` 同传；仅需原始全量字段时改用 `-o json`）。遇到用法错误（退出码 2 且 stderr 含 `[用法]`/`[选项]`）时按提示直接修正；`jupyter exec` 的退出码 2 也可能表示 `LOST`，不可当参数错重跑。
 
 - **平台与跨租户**：WiseRec/MLOps 均支持 `train` 和 `feature-task`，`algorithm` 仅 WiseRec 支持；标有 `-A` 的列表支持 `--all-business`（需超管或超管只读权限；用户要求查全租户，或当前租户查不到且确认为超管角色时均可自动加 `-A` 兜底，命中其他租户须标出 `businessId` 并在后续操作前核对业务）。
 - **分页**：支持 `--page` 和 `--page-size` 的命令从第 1 页开始，默认每页 10 条。样本任务周期和知识库分页默认每页 20 条。每页条数须为正整数，并遵守下表中对应命令的上限。
@@ -29,6 +29,25 @@
 | `ml history list [--limit COUNT]` | 查看本地调用记录。交互式表格默认查看全部匹配记录，非交互或 JSON 默认 20 条。设置 `ML_HISTORY=0` 可关闭自动记录 | {{confirm}} | |
 | `ml history clear [--env NAME] [--before TIME] --yes` | 删除本地调用记录 | {{confirm}} | 本地记录 |
 
+## 模型构建
+
+详见[离线实验、Trial 与持续训练](model-build.md)、[执行记录和日志](model-build-execution.md)及[链路诊断](model-build-diagnosis.md)。仅支持 WiseRec。查原 Trial 用 `exp trial exec`，查转换后的持续训练才根据 `associateContinuousTrainName` 匹配持续训练名称。两个对象的 `detail latest` 均不含 INIT 和 WAIT，排查等待先查执行列表。
+
+| 命令 | 用途 | 确认 | 副作用 |
+| --- | --- | --- | --- |
+| `ml model-build exp list [--name NAME] [--create-user USER] [--update-user USER] [--team-id ID] [--page N] [--page-size N]` | 离线实验；列表支持 `-A`，每页最多 100 条 | {{confirm}} | |
+| `ml model-build exp trial list PROJECT_ID [--page N] [--page-size N]` | WiseRec 当前业务的离线实验 Trial 及关联持续训练名称，每页最多 100 条 | {{confirm}} | |
+| `ml model-build exp trial exec list TRIAL_ID [--status STATUS] [--sort-field FIELD] [--sort-order asc\|desc] [--page N] [--page-size N]` | WiseRec 当前业务的 Trial 执行记录，状态可重复指定，每页最多 100 条 | {{confirm}} | |
+| `ml model-build exp trial exec detail JOB_ID` | 查询链路、耗时和模型输出，支持 `--output-dir DIR`、`--mermaid` 或 `--agent` | {{confirm}} | 默认保存并打开本地 HTML |
+| `ml model-build exp trial exec detail latest TRIAL_ID` | 用 Trial ID 查询最新执行详情，输出选项与指定执行详情相同，三者互斥 | {{confirm}} | 默认保存并打开本地 HTML |
+| `ml model-build exp trial exec logs show JOB_ID NODE_JOB_ID [--page N] [--page-size N] [-o text\|json]` | 用同一次执行的 `experimentJobId` 和 `nodes[i].jobId` 查看节点日志，默认最后一页，每页最多 5000 行 | {{confirm}} | 只读 |
+| `ml model-build exp clone PROJECT_ID --name NAME` | 克隆实验，可先 `--dry-run` | {{confirm}} | 创建实验 |
+| `ml model-build ct list [--name NAME] [--type batch\|streaming] [--creator USER] [--updater USER] [--page N] [--page-size N]` | 分页查询当前业务的持续训练，每页最多 100 条 | {{confirm}} | |
+| `ml model-build ct exec list EXPERIMENT_ID [--status STATUS] [--sort-field FIELD] [--sort-order asc\|desc] [--page N] [--page-size N]` / `ml model-build ct exec list --name NAME` | 分页查询当前业务的执行记录，状态可重复指定，每页最多 100 条 | {{confirm}} | |
+| `ml model-build ct exec detail JOB_ID` | 按执行记录 ID 查询执行链路与模型输出，用 `--agent` 读取 `execution` 中的整体状态与实际执行时间，支持 `--output-dir DIR`、`--mermaid` 或 `--agent` | {{confirm}} | 默认保存并打开本地 HTML |
+| `ml model-build ct exec detail latest EXPERIMENT_ID [--output-dir DIR]` / `ml model-build ct exec detail latest --name NAME [--mermaid]` | 按 ID 或完整名称查询最新执行详情。诊断时用 `--agent` 读取整体状态、实际执行时间、链路与原始输出记录或同名候选 | {{confirm}} | 查看执行详情或链路图默认保存并打开本地 HTML。明确要求 Mermaid 图时用 `--mermaid` 输出 Markdown |
+| `ml model-build ct exec logs show JOB_ID NODE_JOB_ID [--page N] [--page-size N] [-o text\|json]` | 查看持续训练执行链路节点日志，按 `taskName` 从同一份详情定位节点，依次传 `experimentJobId` 和 `nodes[i].jobId`。默认最后一页，每页最多 5000 行 | {{confirm}} | 只读，不归档或下载 |
+
 ## 训练与实验
 
 详见 [training.md](training.md)。
@@ -43,18 +62,6 @@
 | `ml mtp swanboard experiment metrics EXPERIMENT_ID [--tag NAME]` | 指标统计，`--tag` 可重复 | {{confirm}} | |
 | `ml mtp swanboard experiment config list EXPERIMENT_ID` | 实验配置 | {{confirm}} | |
 | `ml mtp swanboard experiment inspect EXPERIMENT_ID` | 一次查询特性、环境、指标和配置 | {{confirm}} | |
-| `ml model-build exp list [--name NAME] [--create-user USER] [--update-user USER] [--team-id ID] [--page N] [--page-size N]` | 离线实验；列表支持 `-A`，每页最多 100 条 | {{confirm}} | |
-| `ml model-build exp trial list PROJECT_ID [--page N] [--page-size N]` | WiseRec 当前业务的离线实验 Trial 及关联持续训练名称，每页最多 100 条 | {{confirm}} | |
-| `ml model-build exp trial exec list TRIAL_ID [--status STATUS] [--sort-field FIELD] [--sort-order asc\|desc] [--page N] [--page-size N]` | WiseRec 当前业务的 Trial 执行记录，状态可重复指定，每页最多 100 条 | {{confirm}} | |
-| `ml model-build exp trial exec detail JOB_ID` | 查询链路、耗时和模型输出，支持 `--output-dir DIR`、`--mermaid` 或 `--agent` | {{confirm}} | 默认保存并打开本地 HTML |
-| `ml model-build exp trial exec detail latest TRIAL_ID` | 用 Trial ID 查询最新执行详情，输出选项与指定执行详情相同，三者互斥 | {{confirm}} | 默认保存并打开本地 HTML |
-| `ml model-build exp trial exec logs show JOB_ID NODE_JOB_ID [--page N] [--page-size N] [-o text\|json]` | 用同一次执行的 `experimentJobId` 和 `nodes[i].jobId` 查看节点日志，默认最后一页，每页最多 5000 行 | {{confirm}} | 只读 |
-| `ml model-build exp clone PROJECT_ID --name NAME` | 克隆实验，可先 `--dry-run` | {{confirm}} | 创建实验 |
-| `ml model-build ct list [--name NAME] [--type batch\|streaming] [--creator USER] [--updater USER] [--page N] [--page-size N]` | 分页查询当前业务的持续训练，每页最多 100 条 | {{confirm}} | |
-| `ml model-build ct exec list EXPERIMENT_ID [--status STATUS] [--sort-field FIELD] [--sort-order asc\|desc] [--page N] [--page-size N]` / `ml model-build ct exec list --name NAME` | 分页查询当前业务的执行记录，状态可重复指定，每页最多 100 条 | {{confirm}} | |
-| `ml model-build ct exec detail JOB_ID` | 按执行记录 ID 查询执行链路与模型输出，用 `--agent` 读取 `execution` 中的整体状态与实际执行时间，支持 `--output-dir DIR`、`--mermaid` 或 `--agent` | {{confirm}} | 默认保存并打开本地 HTML |
-| `ml model-build ct exec detail latest EXPERIMENT_ID [--output-dir DIR]` / `ml model-build ct exec detail latest --name NAME [--mermaid]` | 按 ID 或完整名称查询最新执行详情。诊断时用 `--agent` 读取整体状态、实际执行时间、链路与原始输出记录或同名候选 | {{confirm}} | 查看执行详情或链路图默认保存并打开本地 HTML。明确要求 Mermaid 图时用 `--mermaid` 输出 Markdown |
-| `ml model-build ct exec logs show JOB_ID NODE_JOB_ID [--page N] [--page-size N] [-o text\|json]` | 查看持续训练执行链路节点日志，按 `taskName` 从同一份详情定位节点，依次传 `experimentJobId` 和 `nodes[i].jobId`。默认最后一页，每页最多 5000 行 | {{confirm}} | 只读，不归档或下载 |
 | `ml train list [--name NAME] [--exact] [--status STATUS]... [--task-id TASK_ID] [--job-id JOB_ID] [--sort-field FIELD] [--sort-order ascend\|descend] [--page N] [--page-size N]` | WiseRec 和 MLOps 的训练任务列表，支持 `-A`，每页最多 200 条。可按任务 ID、作业 ID 或状态筛选。状态仅接受 `WAIT_FOR_QUOTA_QUEUE`、`QUEUE`、`INIT`、`RUNNING`。排序字段和状态映射见训练任务指引 | {{confirm}} | |
 | `ml train detail TASK_ID` | 查询训练任务详情（默认加 `--agent`；需原始完整字段时改用 `-o json`） | {{confirm}} | |
 | `ml sample-task list [--source legacy\|new] [--name NAME] [--creator USER] [--updater USER] [--type TYPE] [--status all\|stopped\|started] [--sort desc] [--page N] [--page-size N]` | 样本任务列表，默认旧任务管理；`--source new` 查询新版并支持 `--sort desc`，可重复按来源传 `--type`，`--status` 仅旧版可用，输出的 `START`/`STOP` 对应筛选值 `started`/`stopped`，每页最多 50 条 | {{confirm}} | |

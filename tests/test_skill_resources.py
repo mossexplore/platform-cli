@@ -108,3 +108,14 @@ def test_crlf_checkout_stages_identical_skill_bytes(tmp_path):
         manifest = json.loads((target / "manifest.json").read_bytes())
         assert manifest == {path: hashlib.sha256((target / path).read_bytes()).hexdigest()
                             for path in expected}
+
+
+def test_skill_heading_links_resolve():
+    for document in [SKILL_DIR / "SKILL.md", *REFERENCES.glob("*.md")]:
+        for target, fragment in re.findall(r"\]\(([^)#\s]*)#([^)]*)\)", document.read_text(encoding="utf-8")):
+            if "://" in target:
+                continue
+            source = document.parent / target if target else document
+            headings = re.findall(r"^#+ (.+)$", source.read_text(encoding="utf-8"), re.M)
+            anchors = {re.sub(r"[^\w -]", "", h.lower()).replace(" ", "-") for h in headings}
+            assert fragment in anchors, f"{document.name}: {target}#{fragment}"

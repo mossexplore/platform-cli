@@ -1,6 +1,6 @@
-# 训练任务、样本任务、算法仓、离线实验与训练看板
+# 训练任务、样本任务、算法仓与训练看板
 
-以下查询与操作默认使用 `--agent`（不与 `-o json` 同传），无需预先执行 `--help`。查看 Trial 或持续训练执行详情或链路图时，按下文的 HTML 默认规则调用。
+以下查询与操作默认使用 `--agent`（不与 `-o json` 同传），无需预先执行 `--help`。离线实验、Trial 与持续训练见[模型构建](model-build.md)。
 
 **高频最短链路**：
 - **查任务并下日志**：`ml train list --name NAME --exact --agent` → `ml train logs download TASK_ID --directory DIR --agent`。用户已给作业 ID 时同时传入。
@@ -88,87 +88,6 @@ ml algorithm clone ALGORITHM_ID --name NEW_NAME --version VERSION --yes --agent
 ```
 
 - `download` 父目录须已存在且不覆盖同名文件，不泄露签名链接；`clone` 授权后加 `--yes`。
-
-## 离线实验
-
-仅支持 WiseRec。登录并选择业务，从离线实验列表取 `projectId` 作为 `PROJECT_ID`。Trial 列表只读，仅查询当前业务，默认第 1 页、每页 10 条，最多 100 条。用 `--agent` 的 `fields` 解释类型和状态码。`hasContinuousTraining` 为 true 时，将 `associateContinuousTrainName` 作为 `TRAIN_NAME` 查询持续训练并核对完整名称。为 false 时跳过关联查询。
-
-```powershell
-ml model-build exp list --name NAME --agent
-ml model-build exp trial list PROJECT_ID --page 1 --page-size 10 --agent
-ml model-build ct list --name TRAIN_NAME --agent
-ml model-build exp clone PROJECT_ID --name NEW_NAME --dry-run --agent
-ml model-build exp clone PROJECT_ID --name NEW_NAME --yes --agent
-```
-
-`model-build exp list` 每页最多 100 条。离线实验和 Trial 列表的表格页脚显示页码、每页条数和总条数。仅显示页码和本页条数时，总数未知，不能用本页条数代替。克隆先 `--dry-run` 核对，用户授权后再 `--yes` 提交。
-
-### Trial 执行记录与日志
-
-用 Trial 列表首列「Trial ID（experimentId）」的值作为 `TRIAL_ID`。无需转持续训练，不支持 `--name`。执行记录的状态筛选、排序和分页与下方持续训练相同。JobId 列最少占 36 格，按当页最长 ID 扩宽，方便完整复制。用列表中的 `experimentJobId` 查询指定执行。最新详情需要 Trial 执行列表和详情权限，按开始周期降序取执行中、执行完成、执行失败或执行取消的第一条。
-
-```bash
-ml model-build exp trial exec list TRIAL_ID --status FAILED --sort-field createTime --sort-order desc --agent
-ml model-build exp trial exec detail JOB_ID --agent=false
-ml model-build exp trial exec detail latest TRIAL_ID --agent
-ml model-build exp trial exec logs show JOB_ID NODE_JOB_ID --page-size 500 --agent
-```
-
-查看详情默认保存并打开 HTML，可用 `--output-dir DIR` 指定本地目录。仅要求 Mermaid 时用 `--mermaid`，诊断用 `--agent`，三者互斥。沿用下方执行时间口径和节点定位规则。日志需要 Trial 执行详情和训练日志权限，配对使用同一份详情的 `experimentJobId` 与 `nodes[i].jobId`，默认最后一页，每页 1 至 5000 行，默认 5000 行。
-
-## 持续训练
-
-```powershell
-ml model-build ct list --name NAME --type streaming --page 1 --page-size 10 --agent
-ml model-build ct exec list EXPERIMENT_ID --status FAILED --sort-field createTime --sort-order desc --agent
-ml model-build ct exec detail JOB_ID --agent=false
-ml model-build ct exec detail latest EXPERIMENT_ID --agent=false
-ml model-build ct exec detail latest --name "持续训练名称" --agent=false
-ml model-build ct exec logs show JOB_ID NODE_JOB_ID --agent
-ml model-build ct exec logs show JOB_ID NODE_JOB_ID --page 1 --page-size 1000 --agent
-```
-
-仅在 WiseRec 查询当前业务。支持 `--creator`、`--updater` 和名称筛选，类型只接受 `batch`、`streaming`。默认第 1 页、每页 10 条，最多 100 条。结果在 `items`，类型代码和调度布尔值可按 `fields` 解释。流量类型 `EXPERIMENT` 为实验流量，`MAIN` 为主流量，空值表示接口未提供。`returnedCount` 是当页实际条数，接口总数和记录矛盾时省略 `total`。需要完整接口响应时用 `-o json`。
-
-用 `ct list` 首列「持续训练ID（experimentId）」的值或完整名称 `--name NAME` 调用 `ct exec list`，两者二选一。按名称查询需要持续训练列表权限，重名时核对候选 ID。默认查询所有状态，`--status` 支持重复指定 `INIT`、`RUNNING`、`WAIT`、`COMPLETED`、`FAILED`、`CANCELED`。`--sort-field` 可选 `startPeriod`、`endPeriod`、`createTime`、`statusTime`，`--sort-order` 可选 `asc`、`desc`，默认沿用平台排序。分页参数与持续训练列表相同。表格首列按当页最长 JobId 扩宽，最少 36 格。`--agent` 保留毫秒时间戳和枚举原码，用 `fields` 解释。用 `items[].experimentJobId` 调用 `ct exec detail JOB_ID` 查看指定记录。列表只读，两种详情命令默认保存并打开 HTML。
-
-`ct exec detail latest` 仅从执行中、执行完成、执行失败和执行取消的记录中按开始周期降序取第一条。用持续训练列表返回的 `experimentId` 或 `--name` 指定的完整持续训练名称查询最新执行详情，两者二选一。按名称查询需有持续训练列表查询权限。若找不到持续训练，命令报错并结束。若有多个同名候选，`--agent` 按持续训练列表格式返回 `items` 与 `fields`，请核对后改用候选 ID。查到执行链路时，`--agent` 返回执行 ID 及完整 `nodes`、`edges`、`stages`，以及接口原始模型输出记录 `outputs`。连线的 `source` 和 `target` 对应节点 ID，`fields` 提供依赖周期类型和任务状态的中文映射，Agent 可用 `fields.taskStatus` 解析 `nodes[].taskStatus` 原码。HTML 在普通节点底部展示 `period` 和 `taskStatus`。输出节点使用 `model-left` 和 `model-right`，指向输出节点的专用连线类型为 `model`。Switch 节点的连接点为 `switch-top`、`switch-bottom`、`switch-left` 和 `switch-right`，`fields.edgeType` 提供 `primary`（主）和 `standby`（备）的显示映射。默认调用会生成本地 HTML 并打开浏览器，自动选中最左侧模块中最上方的节点并显示详情。流程图只展示有节点的模块，模块按节点列数取宽，同列数的模块等宽，打开时按窗口宽度显示整排模块，节点内的任务名称完整显示，每行最多 40 个字符，曲线箭头标注依赖周期类型，标签横排显示，并自动避开节点。存在模型输出时，图右侧展示发布和服务状态，从「输出」节点用虚线箭头关联卡片。卡片中的长值会自动换行。点击单张卡片可查看完整信息，点击「输出」节点可查看它关联的所有卡片详情。无法确认关联的输出仍展示卡片。用户要查看执行详情或链路图时，默认使用该模式。代用户生成报告时省略 `--output-dir`，让 CLI 在 Windows 上优先保存到 `D:\tmp\cli_continuous_jobs`。该目录不可用或在其他系统上运行时，保存到当前目录。用户指定目录时用 `--output-dir DIR`。用 `--agent=false` 确保宿主默认的结构化输出设置不会影响 HTML 生成。
-
-仅当用户明确要求 Mermaid 图时使用 `--mermaid`。将 CLI 输出的 Mermaid 代码块和归属提示原样展示。普通节点在任务名下方分三行显示方括号包裹的任务类型、最新周期和执行状态。`--mermaid` 与 `--agent`、`--output-dir` 互斥。若用户需要 Agent 分析结构化数据，则调用 `--agent`。
-
-### 持续训练时间口径
-
-运行 `ml model-build ct exec detail JOB_ID --agent` 或对应的 `latest` 命令。先核对执行记录 ID。整体状态取 `execution.status`，用 `fields["execution.status"]` 解释枚举。节点状态取 `nodes[i].taskStatus`。即使部分节点成功，也不能据此判定流水线成功。没有执行记录时 `execution` 为 null。
-
-回答任务运行问题时优先使用 `execution.beginTime` 和 `execution.endTime`（毫秒时间戳，转换为北京时间），以及 `execution.elapsedTime`（毫秒，转换为可读时长）。它们对应 HTML 报告执行状态模块的第二行。
-
-HTML 链路节点右上角的耗时只计算该节点的执行区间，点击节点也可在详情中查看。缺少有效时间时不显示。不能把链路总耗时当成某个节点的耗时。
-
-- **实际执行**。同一次执行中，执行开始时间取所有任务最早的有效 `task[].beginTime`，执行结束时间取所有任务最晚的有效 `task[].statusTime`，执行耗时为后者减前者。并行任务耗时不能相加。尚在运行时，已结束节点的时间不能代表整条链路最终结束。
-- **链路创建**。`execution.createTime` 和 `execution.statusTime` 分别表示用户创建流水线的开始和结束时间。它们与任务级的时间含义不同。不要用两者之差回答任务跑了多久，也不要把创建后到执行前的间隔计入执行耗时。
-- **数据缺失**。执行时间查询不可用时，对应字段为 null。没有同次执行的可靠数据时，明确说明“当前结果未提供实际执行时间”。结束早于开始时耗时为 null，耗时为 0 则表示有效的零时长。`--mermaid` 不查询耗时。不要用执行记录列表的 `createTime`、`statusTime` 或调度周期补算。HTML 中的 `-` 表示数据缺失或无法计算，不等于耗时为零或执行失败。
-
-例如，周一创建链路，周三 10:00 开始执行，10:12 执行结束。用户问“跑了多久”时回答“12 分钟”，不计入之前的两天。
-
-### 持续训练节点定位与日志查询
-
-仅支持 WiseRec。先登录并选择业务，需要执行详情和训练任务日志权限。查日志、分析链路时直接取结构化数据，不打开 HTML。涉及多节点或诊断时遵循[持续训练诊断](continuous-training-diagnosis.md)。
-
-**确定执行记录**
-
-- 已知执行记录 ID 或对话中已选定同一环境、业务下的记录，复用已有详情或运行 `ml model-build ct exec detail JOB_ID --agent`。用户指定新目标时重新定位。
-- 要查最新执行，用 `ml model-build ct exec detail latest EXPERIMENT_ID --agent` 或 `ml model-build ct exec detail latest --name NAME --agent`，不从普通列表首条推断最新记录。若只返回同名候选，先让用户选定持续训练。没有执行记录时告知并停止。
-- 指定历史周期时用 `ml model-build ct exec list EXPERIMENT_ID --page 1 --page-size 100 --agent`，也可用 `--name NAME` 替代持续训练 ID。按 `startPeriod`、`endPeriod` 核对，按需翻页。同周期有多次执行时结合用户给出的时间、状态或 ID 消歧。无法唯一定位时列出候选，不自动改查最新执行。
-- 上下文无法确定执行范围时，只询问缺少的持续训练名称、ID 或执行记录。确定后固定 `experimentJobId`，后续刷新仍查该 ID。
-
-**按任务名称选节点**
-
-1. 在这次执行的 `nodes[].taskName` 中先精确匹配。精确匹配唯一时直接使用，即使另有名称包含该词。仅当精确匹配为零时尝试包含匹配，唯一命中时告知完整名称后继续。
-2. 任一步出现多个匹配时列出候选序号、完整任务名、模块、状态和节点 ID，等用户选择，不默认取第一项。无匹配时列出可用任务名。不要调用 `ml train list` 跨链路找节点。
-3. 从同一个节点取 `nodes[i].jobId`。缺失、null 或空白时告知“无日志”，跳过该节点。不要用节点 ID（`id`）或任务 ID（`taskId`）替代作业 ID。同一个作业 ID 对应多个节点时报告歧义，当前命令无法用节点 ID 消歧。
-4. 执行 `ml model-build ct exec logs show JOB_ID NODE_JOB_ID --agent`。第一个参数是详情的 `experimentJobId`，第二个是目标节点的 `jobId`。例如“查看最新执行中模型训练的日志”，先取最新执行详情，按“模型训练”匹配任务名，再用上述两个 ID 查日志。
-
-日落任务和 `experiment_task` 由 CLI 复用训练日志，按第一个 Pod 统计，默认最后一页，页码从 1 开始，每页默认且最多 5000 行。读取日志统计、查询行范围和 `logs[].log`。遇到 `supported=false` 时转述 `message`，停止查询该节点，多节点分析继续其他节点。该命令只读，不生成报告、不归档或下载。
 
 ## 训练看板（MTP Swanboard）
 
