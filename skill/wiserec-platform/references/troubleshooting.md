@@ -18,9 +18,9 @@
 
 | 现象 | 下一步 |
 | --- | --- |
-| `ml` 不在 PATH 中 | 用默认路径 `& "$env:LOCALAPPDATA\Programs\WiseRecCLIGo\ml.exe"` |
+| `ml` 不在 PATH 中 | 按[定位 CLI](session.md#定位-cli)检查 `HKCU:\Software\WiseRec\CLIGo` 的 `Path` 值，再检查 `%LOCALAPPDATA%\Programs\WiseRecCLIGo\ml.exe`。均未找到时请用户检查安装或提供便携包路径 |
 | `配置文件不存在` | 告知用户报错信息并停止，由用户检查安装或配置 |
-| `安装包中缺少 config.json` / 内置配置无效 | 查 `Get-Command ml` 与 `ml --version`，请用户用完整安装包重装 |
+| `安装包中缺少 config.json` / 内置配置无效 | 核对已选程序的绝对路径和 `& $mlPath --version`，请用户用完整安装包重装 |
 | 认证过期或缺失 | 引导并执行 `ml login --agent`（预留 ≥ 600 秒） |
 | 当前会话未绑定环境 | 确认目标环境后执行 `ml env use NAME --agent` |
 | DSH 自动标题未更新或遥测缺少业务 | 在目标会话执行 `ml context --agent`，核对会话模式、环境、登录状态和业务。脚本读取 JSON 统一使用 `ml context -o json`，不要照搬插件内部参数 |

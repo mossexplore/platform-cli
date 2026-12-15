@@ -24,6 +24,16 @@ Windows 用户可用 `ml context` 核对重定向后的配置路径。MSI 修复
    - 有确认提示的命令仅在用户授权具体目标后加 `--yes`；`service host log-search` 及仅传 `SERVICE_ID` 的 `pod-event` / `log-stdout` 必加 `--no-input`，日志检索的 `--type` 按[主机类型](references/services.md#业务日志检索service-host-log-search)选择；统一日志下载遇到分布式（`dps-train`）作业时，用户未指定具体角色默认加 `--all`，指定角色时传 `--role-job-id`；不使用无子命令的 `ml history`。
    - **提交写操作前**必须核对环境、账号、业务和目标 ID（与确认目标不一致时停止）；**`product` 环境写操作须先复述环境、目标和参数并获得明确确认，笼统授权不算**（日志下载和执行实例首次归档直接使用当前业务，含 `product` 均免环境确认。遇到归档失败，先报告原因并询问是否重新下载该作业的全部日志；仅在用户明确确认该作业后执行一次 `--retry`）。
 
+## Windows 下定位 ml.exe
+
+首次调用前按顺序查找，找到可用文件即停止查找。
+
+1. 用 `Get-Command ml.exe -CommandType Application` 获取 PATH 中的程序路径。
+2. 若未找到，读取注册表 `HKCU:\Software\WiseRec\CLIGo` 的 `Path` 值。它是 MSI 实际安装目录，在其下查找 `ml.exe`。
+3. 若登记缺失或文件不存在，检查默认路径 `%LOCALAPPDATA%\Programs\WiseRecCLIGo\ml.exe`。
+
+三处均未找到时停止操作，提示用户检查 MSI 安装或提供便携包中 `ml.exe` 的路径。当前会话后续命令复用已确认的绝对路径，文中的 `ml` 均指该程序。见 [PowerShell 查找示例](references/session.md#定位-cli)。
+
 ## 上下文检查与登录（高频最短闭环）
 
 1. **一步预检**：先执行 `ml context --agent`（查看当前环境、业务与登录状态），并与用户指定的环境、租户/团队比对。
