@@ -44,8 +44,17 @@ func walk(path string, readLink func(string) (string, error), depth int) (string
 			dir = target
 		} else if err != nil {
 			return "", err
-		} else if info.Mode()&os.ModeSymlink != 0 {
-			dir, err = filepath.EvalSymlinks(dir)
+		} else if info.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0 {
+			// Go reports Windows junctions as ModeIrregular. Readlink
+			// recognizes both mount points and symlinks, but not arbitrary tags.
+			target, err := os.Readlink(dir)
+			if err != nil {
+				return "", err
+			}
+			if !filepath.IsAbs(target) {
+				target = filepath.Join(filepath.Dir(dir), target)
+			}
+			dir, err = walk(target, readLink, depth+1)
 			if err != nil {
 				return "", err
 			}

@@ -160,15 +160,16 @@ func unlinkNested(path string) error {
 		if err != nil {
 			return err
 		}
-		if info.Mode()&os.ModeSymlink != 0 {
+		if info.Sys().(*syscall.Win32FileAttributeData).FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+			if _, err := root.Readlink(local); err != nil {
+				return fmt.Errorf("无法安全清理重解析点 %s：%w", name, err)
+			}
 			if err := root.Remove(local); err != nil {
 				return err
 			}
 			if entry.IsDir() {
 				return fs.SkipDir
 			}
-		} else if info.Sys().(*syscall.Win32FileAttributeData).FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 {
-			return fmt.Errorf("无法安全清理重解析点：%s", name)
 		}
 		return nil
 	})

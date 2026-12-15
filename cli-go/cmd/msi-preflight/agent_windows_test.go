@@ -3,7 +3,9 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"github.com/mossexplore/platform-cli/cli-go/internal/pathresolve"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 )
@@ -54,6 +56,36 @@ func TestRejectExclusiveShortcut(t *testing.T) {
 		t.Fatal("accepted linked Skill")
 	}
 	if _, err := os.Stat(target + ".lnk"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestJunctionAsParentAndNestedEntry(t *testing.T) {
+	root := t.TempDir()
+	outside := t.TempDir()
+	alias := filepath.Join(root, "junction")
+	if out, err := exec.Command("cmd.exe", "/d", "/c", "mklink", "/J", alias, outside).CombinedOutput(); err != nil {
+		t.Fatalf("create junction: %v %s", err, out)
+	}
+	target, err := pathresolve.Directory(alias)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := os.Stat(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.Stat(outside)
+	if err != nil || !os.SameFile(a, b) {
+		t.Fatalf("wrong target %q (%v)", target, err)
+	}
+	if err := unlinkNested(root); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(alias); !os.IsNotExist(err) {
+		t.Fatalf("junction still exists: %v", err)
+	}
+	if _, err := os.Stat(outside); err != nil {
 		t.Fatal(err)
 	}
 }
