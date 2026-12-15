@@ -27,11 +27,19 @@ h2 { margin: 0; font-size: 16px; }
   font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
-.summary-grid > div { display: grid; grid-template-columns: 7em 1fr; align-items: baseline; gap: 12px; }
+.summary-grid > div { display: grid; grid-template-columns: 7em 1fr; align-items: center; gap: 12px; }
 .summary-grid dt { color: var(--muted); }
 .summary-grid dd { margin: 0; overflow-wrap: anywhere; }
-.run-status { color: #bdc8da; font-weight: 650; }
-.run-status::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: currentColor; }
+.run-status {
+  justify-self: start;
+  padding: 4px 12px;
+  border-radius: 7px;
+  background-color: var(--status-color, #bdc8da);
+  color: #fff;
+  font-weight: 700;
+  line-height: 1.5;
+  text-shadow: 0 1px 2px #09111fb3, 0 0 4px #09111f80;
+}
 @media (max-width: 1040px) { .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 700px) { .summary-grid { grid-template-columns: 1fr; gap: 12px; } }
 @media (max-width: 360px) { .summary-grid > div { grid-template-columns: 1fr; gap: 4px; } }
@@ -67,16 +75,16 @@ button:focus-visible { outline: 2px solid #91ddff; outline-offset: 2px; }
 .node-name { fill: #f0f6ff; font: 600 14px ui-monospace, monospace; white-space: pre; pointer-events: none; }
 .process { fill: #a9dcf9; font-size: 13px; pointer-events: none; }
 .node-period, .node-status { fill: #a5b7cd; font-size: 13px; pointer-events: none; }
-.node-status { font-weight: 650; }
+.node-status { fill: var(--status-color, #a5b7cd); font-weight: 650; }
 .model-output-box { fill: #15383b; stroke: #4d8580; stroke-width: 1.5; }
 .model-output-card.selected .model-output-box, .model-output-card:focus-visible .model-output-box { stroke: #83c5bb; stroke-width: 3; }
 .model-output-field { fill: #a6ccc4; font-size: 12px; }
-.model-output-value { fill: #e4f3f0; font-size: 13px; white-space: pre; }
-.model-output-value.green, .node-status.green, .run-status.green { fill: currentColor; color: #8ee5aa; }
-.model-output-value.red, .node-status.red, .run-status.red { fill: currentColor; color: #ff9eaa; }
-.model-output-value.blue, .node-status.blue, .run-status.blue { fill: currentColor; color: #82cfff; }
-.model-output-value.yellow, .node-status.yellow, .run-status.yellow { fill: currentColor; color: #ffd27e; }
-.model-output-value.gray, .node-status.gray, .run-status.gray { fill: currentColor; color: #bdc8da; }
+.model-output-value { fill: var(--status-color, #e4f3f0); font-size: 13px; white-space: pre; }
+.model-output-value.green, .node-status.green, .run-status.green { --status-color: #8ee5aa; }
+.model-output-value.red, .node-status.red, .run-status.red { --status-color: #ff9eaa; }
+.model-output-value.blue, .node-status.blue, .run-status.blue { --status-color: #82cfff; }
+.model-output-value.yellow, .node-status.yellow, .run-status.yellow { --status-color: #ffd27e; }
+.model-output-value.gray, .node-status.gray, .run-status.gray { --status-color: #bdc8da; }
 .notice { padding: 12px 16px; color: #ffe1a6; }
 .details { margin-top: 14px; padding: 14px 18px; overflow-wrap: anywhere; }
 .details dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 5px 14px; margin: 10px 0 0; }
