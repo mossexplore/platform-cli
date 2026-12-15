@@ -46,13 +46,14 @@ func TestContinuousHTMLSummary(t *testing.T) {
 	t.Setenv("PATH", bin)
 	const start = "2026-12-14 18:52:14"
 	const end = "2026-12-14 18:55:35"
-	const ok = `{"result":{"code":0,"data":{"task":[{"beginTime":1797245534000},{"beginTime":1,"statusTime":2},{"statusTime":1797245735000}],"modelRelease":[]}}}`
+	const ok = `{"result":{"code":0,"data":{"task":[{"beginTime":1797245620000,"statusTime":1797245690000},{"statusTime":1797245735000},{"beginTime":1797245534000},{"beginTime":1797245600000,"statusTime":1797245681000}],"modelRelease":[]}}}`
 	for _, tc := range []struct {
 		name, body, begin, finish, elapsed string
 		status                             int
 	}{
 		{"specific", ok, start, end, "3分 21秒", 200},
 		{"latest", ok, start, end, "3分 21秒", 200},
+		{"sparse", `{"result":{"code":0,"data":{"task":[{"beginTime":null,"statusTime":"invalid"},{"beginTime":1797245534000},{"statusTime":1797245735000},{"beginTime":0},{}]}}}`, start, end, "3分 21秒", 200},
 		{"one", `{"result":{"code":0,"data":{"task":[{"beginTime":1797245534000,"statusTime":1797245534000}]}}}`, start, start, "0秒", 200},
 		{"reversed", `{"result":{"code":0,"data":{"task":[{"beginTime":1797245734000},{"statusTime":1797245681000}]}}}`, "2026-12-14 18:55:34", "2026-12-14 18:54:41", "-", 200},
 		{"running", `{"result":{"code":0,"data":{"task":[{"beginTime":1797245534000},{"statusTime":null}]}}}`, start, "-", "-", 200},

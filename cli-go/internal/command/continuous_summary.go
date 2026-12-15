@@ -45,8 +45,14 @@ func continuousJobSummary(ctx context.Context, api *platform.API, job continuous
 		return summary
 	}
 	var begin, finish int64
-	summary.Started, begin = summaryTimestamp(tasks[0]["beginTime"])
-	summary.Ended, finish = summaryTimestamp(tasks[len(tasks)-1]["statusTime"])
+	for _, task := range tasks {
+		if text, ms := summaryTimestamp(task["beginTime"]); ms > 0 && (begin == 0 || ms < begin) {
+			summary.Started, begin = text, ms
+		}
+		if text, ms := summaryTimestamp(task["statusTime"]); ms > finish {
+			summary.Ended, finish = text, ms
+		}
+	}
 	if begin > 0 && finish > 0 {
 		summary.Elapsed = continuousElapsedText(finish - begin)
 	}
