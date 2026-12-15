@@ -572,7 +572,37 @@ try {
     }
 
     # Exercise real Shell links without redirecting the runner's whole profile.
-    $shell = New-Object -ComObject WScript.Shell
+    # WScript.Shell rejects non-ANSI TargetPath values on en-US runners.
+    # Create Unicode directory links with the native ShellLinkW interface.
+    Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.ComTypes;
+
+[ComImport, Guid("000214F9-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IShellLinkW {
+    void GetPath(); void GetIDList(); void SetIDList();
+    void GetDescription(); void SetDescription();
+    void GetWorkingDirectory(); void SetWorkingDirectory();
+    void GetArguments(); void SetArguments();
+    void GetHotkey(); void SetHotkey();
+    void GetShowCmd(); void SetShowCmd();
+    void GetIconLocation(); void SetIconLocation();
+    void SetRelativePath(); void Resolve();
+    void SetPath([MarshalAs(UnmanagedType.LPWStr)] string path);
+}
+
+public static class DirectoryLinkFixture {
+    public static void Save(string name, string target) {
+        var type = Type.GetTypeFromCLSID(new Guid("00021401-0000-0000-C000-000000000046"));
+        object link = Activator.CreateInstance(type);
+        try {
+            ((IShellLinkW)link).SetPath(target);
+            ((IPersistFile)link).Save(name, true);
+        } finally { Marshal.FinalReleaseComObject(link); }
+    }
+}
+'@
     $program = Split-Path $installedExe
     $shared = Join-Path $Work '共享 skills'
     $redirect = Join-Path $Work 'redirected program'
@@ -586,15 +616,11 @@ try {
     }
     foreach ($dir in $links.Keys) {
         if (Test-Path -LiteralPath $dir) { [IO.Directory]::Delete($dir, $false) }
-        # Split-Path and Join-Path can carry PSObject metadata. Pass plain
-        # absolute strings to WScript's COM setters, including non-ASCII paths.
         $linkName = [IO.Path]::GetFullPath("$dir.lnk")
         $targetPath = [IO.Path]::GetFullPath([string]$links[$dir])
         [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($linkName)) | Out-Null
         Write-Host "Creating $linkName -> $targetPath"
-        $link = $shell.CreateShortcut($linkName)
-        $link.TargetPath = [string]$targetPath
-        $link.Save()
+        [DirectoryLinkFixture]::Save($linkName, $targetPath)
     }
     $alias = Join-Path $openCode 'skills'
     New-Item -ItemType Junction -Path $alias -Target $shared | Out-Null
