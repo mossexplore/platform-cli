@@ -586,8 +586,14 @@ try {
     }
     foreach ($dir in $links.Keys) {
         if (Test-Path -LiteralPath $dir) { [IO.Directory]::Delete($dir, $false) }
-        $link = $shell.CreateShortcut("$dir.lnk")
-        $link.TargetPath = $links[$dir]
+        # Split-Path and Join-Path can carry PSObject metadata. Pass plain
+        # absolute strings to WScript's COM setters, including non-ASCII paths.
+        $linkName = [IO.Path]::GetFullPath("$dir.lnk")
+        $targetPath = [IO.Path]::GetFullPath([string]$links[$dir])
+        [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($linkName)) | Out-Null
+        Write-Host "Creating $linkName -> $targetPath"
+        $link = $shell.CreateShortcut($linkName)
+        $link.TargetPath = [string]$targetPath
         $link.Save()
     }
     $alias = Join-Path $openCode 'skills'
@@ -617,6 +623,9 @@ try {
         -not (Test-Path (Join-Path $data 'config.json'))) { throw 'Redirected uninstall failed' }
     Remove-Item -LiteralPath $alias
     foreach ($dir in $links.Keys) { Remove-Item -LiteralPath "$dir.lnk" }
+} catch {
+    Write-Host $_.ScriptStackTrace
+    throw
 } finally {
     $env:ML_HISTORY = $saveHistory
     if ($installedMsi) { Invoke-Msi '/x' $installedMsi 'cleanup' | Out-Null }
