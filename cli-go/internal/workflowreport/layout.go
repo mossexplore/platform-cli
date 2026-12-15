@@ -92,7 +92,14 @@ type linkView struct {
 	Source, Target, Label, Kind string
 }
 
+type ExecutionSummary struct {
+	Status                  StatusStyle
+	Created, Finished       string
+	Started, Ended, Elapsed string
+}
+
 type Diagram struct {
+	Summary                             ExecutionSummary `json:"-"`
 	SpecificJob                         bool
 	ExperimentID, ExperimentName, JobID string
 	Width, Height                       float64

@@ -242,6 +242,7 @@ ml model-build ct exec detail latest --name EXPERIMENT_NAME --mermaid`
 		if *mermaid {
 			return workflowreport.RenderMermaid(cmd.OutOrStdout(), diagram)
 		}
+		diagram.Summary = continuousJobSummary(ctx, api, view, graph)
 		return saveContinuousJobReport(cmd, diagram, *outputDir)
 	})
 	return cmd
@@ -264,6 +265,10 @@ func reportContinuousTrainingCandidates(cmd *cobra.Command, candidates []platfor
 	return silentExit(1)
 }
 
+func continuousStatusStyle(code string) workflowreport.StatusStyle {
+	return workflowreport.StatusStyle{Label: continuousNodeStatuses.Label(code), Color: continuousNodeStatuses.Color(code)}
+}
+
 func buildContinuousJobDiagram(job continuousJobDetail, graph json.RawMessage) (workflowreport.Diagram, error) {
 	labels := make(map[string]string, len(continuousDependencyCycles)+len(continuousSwitchEdges))
 	for _, cycle := range continuousDependencyCycles {
@@ -273,9 +278,7 @@ func buildContinuousJobDiagram(job continuousJobDetail, graph json.RawMessage) (
 		labels[edge.Code] = edge.Label
 	}
 	diagram, err := workflowreport.Build(job.ExperimentID, job.ExperimentName, job.ExperimentJobID, graph, labels,
-		func(code string) workflowreport.StatusStyle {
-			return workflowreport.StatusStyle{Label: continuousNodeStatuses.Label(code), Color: continuousNodeStatuses.Color(code)}
-		})
+		continuousStatusStyle)
 	if err != nil {
 		return diagram, err
 	}

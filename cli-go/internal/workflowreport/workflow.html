@@ -17,6 +17,19 @@
     </dl>
   </header>
   <main>
+    {{with .Diagram.Summary}}
+    <section class="panel summary" aria-labelledby="summary-title">
+      <div class="toolbar"><h2 id="summary-title">执行状态</h2></div>
+      <dl class="summary-grid">
+        <div><dt>执行状态</dt><dd class="run-status {{.Status.Color}}">{{.Status.Label}}</dd></div>
+        <div><dt>流水线创建时间</dt><dd>{{.Created}}</dd></div>
+        <div><dt>流水线结束时间</dt><dd>{{.Finished}}</dd></div>
+        <div><dt>执行开始时间</dt><dd>{{.Started}}</dd></div>
+        <div><dt>执行结束时间</dt><dd>{{.Ended}}</dd></div>
+        <div><dt>执行耗时</dt><dd><strong>{{.Elapsed}}</strong></dd></div>
+      </dl>
+    </section>
+    {{end}}
     {{if or .Diagram.SkippedNodes .Diagram.SkippedEdges}}
     <p class="notice" role="status">跳过 {{.Diagram.SkippedNodes}} 个归属不明确的节点、{{.Diagram.SkippedEdges}} 条端点无法匹配的连线。</p>
     {{end}}
