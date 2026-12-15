@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/mossexplore/platform-cli/cli-go/internal/platform"
 )
 
 func TestContinuousSummaryTimes(t *testing.T) {
@@ -133,5 +135,44 @@ func TestContinuousHTMLSummary(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestContinuousNodeElapsed(t *testing.T) {
+	graph := json.RawMessage(`{"nodes":[
+ {"id":"sample","nodeJobId":"run-2","jobId":"run-1","parentGroupId":"stage-sample-generation","taskName":"样本生成","processType":"batch","period":"20261214-000000","taskStatus":"COMPLETED"},
+ {"id":"train","nodeJobId":"run-1","parentGroupId":"stage-model-training","taskName":"模型训练","processType":"batch","period":"20261214-000000","taskStatus":"COMPLETED"},
+ {"id":"zero","nodeJobId":"zero-duration","parentGroupId":"stage-model-training"},
+ {"id":"missing","jobId":"run-1","parentGroupId":"stage-model-training"},
+ {"id":"incomplete","nodeJobId":"partial","parentGroupId":"stage-model-training"},
+ {"id":"negative","nodeJobId":"invalid","parentGroupId":"stage-model-training"}
+ ],"edges":[{"source":"sample","sourcePort":"right","target":"train","targetPort":"left"}]}`)
+	diagram, err := buildContinuousJobDiagram(continuousJobDetail{ExperimentName: "推荐模型持续训练", ExperimentJobID: "exec-demo"}, graph)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tasks []platform.Record
+	err = json.Unmarshal([]byte(`[
+ {"experimentTaskJobId":"run-1","beginTime":1797245534000,"statusTime":1797245681000},
+ {"experimentTaskJobId":"run-2","beginTime":1797245534000,"statusTime":1797245588000},
+ {"experimentTaskJobId":"zero-duration","beginTime":1797245534000,"statusTime":1797245534000},
+ {"experimentTaskJobId":"partial","beginTime":1797245534000},
+ {"experimentTaskJobId":"partial","statusTime":1797245735000},
+ {"experimentTaskJobId":"invalid","beginTime":1797245588000,"statusTime":1797245534000},
+ {"experimentTaskJobId":"","beginTime":1797245534000,"statusTime":1797245594000}
+ ]`), &tasks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := continuousExecution{Status: "COMPLETED"}
+	e.setTaskTimes(tasks)
+	e.applyToDiagram(&diagram)
+	got := map[string]string{}
+	for _, node := range diagram.Nodes {
+		got[node.ID] = node.Elapsed
+	}
+	want := map[string]string{"sample": "54秒", "train": "2分27秒", "zero": "0秒", "missing": "", "incomplete": "", "negative": ""}
+	if !reflect.DeepEqual(got, want) || diagram.Summary.Elapsed != "3分 21秒" {
+		t.Fatal(got, diagram.Summary)
 	}
 }

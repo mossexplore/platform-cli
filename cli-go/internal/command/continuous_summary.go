@@ -22,6 +22,7 @@ type continuousExecution struct {
 	BeginTime   *int64          `json:"beginTime"`
 	EndTime     *int64          `json:"endTime"`
 	ElapsedTime *int64          `json:"elapsedTime"`
+	nodeElapsed map[string]int64
 }
 
 // The elapsed-time endpoint is optional on older deployments. Keep the pipeline
@@ -57,11 +58,20 @@ func queryContinuousExecution(ctx context.Context, api *platform.API, job contin
 func (e *continuousExecution) setTaskTimes(tasks []platform.Record) {
 	// Task order is not chronological. Either endpoint may be missing.
 	var begin, finish int64
+	e.nodeElapsed = make(map[string]int64)
 	for _, task := range tasks {
-		if ms := summaryMillis(task["beginTime"]); ms > 0 && (begin == 0 || ms < begin) {
-			begin = ms
+		start := summaryMillis(task["beginTime"])
+		end := summaryMillis(task["statusTime"])
+		if start > 0 && (begin == 0 || start < begin) {
+			begin = start
 		}
-		finish = max(finish, summaryMillis(task["statusTime"]))
+		finish = max(finish, end)
+
+		// Both endpoints must belong to this same task execution.
+		id := strings.TrimSpace(task.Text("experimentTaskJobId"))
+		if id != "" && start > 0 && end >= start {
+			e.nodeElapsed[id] = end - start
+		}
 	}
 	if begin > 0 {
 		e.BeginTime = &begin
@@ -75,7 +85,14 @@ func (e *continuousExecution) setTaskTimes(tasks []platform.Record) {
 	}
 }
 
-func (e *continuousExecution) htmlSummary() workflowreport.ExecutionSummary {
+func (e *continuousExecution) applyToDiagram(diagram *workflowreport.Diagram) {
+	for i := range diagram.Nodes {
+		node := &diagram.Nodes[i]
+		if ms, ok := e.nodeElapsed[node.NodeJobID]; ok {
+			node.Elapsed = strings.ReplaceAll(continuousElapsedText(ms), " ", "")
+		}
+	}
+
 	summary := workflowreport.ExecutionSummary{
 		Status:   continuousStatusStyle(e.Status),
 		Created:  summaryDate(summaryMillis(e.CreateTime)),
@@ -91,7 +108,7 @@ func (e *continuousExecution) htmlSummary() workflowreport.ExecutionSummary {
 	if e.ElapsedTime != nil {
 		summary.Elapsed = continuousElapsedText(*e.ElapsedTime)
 	}
-	return summary
+	diagram.Summary = summary
 }
 
 func summaryDate(ms int64) string {

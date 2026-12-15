@@ -253,7 +253,7 @@ ml model-build ct exec detail latest --name EXPERIMENT_NAME --mermaid`
 		if *mermaid {
 			return workflowreport.RenderMermaid(cmd.OutOrStdout(), diagram)
 		}
-		diagram.Summary = view.Execution.htmlSummary()
+		view.Execution.applyToDiagram(&diagram)
 		return saveContinuousJobReport(cmd, diagram, *outputDir)
 	})
 	return cmd

@@ -41,9 +41,9 @@ type graphInput struct {
 }
 
 type graphNode struct {
-	ID, JobID, TaskID, TaskName, TaskType, Category, ParentGroupID string
-	ProcessType, TaskStatus, Period                                string
-	X, Y                                                           *float64
+	ID, JobID, NodeJobID, TaskID, TaskName, TaskType, Category, ParentGroupID string
+	ProcessType, TaskStatus, Period                                           string
+	X, Y                                                                      *float64
 }
 
 type graphEdge struct {
@@ -75,6 +75,8 @@ type stageView struct {
 
 type nodeView struct {
 	box
+	NodeJobID                                             string `json:"-"`
+	Elapsed                                               string `json:",omitempty"`
 	ID, Name, Kind, Process, Status, TaskID, JobID, Stage string
 	Period, StatusLabel, StatusColor                      string
 	NameLines                                             []string
@@ -263,7 +265,8 @@ func measureStage(title string, stage graphStage, raw []graphNode) (stageView, [
 		position := positions[index]
 		card := nodeView{box: box{X: float64(stageSideInset + columns[index]*(cardWidth+cardColumnGap)), Y: stageTitle + position.Y - minY,
 			Width: cardWidth, Height: cardHeight}, ID: node.ID, Name: node.TaskName,
-			Process: node.ProcessType, Status: node.TaskStatus, Period: node.Period, TaskID: node.TaskID, JobID: node.JobID, Stage: title}
+			Process: node.ProcessType, Status: node.TaskStatus, Period: node.Period, TaskID: node.TaskID, JobID: node.JobID, Stage: title,
+			NodeJobID: strings.TrimSpace(node.NodeJobID)}
 		switch strings.ToUpper(node.ProcessType) {
 		case "BATCH":
 			card.Process = "批式"

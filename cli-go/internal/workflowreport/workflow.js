@@ -112,11 +112,25 @@
     });
   }
   for (const node of diagram.Nodes) {
+    const title = node.Elapsed ? node.Name + " · 耗时 " + node.Elapsed : node.Name;
     const group = add(svg, "g", {class: "node " + node.Kind, tabindex: "0", role: "button",
-      "aria-label": node.Name, "aria-pressed": "false"});
+      "aria-label": title, "aria-pressed": "false"});
     rect(group, node, "card");
-    add(group, "title", {}, node.Name);
-    if (node.Process) add(group, "text", {x: node.X + 9, y: node.Y + 16, class: "process"}, node.Process);
+    add(group, "title", {}, title);
+    const headerY = node.Y + 17;
+    let available = node.Width - 20;
+    if (node.Elapsed) {
+      const elapsed = add(group, "text", {
+        x: node.X + node.Width - 10, y: headerY, "text-anchor": "end", class: "node-elapsed"
+      });
+      add(elapsed, "tspan", {}, "耗时 ");
+      add(elapsed, "tspan", {class: "elapsed-value"}, node.Elapsed);
+      available -= fitText(elapsed, available - (node.Process ? 48 : 0)) + 12;
+    }
+    if (node.Process) {
+      const process = add(group, "text", {x: node.X + 10, y: headerY, class: "process"}, node.Process);
+      fitText(process, available);
+    }
     const showExecution = node.Kind === "";
     const label = add(group, "text", {
       "text-anchor": showExecution ? "start" : "middle",
@@ -124,7 +138,7 @@
       class: "node-name"
     });
     const x = node.X + (showExecution ? 12 : node.Width / 2);
-    const textCenter = node.Y + node.Height / 2 + (showExecution ? (node.Process ? 3 : -6) : 0);
+    const textCenter = node.Y + node.Height / 2 + (showExecution ? (node.Process || node.Elapsed ? 3 : -6) : 0);
     node.NameLines.forEach((line, index) => {
       const y = textCenter + (index - (node.NameLines.length - 1) / 2) * 18;
       const span = add(label, "tspan", {x, y}, line);
@@ -191,7 +205,7 @@
     const list = add(details, "dl");
     const execution = selected.Kind === "" ? {最新周期: selected.Period, 状态: selected.StatusLabel || selected.Status} : {};
     for (const [label, value] of Object.entries({
-      模块: selected.Stage, 类型: selected.Process, ...execution,
+      模块: selected.Stage, 类型: selected.Process, ...execution, 耗时: selected.Elapsed,
       "节点 ID": selected.ID, "任务 ID": selected.TaskID, "作业 ID": selected.JobID
     })) {
       if (!value) continue;
