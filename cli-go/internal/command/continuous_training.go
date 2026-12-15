@@ -35,7 +35,7 @@ var continuousTrainingSchedule = EnumSpec{
 }
 
 var continuousTrainingColumns = []recordColumn{
-	{"持续训练ID", "experimentId"}, {"持续训练名称", "experimentName"}, {"类型", "experimentType"},
+	{"持续训练ID（experimentId）", "experimentId"}, {"持续训练名称", "experimentName"}, {"类型", "experimentType"},
 	{"流量类型", "trafficType"}, {"创建者", "creator"}, {"修改者", "updater"},
 	{"创建时间", "createTime"}, {"更新时间", "updateTime"}, {"调度状态", "cronIntervalStartFlag"},
 	{"描述", "description"}, {"链路关系", "experimentRelation"},

@@ -89,7 +89,7 @@ func TestContinuousTrainingList(t *testing.T) {
 			}
 			switch tc.name {
 			case "table without total":
-				for _, want := range []string{id, "持续训练名称", "批式", "流式", "调度启动", "调度停止", "实验流量", "主流量", "no-traffic", "2026-12-04 17:49:37", "2026-12-04 17:49:44", "related", "本页 3 条"} {
+				for _, want := range []string{id, "┃ 持续训练ID（experimentId）", "持续训练名称", "批式", "流式", "调度启动", "调度停止", "实验流量", "主流量", "no-traffic", "2026-12-04 17:49:37", "2026-12-04 17:49:44", "related", "本页 3 条"} {
 					if !strings.Contains(out, want) {
 						t.Errorf("table missing %q:\n%s", want, out)
 					}
@@ -125,7 +125,7 @@ func TestContinuousTrainingList(t *testing.T) {
 				}
 				switch tc.name {
 				case "filtered agent":
-					if result.Total == nil || *result.Total != 103 || result.PageIndex != 2 || result.PageSize != 100 ||
+					if result.Fields["experimentId"] != "持续训练ID" || result.Total == nil || *result.Total != 103 || result.PageIndex != 2 || result.PageSize != 100 ||
 						len(result.Items) != 1 || result.Items[0].Text("experimentType") != "streaming" ||
 						result.Items[0].Text("trafficType") != "MAIN" || string(result.Items[0]["cronIntervalStartFlag"]) != "false" {
 						t.Fatal(out)

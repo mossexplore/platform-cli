@@ -80,6 +80,18 @@ func TestTableRendersGrayStatus(t *testing.T) {
 	}
 }
 
+func TestAnnotatedIDColumn(t *testing.T) {
+	const id = "12345678-1234-1234-1234-123456789abc"
+	for _, title := range []string{"持续训练ID（experimentId）", "Trial ID（experimentId）"} {
+		headers := []string{title, "名称"}
+		rows := [][]string{{id, strings.Repeat("长名称", 20)}}
+		if tableWidths(headers, rows, 48, tableStyle{})[0] != 36 ||
+			!strings.Contains(tableText(headers, rows, 48, tableStyle{}), "│ "+id+" │") {
+			t.Fatalf("first column must keep the full ID for %q", title)
+		}
+	}
+}
+
 func TestTableFlexibleIDWidth(t *testing.T) {
 	headers := []string{"JobId", "状态"}
 	for _, length := range []int{12, 36, 46, 51} {

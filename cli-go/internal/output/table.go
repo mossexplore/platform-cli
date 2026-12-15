@@ -204,6 +204,9 @@ func tableWidths(headers []string, rows [][]string, limit int, style tableStyle)
 }
 
 func idColumn(header string) bool {
+	if strings.HasSuffix(header, "）") {
+		header, _, _ = strings.Cut(header, "（")
+	}
 	return strings.HasSuffix(strings.ToLower(strings.ReplaceAll(header, " ", "")), "id")
 }
 

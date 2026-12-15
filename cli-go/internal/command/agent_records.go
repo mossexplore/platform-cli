@@ -48,7 +48,8 @@ func agentFields(columns []recordColumn, extra map[string]string) map[string]str
 		if col.key == "" {
 			continue
 		}
-		label := col.title
+		// The field key is already present in the Agent mapping.
+		label := strings.TrimSuffix(col.title, "（"+col.key+"）")
 		switch col.key {
 		case "fileSize", "pkgSize":
 			label += "（字节）"

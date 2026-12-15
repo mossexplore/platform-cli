@@ -326,7 +326,7 @@ func TestOfflineTrialList(t *testing.T) {
 			t.Fatal(line)
 		}
 	}
-	for _, want := range []string{id, "trial-a", "trial-b", "trial-c", "trial-d", "流式", "排队失败", "NEW_STATUS"} {
+	for _, want := range []string{id, "┃ Trial ID（experimentId）", "trial-a", "trial-b", "trial-c", "trial-d", "流式", "排队失败", "NEW_STATUS"} {
 		if !strings.Contains(out, want) {
 			t.Fatal(out)
 		}
@@ -350,7 +350,7 @@ func TestOfflineTrialList(t *testing.T) {
 			t.Fatal(out)
 		}
 		if flags[0] == "--agent" {
-			if v.Fields["latestJobStatus"] != continuousNodeStatuses.FieldDesc("状态") || !strings.Contains(v.Fields["experimentType"], "stream=流式") || !strings.Contains(v.Fields["hasContinuousTraining"], "false=否") {
+			if v.Fields["experimentId"] != "Trial ID" || v.Fields["latestJobStatus"] != continuousNodeStatuses.FieldDesc("状态") || !strings.Contains(v.Fields["experimentType"], "stream=流式") || !strings.Contains(v.Fields["hasContinuousTraining"], "false=否") {
 				t.Fatal(out)
 			}
 		} else if v.Items[1]["associateContinuousTrainName"] != "" || v.Items[2]["associateContinuousTrainName"] != nil || v.Items[0]["createTime"] != "2026-12-15T11:11:20.000Z" {

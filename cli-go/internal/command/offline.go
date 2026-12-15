@@ -301,7 +301,7 @@ func renderOfflineList(cmd *cobra.Command, format string, result platform.Record
 
 func newOfflineTrialList(options Options, load loadConfig) *cobra.Command {
 	columns := []recordColumn{
-		{"Trial ID", "experimentId"}, {"Trial 名称", "experimentName"},
+		{"Trial ID（experimentId）", "experimentId"}, {"Trial 名称", "experimentName"},
 		{"是否已转持续训练", "hasContinuousTraining"}, {"持续训练名称", "associateContinuousTrainName"},
 		{"类型", "experimentType"}, {"创建者", "creator"}, {"修改者", "updater"},
 		{"创建时间", "createTime"}, {"更新时间", "updateTime"}, {"当前周期", "latestJobPeriod"},
