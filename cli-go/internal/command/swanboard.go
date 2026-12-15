@@ -289,7 +289,11 @@ func showSwanPage(out io.Writer, record platform.Record, format string, page, si
 		}
 		return output.JSON(out, result)
 	}
-	return renderRecordTable(out, columns, items, catalogValue)
+	if err := renderRecordTable(out, columns, items, catalogValue); err != nil || size == 0 {
+		return err
+	}
+	total := validPageTotal(record["count"], page, size, len(items))
+	return writePageFooter(out, page, size, len(items), total)
 }
 
 func renderSwanEnvironment(out io.Writer, data platform.Record) error {

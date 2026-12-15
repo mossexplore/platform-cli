@@ -286,12 +286,17 @@ func renderOfflineList(cmd *cobra.Command, format string, result platform.Record
 		}
 		return output.JSON(cmd.OutOrStdout(), map[string]any{"pageIndex": page, "pageSize": pageSize, "count": count, "total": total, "items": filtered})
 	}
-	return renderRecordTable(cmd.OutOrStdout(), columns, items, func(row platform.Record, key string) string {
+	out := cmd.OutOrStdout()
+	if err := renderRecordTable(out, columns, items, func(row platform.Record, key string) string {
 		if spec, ok := enums[key]; ok {
 			return spec.Label(fieldText(row[key]))
 		}
 		return catalogValue(row, key)
-	}, enums)
+	}, enums); err != nil {
+		return err
+	}
+	total := validPageTotal(result["total"], page, pageSize, len(items))
+	return writePageFooter(out, page, pageSize, len(items), total)
 }
 
 func newOfflineTrialList(options Options, load loadConfig) *cobra.Command {

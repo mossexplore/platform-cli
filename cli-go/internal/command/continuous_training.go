@@ -2,7 +2,6 @@ package command
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -93,7 +92,7 @@ ml model-build ct list --creator USER --type streaming`
 		if err != nil {
 			return err
 		}
-		total := continuousTrainingTotal(result["total"], *page, *pageSize, len(items))
+		total := validPageTotal(result["total"], *page, *pageSize, len(items))
 		out := cmd.OutOrStdout()
 		if agentMode(cmd) {
 			return agentResult(cmd, continuousTrainingAgentList(items, "paged", *page, *pageSize, total))
@@ -108,12 +107,7 @@ ml model-build ct list --creator USER --type streaming`
 		if err := renderContinuousTrainingTable(out, items); err != nil {
 			return err
 		}
-		if total != nil {
-			_, err := fmt.Fprintf(out, "第 %d 页 · 每页 %d 条 · 共 %d 条\n", *page, *pageSize, *total)
-			return err
-		}
-		_, err = fmt.Fprintf(out, "第 %d 页 · 本页 %d 条\n", *page, len(items))
-		return err
+		return writePageFooter(out, *page, *pageSize, len(items), total)
 	})
 	return cmd
 }
@@ -153,7 +147,7 @@ func findContinuousTrainingByName(ctx context.Context, api *platform.API, name s
 		if err != nil {
 			return nil, err
 		}
-		total := continuousTrainingTotal(result["total"], page, size, len(rows))
+		total := validPageTotal(result["total"], page, size, len(rows))
 		pageData := string(result["data"])
 		if seenPages[pageData] || (len(rows) == 0 && total != nil && returned < *total) {
 			return nil, errors.New("持续训练列表分页结果不完整或重复，无法确认唯一的持续训练")
@@ -190,18 +184,6 @@ func renderContinuousTrainingTable(out io.Writer, items []platform.Record) error
 		}
 		return ""
 	})
-}
-
-func continuousTrainingTotal(raw json.RawMessage, page, pageSize, returned int) *int {
-	var total *int
-	if json.Unmarshal(raw, &total) != nil || total == nil || *total < 0 {
-		return nil
-	}
-	// The total must cover both this page's offset and the returned rows.
-	if returned > 0 && (*total < returned || page-1 > (*total-returned)/pageSize) {
-		return nil
-	}
-	return total
 }
 
 func continuousScheduleCode(row platform.Record) string {

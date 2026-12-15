@@ -144,7 +144,7 @@ ml model-build exp trial exec list TRIAL_ID --sort-field createTime --sort-order
 		if err != nil {
 			return err
 		}
-		total := continuousTrainingTotal(result["total"], q.Page, q.Size, len(items))
+		total := validPageTotal(result["total"], q.Page, q.Size, len(items))
 		out := cmd.OutOrStdout()
 		if agentMode(cmd) {
 			return agentResult(cmd, q.agentList(items, total, scope, id))
@@ -177,12 +177,7 @@ ml model-build exp trial exec list TRIAL_ID --sort-field createTime --sort-order
 		if err != nil {
 			return err
 		}
-		if total != nil {
-			_, err = fmt.Fprintf(out, "第 %d 页 · 每页 %d 条 · 共 %d 条\n", q.Page, q.Size, *total)
-		} else {
-			_, err = fmt.Fprintf(out, "第 %d 页 · 本页 %d 条\n", q.Page, len(items))
-		}
-		return err
+		return writePageFooter(out, q.Page, q.Size, len(items), total)
 	})
 	return cmd
 }

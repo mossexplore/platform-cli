@@ -101,7 +101,7 @@ ml model-build exp clone PROJECT_ID --name NEW_NAME --dry-run --agent
 ml model-build exp clone PROJECT_ID --name NEW_NAME --yes --agent
 ```
 
-`model-build exp list` 每页最多 100 条。克隆先 `--dry-run` 核对，用户授权后再 `--yes` 提交。
+`model-build exp list` 每页最多 100 条。离线实验和 Trial 列表的表格页脚显示页码、每页条数和总条数。仅显示页码和本页条数时，总数未知，不能用本页条数代替。克隆先 `--dry-run` 核对，用户授权后再 `--yes` 提交。
 
 ### Trial 执行记录与日志
 
@@ -171,6 +171,8 @@ HTML 链路节点右上角的耗时只计算该节点的执行区间，点击节
 日落任务和 `experiment_task` 由 CLI 复用训练日志，按第一个 Pod 统计，默认最后一页，页码从 1 开始，每页默认且最多 5000 行。读取日志统计、查询行范围和 `logs[].log`。遇到 `supported=false` 时转述 `message`，停止查询该节点，多节点分析继续其他节点。该命令只读，不生成报告、不归档或下载。
 
 ## 训练看板（MTP Swanboard）
+
+项目列表和实验特性列表的表格页脚显示分页信息。总数不可用时只显示页码和本页条数。项目空间列表不分页。
 
 ```powershell
 ml mtp swanboard project list --agent

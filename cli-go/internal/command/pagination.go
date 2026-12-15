@@ -1,7 +1,9 @@
 package command
 
 import (
+	"encoding/json"
 	"fmt"
+	"io"
 
 	"github.com/spf13/cobra"
 )
@@ -22,4 +24,25 @@ func validatePagination(page, size, maxSize int) error {
 		return usageError{fmt.Errorf("page 或 page-size 超出有效范围，--page 必须大于等于 1，--page-size 必须为 1 到 %d", maxSize)}
 	}
 	return nil
+}
+
+func validPageTotal(raw json.RawMessage, page, pageSize, returned int) *int {
+	var total *int
+	if json.Unmarshal(raw, &total) != nil || total == nil || *total < 0 {
+		return nil
+	}
+	// The total must cover both this page's offset and the returned rows.
+	if returned > 0 && (*total < returned || page-1 > (*total-returned)/pageSize) {
+		return nil
+	}
+	return total
+}
+
+func writePageFooter(out io.Writer, page, size, returned int, total *int) error {
+	if total != nil {
+		_, err := fmt.Fprintf(out, "第 %d 页 · 每页 %d 条 · 共 %d 条\n", page, size, *total)
+		return err
+	}
+	_, err := fmt.Fprintf(out, "第 %d 页 · 本页 %d 条\n", page, returned)
+	return err
 }

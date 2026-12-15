@@ -2,6 +2,7 @@ package command
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -74,6 +75,50 @@ func TestListPageSizeLimits(t *testing.T) {
 			_, _, stderr := run(t, paths, args...)
 			if requests.Load() != 1 {
 				t.Fatalf("page size %d reached %d list endpoints: %s", tc.max, requests.Load(), stderr)
+			}
+		})
+	}
+}
+
+func TestListPageFooters(t *testing.T) {
+	t.Setenv("ML_AGENT", "")
+	for _, tc := range []struct{ args, result, footer string }{
+		{"model-build exp trial list project", `"count":1,"total":36,"data":[{}]`, "第 1 页 · 每页 10 条 · 共 36 条"},
+		{"model-build exp list --page 2 --page-size 5", `"total":6,"data":[{}]`, "第 2 页 · 每页 5 条 · 共 6 条"},
+		{"model-build exp trial list project --page 2", `"total":1,"data":[{}]`, "第 2 页 · 本页 1 条"},
+		{"model-build exp list", `"count":2,"data":[{},{}]`, "第 1 页 · 本页 2 条"},
+		{"model-build exp trial list project", `"total":0,"data":[]`, "第 1 页 · 每页 10 条 · 共 0 条"},
+		{"mtp swanboard project list --page 2", `"count":21,"data":[{}]`, "第 2 页 · 每页 10 条 · 共 21 条"},
+		{"mtp swanboard experiment feature list exp", `"count":null,"data":[{}]`, "第 1 页 · 本页 1 条"},
+		{"mtp swanboard project namespace list project", `"count":1,"data":[{}]`, ""},
+	} {
+		t.Run(tc.args, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if strings.HasSuffix(r.URL.Path, "/access/check") {
+					fmt.Fprint(w, `{"allowed":true,"username":"preview-user","environment":"preview"}`)
+					return
+				}
+				fmt.Fprintf(w, `{"result":{"code":0,%s}}`, tc.result)
+			}))
+			defer server.Close()
+			paths := fixtureConfig(t, t.TempDir(), server.URL, server.URL, false, "wiserec", "")
+			saveState(t, paths, server.URL)
+			for _, flags := range []string{"", " -o json", " --agent"} {
+				code, out, stderr := run(t, paths, strings.Fields(tc.args+flags)...)
+				if code != 0 || stderr != "" {
+					t.Fatal(code, out, stderr)
+				}
+				if flags != "" {
+					if !json.Valid([]byte(out)) {
+						t.Fatal(out)
+					}
+				} else if tc.footer == "" {
+					if strings.Contains(out, "第 1 页") {
+						t.Fatal(out)
+					}
+				} else if !strings.HasSuffix(strings.TrimSpace(out), tc.footer) || strings.Count(out, tc.footer) != 1 {
+					t.Fatal(out)
+				}
 			}
 		})
 	}
