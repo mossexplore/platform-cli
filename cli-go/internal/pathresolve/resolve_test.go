@@ -61,8 +61,16 @@ func TestDirectoryLink(t *testing.T) {
 		t.Skip(err)
 	}
 	got, err := walk(filepath.Join(link, "new"), nil, 0)
-	want, evalErr := filepath.EvalSymlinks(real)
-	if err != nil || evalErr != nil || got != filepath.Join(want, "new") {
-		t.Fatalf("%q %v, want %q %v", got, err, want, evalErr)
+	if err != nil || filepath.Base(got) != "new" {
+		t.Fatalf("unexpected resolution %q %v", got, err)
+	}
+	// Windows may preserve the 8.3 spelling of the temporary directory.
+	actual, err := os.Lstat(filepath.Dir(got))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := os.Stat(real)
+	if err != nil || !os.SameFile(actual, want) {
+		t.Fatalf("resolved %q, want %q (%v)", got, real, err)
 	}
 }
