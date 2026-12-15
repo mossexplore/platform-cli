@@ -13,7 +13,7 @@ import (
 func TestTrialExecution(t *testing.T) {
 	t.Setenv("ML_AGENT", "")
 	t.Setenv("COLUMNS", "80")
-	const job = "1796745671b2976fee-78dc-402f-aa48-0ac155b97b32"
+	const job = "17914301947249c738-d089-4f5b-a383-784807f56ec6"
 	const prefix = "ml model-build exp trial exec "
 	for _, tc := range []struct {
 		args   string
@@ -71,6 +71,9 @@ func TestTrialExecution(t *testing.T) {
 			code, out, stderr := run(t, paths, strings.Fields(string(trialExec)+" "+tc.args)...)
 			if code != 0 || stderr != "" || !strings.Contains(out, tc.want) || strings.Contains(out, "持续训练") {
 				t.Fatal(code, out, stderr)
+			}
+			if tc.args == "list trial-id" {
+				assertExecutionIDColumn(t, out, job)
 			}
 			if len(checks) != len(tc.checks) {
 				t.Fatal(len(checks))

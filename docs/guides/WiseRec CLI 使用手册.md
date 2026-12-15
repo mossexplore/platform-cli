@@ -713,7 +713,7 @@ Go CLI 的离线实验列表支持 `--all-business` / `-A`，默认查询当前�
 
 持续训练名称非空时显示「是」及名称，可用 `ml model-build ct list --name TRAIN_NAME` 查询并核对完整名称。名称为空或缺失时显示「否」和 `-`。`-o json` 和 `--agent` 保留类型码、状态码和布尔字段 `hasContinuousTraining`，关联名称字段为 `associateContinuousTrainName`。
 
-从 Trial 列表首列「Trial ID（experimentId）」复制 ID 查询执行记录，无需转为持续训练。执行列表和最新详情只接受 Trial ID，不支持按名称查询。列表显示 JobId、状态、周期、触发方式、调度策略和北京时间。`-o json` 返回完整响应，`--agent` 保留状态码和毫秒时间戳。
+从 Trial 列表首列「Trial ID（experimentId）」复制 ID 查询执行记录，无需转为持续训练。执行列表和最新详情只接受 Trial ID，不支持按名称查询。列表显示 JobId、状态、周期、触发方式、调度策略和北京时间。JobId 列最少占 36 格，按当页最长 ID 扩宽，方便完整复制。`-o json` 返回完整响应，`--agent` 保留状态码和毫秒时间戳。
 
 用 JobId（`experimentJobId`）查看指定执行的链路、耗时和模型输出。`latest` 需要 Trial 执行列表和详情权限，按开始周期降序从执行中、执行完成、执行失败和执行取消的记录中取第一条。查看节点日志还需要训练任务日志权限，按下文的节点日志规则从同一次执行详情中复制节点作业 ID（`nodes[i].jobId`）。
 

@@ -105,7 +105,7 @@ ml model-build exp clone PROJECT_ID --name NEW_NAME --yes --agent
 
 ### Trial 执行记录与日志
 
-用 Trial 列表首列「Trial ID（experimentId）」的值作为 `TRIAL_ID`。无需转持续训练，不支持 `--name`。执行记录的状态筛选、排序和分页与下方持续训练相同。用列表中的 `experimentJobId` 查询指定执行。最新详情需要 Trial 执行列表和详情权限，按开始周期降序取执行中、执行完成、执行失败或执行取消的第一条。
+用 Trial 列表首列「Trial ID（experimentId）」的值作为 `TRIAL_ID`。无需转持续训练，不支持 `--name`。执行记录的状态筛选、排序和分页与下方持续训练相同。JobId 列最少占 36 格，按当页最长 ID 扩宽，方便完整复制。用列表中的 `experimentJobId` 查询指定执行。最新详情需要 Trial 执行列表和详情权限，按开始周期降序取执行中、执行完成、执行失败或执行取消的第一条。
 
 ```bash
 ml model-build exp trial exec list TRIAL_ID --status FAILED --sort-field createTime --sort-order desc --agent

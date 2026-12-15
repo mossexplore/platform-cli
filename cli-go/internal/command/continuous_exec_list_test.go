@@ -73,16 +73,7 @@ func TestContinuousExecList(t *testing.T) {
 			}
 			switch tc.name {
 			case "table", "mixed":
-				lines := strings.Split(out, "\n")
-				if !strings.HasPrefix(lines[0], "┏"+strings.Repeat("━", len(id)+2)+"┳") || !strings.Contains(out, "│ "+id+" │") {
-					t.Fatal(out)
-				}
-				width := runewidth.StringWidth(lines[0])
-				for _, line := range lines {
-					if strings.HasPrefix(line, "│") && runewidth.StringWidth(line) != width {
-						t.Fatalf("border width %d, row width %d:\n%s", width, runewidth.StringWidth(line), out)
-					}
-				}
+				assertExecutionIDColumn(t, out, id)
 				if tc.name == "mixed" {
 					if strings.Count(out, id) != 1 || !strings.Contains(out, "short") || !strings.Contains(out, "执行完成") {
 						t.Fatal(out)
@@ -225,5 +216,19 @@ func TestContinuousAliasRemoved(t *testing.T) {
 	}
 	if _, _, err := resolveTreeTarget(root, []string{"model-build", "continuous"}); err == nil {
 		t.Fatal("tree still accepts continuous")
+	}
+}
+
+func assertExecutionIDColumn(t *testing.T, out, id string) {
+	t.Helper()
+	lines := strings.Split(out, "\n")
+	if !strings.HasPrefix(lines[0], "┏"+strings.Repeat("━", len(id)+2)+"┳") || !strings.Contains(out, "│ "+id+" │") {
+		t.Fatal(out)
+	}
+	width := runewidth.StringWidth(lines[0])
+	for _, line := range lines {
+		if strings.HasPrefix(line, "│") && runewidth.StringWidth(line) != width {
+			t.Fatalf("border width %d, row width %d:\n%s", width, runewidth.StringWidth(line), out)
+		}
 	}
 }

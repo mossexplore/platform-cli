@@ -169,12 +169,7 @@ ml model-build exp trial exec list TRIAL_ID --sort-field createTime --sort-order
 			}
 			return ""
 		}
-		if scope == trialExec {
-			err = output.ColoredTable(out, headers, rows, color)
-		} else {
-			err = output.ColoredTableWithFlexibleID(out, headers, rows, color)
-		}
-		if err != nil {
+		if err := output.ColoredTableWithFlexibleID(out, headers, rows, color); err != nil {
 			return err
 		}
 		return writePageFooter(out, q.Page, q.Size, len(items), total)
