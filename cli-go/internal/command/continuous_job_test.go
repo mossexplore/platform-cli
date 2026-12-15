@@ -30,7 +30,7 @@ func TestLatestContinuousJob(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("ML_AGENT", "")
-			var traceCalls, outputCalls, accessCalls atomic.Int32
+			var traceCalls, outputCalls, accessCalls, elapsedCalls atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				assertBusinessHeader(t, r)
 				switch r.URL.Path {
@@ -59,7 +59,15 @@ func TestLatestContinuousJob(t *testing.T) {
 					if r.Method != http.MethodGet || r.URL.RawQuery != "businessId=business-real" {
 						t.Errorf("unexpected workflow request: %s %s", r.Method, r.URL)
 					}
-					fmt.Fprint(w, `{"result":{"code":0,"data":{"nodes":[{"id":"node","unknown":"kept","period":"20261210","taskStatus":"COMPLETED"}],"edges":[{"source":"node","target":"warm","sourcePort":"bottom2","targetPort":"warm-left","edgeType":"warm","dependCycleType":"T_MINUS_N"},{"source":"node","target":"output","sourcePort":"bottom1","targetPort":"model-left","edgeType":"model","dependCycleType":"FULL_CYCLE"}],"stages":[{"id":"stage-model-training","childIds":["node"]}]}}}`)
+					fmt.Fprint(w, `{"result":{"code":0,"data":{"status":"FAILED","createTime":"2026-12-12T10:52:14.000Z","statusTime":"2026-12-12T10:55:35.000Z","nodes":[{"id":"node","unknown":"kept","period":"20261210","taskStatus":"COMPLETED"}],"edges":[{"source":"node","target":"warm","sourcePort":"bottom2","targetPort":"warm-left","edgeType":"warm","dependCycleType":"T_MINUS_N"},{"source":"node","target":"output","sourcePort":"bottom1","targetPort":"model-left","edgeType":"model","dependCycleType":"FULL_CYCLE"}],"stages":[{"id":"stage-model-training","childIds":["node"]}]}}}`)
+				case continuousElapsedPath:
+					elapsedCalls.Add(1)
+					body := readRequest(t, r)
+					want := map[string]any{"businessId": "business-real", "experimentId": experimentID, "experimentJobId": jobID}
+					if r.Method != "POST" || !reflect.DeepEqual(body["data"], want) {
+						t.Error(body)
+					}
+					fmt.Fprint(w, `{"result":{"code":0,"data":{"task":[{"beginTime":1797245600000,"statusTime":1797245735123},{"beginTime":1797245534000,"statusTime":1797245650000}]}}}`)
 				case continuousOutputPath:
 					outputCalls.Add(1)
 					query := r.URL.Query()
@@ -85,6 +93,13 @@ func TestLatestContinuousJob(t *testing.T) {
 				args = append(args, "--mermaid")
 			}
 			code, out, stderr := run(t, paths, args...)
+			wantElapsed := int32(0)
+			if tc.agent {
+				wantElapsed = tc.wantDetail
+			}
+			if elapsedCalls.Load() != wantElapsed {
+				t.Fatalf("elapsed calls %d, want %d", elapsedCalls.Load(), wantElapsed)
+			}
 			if traceCalls.Load() != tc.wantDetail || outputCalls.Load() != tc.wantDetail {
 				t.Fatalf("unexpected workflow or output calls: %d, %d (%s)", traceCalls.Load(), outputCalls.Load(), stderr)
 			}
@@ -117,6 +132,27 @@ func TestLatestContinuousJob(t *testing.T) {
 				!strings.Contains(view.Fields["edgeType"], "primary=主") || !strings.Contains(view.Fields["edgeType"], "standby=备") ||
 				view.Fields["taskStatus"] != statusFields {
 				t.Fatal(out, err)
+			}
+			if tc.wantDetail == 0 {
+				if !strings.Contains(out, `"execution":null`) {
+					t.Fatal(out)
+				}
+			} else {
+				var raw struct {
+					Execution map[string]any `json:"execution"`
+				}
+				want := map[string]any{"status": "FAILED", "createTime": "2026-12-12T10:52:14.000Z", "statusTime": "2026-12-12T10:55:35.000Z", "beginTime": 1797245534000.0, "endTime": 1797245735123.0, "elapsedTime": 201123.0}
+				if json.Unmarshal([]byte(out), &raw) != nil || !reflect.DeepEqual(raw.Execution, want) {
+					t.Fatal(out)
+				}
+				for key := range want {
+					if view.Fields["execution."+key] == "" {
+						t.Error(key)
+					}
+				}
+				if !strings.Contains(view.Fields["execution.status"], "FAILED=执行失败") || !strings.Contains(view.Fields["execution.elapsedTime"], "毫秒") {
+					t.Fatal(view.Fields)
+				}
 			}
 			var expected []json.RawMessage
 			if err := json.Unmarshal([]byte(tc.outputs), &expected); err != nil || len(view.Outputs) != len(expected) ||

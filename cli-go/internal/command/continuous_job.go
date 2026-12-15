@@ -57,14 +57,15 @@ var continuousNodeStatuses = EnumSpec{
 }
 
 type continuousJobDetail struct {
-	ExperimentID    string            `json:"experimentId"`
-	ExperimentName  string            `json:"experimentName"`
-	ExperimentJobID string            `json:"experimentJobId,omitempty"`
-	Nodes           []platform.Record `json:"nodes"`
-	Edges           []platform.Record `json:"edges"`
-	Stages          []platform.Record `json:"stages"`
-	Outputs         []platform.Record `json:"outputs"`
-	Fields          map[string]string `json:"fields"`
+	ExperimentID    string               `json:"experimentId"`
+	ExperimentName  string               `json:"experimentName"`
+	ExperimentJobID string               `json:"experimentJobId,omitempty"`
+	Execution       *continuousExecution `json:"execution"`
+	Nodes           []platform.Record    `json:"nodes"`
+	Edges           []platform.Record    `json:"edges"`
+	Stages          []platform.Record    `json:"stages"`
+	Outputs         []platform.Record    `json:"outputs"`
+	Fields          map[string]string    `json:"fields"`
 }
 
 func newContinuousJob(options Options, load loadConfig) *cobra.Command {
@@ -139,6 +140,7 @@ ml model-build ct exec detail latest EXPERIMENT_ID --output-dir DIR
 ml model-build ct exec detail latest --name EXPERIMENT_NAME --mermaid`
 		name = continuousSelector(cmd)
 	}
+	cmd.Long += "\n\n使用 --agent 可获取整体执行状态、实际执行起止时间和耗时。无法获取的执行时间或耗时为 null。"
 	outputDir := cmd.Flags().String("output-dir", "", "HTML 报告本地保存目录（不存在时自动创建），默认 "+continuousJobReportDirectory+"，不可用时回退至当前目录（与 --mermaid、--agent 互斥）")
 	setOptionType(cmd, "output-dir", "DIR")
 	mermaid := cmd.Flags().Bool("mermaid", false, "输出 Markdown Mermaid 流程图，不生成 HTML（与 --output-dir、--agent 互斥）")
@@ -166,10 +168,16 @@ ml model-build ct exec detail latest --name EXPERIMENT_NAME --mermaid`
 		view := continuousJobDetail{
 			Nodes: []platform.Record{}, Edges: []platform.Record{}, Stages: []platform.Record{}, Outputs: []platform.Record{},
 			Fields: map[string]string{
-				"dependCycleType": continuousDependencyCycles.FieldDesc("依赖周期类型"),
-				"edgeType":        continuousSwitchEdges.FieldDesc("Switch 主备连线类型"),
-				"taskStatus":      continuousNodeStatuses.FieldDesc("任务状态"),
-				"outputs":         "模型输出原始记录，包含发布状态和服务状态",
+				"dependCycleType":       continuousDependencyCycles.FieldDesc("依赖周期类型"),
+				"edgeType":              continuousSwitchEdges.FieldDesc("Switch 主备连线类型"),
+				"taskStatus":            continuousNodeStatuses.FieldDesc("任务状态"),
+				"execution.status":      continuousNodeStatuses.FieldDesc("流水线整体执行状态"),
+				"execution.createTime":  "用户创建流水线的开始时间，不用于计算任务执行耗时",
+				"execution.statusTime":  "用户创建流水线的结束时间，不用于计算任务执行耗时",
+				"execution.beginTime":   "实际执行开始时间（最早的任务开始时间，毫秒时间戳）",
+				"execution.endTime":     "实际执行结束时间（最晚的任务结束时间，毫秒时间戳）",
+				"execution.elapsedTime": "实际执行耗时（毫秒）",
+				"outputs":               "模型输出原始记录，包含发布状态和服务状态",
 				"outputs.publishStatus.deployInfo.result": continuousPublishStatuses.FieldDesc("发布状态"),
 			},
 		}
@@ -231,6 +239,9 @@ ml model-build ct exec detail latest --name EXPERIMENT_NAME --mermaid`
 		if err != nil {
 			return err
 		}
+		if !*mermaid {
+			view.Execution = queryContinuousExecution(ctx, api, view, graph)
+		}
 		if agentMode(cmd) {
 			return agentResult(cmd, view)
 		}
@@ -242,7 +253,7 @@ ml model-build ct exec detail latest --name EXPERIMENT_NAME --mermaid`
 		if *mermaid {
 			return workflowreport.RenderMermaid(cmd.OutOrStdout(), diagram)
 		}
-		diagram.Summary = continuousJobSummary(ctx, api, view, graph)
+		diagram.Summary = view.Execution.htmlSummary()
 		return saveContinuousJobReport(cmd, diagram, *outputDir)
 	})
 	return cmd

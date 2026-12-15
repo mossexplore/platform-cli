@@ -99,6 +99,8 @@ ml train logs download TASK_ID JOB_ID --directory 'D:\logs' --agent
 
 在 WiseRec 登录并选择业务后，结合上下文判断目标。先区分查看与诊断。用户即使只问“为什么失败了”或“怎么一直没动”，也要按诊断处理。分析或查日志时用 `--agent`，不自动生成 HTML。
 
+**持续训练状态与时间**。查执行详情时加 `--agent`，用 `execution.status` 判断整体状态，用 `nodes[i].taskStatus` 判断节点状态。不要从节点状态推断整体结果。用户问“什么时候开始”“什么时候结束”“跑了多久”或排查慢任务时，读取 `execution.beginTime`、`execution.endTime` 和 `execution.elapsedTime`（毫秒），起止时间转换为北京时间。流水线创建时间和流水线结束时间描述用户创建链路的过程，仅在询问链路创建过程或对比等待时间时单独说明。不得用这两个时间替代实际执行时间。实际时间缺失时按[训练参考](references/training.md)说明数据限制。
+
 | 用户意图或说法 | 执行方式 |
 | --- | --- |
 | 查看执行详情、打开链路图 | 默认打开 HTML，运行 `ml model-build ct exec detail JOB_ID --agent=false` 或 `ml model-build ct exec detail latest EXPERIMENT_ID --agent=false`。仅明确要求 Mermaid 时使用 `--mermaid`，原样展示代码块和归属提示 |

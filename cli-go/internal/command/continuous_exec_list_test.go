@@ -169,7 +169,13 @@ func TestContinuousExecDetailByID(t *testing.T) {
 			assertAccess(t, w, r, "ml model-build ct exec detail")
 		case continuousTrainingListPath + "/job/job-id":
 			calls.Add(1)
-			fmt.Fprint(w, `{"result":{"code":0,"data":{"experimentId":"exp","experimentName":"demo","nodes":[{"id":"node"}]}}}`)
+			fmt.Fprint(w, `{"result":{"code":0,"data":{"experimentId":"exp","experimentName":"demo","status":"RUNNING","createTime":"2026-12-14T10:52:14.000Z","nodes":[{"id":"node"}]}}}`)
+		case continuousElapsedPath:
+			body := readRequest(t, r)
+			if !reflect.DeepEqual(body["data"], map[string]any{"businessId": "business-real", "experimentId": "exp", "experimentJobId": "job-id"}) {
+				t.Error(body)
+			}
+			http.NotFound(w, r)
 		case continuousOutputPath:
 			if r.URL.Query().Get("runId") != "job-id" {
 				t.Error(r.URL)
@@ -184,6 +190,13 @@ func TestContinuousExecDetailByID(t *testing.T) {
 	paths := fixtureConfig(t, t.TempDir(), server.URL, server.URL, false, "wiserec", "")
 	saveState(t, paths, server.URL)
 	code, out, stderr := run(t, paths, "model-build", "ct", "exec", "detail", "job-id", "--agent")
+	var raw struct {
+		Execution map[string]any `json:"execution"`
+	}
+	want := map[string]any{"status": "RUNNING", "createTime": "2026-12-14T10:52:14.000Z", "statusTime": nil, "beginTime": nil, "endTime": nil, "elapsedTime": nil}
+	if stderr != "" || json.Unmarshal([]byte(out), &raw) != nil || !reflect.DeepEqual(raw.Execution, want) {
+		t.Fatal(out, stderr)
+	}
 	if code != 0 || calls.Load() != 1 || !strings.Contains(out, `"experimentJobId":"job-id"`) || !strings.Contains(out, `"experimentId":"exp"`) || !strings.Contains(out, "demo-model") {
 		t.Fatal(code, out, stderr)
 	}

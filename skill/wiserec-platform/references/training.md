@@ -117,9 +117,19 @@ ml model-build ct exec logs show JOB_ID NODE_JOB_ID --page 1 --page-size 1000 --
 
 `ct exec detail latest` 仅从执行中、执行完成、执行失败和执行取消的记录中按开始周期降序取第一条。用持续训练列表返回的 `experimentId` 或 `--name` 指定的完整持续训练名称查询最新执行详情，两者二选一。按名称查询需有持续训练列表查询权限。若找不到持续训练，命令报错并结束。若有多个同名候选，`--agent` 按持续训练列表格式返回 `items` 与 `fields`，请核对后改用候选 ID。查到执行链路时，`--agent` 返回执行 ID 及完整 `nodes`、`edges`、`stages`，以及接口原始模型输出记录 `outputs`。连线的 `source` 和 `target` 对应节点 ID，`fields` 提供依赖周期类型和任务状态的中文映射，Agent 可用 `fields.taskStatus` 解析 `nodes[].taskStatus` 原码。HTML 在普通节点底部展示 `period` 和 `taskStatus`。输出节点使用 `model-left` 和 `model-right`，指向输出节点的专用连线类型为 `model`。Switch 节点的连接点为 `switch-top`、`switch-bottom`、`switch-left` 和 `switch-right`，`fields.edgeType` 提供 `primary`（主）和 `standby`（备）的显示映射。默认调用会生成本地 HTML 并打开浏览器，自动选中最左侧模块中最上方的节点并显示详情。流程图只展示有节点的模块，模块按节点列数取宽，同列数的模块等宽，打开时按窗口宽度显示整排模块，节点内的任务名称完整显示，每行最多 40 个字符，曲线箭头标注依赖周期类型，标签横排显示，并自动避开节点。存在模型输出时，图右侧展示发布和服务状态，从「输出」节点用虚线箭头关联卡片。卡片中的长值会自动换行。点击单张卡片可查看完整信息，点击「输出」节点可查看它关联的所有卡片详情。无法确认关联的输出仍展示卡片。用户要查看执行详情或链路图时，默认使用该模式。代用户生成报告时省略 `--output-dir`，让 CLI 在 Windows 上优先保存到 `D:\tmp\cli_continuous_jobs`。该目录不可用或在其他系统上运行时，保存到当前目录。用户指定目录时用 `--output-dir DIR`。用 `--agent=false` 确保宿主默认的结构化输出设置不会影响 HTML 生成。
 
-HTML 报告在链路上方展示执行状态、流水线创建和结束时间、实际执行起止时间及耗时。时间均为北京时间。执行开始时间取所有任务中最早的有效开始时间，执行结束时间取最晚的有效结束时间。耗时为两者之差。无法获取的时间或无法计算的耗时显示 `-`，不能据此判定任务失败。该模块仅在 HTML 中展示，`--agent` 和 `--mermaid` 不查询额外的执行耗时。
-
 仅当用户明确要求 Mermaid 图时使用 `--mermaid`。将 CLI 输出的 Mermaid 代码块和归属提示原样展示。普通节点在任务名下方分三行显示方括号包裹的任务类型、最新周期和执行状态。`--mermaid` 与 `--agent`、`--output-dir` 互斥。若用户需要 Agent 分析结构化数据，则调用 `--agent`。
+
+### 持续训练时间口径
+
+运行 `ml model-build ct exec detail JOB_ID --agent` 或对应的 `latest` 命令。先核对执行记录 ID。整体状态取 `execution.status`，用 `fields["execution.status"]` 解释枚举。节点状态取 `nodes[i].taskStatus`。即使部分节点成功，也不能据此判定流水线成功。没有执行记录时 `execution` 为 null。
+
+回答任务运行问题时优先使用 `execution.beginTime` 和 `execution.endTime`（毫秒时间戳，转换为北京时间），以及 `execution.elapsedTime`（毫秒，转换为可读时长）。它们对应 HTML 报告执行状态模块的第二行。
+
+- **实际执行**。同一次执行中，执行开始时间取所有任务最早的有效 `task[].beginTime`，执行结束时间取所有任务最晚的有效 `task[].statusTime`，执行耗时为后者减前者。并行任务耗时不能相加。尚在运行时，已结束节点的时间不能代表整条链路最终结束。
+- **链路创建**。`execution.createTime` 和 `execution.statusTime` 分别表示用户创建流水线的开始和结束时间。它们与任务级的时间含义不同。不要用两者之差回答任务跑了多久，也不要把创建后到执行前的间隔计入执行耗时。
+- **数据缺失**。执行时间查询不可用时，对应字段为 null。没有同次执行的可靠数据时，明确说明“当前结果未提供实际执行时间”。结束早于开始时耗时为 null，耗时为 0 则表示有效的零时长。`--mermaid` 不查询耗时。不要用执行记录列表的 `createTime`、`statusTime` 或调度周期补算。HTML 中的 `-` 表示数据缺失或无法计算，不等于耗时为零或执行失败。
+
+例如，周一创建链路，周三 10:00 开始执行，10:12 执行结束。用户问“跑了多久”时回答“12 分钟”，不计入之前的两天。
 
 ### 持续训练节点定位与日志查询
 

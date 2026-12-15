@@ -15,14 +15,20 @@ import (
 
 const continuousElapsedPath = "/ai/backend/experiment/taskElapsedTime"
 
+type continuousExecution struct {
+	Status      string          `json:"status"`
+	CreateTime  json.RawMessage `json:"createTime"`
+	StatusTime  json.RawMessage `json:"statusTime"`
+	BeginTime   *int64          `json:"beginTime"`
+	EndTime     *int64          `json:"endTime"`
+	ElapsedTime *int64          `json:"elapsedTime"`
+}
+
 // The elapsed-time endpoint is optional on older deployments. Keep the pipeline
 // fields from the graph even when no execution timestamps are available.
-func continuousJobSummary(ctx context.Context, api *platform.API, job continuousJobDetail, graph platform.Record) workflowreport.ExecutionSummary {
-	created, _ := summaryTimestamp(graph["createTime"])
-	finished, _ := summaryTimestamp(graph["statusTime"])
-	summary := workflowreport.ExecutionSummary{
-		Status:  continuousStatusStyle(graph.Text("status")),
-		Created: created, Finished: finished, Started: "-", Ended: "-", Elapsed: "-",
+func queryContinuousExecution(ctx context.Context, api *platform.API, job continuousJobDetail, graph platform.Record) *continuousExecution {
+	summary := &continuousExecution{
+		Status: graph.Text("status"), CreateTime: graph["createTime"], StatusTime: graph["statusTime"],
 	}
 	if strings.TrimSpace(job.ExperimentID) == "" {
 		return summary
@@ -44,27 +50,63 @@ func continuousJobSummary(ctx context.Context, api *platform.API, job continuous
 	if json.Unmarshal(result.Object("data")["task"], &tasks) != nil || len(tasks) == 0 {
 		return summary
 	}
+	summary.setTaskTimes(tasks)
+	return summary
+}
+
+func (e *continuousExecution) setTaskTimes(tasks []platform.Record) {
+	// Task order is not chronological. Either endpoint may be missing.
 	var begin, finish int64
 	for _, task := range tasks {
-		if text, ms := summaryTimestamp(task["beginTime"]); ms > 0 && (begin == 0 || ms < begin) {
-			summary.Started, begin = text, ms
+		if ms := summaryMillis(task["beginTime"]); ms > 0 && (begin == 0 || ms < begin) {
+			begin = ms
 		}
-		if text, ms := summaryTimestamp(task["statusTime"]); ms > finish {
-			summary.Ended, finish = text, ms
-		}
+		finish = max(finish, summaryMillis(task["statusTime"]))
 	}
-	if begin > 0 && finish > 0 {
-		summary.Elapsed = continuousElapsedText(finish - begin)
+	if begin > 0 {
+		e.BeginTime = &begin
+	}
+	if finish > 0 {
+		e.EndTime = &finish
+	}
+	if begin > 0 && finish >= begin {
+		elapsed := finish - begin
+		e.ElapsedTime = &elapsed
+	}
+}
+
+func (e *continuousExecution) htmlSummary() workflowreport.ExecutionSummary {
+	summary := workflowreport.ExecutionSummary{
+		Status:   continuousStatusStyle(e.Status),
+		Created:  summaryDate(summaryMillis(e.CreateTime)),
+		Finished: summaryDate(summaryMillis(e.StatusTime)),
+		Started:  "-", Ended: "-", Elapsed: "-",
+	}
+	if e.BeginTime != nil {
+		summary.Started = summaryDate(*e.BeginTime)
+	}
+	if e.EndTime != nil {
+		summary.Ended = summaryDate(*e.EndTime)
+	}
+	if e.ElapsedTime != nil {
+		summary.Elapsed = continuousElapsedText(*e.ElapsedTime)
 	}
 	return summary
 }
 
-func summaryTimestamp(raw json.RawMessage) (string, int64) {
+func summaryDate(ms int64) string {
+	if ms <= 0 {
+		return "-"
+	}
+	return time.UnixMilli(ms).In(beijing).Format(time.DateTime)
+}
+
+func summaryMillis(raw json.RawMessage) int64 {
 	date, ok := recordTime(raw)
 	if !ok || date.UnixMilli() <= 0 || date.In(beijing).Year() > 9999 {
-		return "-", 0
+		return 0
 	}
-	return date.In(beijing).Format(time.DateTime), date.UnixMilli()
+	return date.UnixMilli()
 }
 
 func continuousElapsedText(millis int64) string {

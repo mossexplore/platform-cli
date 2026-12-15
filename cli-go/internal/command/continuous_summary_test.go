@@ -25,7 +25,7 @@ func TestContinuousSummaryTimes(t *testing.T) {
 		`"2026-12-15T03:55:13.000+02:00"`: "2026-12-15 09:55:13",
 		"1797245734000":                   "2026-12-14 18:55:34", "null": "-", `""`: "-", `"bad"`: "-", "0": "-",
 	} {
-		if got, _ := summaryTimestamp(json.RawMessage(raw)); got != want {
+		if got := summaryDate(summaryMillis(json.RawMessage(raw))); got != want {
 			t.Errorf("%s: %s", raw, got)
 		}
 	}

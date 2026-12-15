@@ -75,3 +75,16 @@ def test_diagnosis_is_available_in_staged_skill(tmp_path, kb_enabled):
     index = (package / "references/commands.md").read_text(encoding="utf-8")
     row = next(line for line in index.splitlines() if "ct exec logs show" in line)
     assert row.index("experimentJobId") < row.index("nodes[i].jobId")
+
+
+def test_execution_time_guidance_separates_creation_from_runtime():
+    rules = TRAINING.split("### 持续训练时间口径")[1].split("\n##")[0]
+    assert "跑了多久" in ENTRY and "不得用这两个时间替代实际执行时间" in ENTRY
+    assert "最早的有效 `task[].beginTime`" in rules
+    assert "最晚的有效 `task[].statusTime`" in rules
+    for key in ("status", "createTime", "statusTime", "beginTime", "endTime", "elapsedTime"):
+        assert f"execution.{key}" in rules
+    assert "execution.status" in DIAGNOSIS and "nodes[i].taskStatus" in DIAGNOSIS
+    assert "执行时间查询不可用时，对应字段为 null" in rules
+    assert "当前结果未提供实际执行时间" in rules
+    assert "禁止用流水线创建时间推断任务已运行或已阻塞多久" in DIAGNOSIS
