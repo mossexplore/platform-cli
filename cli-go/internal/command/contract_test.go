@@ -15,8 +15,9 @@ func TestPythonCommandContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Commands available only in Go.
+	// Commands available only in Go or with a distinct Go contract.
 	expected := map[string]bool{
+		"model-build exp trial list":    true,
 		"train history logs show":       true,
 		"model-build ct exec logs show": true,
 		"auth ping tick":                true, "train dependency up": true, "train dependency down": true,

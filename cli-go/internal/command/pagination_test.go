@@ -29,6 +29,7 @@ func TestListPageSizeLimits(t *testing.T) {
 		{"featureset model list", 200},
 		{"featureset wide list", 200},
 		{"model-build exp list", 100},
+		{"model-build exp trial list project-id", 100},
 		{"mtp swanboard project list", 100},
 		{"mtp swanboard experiment feature list experiment-id", 100},
 		{"sample-task list --source legacy", 50},

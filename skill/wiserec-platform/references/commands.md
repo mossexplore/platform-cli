@@ -46,6 +46,7 @@
 | `ml mtp swanboard experiment config list EXPERIMENT_ID` | 实验配置 | | |
 | `ml mtp swanboard experiment inspect EXPERIMENT_ID` | 一次查询特性、环境、指标和配置 | | |
 | `ml model-build exp list [--name NAME] [--create-user USER] [--update-user USER] [--team-id ID] [--page N] [--page-size N]` | 离线实验；列表支持 `-A`，每页最多 100 条 | | |
+| `ml model-build exp trial list PROJECT_ID [--page N] [--page-size N]` | WiseRec 当前业务的离线实验 Trial 及关联持续训练名称，每页最多 100 条 | | |
 | `ml model-build exp clone PROJECT_ID --name NAME` | 克隆实验，可先 `--dry-run` | 是 | 创建实验 |
 | `ml model-build ct list [--name NAME] [--type batch\|streaming] [--creator USER] [--updater USER] [--page N] [--page-size N]` | 分页查询当前业务的持续训练，每页最多 100 条 | | |
 | `ml model-build ct exec list EXPERIMENT_ID [--status STATUS] [--sort-field FIELD] [--sort-order asc\|desc] [--page N] [--page-size N]` / `ml model-build ct exec list --name NAME` | 分页查询当前业务的执行记录，状态可重复指定，每页最多 100 条 | | |

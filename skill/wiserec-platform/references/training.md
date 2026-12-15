@@ -91,8 +91,12 @@ ml algorithm clone ALGORITHM_ID --name NEW_NAME --version VERSION --yes --agent
 
 ## 离线实验
 
+仅支持 WiseRec。登录并选择业务，从离线实验列表取 `projectId` 作为 `PROJECT_ID`。Trial 列表只读，仅查询当前业务，默认第 1 页、每页 10 条，最多 100 条。用 `--agent` 的 `fields` 解释类型和状态码。`hasContinuousTraining` 为 true 时，将 `associateContinuousTrainName` 作为 `TRAIN_NAME` 查询持续训练并核对完整名称。为 false 时跳过关联查询。
+
 ```powershell
 ml model-build exp list --name NAME --agent
+ml model-build exp trial list PROJECT_ID --page 1 --page-size 10 --agent
+ml model-build ct list --name TRAIN_NAME --agent
 ml model-build exp clone PROJECT_ID --name NEW_NAME --dry-run --agent
 ml model-build exp clone PROJECT_ID --name NEW_NAME --yes --agent
 ```

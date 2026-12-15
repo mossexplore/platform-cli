@@ -278,6 +278,7 @@ func (p Profile) PublicEndpoint() string {
 }
 
 const (
+	ModelBuildTrialList       = "model-build exp trial list"
 	ModelBuildExperimentList  = "model-build exp list"
 	ModelBuildExperimentClone = "model-build exp clone"
 	LegacyContinuousList      = "model-build continuous list"
@@ -291,6 +292,10 @@ func LegacyExperimentPaths(path string) []string {
 	switch path {
 	case "model-build exp":
 		return []string{"model-build experiment", "offline experiment"}
+	case "model-build exp trial":
+		return []string{"model-build experiment trial", "offline experiment trial"}
+	case ModelBuildTrialList:
+		return []string{"model-build experiment trial list", "offline experiment trial list"}
 	case ModelBuildExperimentList:
 		return []string{"model-build experiment list", LegacyExperimentList}
 	case ModelBuildExperimentClone:

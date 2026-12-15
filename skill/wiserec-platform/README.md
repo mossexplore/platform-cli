@@ -50,6 +50,7 @@ MSI 将正式 Skill 和 `/ml` 安装到上述位置，并停用已知旧入口�
       "ml mtp swanboard experiment config list*": "allow",
       "ml mtp swanboard experiment inspect*": "allow",
       "ml model-build exp list*": "allow",
+      "ml model-build exp trial list *": "allow",
       "ml model-build ct list*": "allow",
       "ml model-build ct exec list*": "allow",
       "ml model-build ct exec detail * --agent*": "allow",

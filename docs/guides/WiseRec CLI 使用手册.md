@@ -77,7 +77,9 @@ ml                                              WiseRec 平台命令行工具
 │   │   └── list                                分页查询持续训练列表
 │   └── exp                                     查询与克隆离线实验
 │       ├── clone                               克隆指定离线实验
-│       └── list                                分页查询离线实验列表
+│       ├── list                                分页查询离线实验列表
+│       └── trial                               查询离线实验的 Trial
+│           └── list                            分页查询指定离线实验的 Trial 列表
 ├── train                                       管理训练任务、执行实例与日志
 │   ├── cancel                                  取消训练任务下正在执行或排队中的全部实例
 │   ├── clone                                   基于已有训练任务创建副本
@@ -661,6 +663,7 @@ ml mtp swanboard experiment inspect EXPERIMENT_ID -o json
 
 ```text
 ml model-build exp list [--all-business] [OPTIONS]
+ml model-build exp trial list [OPTIONS] PROJECT_ID
 ml model-build exp clone PROJECT_ID --name NAME [OPTIONS]
 ml model-build ct list [OPTIONS]
 ml model-build ct exec list (EXPERIMENT_ID | --name NAME) [OPTIONS]
@@ -674,6 +677,7 @@ ml model-build ct exec logs show JOB_ID NODE_JOB_ID [--page N] [--page-size N] [
 | 命令 | 主要选项 |
 | --- | --- |
 | `model-build exp list` | `--page`、`--page-size`（1 至 100，默认 10）、`--name`、`--description`、`--create-user`、`--update-user`、`--team-id` |
+| `model-build exp trial list` | 必填离线实验 ID `PROJECT_ID`。可选 `--page`（从 1 开始，默认 1）、`--page-size`（1 至 100，默认 10）、`-o` / `--output`（默认 `table`，可选 `json`）或与输出格式互斥的 `--agent` |
 | `model-build exp clone` | 必填 `--name`；可选 `--dry-run` 预览、`--yes` / `-y` 跳过确认 |
 | `model-build ct list` | 可用 `--name`、`--type batch\|streaming`、`--creator`、`--updater` 筛选。`--page` 默认 1，`--page-size` 默认 10，可设为 1 至 100 |
 | `model-build ct exec list` | 持续训练 ID 与完整名称二选一。`--status` 可重复指定，支持 `INIT`、`RUNNING`、`WAIT`、`COMPLETED`、`FAILED`、`CANCELED`，默认查询全部状态。`--page` 从 1 开始，默认 1。`--page-size` 默认 10，范围 1 至 100 |
@@ -690,6 +694,10 @@ Go CLI 的离线实验列表支持 `--all-business` / `-A`，默认查询当前�
 离线实验仅支持 WiseRec。全租户结果按所属业务编码区分，JSON 记录也保留该字段。服务端未提供总数时，JSON 的计数可能仅表示本页条数。
 
 `ml model-build exp list` 查询当前业务的离线实验。实验名称后依次显示「是否已转持续训练」「trial数量」和「模型身份」。已转持续训练显示绿色「是」，未转显示「否」，空值显示 `-`。`--agent` 和 `-o json` 中的状态保留接口布尔值。
+
+登录 WiseRec 并选定业务后，从离线实验列表复制 `projectId`，用 `ml model-build exp trial list PROJECT_ID` 查询当前业务的 Trial。表格在 Trial 名称后显示「是否已转持续训练」和「持续训练名称」，随后显示类型、创建者、修改者、创建时间、更新时间、当前周期、状态和描述。时间按北京时间展示，当前周期保留原值。
+
+持续训练名称非空时显示「是」及名称，可用 `ml model-build ct list --name TRAIN_NAME` 查询并核对完整名称。名称为空或缺失时显示「否」和 `-`。`-o json` 和 `--agent` 保留类型码、状态码和布尔字段 `hasContinuousTraining`，关联名称字段为 `associateContinuousTrainName`。
 
 克隆会创建新实验，不复制 trial；默认先预览并询问确认。仅想核对创建内容时使用 `--dry-run`。
 
@@ -717,6 +725,10 @@ HTML 报告在执行链路上方显示执行状态、流水线创建时间、流
 ml model-build exp list -A --name EXPERIMENT_NAME -o json
 ml model-build exp list --name 训练 --page 1
 ml model-build exp list --name EXPERIMENT_NAME --agent
+ml model-build exp trial list PROJECT_ID
+ml model-build exp trial list PROJECT_ID --page 2 --page-size 20 -o json
+ml model-build exp trial list PROJECT_ID --agent
+ml model-build ct list --name TRAIN_NAME
 ml model-build exp clone PROJECT_ID --name 训练副本 --dry-run
 ml model-build exp clone PROJECT_ID --name NAME --dry-run --agent
 ml model-build exp clone PROJECT_ID --name 训练副本

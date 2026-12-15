@@ -57,7 +57,9 @@ func newModelBuild(options Options, load loadConfig) *cobra.Command {
 		},
 	}
 	experiment := &cobra.Command{Use: "exp", Short: "查询与克隆离线实验"}
-	experiment.AddCommand(newOfflineList(options, load), newOfflineClone(options, load))
+	trial := &cobra.Command{Use: "trial", Short: "查询离线实验的 Trial"}
+	trial.AddCommand(newOfflineTrialList(options, load))
+	experiment.AddCommand(newOfflineList(options, load), newOfflineClone(options, load), trial)
 	continuous := &cobra.Command{Use: "ct", Short: "查询持续训练及执行记录"}
 	continuous.AddCommand(newContinuousTrainingList(options, load), newContinuousJob(options, load))
 	group.AddCommand(continuous, experiment)
@@ -151,44 +153,7 @@ ml model-build exp list -A --name NAME -o json`
 		if err != nil {
 			return err
 		}
-		if agentMode(cmd) {
-			rows := agentRows(items, columns)
-			fields := agentFields(columns, nil)
-			offlineContinuousTraining.describeField(fields, rows, "hasContinuousTraining")
-			v := output.AgentList(rows, fields, "paged", *page, *pageSize, nil)
-			if raw := result["total"]; len(raw) > 0 && string(raw) != "null" {
-				v["total"] = raw
-			}
-			return agentResult(cmd, v)
-		}
-		if format == "json" {
-			filtered := make([]platform.Record, 0, len(items))
-			for _, item := range items {
-				record := platform.Record{}
-				for _, column := range columns {
-					value, ok := item[column.key]
-					if !ok {
-						value = json.RawMessage(`""`)
-					}
-					record[column.key] = value
-				}
-				filtered = append(filtered, record)
-			}
-			count, total := any(len(items)), any(len(items))
-			if len(result["count"]) > 0 {
-				count = result["count"]
-			}
-			if len(result["total"]) > 0 {
-				total = result["total"]
-			}
-			return output.JSON(cmd.OutOrStdout(), map[string]any{"pageIndex": *page, "pageSize": *pageSize, "count": count, "total": total, "items": filtered})
-		}
-		return renderRecordTable(cmd.OutOrStdout(), columns, items, func(row platform.Record, key string) string {
-			if key == "hasContinuousTraining" {
-				return offlineContinuousTraining.Label(fieldText(row[key]))
-			}
-			return catalogValue(row, key)
-		}, map[string]EnumSpec{"hasContinuousTraining": offlineContinuousTraining})
+		return renderOfflineList(cmd, format, result, items, *page, *pageSize, columns, map[string]EnumSpec{"hasContinuousTraining": offlineContinuousTraining})
 	})
 	return cmd
 }
@@ -284,4 +249,108 @@ func showOfflineResult(cmd *cobra.Command, format string, value any) error {
 		return err
 	}
 	return output.ResultTable(cmd.OutOrStdout(), raw)
+}
+
+func renderOfflineList(cmd *cobra.Command, format string, result platform.Record, items []platform.Record, page, pageSize int, columns []recordColumn, enums map[string]EnumSpec) error {
+	if agentMode(cmd) {
+		rows := agentRows(items, columns)
+		fields := agentFields(columns, nil)
+		for key, spec := range enums {
+			fields[key] = spec.FieldDesc(fields[key])
+		}
+		v := output.AgentList(rows, fields, "paged", page, pageSize, nil)
+		if raw := result["total"]; len(raw) > 0 && string(raw) != "null" {
+			v["total"] = raw
+		}
+		return agentResult(cmd, v)
+	}
+	if format == "json" {
+		filtered := make([]platform.Record, 0, len(items))
+		for _, item := range items {
+			record := platform.Record{}
+			for _, column := range columns {
+				value, ok := item[column.key]
+				if !ok {
+					value = json.RawMessage(`""`)
+				}
+				record[column.key] = value
+			}
+			filtered = append(filtered, record)
+		}
+		count, total := any(len(items)), any(len(items))
+		if len(result["count"]) > 0 {
+			count = result["count"]
+		}
+		if len(result["total"]) > 0 {
+			total = result["total"]
+		}
+		return output.JSON(cmd.OutOrStdout(), map[string]any{"pageIndex": page, "pageSize": pageSize, "count": count, "total": total, "items": filtered})
+	}
+	return renderRecordTable(cmd.OutOrStdout(), columns, items, func(row platform.Record, key string) string {
+		if spec, ok := enums[key]; ok {
+			return spec.Label(fieldText(row[key]))
+		}
+		return catalogValue(row, key)
+	}, enums)
+}
+
+func newOfflineTrialList(options Options, load loadConfig) *cobra.Command {
+	columns := []recordColumn{
+		{"Trial ID", "experimentId"}, {"Trial 名称", "experimentName"},
+		{"是否已转持续训练", "hasContinuousTraining"}, {"持续训练名称", "associateContinuousTrainName"},
+		{"类型", "experimentType"}, {"创建者", "creator"}, {"修改者", "updater"},
+		{"创建时间", "createTime"}, {"更新时间", "updateTime"}, {"当前周期", "latestJobPeriod"},
+		{"状态", "latestJobStatus"}, {"描述", "description"},
+	}
+	enums := map[string]EnumSpec{
+		"hasContinuousTraining": offlineContinuousTraining,
+		"experimentType":        {{Code: "batch", Label: "批式"}, {Code: "stream", Label: "流式"}},
+		"latestJobStatus":       continuousNodeStatuses,
+	}
+	cmd := &cobra.Command{Use: "list PROJECT_ID", Short: "分页查询指定离线实验的 Trial 列表", Args: positional(1),
+		Annotations: map[string]string{"platform": "wiserec"},
+		Example: `# 查询指定离线实验的 Trial 列表
+ml model-build exp trial list PROJECT_ID
+
+# 查询第 2 页，每页 20 条
+ml model-build exp trial list PROJECT_ID --page 2 --page-size 20
+
+# 查询 Trial 列表并输出 JSON
+ml model-build exp trial list PROJECT_ID -o json`}
+	const maxPageSize = 100
+	page, pageSize := pagination(cmd, 10, maxPageSize)
+	outputFlag(cmd)
+	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
+		if err := validatePagination(*page, *pageSize, maxPageSize); err != nil {
+			return err
+		}
+		if err := checkExperimentPolicies(cmd.Context(), api, localstate.ModelBuildTrialList); err != nil {
+			return err
+		}
+		query := url.Values{
+			"businessId": {api.BusinessID()}, "projectId": {args[0]},
+			"pageIndex": {strconv.Itoa(*page)}, "pageSize": {strconv.Itoa(*pageSize)},
+			"experimentNameRef": {""}, "experimentType": {""}, "creator": {""}, "updater": {""},
+			"latestJobStatus": {""}, "trafficType": {""}, "aimodule": {""},
+		}
+		raw, err := api.JSON(cmd.Context(), http.MethodGet, offlinePrefix, query, nil)
+		if err != nil {
+			return err
+		}
+		result, err := platform.Result(raw, cmd.Short, false)
+		if err != nil {
+			return err
+		}
+		items, err := swanItems(result["data"])
+		if err != nil {
+			return err
+		}
+		for _, item := range items {
+			if err := item.Put("hasContinuousTraining", hasAgentValue(item["associateContinuousTrainName"])); err != nil {
+				return err
+			}
+		}
+		return renderOfflineList(cmd, format, result, items, *page, *pageSize, columns, enums)
+	})
+	return cmd
 }

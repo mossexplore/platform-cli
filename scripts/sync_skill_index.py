@@ -55,6 +55,12 @@ def go_cli_tree(contract_path=CONTRACT):
     for direction in ("up", "down"):
         dependency.add_command(click.Command(direction, params=[click.Option(["--output", "-o"])]))
     root.commands["model"].add_command(click.Command("trace", params=[click.Option(["--output", "-o"])]))
+    trial = click.Group("trial")
+    root.commands["model-build"].commands["exp"].add_command(trial)
+    trial.add_command(click.Command("list", params=[
+        click.Argument(["project_id"]), click.Option(["--page"]), click.Option(["--page-size"]),
+        click.Option(["--output", "-o"]),
+    ]))
     continuous = click.Group("ct")
     root.commands["model-build"].add_command(continuous)
     continuous_job = click.Group("exec")

@@ -114,7 +114,7 @@ func TestModelBuildExperimentListRename(t *testing.T) {
 
 	code, tree, stderr := run(t, paths, "tree", "-l", "0")
 	for _, want := range []string{
-		"model-build  管理持续训练与离线实验\n│   ├── ct  查询持续训练及执行记录\n│   │   ├── exec  查询持续训练执行记录\n│   │   │   ├── detail  查询指定执行记录的执行链路与模型输出\n│   │   │   │   └── latest  查询持续训练的最新执行详情\n│   │   │   ├── list  分页查询持续训练执行记录\n│   │   │   └── logs  查询执行链路节点日志\n│   │   │       └── show  查看持续训练执行链路节点日志\n│   │   └── list  分页查询持续训练列表\n│   └── exp  查询与克隆离线实验\n│       ├── clone  克隆指定离线实验\n│       └── list  分页查询离线实验列表\n",
+		"model-build  管理持续训练与离线实验\n│   ├── ct  查询持续训练及执行记录\n│   │   ├── exec  查询持续训练执行记录\n│   │   │   ├── detail  查询指定执行记录的执行链路与模型输出\n│   │   │   │   └── latest  查询持续训练的最新执行详情\n│   │   │   ├── list  分页查询持续训练执行记录\n│   │   │   └── logs  查询执行链路节点日志\n│   │   │       └── show  查看持续训练执行链路节点日志\n│   │   └── list  分页查询持续训练列表\n│   └── exp  查询与克隆离线实验\n│       ├── clone  克隆指定离线实验\n│       ├── list  分页查询离线实验列表\n│       └── trial  查询离线实验的 Trial\n│           └── list  分页查询指定离线实验的 Trial 列表\n",
 	} {
 		if code != 0 || stderr != "" || !strings.Contains(tree, want) {
 			t.Fatalf("missing command tree entry %q: %d %q\n%s", want, code, stderr, tree)
@@ -262,5 +262,99 @@ func TestExperimentShortPathPolicy(t *testing.T) {
 				t.Fatal(code, checks.Load(), stderr)
 			}
 		})
+	}
+}
+
+func TestOfflineTrialList(t *testing.T) {
+	t.Setenv("ML_AGENT", "")
+	t.Setenv("COLUMNS", "260")
+	const id = "12345678-1234-1234-1234-123456789012"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assertBusinessHeader(t, r)
+		switch r.URL.Path {
+		case "/cli-permission/api/v1/access/check":
+			fmt.Fprint(w, `{"allowed":true,"username":"preview-user","environment":"preview"}`)
+		case offlinePrefix:
+			q := r.URL.Query()
+			if r.Method != "GET" || q.Get("businessId") != "business-real" || q.Get("projectId") != "p+1" || q.Get("pageIndex") != "1" || q.Get("pageSize") != "10" {
+				t.Errorf("unexpected request %s %s", r.Method, r.URL)
+			}
+			for _, k := range strings.Fields("experimentNameRef experimentType creator updater latestJobStatus trafficType aimodule") {
+				if !q.Has(k) || q.Get(k) != "" {
+					t.Errorf("expected empty %s: %v", k, q)
+				}
+			}
+			fmt.Fprint(w, `{"result":{"code":0,"total":15,"count":4,"data":[
+ {"experimentId":"`+id+`","experimentName":"trial-a","associateContinuousTrainName":"ct-a","experimentType":"batch","creator":"alice","updater":"bob","createTime":"2026-12-15T11:11:20.000Z","updateTime":"2026-12-15T20:00:00.000+00:00","latestJobPeriod":"20261008-000000","latestJobStatus":"INIT","description":"demo","extra":1},
+ {"experimentName":"trial-b","associateContinuousTrainName":"","experimentType":"stream","latestJobStatus":"QUEUE_TIMEOUT"},
+ {"experimentName":"trial-c","associateContinuousTrainName":null,"latestJobStatus":"NEW_STATUS"},
+ {"experimentName":"trial-d","hasContinuousTraining":true}]}}`)
+		default:
+			t.Errorf("unexpected URL: %s", r.URL)
+		}
+	}))
+	defer server.Close()
+	paths := fixtureConfig(t, t.TempDir(), server.URL, server.URL, false, "wiserec", "")
+	saveState(t, paths, server.URL)
+	base := strings.Fields(localstate.ModelBuildTrialList)
+	for _, args := range [][]string{nil, {"  "}, {"p", "q"}, {"p", "--agent", "-o", "json"}, {"p", "-A"}, {"p", "--page", "0"}} {
+		if code, _, _ := run(t, paths, append(base, args...)...); code == 0 {
+			t.Errorf("accepted %v", args)
+		}
+	}
+	args := append(base, "p+1")
+	code, out, stderr := run(t, paths, args...)
+	if code != 0 || stderr != "" {
+		t.Fatal(code, out, stderr)
+	}
+	for _, line := range strings.Split(out, "\n") {
+		if !strings.Contains(line, "trial-") {
+			continue
+		}
+		cells := strings.Split(line, "│")
+		if len(cells) != 14 {
+			t.Fatal(line)
+		}
+		for i := range cells {
+			cells[i] = strings.TrimSpace(cells[i])
+		}
+		if cells[2] == "trial-a" {
+			if strings.Join(cells[1:13], "|") != id+"|trial-a|是|ct-a|批式|alice|bob|2026-12-15 19:11:20|2026-12-16 04:00:00|20261008-000000|初始状态|demo" {
+				t.Fatal(line)
+			}
+		} else if cells[3] != "否" || cells[4] != "-" {
+			t.Fatal(line)
+		}
+	}
+	for _, want := range []string{id, "trial-a", "trial-b", "trial-c", "trial-d", "流式", "排队失败", "NEW_STATUS"} {
+		if !strings.Contains(out, want) {
+			t.Fatal(out)
+		}
+	}
+	for _, flags := range [][]string{{"--agent"}, {"-o", "json"}} {
+		code, out, stderr := run(t, paths, append(args, flags...)...)
+		var v struct {
+			Items  []map[string]any
+			Fields map[string]string
+			Total  int
+		}
+		if code != 0 || stderr != "" || json.Unmarshal([]byte(out), &v) != nil || v.Total != 15 || len(v.Items) != 4 {
+			t.Fatal(out, stderr)
+		}
+		for i, row := range v.Items {
+			if row["hasContinuousTraining"] != (i == 0) || row["extra"] != nil {
+				t.Fatal(out)
+			}
+		}
+		if v.Items[0]["experimentType"] != "batch" || v.Items[0]["latestJobStatus"] != "INIT" || v.Items[0]["associateContinuousTrainName"] != "ct-a" {
+			t.Fatal(out)
+		}
+		if flags[0] == "--agent" {
+			if v.Fields["latestJobStatus"] != continuousNodeStatuses.FieldDesc("状态") || !strings.Contains(v.Fields["experimentType"], "stream=流式") || !strings.Contains(v.Fields["hasContinuousTraining"], "false=否") {
+				t.Fatal(out)
+			}
+		} else if v.Items[1]["associateContinuousTrainName"] != "" || v.Items[2]["associateContinuousTrainName"] != nil || v.Items[0]["createTime"] != "2026-12-15T11:11:20.000Z" {
+			t.Fatal(out)
+		}
 	}
 }
