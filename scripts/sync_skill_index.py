@@ -63,27 +63,36 @@ def go_cli_tree(contract_path=CONTRACT):
     ]))
     continuous = click.Group("ct")
     root.commands["model-build"].add_command(continuous)
-    continuous_job = click.Group("exec")
-    continuous.add_command(continuous_job)
-    continuous_job.add_command(click.Command("list", params=[
-        click.Argument(["experiment_id"], required=False), click.Option(["--name"]),
-        click.Option(["--status"], multiple=True), click.Option(["--sort-field"]), click.Option(["--sort-order"]),
-        click.Option(["--page"]), click.Option(["--page-size"]), click.Option(["--output", "-o"]),
-    ]))
-    detail = click.Group("detail", params=[
-        click.Argument(["job_id"]), click.Option(["--output-dir"]), click.Option(["--mermaid"], is_flag=True),
-    ])
-    continuous_job.add_command(detail)
-    node_logs = click.Group("logs")
-    continuous_job.add_command(node_logs)
-    node_logs.add_command(click.Command("show", params=[
-        click.Argument(["job_id"]), click.Argument(["node_job_id"]),
-        click.Option(["--page"]), click.Option(["--page-size"]), click.Option(["--output", "-o"]),
-    ]))
-    detail.add_command(click.Command("latest", params=[
-        click.Argument(["experiment_id"], required=False), click.Option(["--name"]), click.Option(["--output-dir"]),
-        click.Option(["--mermaid"], is_flag=True),
-    ]))
+    def add_execution_commands(parent, *, is_trial):
+        def selector():
+            if is_trial:
+                return [click.Argument(["trial_id"])]
+            return [click.Argument(["experiment_id"], required=False), click.Option(["--name"])]
+
+        execution = click.Group("exec")
+        parent.add_command(execution)
+        execution.add_command(click.Command("list", params=[
+            *selector(),
+            click.Option(["--status"], multiple=True), click.Option(["--sort-field"]), click.Option(["--sort-order"]),
+            click.Option(["--page"]), click.Option(["--page-size"]), click.Option(["--output", "-o"]),
+        ]))
+        detail = click.Group("detail", params=[
+            click.Argument(["job_id"]), click.Option(["--output-dir"]), click.Option(["--mermaid"], is_flag=True),
+        ])
+        execution.add_command(detail)
+        node_logs = click.Group("logs")
+        execution.add_command(node_logs)
+        node_logs.add_command(click.Command("show", params=[
+            click.Argument(["job_id"]), click.Argument(["node_job_id"]),
+            click.Option(["--page"]), click.Option(["--page-size"]), click.Option(["--output", "-o"]),
+        ]))
+        detail.add_command(click.Command("latest", params=[
+            *selector(), click.Option(["--output-dir"]),
+            click.Option(["--mermaid"], is_flag=True),
+        ]))
+
+    add_execution_commands(continuous, is_trial=False)
+    add_execution_commands(trial, is_trial=True)
     continuous.add_command(click.Command("list", params=[
         click.Option(["--name"]), click.Option(["--type"]), click.Option(["--creator"]), click.Option(["--updater"]),
         click.Option(["--page"]), click.Option(["--page-size"]), click.Option(["--output", "-o"]),

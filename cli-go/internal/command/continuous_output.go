@@ -38,19 +38,19 @@ var continuousServiceDeployResults = EnumSpec{
 	{Code: "0", Label: "部署成功", Color: "green"},
 }
 
-func queryContinuousOutputs(ctx context.Context, api *platform.API, runID string) ([]platform.Record, error) {
+func (scope executionScope) outputs(ctx context.Context, api *platform.API, runID string) ([]platform.Record, error) {
 	query := url.Values{"businessId": {api.BusinessID()}, "runId": {runID}}
 	raw, err := api.JSON(ctx, http.MethodGet, continuousOutputPath, query, nil)
 	if err != nil {
-		return nil, fmt.Errorf("查询持续训练模型输出失败：%w", err)
+		return nil, fmt.Errorf("%s失败：%w", scope.describe("查询", "模型输出"), err)
 	}
-	result, err := platform.Result(raw, "查询持续训练模型输出", false)
+	result, err := platform.Result(raw, scope.describe("查询", "模型输出"), false)
 	if err != nil {
 		return nil, err
 	}
 	rows, err := responseRecords(result, "data")
 	if err != nil {
-		return nil, fmt.Errorf("查询持续训练模型输出失败：%w", err)
+		return nil, fmt.Errorf("%s失败：%w", scope.describe("查询", "模型输出"), err)
 	}
 	return rows, nil
 }

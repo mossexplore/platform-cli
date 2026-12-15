@@ -3,16 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>持续训练 · {{if not .Diagram.SpecificJob}}最新{{end}}执行详情</title>
+  <title>{{or .Diagram.Subject "持续训练"}} · {{if not .Diagram.SpecificJob}}最新{{end}}执行详情</title>
   <style>{{.CSS}}</style>
 </head>
 <body>
   <header class="heading">
     <div>
-      <h1>持续训练 · {{if not .Diagram.SpecificJob}}最新{{end}}执行详情</h1>
+      <h1>{{or .Diagram.Subject "持续训练"}} · {{if not .Diagram.SpecificJob}}最新{{end}}执行详情</h1>
       <p class="name">{{if .Diagram.ExperimentName}}{{.Diagram.ExperimentName}}{{else}}{{.Diagram.ExperimentID}}{{end}}</p>
     </div>
     <dl class="run">
+      {{if eq .Diagram.Subject "Trial"}}<dt>Trial ID</dt><dd>{{.Diagram.ExperimentID}}</dd>{{end}}
       <dt>执行 ID</dt><dd>{{.Diagram.JobID}}</dd>
     </dl>
   </header>

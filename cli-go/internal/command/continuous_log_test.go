@@ -47,6 +47,7 @@ func TestContinuousLogShow(t *testing.T) {
 		calls                 int
 		fail                  bool
 	}{
+		{"trial", "worker", "--agent", "log text", 4, false},
 		{"default", "worker", "", "日志元数据信息", 4, false},
 		{"agent", "worker", "--agent --page 2 --page-size 1000", `"searchStartLine":1001`, 4, false},
 		{"json", "worker", "-o json", "log text", 4, false},
@@ -57,11 +58,15 @@ func TestContinuousLogShow(t *testing.T) {
 		{"missing", "node", "", "未找到", 1, true}, {"duplicate", "dup", "", "多个节点", 1, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			path := "model-build ct exec"
+			if tc.name == "trial" {
+				path = "model-build exp trial exec"
+			}
 			var calls, access atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				assertBusinessHeader(t, r)
 				if r.URL.Path == "/cli-permission/api/v1/access/check" {
-					checks := []string{"ml model-build ct exec logs show", "ml model-build ct exec detail", "ml train history logs show"}
+					checks := []string{"ml " + path + " logs show", "ml " + path + " detail", "ml train history logs show"}
 					i := int(access.Add(1)) - 1
 					if i >= len(checks) {
 						t.Error("unexpected permission check")
@@ -108,7 +113,7 @@ func TestContinuousLogShow(t *testing.T) {
 			defer server.Close()
 			paths := fixtureConfig(t, t.TempDir(), server.URL, server.URL, false, "wiserec", "")
 			saveState(t, paths, server.URL)
-			args := append(strings.Fields("model-build ct exec logs show exec-id"), tc.id)
+			args := append(strings.Fields(path+" logs show exec-id"), tc.id)
 			code, out, stderr := run(t, paths, append(args, strings.Fields(tc.flags)...)...)
 			if (code != 0) != tc.fail || int(calls.Load()) != tc.calls || !strings.Contains(out+stderr, tc.want) {
 				t.Fatal(code, calls.Load(), out, stderr)

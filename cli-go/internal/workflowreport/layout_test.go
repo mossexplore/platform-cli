@@ -112,6 +112,15 @@ func TestWorkflowLayoutAndHTML(t *testing.T) {
 	if err := Render(&html, report); err != nil || strings.Contains(html.String(), "最新执行详情") || !strings.Contains(html.String(), "持续训练 · 执行详情") {
 		t.Fatalf("incorrect title for specific job: %v", err)
 	}
+	report.Subject = "Trial"
+	report.ExperimentID = "trial-id"
+	for _, latest := range []bool{false, true} {
+		report.SpecificJob = !latest
+		html.Reset()
+		if err := Render(&html, report); err != nil || !strings.Contains(html.String(), "Trial · ") || !strings.Contains(html.String(), "<dt>Trial ID</dt><dd>trial-id</dd>") || strings.Contains(html.String(), "最新执行详情") != latest {
+			t.Fatalf("incorrect Trial report: %v", err)
+		}
+	}
 }
 
 func TestSixStagesUseCompactNodeBounds(t *testing.T) {

@@ -262,7 +262,7 @@ func TestLatestContinuousJobSelectorArguments(t *testing.T) {
 		{"blank directory", "--output-dir 不能为空", []string{"id", "--output-dir", " "}},
 	} {
 		t.Run(tc.title, func(t *testing.T) {
-			cmd := newContinuousDetail(Options{}, nil, true)
+			cmd := trainingExec.detail(Options{}, nil, true)
 			if err := cmd.ParseFlags(tc.args); err != nil {
 				t.Fatal(err)
 			}

@@ -1,6 +1,6 @@
 # 训练任务、样本任务、算法仓、离线实验与训练看板
 
-以下查询与操作默认使用 `--agent`（不与 `-o json` 同传），无需预先执行 `--help`。查看持续训练执行详情或链路图时，按下文的 HTML 默认规则调用。
+以下查询与操作默认使用 `--agent`（不与 `-o json` 同传），无需预先执行 `--help`。查看 Trial 或持续训练执行详情或链路图时，按下文的 HTML 默认规则调用。
 
 **高频最短链路**：
 - **查任务并下日志**：`ml train list --name NAME --exact --agent` → `ml train logs download TASK_ID --directory DIR --agent`。用户已给作业 ID 时同时传入。
@@ -102,6 +102,19 @@ ml model-build exp clone PROJECT_ID --name NEW_NAME --yes --agent
 ```
 
 `model-build exp list` 每页最多 100 条。克隆先 `--dry-run` 核对，用户授权后再 `--yes` 提交。
+
+### Trial 执行记录与日志
+
+用 Trial 列表的 `experimentId` 作为 `TRIAL_ID`。无需转持续训练，不支持 `--name`。执行记录的状态筛选、排序和分页与下方持续训练相同。用列表中的 `experimentJobId` 查询指定执行。最新详情需要 Trial 执行列表和详情权限，按开始周期降序取执行中、执行完成、执行失败或执行取消的第一条。
+
+```bash
+ml model-build exp trial exec list TRIAL_ID --status FAILED --sort-field createTime --sort-order desc --agent
+ml model-build exp trial exec detail JOB_ID --agent=false
+ml model-build exp trial exec detail latest TRIAL_ID --agent
+ml model-build exp trial exec logs show JOB_ID NODE_JOB_ID --page-size 500 --agent
+```
+
+查看详情默认保存并打开 HTML，可用 `--output-dir DIR` 指定本地目录。仅要求 Mermaid 时用 `--mermaid`，诊断用 `--agent`，三者互斥。沿用下方执行时间口径和节点定位规则。日志需要 Trial 执行详情和训练日志权限，配对使用同一份详情的 `experimentJobId` 与 `nodes[i].jobId`，默认最后一页，每页 1 至 5000 行，默认 5000 行。
 
 ## 持续训练
 

@@ -1,6 +1,6 @@
 ---
 name: wiserec-platform
-description: 通过 WiseRec CLI（ml）在 WiseRec 和 WiseMLOps 环境中操作平台资源。用于登录与环境业务切换、训练/样本/特征任务及日志、持续训练链路日志分析与失败或阻塞诊断、WiseRec 算法仓、模型与模板部署、组件包查询与导入、服务与主机诊断、数据集、特征集与质量监控、离线实验、训练看板、Web Studio 和 Jupyter。
+description: 通过 WiseRec CLI（ml）在 WiseRec 和 WiseMLOps 环境中操作平台资源。用于登录与环境业务切换、训练/样本/特征任务及日志、持续训练链路日志分析与失败或阻塞诊断、WiseRec 算法仓、模型与模板部署、组件包查询与导入、服务与主机诊断、数据集、特征集与质量监控、离线实验、Trial 执行记录与链路日志、训练看板、Web Studio 和 Jupyter。
 metadata:
   category: domain-ai
   granularity: functional
@@ -49,7 +49,7 @@ Windows 用户可用 `ml context` 核对重定向后的配置路径。MSI 修复
 
 ## 调用铁律
 
-- **默认统一 `--agent`**：除下方持续训练执行详情的显示规则外，查询与业务命令**默认加 `--agent`** 获取紧凑 JSON（**严禁与 `-o`/`--output` 同传**，否则退出码 2）。列表顶层 `fields` 说明字段含义、单位和适用的枚举映射。回复用户时优先使用记录中的后端展示字段（如 `taskStateCn`），缺失时用 `fields` 映射，再回退到原码。调用命令时按命令参数规则传值。仅在明确需要原始全量字段或未截断长描述时，才去掉 `--agent` 改用 `-o json`。宿主设 `ML_AGENT=1` 时可省略 `--agent`。
+- **默认统一 `--agent`**：除下方 Trial 与持续训练执行详情的显示规则外，查询与业务命令**默认加 `--agent`** 获取紧凑 JSON（**严禁与 `-o`/`--output` 同传**，否则退出码 2）。列表顶层 `fields` 说明字段含义、单位和适用的枚举映射。回复用户时优先使用记录中的后端展示字段（如 `taskStateCn`），缺失时用 `fields` 映射，再回退到原码。调用命令时按命令参数规则传值。仅在明确需要原始全量字段或未截断长描述时，才去掉 `--agent` 改用 `-o json`。宿主设 `ML_AGENT=1` 时可省略 `--agent`。
 - **禁止无故前置帮助查询**：直接按下方速查卡片与 [commands.md](references/commands.md) 的签名调用，**不要先跑 `--help`（或 `-h`）或 `ml tree`**。若返回退出码 2 且 stderr 含 `[用法]`/`[选项]`（确认非 `jupyter` 的 `status=LOST`），直接按提示修正，勿将 `LOST` 当作参数错重跑。
 - `[错误]` 及其正文写入 stderr。支持配色的终端将整条错误显示为红色，重定向或设置 `NO_COLOR` 时显示纯文本。
 - **分页查询**：`--page` 从 1 开始，`--page-size` 按速查表对应命令的范围取值。需要下一页时递增 `--page`。
@@ -86,6 +86,10 @@ ml model list --name NAME --exact --agent
 ml model trace MODEL_NAME MODEL_VERSION --agent
 ml model-build exp list --name NAME --agent
 ml model-build exp trial list PROJECT_ID --agent
+ml model-build exp trial exec list TRIAL_ID --agent
+ml model-build exp trial exec detail JOB_ID --agent=false
+ml model-build exp trial exec detail latest TRIAL_ID --agent=false
+ml model-build exp trial exec logs show JOB_ID NODE_JOB_ID --agent
 ml model-build ct list --name NAME --agent
 ml model-build ct exec list EXPERIMENT_ID --status FAILED --sort-field createTime --sort-order desc --agent
 ml model-build ct exec detail JOB_ID --agent=false
@@ -109,6 +113,8 @@ ml train logs download TASK_ID JOB_ID --directory 'D:\logs' --agent
 ```
 
 ### 持续训练意图识别
+
+Trial 也适用下方的查看和诊断规则。操作 Trial 时使用 `ml model-build exp trial exec`，从 Trial 列表取 `experimentId` 作为 `TRIAL_ID`，不使用持续训练名称。具体命令见[训练参考](references/training.md)。
 
 在 WiseRec 登录并选择业务后，结合上下文判断目标。先区分查看与诊断。用户即使只问“为什么失败了”或“怎么一直没动”，也要按诊断处理。分析或查日志时用 `--agent`，不自动生成 HTML。
 

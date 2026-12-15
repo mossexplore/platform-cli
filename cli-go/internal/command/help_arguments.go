@@ -80,6 +80,13 @@ var argumentSpecs = map[string]map[string]argumentSpec{
 	"model-build ct exec detail":               {"job_id": {description: "执行记录 ID，取自执行记录列表的 JobId 列"}},
 	"model-build ct exec detail latest":        {"experiment_id": {value: "TEXT", description: "持续训练 ID，与 --name 二选一"}},
 	"model-build exp clone":                      {"project_id": {description: "源离线实验 ID"}},
+	"model-build exp trial exec list":          {"trial_id": {description: "Trial ID，取自 Trial 列表"}},
+	"model-build exp trial exec detail":        {"job_id": {description: "执行记录 ID，取自执行记录列表的 JobId 列"}},
+	"model-build exp trial exec detail latest": {"trial_id": {description: "Trial ID，取自 Trial 列表"}},
+	"model-build exp trial exec logs show": {
+		"job_id":      {description: "Trial 执行记录 ID，取自执行记录列表的 JobId 列"},
+		"node_job_id": {description: "节点作业 ID，取自执行详情中目标节点的作业 ID"},
+	},
 	"model-build exp trial list":                 {"project_id": {description: "离线实验 ID"}},
 	"mtp swanboard experiment config list":       {"experiment_id": {description: "训练看板实验 ID"}},
 	"mtp swanboard experiment environment get":   {"experiment_id": {description: "训练看板实验 ID"}},

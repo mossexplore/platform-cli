@@ -68,38 +68,65 @@ type continuousJobDetail struct {
 	Fields          map[string]string    `json:"fields"`
 }
 
-func newContinuousJob(options Options, load loadConfig) *cobra.Command {
-	group := &cobra.Command{Use: "exec", Short: "查询持续训练执行记录"}
-	detail := newContinuousDetail(options, load, false)
-	detail.AddCommand(newContinuousDetail(options, load, true))
+type executionScope string
+
+const (
+	trainingExec executionScope = "model-build ct exec"
+	trialExec    executionScope = "model-build exp trial exec"
+)
+
+func (scope executionScope) subject() string {
+	if scope == trialExec {
+		return "Trial"
+	}
+	return "持续训练"
+}
+
+func (scope executionScope) describe(prefix, suffix string) string {
+	if scope == trialExec {
+		return prefix + " Trial " + suffix
+	}
+	return prefix + "持续训练" + suffix
+}
+
+func (scope executionScope) command(options Options, load loadConfig) *cobra.Command {
+	group := &cobra.Command{Use: "exec", Short: scope.describe("查询", "执行记录")}
+	detail := scope.detail(options, load, false)
+	detail.AddCommand(scope.detail(options, load, true))
 	logs := &cobra.Command{Use: "logs", Short: "查询执行链路节点日志"}
-	logs.AddCommand(newContinuousLogShow(options, load))
-	group.AddCommand(detail, newContinuousExecList(options, load), logs)
+	logs.AddCommand(scope.logShow(options, load))
+	group.AddCommand(detail, scope.list(options, load), logs)
 	return group
 }
 
-func continuousSelector(cmd *cobra.Command) *string {
+func (scope executionScope) selector(cmd *cobra.Command) *string {
+	if scope == trialExec {
+		return nil
+	}
 	return cmd.Flags().String("name", "", "持续训练完整名称（当前租户内），与位置参数 EXPERIMENT_ID 二选一")
 }
 
-func checkContinuousSelector(cmd *cobra.Command, args []string, name string) error {
+func checkExecutionSelector(cmd *cobra.Command, args []string, name *string) error {
+	if name == nil {
+		return positional(1)(cmd, args)
+	}
 	if !cmd.Flags().Changed("name") && len(args) == 1 {
 		return positional(1)(cmd, args)
 	}
 	if !cmd.Flags().Changed("name") || len(args) != 0 {
 		return usageError{errors.New("请指定持续训练 ID 或 --name，二者必须且只能提供一个")}
 	}
-	if strings.TrimSpace(name) == "" {
+	if strings.TrimSpace(*name) == "" {
 		return usageError{errors.New("--name 不能为空")}
 	}
 	return nil
 }
 
-func resolveContinuousID(cmd *cobra.Command, args []string, api *platform.API, name string) (string, error) {
+func resolveExecutionID(cmd *cobra.Command, args []string, api *platform.API, name *string) (string, error) {
 	if len(args) == 1 {
 		return args[0], nil
 	}
-	candidates, err := findContinuousTrainingByName(cmd.Context(), api, strings.TrimSpace(name))
+	candidates, err := findContinuousTrainingByName(cmd.Context(), api, strings.TrimSpace(*name))
 	if err != nil {
 		return "", err
 	}
@@ -113,7 +140,7 @@ func resolveContinuousID(cmd *cobra.Command, args []string, api *platform.API, n
 	}
 }
 
-func newContinuousDetail(options Options, load loadConfig, latest bool) *cobra.Command {
+func (scope executionScope) detail(options Options, load loadConfig, latest bool) *cobra.Command {
 	cmd := &cobra.Command{Use: "detail JOB_ID", Short: "查询指定执行记录的执行链路与模型输出",
 		Long: "查询指定执行记录的执行链路与模型输出，默认保存 HTML 报告并在浏览器中打开。\n\n可用 latest 子命令按持续训练 ID 或完整名称查询最新执行详情。",
 		Example: `# 按执行记录 ID 查看 HTML 报告
@@ -126,7 +153,7 @@ ml model-build ct exec detail JOB_ID --mermaid
 ml model-build ct exec detail latest EXPERIMENT_ID`,
 		Annotations: map[string]string{"platform": "wiserec"}}
 	var name *string
-	if latest {
+	if latest && scope == trainingExec {
 		cmd.Use = "latest [EXPERIMENT_ID]"
 		cmd.Short = "查询持续训练的最新执行详情"
 		cmd.Long = "查询持续训练最近一次执行的节点链路与模型输出，默认保存 HTML 报告并在浏览器中打开。\n\n按开始周期降序，从执行中、执行完成、执行失败和执行取消的记录中取第一条。按完整名称查询需有持续训练列表查询权限，重名时列出候选项。"
@@ -138,7 +165,27 @@ ml model-build ct exec detail latest EXPERIMENT_ID --output-dir DIR
 
 # 按完整名称查询并输出流程图
 ml model-build ct exec detail latest --name EXPERIMENT_NAME --mermaid`
-		name = continuousSelector(cmd)
+	}
+	if scope == trialExec {
+		cmd.Long = "查询指定 Trial 执行记录的执行链路与模型输出，默认保存 HTML 报告并在浏览器中打开。\n\n可用 latest 子命令按 Trial ID 查询最新执行详情。"
+		cmd.Example = `# 查看指定执行记录的 HTML 报告
+ml model-build exp trial exec detail JOB_ID
+
+# 输出执行链路图
+ml model-build exp trial exec detail JOB_ID --mermaid`
+		if latest {
+			cmd.Use = "latest TRIAL_ID"
+			cmd.Short = "查询 Trial 的最新执行详情"
+			cmd.Long = "查询 Trial 最近一次执行的节点链路与模型输出，默认保存 HTML 报告并在浏览器中打开。\n\n按开始周期降序，从执行中、执行完成、执行失败和执行取消的记录中取第一条。"
+			cmd.Example = `# 查看 Trial 的最新执行详情
+ml model-build exp trial exec detail latest TRIAL_ID
+
+# 获取最新执行的结构化数据
+ml model-build exp trial exec detail latest TRIAL_ID --agent`
+		}
+	}
+	if latest {
+		name = scope.selector(cmd)
 	}
 	cmd.Long += "\n\n使用 --agent 可获取整体执行状态、实际执行起止时间和耗时。无法获取的执行时间或耗时为 null。"
 	outputDir := cmd.Flags().String("output-dir", "", "HTML 报告本地保存目录（不存在时自动创建），默认 "+continuousJobReportDirectory+"，不可用时回退至当前目录（与 --mermaid、--agent 互斥）")
@@ -159,7 +206,7 @@ ml model-build ct exec detail latest --name EXPERIMENT_NAME --mermaid`
 		}
 
 		if latest {
-			return checkContinuousSelector(cmd, args, *name)
+			return checkExecutionSelector(cmd, args, name)
 		}
 		return validateContinuousJobID(cmd, args)
 	}
@@ -182,17 +229,27 @@ ml model-build ct exec detail latest --name EXPERIMENT_NAME --mermaid`
 			},
 		}
 
+		if scope == trialExec {
+			view.Fields["experimentId"] = "Trial ID"
+			view.Fields["experimentName"] = "Trial 名称"
+		}
 		if latest {
-			if err := api.RequireRelatedCommand(ctx, localstate.LegacyContinuousLatest); err != nil {
-				return err
+			permissions := []string{localstate.LegacyContinuousLatest}
+			if scope == trialExec {
+				permissions = []string{string(scope) + " list", string(scope) + " detail"}
 			}
-			experimentID, err := resolveContinuousID(cmd, args, api, *name)
+			for _, path := range permissions {
+				if err := api.RequireRelatedCommand(ctx, path); err != nil {
+					return err
+				}
+			}
+			experimentID, err := resolveExecutionID(cmd, args, api, name)
 			if err != nil {
 				return err
 			}
 			view.ExperimentID = experimentID
 			q := continuousExecQuery{Page: 1, Size: 1, SortField: "startPeriod", SortOrder: "desc", Statuses: []string{"RUNNING", "COMPLETED", "FAILED", "CANCELED"}}
-			_, _, items, err := q.fetch(ctx, api, experimentID, "查询持续训练最新执行记录")
+			_, _, items, err := q.fetch(ctx, api, experimentID, scope.describe("查询", "最新执行记录"))
 			if err != nil {
 				return err
 			}
@@ -211,7 +268,7 @@ ml model-build ct exec detail latest --name EXPERIMENT_NAME --mermaid`
 		} else {
 			view.ExperimentJobID = args[0]
 		}
-		result, err := queryContinuousGraph(ctx, api, view.ExperimentJobID)
+		result, err := scope.graph(ctx, api, view.ExperimentJobID)
 		if err != nil {
 			return err
 		}
@@ -221,6 +278,9 @@ ml model-build ct exec detail latest --name EXPERIMENT_NAME --mermaid`
 		}
 		if !latest {
 			view.ExperimentID = graph.Text("experimentId")
+			view.ExperimentName = graph.Text("experimentName")
+		}
+		if scope == trialExec && view.ExperimentName == "" {
 			view.ExperimentName = graph.Text("experimentName")
 		}
 		for _, list := range []struct {
@@ -235,7 +295,7 @@ ml model-build ct exec detail latest --name EXPERIMENT_NAME --mermaid`
 				}
 			}
 		}
-		view.Outputs, err = queryContinuousOutputs(ctx, api, view.ExperimentJobID)
+		view.Outputs, err = scope.outputs(ctx, api, view.ExperimentJobID)
 		if err != nil {
 			return err
 		}
@@ -250,11 +310,12 @@ ml model-build ct exec detail latest --name EXPERIMENT_NAME --mermaid`
 			return err
 		}
 		diagram.SpecificJob = !latest
+		diagram.Subject = scope.subject()
 		if *mermaid {
 			return workflowreport.RenderMermaid(cmd.OutOrStdout(), diagram)
 		}
 		view.Execution.applyToDiagram(&diagram)
-		return saveContinuousJobReport(cmd, diagram, *outputDir)
+		return scope.saveReport(cmd, diagram, *outputDir)
 	})
 	return cmd
 }
@@ -297,7 +358,7 @@ func buildContinuousJobDiagram(job continuousJobDetail, graph json.RawMessage) (
 	return diagram, nil
 }
 
-func saveContinuousJobReport(cmd *cobra.Command, diagram workflowreport.Diagram, outputDir string) error {
+func (scope executionScope) saveReport(cmd *cobra.Command, diagram workflowreport.Diagram, outputDir string) error {
 	id := strings.Map(func(r rune) rune {
 		if unicode.IsLetter(r) || unicode.IsNumber(r) || r == '-' || r == '_' {
 			return r
@@ -306,7 +367,11 @@ func saveContinuousJobReport(cmd *cobra.Command, diagram workflowreport.Diagram,
 	}, diagram.JobID)
 	runes := []rune(id)
 	id = string(runes[:min(len(runes), 64)])
-	filename := "continuous_job_" + id + "_" + time.Now().In(beijing).Format("20060102-150405")
+	prefix := "continuous_job_"
+	if scope == trialExec {
+		prefix = "trial_job_"
+	}
+	filename := prefix + id + "_" + time.Now().In(beijing).Format("20060102-150405")
 	render := func(out io.Writer) error {
 		return workflowreport.Render(out, diagram)
 	}
@@ -323,7 +388,7 @@ func saveContinuousJobReport(cmd *cobra.Command, diagram workflowreport.Diagram,
 	if outputDir == "" && !strings.EqualFold(filepath.Dir(path), continuousJobReportDirectory) {
 		fmt.Fprintln(cmd.ErrOrStderr(), "[提示] 默认报告目录不可用，已改存到当前目录")
 	}
-	if _, err := fmt.Fprintln(cmd.OutOrStdout(), "已生成持续训练执行链路："+path); err != nil {
+	if _, err := fmt.Fprintln(cmd.OutOrStdout(), scope.describe("已生成", "执行链路：")+path); err != nil {
 		return err
 	}
 	if err := metricsreport.OpenStandaloneHTML(path); err != nil {
@@ -332,13 +397,13 @@ func saveContinuousJobReport(cmd *cobra.Command, diagram workflowreport.Diagram,
 	return nil
 }
 
-func queryContinuousGraph(ctx context.Context, api *platform.API, jobID string) (platform.Record, error) {
+func (scope executionScope) graph(ctx context.Context, api *platform.API, jobID string) (platform.Record, error) {
 	query := url.Values{"businessId": {api.BusinessID()}}
 	payload, err := api.JSON(ctx, http.MethodGet, continuousTrainingListPath+"/job/"+url.PathEscape(jobID), query, nil)
 	if err != nil {
 		return nil, err
 	}
-	return platform.Result(payload, "查询持续训练执行链路", false)
+	return platform.Result(payload, scope.describe("查询", "执行链路"), false)
 }
 
 func validateContinuousJobID(cmd *cobra.Command, args []string) error {

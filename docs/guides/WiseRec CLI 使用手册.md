@@ -78,7 +78,13 @@ ml                                              WiseRec 平台命令行工具
 │   └── exp                                     查询与克隆离线实验
 │       ├── clone                               克隆指定离线实验
 │       ├── list                                分页查询离线实验列表
-│       └── trial                               查询离线实验的 Trial
+│       └── trial                               查询离线实验的 Trial 及执行记录
+│           ├── exec                            查询 Trial 执行记录
+│           │   ├── detail                      查询指定执行记录的执行链路与模型输出
+│           │   │   └── latest                  查询 Trial 的最新执行详情
+│           │   ├── list                        分页查询 Trial 执行记录
+│           │   └── logs                        查询执行链路节点日志
+│           │       └── show                    查看 Trial 执行链路节点日志
 │           └── list                            分页查询指定离线实验的 Trial 列表
 ├── train                                       管理训练任务、执行实例与日志
 │   ├── cancel                                  取消训练任务下正在执行或排队中的全部实例
@@ -664,6 +670,10 @@ ml mtp swanboard experiment inspect EXPERIMENT_ID -o json
 ```text
 ml model-build exp list [--all-business] [OPTIONS]
 ml model-build exp trial list [OPTIONS] PROJECT_ID
+ml model-build exp trial exec list [OPTIONS] TRIAL_ID
+ml model-build exp trial exec detail JOB_ID [--output-dir DIR | --mermaid | --agent]
+ml model-build exp trial exec detail latest TRIAL_ID [--output-dir DIR | --mermaid | --agent]
+ml model-build exp trial exec logs show JOB_ID NODE_JOB_ID [--page N] [--page-size N] [-o text|json | --agent]
 ml model-build exp clone PROJECT_ID --name NAME [OPTIONS]
 ml model-build ct list [OPTIONS]
 ml model-build ct exec list (EXPERIMENT_ID | --name NAME) [OPTIONS]
@@ -678,6 +688,10 @@ ml model-build ct exec logs show JOB_ID NODE_JOB_ID [--page N] [--page-size N] [
 | --- | --- |
 | `model-build exp list` | `--page`、`--page-size`（1 至 100，默认 10）、`--name`、`--description`、`--create-user`、`--update-user`、`--team-id` |
 | `model-build exp trial list` | 必填离线实验 ID `PROJECT_ID`。可选 `--page`（从 1 开始，默认 1）、`--page-size`（1 至 100，默认 10）、`-o` / `--output`（默认 `table`，可选 `json`）或与输出格式互斥的 `--agent` |
+| `model-build exp trial exec list` | 必填 `TRIAL_ID`。可重复指定 `--status`，支持 `INIT`、`RUNNING`、`WAIT`、`COMPLETED`、`FAILED`、`CANCELED`，默认查询全部状态。分页和输出选项同 Trial 列表 |
+| `model-build exp trial exec list` 排序 | `--sort-field` 支持 `startPeriod`、`endPeriod`、`createTime`、`statusTime`，`--sort-order` 支持 `asc`、`desc`，默认沿用平台排序 |
+| `model-build exp trial exec detail` | 指定执行用 `JOB_ID`，子命令 `latest` 用 `TRIAL_ID`。默认保存并打开 HTML 报告。可选 `--output-dir DIR` 指定本地目录、`--mermaid` 输出流程图或 `--agent` 输出结构化详情，三者互斥 |
+| `model-build exp trial exec logs show` | 必填同一次执行的 `JOB_ID` 和 `NODE_JOB_ID`。`--page` 从 1 开始，默认最后一页。`--page-size` 每页 1 至 5000 行，默认 5000。`-o` 支持 text（默认）、json，与 `--agent` 互斥 |
 | `model-build exp clone` | 必填 `--name`；可选 `--dry-run` 预览、`--yes` / `-y` 跳过确认 |
 | `model-build ct list` | 可用 `--name`、`--type batch\|streaming`、`--creator`、`--updater` 筛选。`--page` 默认 1，`--page-size` 默认 10，可设为 1 至 100 |
 | `model-build ct exec list` | 持续训练 ID 与完整名称二选一。`--status` 可重复指定，支持 `INIT`、`RUNNING`、`WAIT`、`COMPLETED`、`FAILED`、`CANCELED`，默认查询全部状态。`--page` 从 1 开始，默认 1。`--page-size` 默认 10，范围 1 至 100 |
@@ -698,6 +712,10 @@ Go CLI 的离线实验列表支持 `--all-business` / `-A`，默认查询当前�
 登录 WiseRec 并选定业务后，从离线实验列表复制 `projectId`，用 `ml model-build exp trial list PROJECT_ID` 查询当前业务的 Trial。表格在 Trial 名称后显示「是否已转持续训练」和「持续训练名称」，随后显示类型、创建者、修改者、创建时间、更新时间、当前周期、状态和描述。时间按北京时间展示，当前周期保留原值。
 
 持续训练名称非空时显示「是」及名称，可用 `ml model-build ct list --name TRAIN_NAME` 查询并核对完整名称。名称为空或缺失时显示「否」和 `-`。`-o json` 和 `--agent` 保留类型码、状态码和布尔字段 `hasContinuousTraining`，关联名称字段为 `associateContinuousTrainName`。
+
+从 Trial 列表复制 Trial ID（`experimentId`）查询执行记录，无需转为持续训练。执行列表和最新详情只接受 Trial ID，不支持按名称查询。列表显示 JobId、状态、周期、触发方式、调度策略和北京时间。`-o json` 返回完整响应，`--agent` 保留状态码和毫秒时间戳。
+
+用 JobId（`experimentJobId`）查看指定执行的链路、耗时和模型输出。`latest` 需要 Trial 执行列表和详情权限，按开始周期降序从执行中、执行完成、执行失败和执行取消的记录中取第一条。查看节点日志还需要训练任务日志权限，按下文的节点日志规则从同一次执行详情中复制节点作业 ID（`nodes[i].jobId`）。
 
 克隆会创建新实验，不复制 trial；默认先预览并询问确认。仅想核对创建内容时使用 `--dry-run`。
 
@@ -728,6 +746,11 @@ ml model-build exp list --name EXPERIMENT_NAME --agent
 ml model-build exp trial list PROJECT_ID
 ml model-build exp trial list PROJECT_ID --page 2 --page-size 20 -o json
 ml model-build exp trial list PROJECT_ID --agent
+ml model-build exp trial exec list TRIAL_ID --status FAILED --sort-field createTime --sort-order desc
+ml model-build exp trial exec detail JOB_ID
+ml model-build exp trial exec detail JOB_ID --mermaid
+ml model-build exp trial exec detail latest TRIAL_ID --agent
+ml model-build exp trial exec logs show JOB_ID NODE_JOB_ID --page-size 500
 ml model-build ct list --name TRAIN_NAME
 ml model-build exp clone PROJECT_ID --name 训练副本 --dry-run
 ml model-build exp clone PROJECT_ID --name NAME --dry-run --agent

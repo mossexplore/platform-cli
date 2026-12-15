@@ -45,6 +45,10 @@
 | `ml mtp swanboard experiment inspect EXPERIMENT_ID` | 一次查询特性、环境、指标和配置 | {{confirm}} | |
 | `ml model-build exp list [--name NAME] [--create-user USER] [--update-user USER] [--team-id ID] [--page N] [--page-size N]` | 离线实验；列表支持 `-A`，每页最多 100 条 | {{confirm}} | |
 | `ml model-build exp trial list PROJECT_ID [--page N] [--page-size N]` | WiseRec 当前业务的离线实验 Trial 及关联持续训练名称，每页最多 100 条 | {{confirm}} | |
+| `ml model-build exp trial exec list TRIAL_ID [--status STATUS] [--sort-field FIELD] [--sort-order asc\|desc] [--page N] [--page-size N]` | WiseRec 当前业务的 Trial 执行记录，状态可重复指定，每页最多 100 条 | {{confirm}} | |
+| `ml model-build exp trial exec detail JOB_ID` | 查询链路、耗时和模型输出，支持 `--output-dir DIR`、`--mermaid` 或 `--agent` | {{confirm}} | 默认保存并打开本地 HTML |
+| `ml model-build exp trial exec detail latest TRIAL_ID` | 用 Trial ID 查询最新执行详情，输出选项与指定执行详情相同，三者互斥 | {{confirm}} | 默认保存并打开本地 HTML |
+| `ml model-build exp trial exec logs show JOB_ID NODE_JOB_ID [--page N] [--page-size N] [-o text\|json]` | 用同一次执行的 `experimentJobId` 和 `nodes[i].jobId` 查看节点日志，默认最后一页，每页最多 5000 行 | {{confirm}} | 只读 |
 | `ml model-build exp clone PROJECT_ID --name NAME` | 克隆实验，可先 `--dry-run` | {{confirm}} | 创建实验 |
 | `ml model-build ct list [--name NAME] [--type batch\|streaming] [--creator USER] [--updater USER] [--page N] [--page-size N]` | 分页查询当前业务的持续训练，每页最多 100 条 | {{confirm}} | |
 | `ml model-build ct exec list EXPERIMENT_ID [--status STATUS] [--sort-field FIELD] [--sort-order asc\|desc] [--page N] [--page-size N]` / `ml model-build ct exec list --name NAME` | 分页查询当前业务的执行记录，状态可重复指定，每页最多 100 条 | {{confirm}} | |

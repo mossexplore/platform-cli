@@ -11,19 +11,20 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func newContinuousLogShow(options Options, load loadConfig) *cobra.Command {
+func (scope executionScope) logShow(options Options, load loadConfig) *cobra.Command {
+	title := scope.describe("查看", "执行链路节点日志")
 	cmd := &cobra.Command{
-		Use: "show JOB_ID NODE_JOB_ID", Short: "查看持续训练执行链路节点日志",
-		Long:        "查看持续训练执行链路节点日志。\n\n从执行详情中复制节点的作业 ID。默认查看最后一页，每页最多 5000 行。多个 Pod 时使用第一个 Pod 的日志统计。",
+		Use: "show JOB_ID NODE_JOB_ID", Short: title,
+		Long:        title + "。\n\n从执行详情中复制节点的作业 ID。默认查看最后一页，每页最多 5000 行。多个 Pod 时使用第一个 Pod 的日志统计。",
 		Annotations: map[string]string{"platform": "wiserec", "text_output": "true"},
-		Example: `# 查看节点最后一页日志
-ml model-build ct exec logs show JOB_ID NODE_JOB_ID
+		Example: fmt.Sprintf(`# 查看节点最后一页日志
+ml %[1]s logs show JOB_ID NODE_JOB_ID
 
 # 每页 1000 行，查看第 2 页日志
-ml model-build ct exec logs show JOB_ID NODE_JOB_ID --page 2 --page-size 1000
+ml %[1]s logs show JOB_ID NODE_JOB_ID --page 2 --page-size 1000
 
 # 获取节点日志的紧凑 JSON
-ml model-build ct exec logs show JOB_ID NODE_JOB_ID --agent`,
+ml %[1]s logs show JOB_ID NODE_JOB_ID --agent`, scope),
 	}
 	page, size := addHistoryLogFlags(cmd)
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
@@ -42,10 +43,10 @@ ml model-build ct exec logs show JOB_ID NODE_JOB_ID --agent`,
 			return continuousLogWarning(cmd, format, execID, jobID, "无日志")
 		}
 		ctx := cmd.Context()
-		if err := api.RequireRelatedCommand(ctx, "model-build ct exec detail"); err != nil {
+		if err := api.RequireRelatedCommand(ctx, string(scope)+" detail"); err != nil {
 			return err
 		}
-		result, err := queryContinuousGraph(ctx, api, execID)
+		result, err := scope.graph(ctx, api, execID)
 		if err != nil {
 			return err
 		}

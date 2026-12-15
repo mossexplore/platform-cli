@@ -140,7 +140,7 @@ func TestContinuousExecList(t *testing.T) {
 
 func TestContinuousExecArguments(t *testing.T) {
 	for _, args := range []string{"", "exp --name x", "exp --page 0", "exp --page-size 101", "exp --page-size 0", "exp --status TIMEOUT", "exp --sort-field beginTime", "exp --sort-order descend"} {
-		cmd := newContinuousExecList(Options{}, nil)
+		cmd := trainingExec.list(Options{}, nil)
 		if err := cmd.ParseFlags(strings.Fields(args)); err != nil {
 			t.Fatal(err)
 		}
@@ -149,7 +149,7 @@ func TestContinuousExecArguments(t *testing.T) {
 		}
 	}
 	for _, args := range []string{"exp --status INIT --status RUNNING --status WAIT --status COMPLETED --status FAILED --status CANCELED", "exp --sort-order asc", "exp --sort-field endPeriod", "exp --sort-field startPeriod", "exp --sort-field statusTime"} {
-		cmd := newContinuousExecList(Options{}, nil)
+		cmd := trainingExec.list(Options{}, nil)
 		if err := cmd.ParseFlags(strings.Fields(args)); err != nil {
 			t.Fatal(err)
 		}

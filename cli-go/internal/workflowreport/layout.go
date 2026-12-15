@@ -102,6 +102,7 @@ type ExecutionSummary struct {
 
 type Diagram struct {
 	Summary                             ExecutionSummary `json:"-"`
+	Subject                             string
 	SpecificJob                         bool
 	ExperimentID, ExperimentName, JobID string
 	Width, Height                       float64

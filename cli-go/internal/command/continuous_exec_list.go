@@ -67,7 +67,7 @@ func (q continuousExecQuery) fetch(ctx context.Context, api *platform.API, id, a
 	return raw, result, items, err
 }
 
-func newContinuousExecList(options Options, load loadConfig) *cobra.Command {
+func (scope executionScope) list(options Options, load loadConfig) *cobra.Command {
 	cmd := &cobra.Command{Use: "list [EXPERIMENT_ID]", Short: "分页查询持续训练执行记录",
 		Long:        "分页查询持续训练执行记录。\n\n按完整名称查询需有持续训练列表查询权限，重名时列出候选项。",
 		Annotations: map[string]string{"platform": "wiserec"},
@@ -79,7 +79,20 @@ ml model-build ct exec list --name EXPERIMENT_NAME --status FAILED --status CANC
 
 # 按开始周期降序查询
 ml model-build ct exec list EXPERIMENT_ID --sort-field startPeriod --sort-order desc`}
-	name := continuousSelector(cmd)
+	if scope == trialExec {
+		cmd.Use = "list TRIAL_ID"
+		cmd.Short = "分页查询 Trial 执行记录"
+		cmd.Long = ""
+		cmd.Example = `# 查询 Trial 执行记录
+ml model-build exp trial exec list TRIAL_ID
+
+# 查询失败和取消的执行记录
+ml model-build exp trial exec list TRIAL_ID --status FAILED --status CANCELED
+
+# 按开始时间降序查询
+ml model-build exp trial exec list TRIAL_ID --sort-field createTime --sort-order desc`
+	}
+	name := scope.selector(cmd)
 	flags := cmd.Flags()
 	statuses := flags.StringArray("status", nil, "")
 	field := flags.String("sort-field", "", "")
@@ -91,7 +104,7 @@ ml model-build ct exec list EXPERIMENT_ID --sort-field startPeriod --sort-order 
 	outputFlag(cmd)
 	var q continuousExecQuery
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
-		if err := checkContinuousSelector(cmd, args, *name); err != nil {
+		if err := checkExecutionSelector(cmd, args, name); err != nil {
 			return err
 		}
 		if *page < 1 {
@@ -123,24 +136,24 @@ ml model-build ct exec list EXPERIMENT_ID --sort-field startPeriod --sort-order 
 		return err
 	}
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
-		id, err := resolveContinuousID(cmd, args, api, *name)
+		id, err := resolveExecutionID(cmd, args, api, name)
 		if err != nil {
 			return err
 		}
-		raw, result, items, err := q.fetch(cmd.Context(), api, id, "查询持续训练执行记录")
+		raw, result, items, err := q.fetch(cmd.Context(), api, id, scope.describe("查询", "执行记录"))
 		if err != nil {
 			return err
 		}
 		total := continuousTrainingTotal(result["total"], q.Page, q.Size, len(items))
 		out := cmd.OutOrStdout()
 		if agentMode(cmd) {
-			return agentResult(cmd, q.agentList(items, total))
+			return agentResult(cmd, q.agentList(items, total, scope, id))
 		}
 		if format == "json" {
 			return output.JSON(out, raw)
 		}
 		if len(items) == 0 {
-			_, err = fmt.Fprintln(out, "暂无持续训练执行记录")
+			_, err = fmt.Fprintln(out, scope.describe("暂无", "执行记录"))
 			return err
 		}
 		headers, rows := recordTableRows(continuousExecColumns, items, func(row platform.Record, key string) string {
@@ -150,12 +163,17 @@ ml model-build ct exec list EXPERIMENT_ID --sort-field startPeriod --sort-order 
 			return trainValue(row, key)
 		})
 		// Execution IDs can exceed the standard 36-cell ID column.
-		err = output.ColoredTableWithFlexibleID(out, headers, rows, func(row, col int) string {
+		color := func(row, col int) string {
 			if continuousExecColumns[col].key == "status" {
 				return continuousNodeStatuses.Color(fieldText(items[row]["status"]))
 			}
 			return ""
-		})
+		}
+		if scope == trialExec {
+			err = output.ColoredTable(out, headers, rows, color)
+		} else {
+			err = output.ColoredTableWithFlexibleID(out, headers, rows, color)
+		}
 		if err != nil {
 			return err
 		}
@@ -169,7 +187,7 @@ ml model-build ct exec list EXPERIMENT_ID --sort-field startPeriod --sort-order 
 	return cmd
 }
 
-func (q continuousExecQuery) agentList(items []platform.Record, total *int) map[string]any {
+func (q continuousExecQuery) agentList(items []platform.Record, total *int, scope executionScope, id string) map[string]any {
 	// Preserve millisecond timestamps in the execution record contract.
 	keys := columnKeys(continuousExecColumns, "experimentId")
 	rows := make([]platform.Record, 0, len(items))
@@ -180,10 +198,13 @@ func (q continuousExecQuery) agentList(items []platform.Record, total *int) map[
 				row[key] = item[key]
 			}
 		}
+		if scope == trialExec && !hasAgentValue(row["experimentId"]) {
+			_ = row.Put("experimentId", id)
+		}
 		rows = append(rows, row)
 	}
 	fields := agentFields(continuousExecColumns, map[string]string{
-		"experimentId": "持续训练 ID", "experimentJobId": "执行记录 ID",
+		"experimentId": scope.subject() + " ID", "experimentJobId": "执行记录 ID",
 		"createTime": "开始时间（毫秒时间戳）", "statusTime": "结束时间（毫秒时间戳）",
 	})
 	for key, spec := range continuousExecEnums {
