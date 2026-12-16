@@ -342,6 +342,8 @@ ml COMMAND [ARGS] --agent
 
 使用 `--agent` 时，业务命令向标准输出写单行 JSON，进度与诊断写入标准错误。仍需满足该命令原有的平台、登录、业务选择和确认条件。帮助、版本、Shell 补全脚本、宿主保活协议与交互终端使用各自原有格式。批量操作同时检查退出码与逐项结果。
 
+`ml model list --agent` 和 `ml service list --agent` 还会返回有序的 `columns`，与终端表格的列名和顺序一致。用 `title` 作表头，按 `key` 从每条记录取值。若该行的 `display` 中有对应字段，优先展示其中的文案。空值或缺失字段显示 `-`。没有需要转换的字段时，该行省略 `display`。
+
 Agent 列表在顶层提供一次 `fields` 字典，说明 `items` 的字段含义、单位和适用的枚举映射。空列表也提供字典，嵌套字段用点号路径表示，例如 `roleJobInfo.status`。记录有后端展示文案时优先使用该文案，缺失时参考 `fields`，未收录时显示原码。筛选值以命令参数说明为准。
 
 列表的 `returnedCount` 是本次返回数，`total` 是接口提供的匹配总数。`pagination` 为 `paged` 时可翻页，`fixedFirstPage` 表示仅能查询首页。训练看板实验列表的接口未报告容量时，`pageSize` 为 `null`。`limited` 表示受条数上限约束，`unpaged` 表示无分页。`unpaged` 和 `limited` 省略页码和容量。文件列表提供 `hasMore` 或 `has_more` 时以该值核对结果范围。数值和状态保留源单位和代码，时间按北京时间展示。训练记录的 `runningTime`、`queueTime` 单位为分钟，`waitTime` 为秒。数据集描述超过 256 个字符时，`_truncated.description` 给出原长度，可用相同筛选和页码加 `-o json` 获取全文。
@@ -1003,7 +1005,7 @@ Go CLI 的服务列表支持 `--all-business` / `-A`，默认查询当前业务�
 
 用 `ml service --help` 在 `Commands` 面板查看子命令，再给具体命令加 `--help` 核对位置参数和选项。也可用 `ml service metrics -h` 查看监控命令帮助。下方示例中的服务 ID 要换成当前业务中实际查询到的 ID。
 
-WiseRec 和 MLOps 均可按名称跨租户查服务。若多个租户存在同名服务，按表格中的业务编码区分。
+WiseRec 和 MLOps 均可按名称跨租户查服务。若多个租户存在同名服务，按表格中的业务编码区分。使用 `-A` 时，服务列表末尾增加业务编码列。`--agent` 保留状态原码，例如 `status` 为 `0` 时，`display.status` 为“正常”。
 
 WiseRec 和 MLOps 环境均支持本章全部命令，参数及操作方式相同；连接地址和业务上下文取自当前环境。
 
@@ -1057,6 +1059,7 @@ Go 客户端新增 `ml service host pod-event` 与 `ml service host log-stdout`�
 ```bash
 ml service --help
 ml service host mock --help
+ml service list --agent
 ml service list -A --name SERVICE_NAME
 ml service list --name demo --model-name model --model-version MODEL_VERSION
 ml service list --page 2 --page-size 20 -o json
@@ -1395,7 +1398,7 @@ ml jupyter exec --cwd projects/demo --output json -- sh -c 'pwd && ls -la'
 ### 20.1 命令格式
 
 ```text
-ml model list [--all-business] [--page PAGE] [--page-size SIZE] [--name NAME] [--type TYPE] [--owner OWNER] [--team-id TEAM_ID] [--output table|json]
+ml model list [--all-business] [--page PAGE] [--page-size SIZE] [--name NAME] [--exact] [--type TYPE] [--owner OWNER] [--team-id TEAM_ID] [--output table|json]
 ml model detail MODEL_ID [--output table|json]
 ml model source MODEL_ID [--train-task] [--output table|json]
 ml model trace MODEL_NAME [MODEL_VERSION] [-o table|json]
@@ -1421,7 +1424,7 @@ Go CLI 的模型列表支持 `--all-business` / `-A`，默认查询当前业务�
 
 ### 20.3 说明
 
-WiseRec 和 MLOps 均可跨租户查模型。结果沿用原有业务编码列。
+WiseRec 和 MLOps 均可跨租户查模型。结果沿用原有业务编码列。`--agent` 的 `columns` 也只包含一列业务编码，创建时间和更新时间可直接按北京时间展示。
 
 先选择环境、登录并选择业务。查询使用当前环境的业务编码；四个列表条件可以组合使用，匹配规则由平台决定。每次查询指定的一页，不自动获取全部模型；列表固定查询云侧模型，其他查询条件暂不开放修改。
 
@@ -1442,6 +1445,7 @@ WiseRec 和 MLOps 均可跨租户查模型。结果沿用原有业务编码列�
 ### 20.4 示例
 
 ```bash
+ml model list --agent
 ml model list -A --name MODEL_NAME
 ml model list
 ml model list --page 2 --page-size 20

@@ -350,6 +350,14 @@ func TestAgentListCommandSchemas(t *testing.T) {
 			paths := fixtureConfig(t, t.TempDir(), server.URL, server.URL, false, "wiserec", "")
 			saveState(t, paths, server.URL)
 			v := compactResult(t, paths, append([]string{"--agent"}, strings.Fields(tc.args)...)...)
+			columns, hasColumns := v["columns"].([]any)
+			if tc.args == "model list" || tc.args == "service list" {
+				if !hasColumns || len(columns) == 0 {
+					t.Fatal(v)
+				}
+			} else if _, exists := v["columns"]; exists {
+				t.Fatalf("unexpected table schema for %s", tc.args)
+			}
 			items, ok := v["items"].([]any)
 			fields, described := v["fields"].(map[string]any)
 			if !ok || !described || len(fields) == 0 || len(items) != 0 || v["returnedCount"] != float64(0) || v["pagination"] != tc.mode {

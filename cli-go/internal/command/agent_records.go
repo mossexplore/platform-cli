@@ -180,3 +180,37 @@ func agentCatalogProjection(q catalogQuery, records []platform.Record, all bool)
 	}
 	return rows, fields
 }
+
+type agentColumn struct {
+	Key   string `json:"key"`
+	Title string `json:"title"`
+}
+
+// Use the terminal's column order and cell formatter. Keep the existing Agent
+// values for follow-up commands and only send differences for presentation.
+func addAgentTable(result map[string]any, columns []recordColumn, records, rows []platform.Record, value func(platform.Record, string) string) error {
+	schema := make([]agentColumn, len(columns))
+	for i, col := range columns {
+		schema[i] = agentColumn{Key: col.key, Title: col.title}
+	}
+	result["columns"] = schema
+	for i, row := range rows {
+		var display map[string]string
+		for _, col := range columns {
+			text := value(records[i], col.key)
+			if text == fieldText(row[col.key]) {
+				continue
+			}
+			if display == nil {
+				display = make(map[string]string)
+			}
+			display[col.key] = text
+		}
+		if display != nil {
+			if err := row.Put("display", display); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}

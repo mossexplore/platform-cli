@@ -101,14 +101,14 @@
 | `ml component-pkg clodeye-pkg list [--wise-eye-service-id ID] [--module-name NAME] [--domain DOMAIN] [--source ""\|aiexplore\|aiexploreForPipeline] [--version FILE_VERSION] [--page N] [--page-size N] [--no-input]` | 查询云眼候选或软件包，来源使用 `envType` 原值。终端无参可编号选择来源，带参省略来源时默认生产。软件包列表每页最多 200 条 | | |
 | `ml component-pkg import --name NAME --version COMPONENT_VERSION --type java\|python\|mix --service-id ID --module-name NAME --domain DOMAIN --file-version FILE_VERSION --sha256 SHA256 [--source SOURCE] [--enabled BOOL] [--description TEXT] [--dry-run]` | 终端可直接启动交互导入。Agent 传齐参数并先预览，授权后传 `--yes`；`--enabled` 仅 Java 可传 | 是 | 创建组件包 |
 | `ml component-pkg list [--name NAME] [--version COMPONENT_VERSION] [--type java\|python\|mix] [--page N] [--page-size N]` | 查询组件包，默认 Java，支持 `-A`，每页最多 200 条 | | |
-| `ml model list [--name NAME] [--exact] [--type TYPE] [--owner USER] [--team-id ID] [--page N] [--page-size N]` | 当前业务的模型；列表支持 `-A`，`--exact` 精确查，每页最多 200 条 | | |
+| `ml model list [--name NAME] [--exact] [--type TYPE] [--owner USER] [--team-id ID] [--page N] [--page-size N]` | 当前业务的模型；按 `columns` 展示，优先取行内 `display`；列表支持 `-A`，`--exact` 精确查，每页最多 200 条 | | |
 | `ml model detail MODEL_ID` | 模型详情 | | |
 | `ml model source MODEL_ID [--train-task]` | 按模型 ID 查询输出版本及关联训练任务 | | |
 | `ml model trace MODEL_NAME [MODEL_VERSION] [-o json]` | 按模型名称和版本汇总来源、训练详情及任务上下游依赖 | | |
 | `ml model deploy MODEL_ID --template DEPLOY_TEMPLATE_ID [--dry-run] [--service-timeout MS] [--execute-limit N]` | 部署为服务，先 `--dry-run` 预览 | 是 | 创建服务 |
 | `ml resource template list [--name NAME] [--env ENV] [--page N] [--page-size N]` / `detail RESOURCE_TEMPLATE_ID` | 资源模板；列表支持 `-A`，每页最多 200 条 | | |
 | `ml deployment template list [--name NAME] [--env ENV] [--page N] [--page-size N]` / `detail DEPLOY_TEMPLATE_ID` | 部署模板；列表支持 `-A`，每页最多 200 条 | | |
-| `ml service list [--name NAME] [--exact] [--model-name NAME] [--model-version VER] [--page N] [--page-size N]` | 服务的 env 仅表示服务环境；列表支持 `-A`，`--exact` 精确查，每页最多 200 条 | | |
+| `ml service list [--name NAME] [--exact] [--model-name NAME] [--model-version VER] [--page N] [--page-size N]` | 服务的 env 仅表示服务环境；按 `columns` 展示，优先取行内 `display`；列表支持 `-A`，`--exact` 精确查，每页最多 200 条 | | |
 | `ml service metrics MODEL_NAME [MODEL_VERSION] [-o html\|table\|json] [--keep-history]` | 查当前业务最近 24 小时的服务监控，默认模型版本为 `1.0.0`，`--agent` 输出完整接口响应 | | 默认写入报告并打开浏览器。默认目录 HTML 达 10 个时，交互终端列出全部本工具历史报告经两次确认后删除，非交互报错；回退到当前目录或加 `--keep-history` 时跳过清理 |
 | `ml service mock SERVICE_ID [--request-sample-file PATH] [--transmission-tag 0\|1]` | 使用文档或 JSON 文件样例测试服务，默认不调用透传接口 | | 写（无内置确认）：调用一次服务 |
 | `ml service host list SERVICE_ID [--status STATUS] [--cluster-name CLUSTER_NAME] [--pod-ip IP] [--page N] [--page-size N]` | 按状态、集群名称或 Pod IP 分页查询主机，每页最多 200 条，表格以中文和颜色标识状态 | | |

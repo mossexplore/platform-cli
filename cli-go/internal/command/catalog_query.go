@@ -43,6 +43,7 @@ type catalogQuery struct {
 	paginationFromServer bool
 	fullListFallback     bool
 	optionalCode         bool
+	agentTable           bool
 	columns              []recordColumn
 	fields               []recordColumn
 	empty                string
@@ -234,6 +235,7 @@ func (q catalogQuery) render(out io.Writer, record platform.Record, raw json.Raw
 			return err
 		}
 	}
+	columns := allBusinessColumns(q.columns, allBusiness && q.appendBusinessColumn)
 	if output.IsAgent(out) {
 		mode := "paged"
 		if !q.paged {
@@ -243,7 +245,13 @@ func (q catalogQuery) render(out io.Writer, record platform.Record, raw json.Raw
 		for key, spec := range q.enums {
 			spec.describeField(fields, rows, key)
 		}
-		return output.JSON(out, output.AgentList(rows, fields, mode, page, size, total))
+		result := output.AgentList(rows, fields, mode, page, size, total)
+		if q.agentTable {
+			if err := addAgentTable(result, columns, items, rows, value); err != nil {
+				return err
+			}
+		}
+		return output.JSON(out, result)
 	}
 	if format == "json" {
 		if q.preserve {
@@ -255,7 +263,7 @@ func (q catalogQuery) render(out io.Writer, record platform.Record, raw json.Raw
 		}
 		return output.JSON(out, result)
 	}
-	if err := renderRecordTable(out, allBusinessColumns(q.columns, allBusiness && q.appendBusinessColumn), items, value, q.enums); err != nil {
+	if err := renderRecordTable(out, columns, items, value, q.enums); err != nil {
 		return err
 	}
 	if len(items) == 0 && q.empty != "" {

@@ -11,6 +11,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
+var serviceStatuses = EnumSpec{{Code: "0", Label: "正常"}, {Code: "1", Label: "异常"}}
+
 var serviceHostStatuses = EnumSpec{
 	{"0", "正常", "green"},
 	{"1", "异常", "red"},
@@ -61,6 +63,7 @@ func newService(options Options, load loadConfig) *cobra.Command {
 			body["clusterBusinessId"] = api.BusinessID()
 			return withBusiness(body, cmd, nil, api)
 		}, items: "services", total: "count", totalJSON: "total", empty: "暂无服务记录", value: serviceValue,
+		agentTable: true, enums: map[string]EnumSpec{"status": serviceStatuses},
 		columns: []recordColumn{{"服务 ID", "serviceId"}, {"服务名称", "serviceName"}, {"服务版本", "serviceVersion"},
 			{"服务环境", "env"}, {"状态", "status"}, {"服务实例", "instance"}, {"模型名称", "modelName"}, {"归属者", "owner"}},
 	}.build(options, load)
@@ -147,9 +150,7 @@ func serviceValue(record platform.Record, key string) string {
 			}
 		}
 	case "status":
-		if name := map[string]string{"0": "正常", "1": "异常"}[value]; name != "" {
-			return name
-		}
+		return serviceStatuses.Label(value)
 	case "health_status":
 		return serviceHostStatuses.Label(value)
 	}

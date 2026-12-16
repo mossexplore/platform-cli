@@ -15,9 +15,10 @@ ml service deployment list SERVICE_ID --agent
 
 ## 模型查询与溯源
 
-`model list` 每页最多 200 条。
+`model list` 每页最多 200 条。展示列表时按 `columns` 顺序列出全部列，包含业务编码。创建和更新时间已按北京时间格式化。后续查询或部署取行内 `modelId`。
 
 ```powershell
+ml model list --agent
 ml model detail MODEL_ID --agent
 ml model source MODEL_ID --agent
 ml model source MODEL_ID --train-task --agent
