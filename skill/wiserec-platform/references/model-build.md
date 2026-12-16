@@ -18,13 +18,13 @@
 例如“看一下实验 A 中 Trial B 的执行情况”。先用 A 作为 `PROJECT_NAME`，定位后再传返回的 `projectId`。以下命令分步执行，替换占位符后再运行。
 
 ```powershell
-ml model-build exp list --name "PROJECT_NAME" --page 1 --page-size 100 --agent
-ml model-build exp trial list PROJECT_ID --page 1 --page-size 100 --agent
+ml model-build exp list --name "PROJECT_NAME" --agent
+ml model-build exp trial list PROJECT_ID --agent
 ```
 
 1. 实验名称筛选是模糊匹配，先核对完整的 `projectName`。实验列表支持有权限的跨业务查询 `-A`。Trial 仅查当前业务，继续前核对业务归属。
 2. Trial 列表不支持 `--name`。在 `items[].experimentName` 中匹配 B，取该行的 `experimentId` 作为 `TRIAL_ID`。类型和状态码按 `fields` 解释。
-3. 两种列表默认第 1 页、每页 10 条，最多 100 条。按需递增 `--page`，核对所有候选后再判定唯一或不存在。总数缺失或矛盾时查至不足一页或空页。遇到重复页或查询失败时说明未查范围。表格页脚的本页条数不能代表总数。
+3. 两种列表默认第 1 页、每页 10 条，最多 100 条。普通浏览只展示默认页。按名称定位特定实验或 Trial 时，按需递增 `--page`，核对所有候选后再判定唯一或不存在。总数缺失或矛盾时查至不足一页或空页。遇到重复页或查询失败时说明未查范围。表格页脚的本页条数不能代表总数。
 4. 先精确匹配，无精确结果再尝试包含匹配。唯一包含匹配时告知完整名称。多个候选列出序号、名称、ID、创建者、创建时间及可用状态，等用户选择，不默认取第一条或最新创建的记录。
 
 ## 克隆离线实验

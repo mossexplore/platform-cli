@@ -27,12 +27,12 @@
 | 最近创建 | `list --sort-field createTime --sort-order desc`，不要将开始周期当作创建时间 |
 | 指定历史周期 | 分页匹配 `startPeriod`、`endPeriod`。同周期多次执行时按时间、状态或 ID 消歧，仍有多个候选时请用户选择，不自动改查最新 |
 
-执行列表默认查询全部状态，`--status` 可重复指定 INIT、RUNNING、WAIT、COMPLETED、FAILED、CANCELED。节点的其他状态码不能直接用于筛选。排序字段支持 `startPeriod`、`endPeriod`、`createTime`、`statusTime`，方向支持 `asc` 或 `desc`，默认沿用平台排序。默认第 1 页、每页 10 条，最多 100 条。JobId 列最少占 36 格，按当页最长 ID 扩宽。`--agent` 保留原始枚举码和毫秒时间戳，按 `fields` 解释。列表的 `-o json` 返回完整响应。
+普通浏览只查默认页。“全部状态”表示不按状态筛选，不要求遍历所有页。执行列表默认查询全部状态，`--status` 可重复指定 INIT、RUNNING、WAIT、COMPLETED、FAILED、CANCELED。节点的其他状态码不能直接用于筛选。排序字段支持 `startPeriod`、`endPeriod`、`createTime`、`statusTime`，方向支持 `asc` 或 `desc`，默认沿用平台排序。默认第 1 页、每页 10 条，最多 100 条。JobId 列最少占 36 格，按当页最长 ID 扩宽。`--agent` 保留原始枚举码和毫秒时间戳，按 `fields` 解释。列表的 `-o json` 返回完整响应。
 
 ### Trial 查询示例
 
 ```powershell
-ml model-build exp trial exec list TRIAL_ID --page 1 --page-size 100 --agent
+ml model-build exp trial exec list TRIAL_ID --agent
 ml model-build exp trial exec list TRIAL_ID --status FAILED --sort-field createTime --sort-order desc --agent
 ml model-build exp trial exec list TRIAL_ID --status WAIT --status INIT --status RUNNING --agent
 ml model-build exp trial exec detail latest TRIAL_ID --agent
@@ -44,7 +44,7 @@ ml model-build exp trial exec detail JOB_ID --agent
 ### 持续训练查询示例
 
 ```powershell
-ml model-build ct exec list EXPERIMENT_ID --page 1 --page-size 100 --agent
+ml model-build ct exec list EXPERIMENT_ID --agent
 ml model-build ct exec list EXPERIMENT_ID --status FAILED --sort-field createTime --sort-order desc --agent
 ml model-build ct exec list EXPERIMENT_ID --status WAIT --status INIT --status RUNNING --agent
 ml model-build ct exec detail latest EXPERIMENT_ID --agent

@@ -15,6 +15,7 @@
 ```powershell
 ml service list --name SERVICE_NAME --exact --agent
 ml service host list SERVICE_ID --agent
+# 用户明确要求第 2 页、每页 50 条时使用
 ml service host list SERVICE_ID --page 2 --page-size 50 --agent
 ml service host list SERVICE_ID --status 异常 --cluster-name CLUSTER_NAME --agent
 ml service host list SERVICE_ID --pod-ip POD_IP --agent

@@ -55,11 +55,14 @@ Windows 用户可用 `ml context` 核对重定向后的配置路径。MSI 修复
 - **默认统一 `--agent`**：除下方 Trial 与持续训练执行详情的显示规则外，查询与业务命令**默认加 `--agent`** 获取紧凑 JSON（**严禁与 `-o`/`--output` 同传**，否则退出码 2）。列表顶层 `fields` 说明字段含义、单位和适用的枚举映射。回复用户时优先使用记录中的后端展示字段（如 `taskStateCn`），缺失时用 `fields` 映射，再回退到原码。调用命令时按命令参数规则传值。仅在明确需要原始全量字段或未截断长描述时，才去掉 `--agent` 改用 `-o json`。宿主设 `ML_AGENT=1` 时可省略 `--agent`。
 - **禁止无故前置帮助查询**：直接按下方速查卡片与 [commands.md](references/commands.md) 的签名调用，**不要先跑 `--help`（或 `-h`）或 `ml tree`**。若返回退出码 2 且 stderr 含 `[用法]`/`[选项]`（确认非 `jupyter` 的 `status=LOST`），直接按提示修正，勿将 `LOST` 当作参数错重跑。
 - `[错误]` 及其正文写入 stderr。支持配色的终端将整条错误显示为红色，重定向或设置 `NO_COLOR` 时显示纯文本。
-- **分页查询**：`--page` 从 1 开始，`--page-size` 按速查表对应命令的范围取值。需要下一页时递增 `--page`。
+- **普通列表只查默认一页**。用户说“查询模型列表”“看看有哪些模型”或仅指定筛选条件时，省略 `--page` 和 `--page-size`，不询问数量，不因存在更多结果而翻页或扩大页长。其他未指定的可选项沿用 CLI 默认值，保留本 Skill 明确要求的精确查询、输出、非交互和安全规则。
+  - **指定范围**。只指定页码就只传 `--page`，只指定每页条数就只传 `--page-size`。例如“前 20 个模型”用 `ml model list --page-size 20 --agent`。前 N 条超过单页上限时按需分批，达到 N 条或结果末尾即停。用户要求上一页或下一页时，沿用登录环境、业务、筛选、排序和每页条数，只调整页码，从 1 开始。
+  - **报告范围**。根据 `pageIndex`、`returnedCount`（缺失时用 `items` 长度）和可信的 `total` 说明范围，例如“共 156 个模型，当前第 1 页，展示 10 个”。总数缺失或矛盾时说明总数未知，不把本页数量当总数。只问数量时优先用 `total`，不为补齐普通列表的总数追加请求。
+  - **跨页例外**。仅在用户明确要求全部、完整导出、指定范围，或准确统计、定位特定对象和历史周期确需更多记录时按需翻页。重复页、失败或结果受限时说明实际覆盖范围。非分页和固定首页命令不加分页参数。日志与故障诊断遵循各自的专用规则。
 - **按名称查询与跨租户兜底（必须严格按顺序）**：
   1. **必须首选精确查**：对 `train` / `model` / `algorithm` / `dataset` / `service` / `feature-task` / `data-task` 的列表，只要用户给出名称（不含英文逗号），**首次查询必须加 `--exact`**（即 `--name NAME --exact --agent`），**禁止跳过 `--exact` 直接模糊查**。
      `--exact` 按完整名称匹配。算法仓、数据集和服务也可使用各自的名称别名搭配 `--exact`。查服务时，`--exact` 作用于服务名称。
-  2. **当前租户查不到 → 超管自动 `-A` 兜底**：若上述查询返回 0 条（或不支持 `--exact` 但支持 `-A` 的列表在当前租户查不到），先核对账号角色（未知时查 `ml auth status --agent` 的 `role`）；**若为超级管理员或超级管理员只读，直接加 `-A` 跨租户查询**（支持精确查的先 `-A --name NAME --exact --agent`）。命中其他租户资源时，回复中明确标出其 `businessId`（后续对其做单租户详情或写操作前须先核对/切换业务）。
+  2. **当前租户查不到 → 超管自动 `-A` 兜底**：普通浏览、统计或指定页为空时如实返回，不执行第 2、3 步。仅按名称定位资源且确认当前租户无匹配时，先核对账号角色（未知时查 `ml auth status --agent` 的 `role`）；**若命令支持 `-A` 且账号为超级管理员或超级管理员只读，直接加 `-A` 跨租户查询**（支持精确查的先 `-A --name NAME --exact --agent`）。命中其他租户资源时，回复中明确标出其 `businessId`（后续对其做单租户详情或写操作前须先核对/切换业务）。
   3. **仍为 0 条再回退模糊查**：去掉 `--exact` 查当前租户 `--name NAME --agent`（超管仍无结果可再 `-A --name NAME --agent`）。
 - **回复规范**：区分登录环境与服务环境，写明业务、目标 ID、实际命令与可观察结果，时间统一北京时间 `YYYY-MM-DD HH:mm:ss`。
 
@@ -87,6 +90,7 @@ ml train history list TASK_ID --agent                    # 执行记录：历史
 ml train history logs show JOB_ID --agent                # 查看执行记录日志，默认最后一页，无需下载
 ml train dependency up TASK_ID --agent
 ml train dependency down TASK_ID --agent
+ml model list --agent                                    # 查询模型列表，默认第 1 页、每页 10 条
 ml model list --name NAME --exact --agent
 ml model trace MODEL_NAME MODEL_VERSION --agent
 ml model-build exp list --name NAME --agent
@@ -103,7 +107,7 @@ ml model-build ct exec detail latest --name NAME --agent=false
 ml model-build ct exec logs show JOB_ID NODE_JOB_ID --agent
 ml service list --name NAME --exact --agent
 ml service metrics MODEL_NAME --agent
-ml service host list SERVICE_ID --page 1 --page-size 10 --agent
+ml service host list SERVICE_ID --agent
 ml service host list SERVICE_ID --status 正常 --cluster-name CLUSTER_NAME --agent
 ml dataset list --name NAME --exact --agent
 ml feature-task list --name NAME --exact --agent

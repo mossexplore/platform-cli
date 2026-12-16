@@ -22,8 +22,8 @@ ml train list --job-id JOB_ID --agent
 ml train detail TASK_ID --agent
 ml train dependency up TASK_ID --agent
 ml train dependency down TASK_ID --agent
-ml train instance list TASK_ID --page 1 --page-size 20 --agent
-ml train history list TASK_ID --page 1 --page-size 20 --agent
+ml train instance list TASK_ID --agent
+ml train history list TASK_ID --agent
 ml train history list TASK_ID --sort-field fileSize --sort-order ascend --status COMPLETED --status FAILED --agent
 ml train logs download TASK_ID JOB_ID --directory 'D:\logs' --agent
 ml train logs download TASK_ID JOB_ID --role-job-id ROLE_JOB_ID --type plog --directory 'D:\logs' --agent
@@ -65,9 +65,9 @@ ml train history logs show JOB_ID --page 1 --page-size 1000 --agent
 
 ```powershell
 ml sample-task list --source legacy --name NAME --type feature_preprocess_offline --status stopped --agent
-ml sample-task list --source new --name NAME --type FEATURE_ASSEMBLE --page 1 --page-size 20 --agent
+ml sample-task list --source new --name NAME --type FEATURE_ASSEMBLE --agent
 ml sample-task period list TASK_ID --start-time '2026-10-01 00:00:00' --end-time '2026-10-21 23:59:59' --state COMPLETED --state FAILED --agent
-ml sample-task execution list TASK_ID --include-history --page 1 --page-size 20 --agent
+ml sample-task execution list TASK_ID --include-history --agent
 ```
 
 - **分页**：新旧样本任务列表每页最多 50 条，执行周期最多 100 条，执行记录最多 200 条。

@@ -11,7 +11,7 @@
 
 ```powershell
 ml data-task list --name NAME --exact --agent
-ml data-task list --category spark_jar --sort-field latestRunTime --sort-order descend --page 2 --page-size 50 --agent
+ml data-task list --category spark_jar --sort-field latestRunTime --sort-order descend --agent
 ml data-task list -A --agent
 ml data-task detail TASK_ID --agent
 ml data-task dependency up TASK_ID --agent
@@ -29,7 +29,7 @@ ml data-task dependency down TASK_ID --agent
 ## 数据集
 
 ```powershell
-ml dataset list --name DATASET_NAME --exact --page 1 --page-size 10 --agent
+ml dataset list --name DATASET_NAME --exact --agent
 ml dataset detail DATASET_ID --agent
 ml dataset files list DATASET_ID --dir / --agent
 ml dataset files upload DATASET_ID 'D:\data\sample.csv' --dir / --agent
@@ -44,9 +44,9 @@ ml dataset files upload DATASET_ID 'D:\data\sample.csv' --dir / --agent
 WiseRec 和 MLOps 均支持。特征任务列表和执行记录列表每页最多 200 条。
 
 ```powershell
-ml feature-task list --name NAME --exact --category dpp-all --page 1 --page-size 10 --agent
+ml feature-task list --name NAME --exact --category dpp-all --agent
 ml feature-task detail TASK_ID --agent
-ml feature-task execution list TASK_ID --include-history --page 1 --page-size 10 --agent
+ml feature-task execution list TASK_ID --include-history --agent
 ml feature-task execution logs search JOB_ID --start-line 1 --end-line 2000 --keyword ERROR --scope C --scope-lines 10 --agent
 ```
 
@@ -73,10 +73,10 @@ ml featureset wide export SET_ID --lang zh_cn --file 'D:\data\wide.csv' --agent
 ## 质量监控报告
 
 ```powershell
-ml quality feature list --name NAME --table-name TBL --feature-value-type DISCRETE --indicator-type VECTOR --page 1 --page-size 100 --agent
-ml quality wide-featureset list --name SET_NAME --page 1 --page-size 10 --agent
+ml quality feature list --name NAME --table-name TBL --feature-value-type DISCRETE --indicator-type VECTOR --agent
+ml quality wide-featureset list --name SET_NAME --agent
 ml quality wide-featureset feature-assemble list --set-id SET_ID --agent
-ml quality wide-featureset feature-assemble feature list --set-id SET_ID --definition-id DEFINITION_ID --page 1 --page-size 10 --agent
+ml quality wide-featureset feature-assemble feature list --set-id SET_ID --definition-id DEFINITION_ID --agent
 ```
 
 - 分页列表默认每页 10 条、最大 100 条；`--feature-value-type` 与 `--indicator-type` 独立筛选，均接受 `连续/CONTINUOUS`、`离散/DISCRETE`、`有序/ORDINAL`、`分类/CATEGORICAL`、`序列/SEQUENCE`、`长序列/LONG_SEQUENCE`、`向量/VECTOR`（忽略大小写并去除首尾空白）。Agent 输出的 `fields` 包含类型映射，`latestCycleTime` 的小时分区值保留原类型。
