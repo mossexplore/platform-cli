@@ -1,0 +1,49 @@
+package command
+
+import (
+	"errors"
+
+	"github.com/mossexplore/platform-cli/cli-go/internal/localstate"
+	"github.com/mossexplore/platform-cli/cli-go/internal/output"
+	"github.com/mossexplore/platform-cli/cli-go/internal/platform"
+	"github.com/spf13/cobra"
+)
+
+func businessMissing(err error) bool {
+	return errors.Is(err, localstate.ErrBusinessUnbound) || errors.Is(err, localstate.ErrSessionBusinessUnbound) || errors.Is(err, localstate.ErrSessionBusinessInvalid)
+}
+
+func writeAgentError(cmd *cobra.Command, err error) {
+	w, ok := cmd.OutOrStdout().(*output.AgentWriter)
+	if !ok || w.Written {
+		return
+	}
+	var match *matchError
+	detail := map[string]any{"message": err.Error(), "environment": w.Environment, "retryable": false}
+	switch {
+	case errors.As(err, &match):
+		detail["code"] = "ENV_NOT_FOUND"
+		if len(match.candidates) > 0 {
+			detail["code"] = "ENV_AMBIGUOUS"
+			detail["candidates"] = match.candidates
+		}
+	case errors.Is(err, localstate.ErrSessionEnvUnbound):
+		detail["code"] = "ENV_NOT_BOUND"
+	case errors.Is(err, localstate.ErrAuthRequired):
+		detail["code"] = "AUTH_REQUIRED"
+		detail["retryable"] = true
+	case errors.Is(err, localstate.ErrAuthExpired), errors.Is(err, platform.ErrSessionExpired):
+		detail["code"] = "AUTH_EXPIRED"
+		detail["retryable"] = true
+		detail["refreshRequired"] = errors.Is(err, platform.ErrSessionExpired)
+	case businessMissing(err):
+		detail["code"] = "BUSINESS_NOT_BOUND"
+	case errors.Is(err, platform.ErrPermissionDenied), errors.Is(err, platform.ErrNoAccess):
+		detail["code"] = "PERMISSION_DENIED"
+	case errors.Is(err, platform.ErrNetwork):
+		detail["code"] = "NETWORK_ERROR"
+	default:
+		return
+	}
+	_ = output.JSON(&output.AgentWriter{Writer: w.Writer}, map[string]any{"error": detail})
+}

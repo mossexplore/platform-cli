@@ -5,6 +5,14 @@ import "io"
 // AgentWriter selects compact encoding for one command invocation.
 type AgentWriter struct {
 	io.Writer
+	Environment string
+	Context     map[string]string
+	Written     bool
+}
+
+func (w *AgentWriter) Write(data []byte) (int, error) {
+	w.Written = true
+	return w.Writer.Write(data)
 }
 
 func IsAgent(w io.Writer) bool {

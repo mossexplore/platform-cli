@@ -71,6 +71,9 @@ func Run(ctx context.Context, options Options) (code int) {
 			return int(silent)
 		}
 		_ = output.WriteErrorLine(options.Stderr, err.Error())
+		if executed != nil {
+			writeAgentError(executed, err)
+		}
 		var denial *platform.VersionDenial
 		if errors.As(err, &denial) && denial.Code == "CLI_VERSION_TOO_OLD" {
 			cmd := executed
@@ -337,14 +340,13 @@ func contextBusiness(paths localstate.Paths, cfg localstate.Config) (business, t
 			login = "有效"
 		}
 	}
-	id, err := paths.SelectedBusiness(creds)
+	entry, err := paths.SelectedBusinessEntry(creds)
+	id := entry.Selected.BusinessID
 	if err != nil || id == "" {
 		return business, tenant, login
 	}
 	if login == "有效" {
-		if entry, err := paths.BusinessEntry(creds); err == nil && entry.Selected.BusinessID == id {
-			_, tenant, _ = businessSelectionNames(entry)
-		}
+		tenant = entry.TenantName()
 	}
 	return id, tenant, login
 }

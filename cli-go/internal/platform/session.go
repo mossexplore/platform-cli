@@ -14,6 +14,10 @@ import (
 	"github.com/mossexplore/platform-cli/cli-go/internal/localstate"
 )
 
+var (
+	ErrPermissionDenied = errors.New("当前账号或命令未获授权，业务请求已停止")
+	ErrNetwork          = errors.New("请求失败，请检查网络和证书配置")
+)
 var ErrTargetChanged = errors.New("执行期间环境、账号或业务已变化，请重新核对后执行")
 
 type API struct {
@@ -21,6 +25,7 @@ type API struct {
 	profile     localstate.Profile
 	credentials localstate.Credentials
 	businessID  string
+	tenant      string
 	command     string
 	audit       string
 	metadata    invocation
@@ -35,7 +40,7 @@ func (s Session) Authorize(ctx context.Context, command, audit string) (*API, er
 		return nil, err
 	}
 	if localstate.Denied(command, profile.Policy.Deny) {
-		return nil, fmt.Errorf("当前环境 %s 禁止执行 ml %s", profile.Name, command)
+		return nil, fmt.Errorf("当前环境 %s 禁止执行 ml %s：%w", profile.Name, command, ErrPermissionDenied)
 	}
 	if !s.Config.Access.Active() || s.Config.Access.URL == "" {
 		return nil, errors.New("Go 客户端的业务命令需要启用并配置在线权限校验")
@@ -44,7 +49,8 @@ func (s Session) Authorize(ctx context.Context, command, audit string) (*API, er
 	if err != nil {
 		return nil, err
 	}
-	businessID, err := s.Paths.SelectedBusiness(credentials)
+	entry, err := s.Paths.SelectedBusinessEntry(credentials)
+	businessID := entry.Selected.BusinessID
 	if err != nil {
 		return nil, err
 	}
@@ -58,11 +64,12 @@ func (s Session) Authorize(ctx context.Context, command, audit string) (*API, er
 		return nil, err
 	}
 	return &API{
-		session: s, profile: profile, credentials: credentials, businessID: businessID,
+		session: s, profile: profile, credentials: credentials, businessID: businessID, tenant: entry.TenantName(),
 		command: command, audit: audit, metadata: metadata, client: businessTransport(s.Config),
 	}, nil
 }
 
+func (a *API) Tenant() string                             { return a.tenant }
 func (a *API) BusinessID() string                         { return a.businessID }
 func (a *API) Username() string                           { return a.credentials.Username }
 func (a *API) Environment() string                        { return a.profile.Alias }
@@ -130,13 +137,18 @@ func (a *API) JSON(ctx context.Context, method, path string, query url.Values, b
 		return nil, err
 	}
 	switch {
-	case status == 401 || status == 403 || status == 419 || status == 440,
-		status >= 300 && status < 400:
-		return nil, fmt.Errorf("平台认证未通过，HTTP %d，请运行 ml login", status)
+	case status == 403:
+		return nil, fmt.Errorf("HTTP %d：%w", status, ErrPermissionDenied)
+	case status == 401 || status == 419 || status == 440:
+		return nil, fmt.Errorf("%w，HTTP %d，请运行 ml login", ErrSessionExpired, status)
 	case status < 200 || status >= 300:
 		return nil, fmt.Errorf("平台接口请求失败，HTTP %d", status)
 	}
-	a.confirmed = a.confirmed || confirmedPlatform(data)
+	confirmed, err := platformResultStatus(data)
+	if err != nil {
+		return nil, err
+	}
+	a.confirmed = a.confirmed || confirmed
 	return data, nil
 }
 
@@ -162,7 +174,7 @@ func (a *API) checkTarget(related ...string) error {
 	}
 	for _, command := range related {
 		if localstate.Denied(command, profile.Policy.Deny) {
-			return fmt.Errorf("当前环境 %s 禁止执行 ml %s", profile.Name, command)
+			return fmt.Errorf("当前环境 %s 禁止执行 ml %s：%w", profile.Name, command, ErrPermissionDenied)
 		}
 	}
 	credentials, err := a.session.Paths.LoadCredentials(profile, time.Now())

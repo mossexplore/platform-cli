@@ -2,7 +2,7 @@
 
 ## 前提与通用规则
 
-先确认当前会话已绑定环境、已登录并选中业务。以下查询与操作默认使用 `--agent` 获取紧凑 JSON（不要与 `-o json` 同传）。**禁止省略 `--kb` 直接执行 `ml kb search` / `page list` / `page show` / `file list` / `file download`**（多库环境下省略 `--kb` 会直接报错）。调试人员使用同一组命令检查灰度资料。
+普通只读查询直接执行，遇到认证或业务未绑定错误时按主 Skill 恢复。以下查询与操作默认使用 `--agent` 获取紧凑 JSON（不要与 `-o json` 同传）。**禁止省略 `--kb` 直接执行 `ml kb search` / `page list` / `page show` / `file list` / `file download`**（多库环境下省略 `--kb` 会直接报错）。调试人员使用同一组命令检查灰度资料。
 
 ## 渐进式检索与问答流程（严禁批量通读全库）
 

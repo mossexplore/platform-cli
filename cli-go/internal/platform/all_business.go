@@ -15,7 +15,7 @@ func (a *API) RequireAllBusiness(ctx context.Context) error {
 		}
 	}
 	if !a.credentials.CanQueryAllBusiness() {
-		return errors.New("当前账号不具备超级管理员或超级管理员只读权限，无法使用 --all-business")
+		return fmt.Errorf("当前账号不具备超级管理员或超级管理员只读权限，无法使用 --all-business：%w", ErrPermissionDenied)
 	}
 	return nil
 }

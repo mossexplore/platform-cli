@@ -96,12 +96,18 @@ func (a *API) RecordActivity() (string, string, string, bool) {
 	return a.profile.Name, a.credentials.Username, a.profile.Origin(), true
 }
 
-func confirmedPlatform(payload json.RawMessage) bool {
+func platformResultStatus(payload json.RawMessage) (bool, error) {
 	var envelope Record
 	if json.Unmarshal(payload, &envelope) != nil {
-		return json.Valid(payload)
+		return json.Valid(payload), nil
 	}
 	result := envelope.Object("result")
 	code, exists := result["code"]
-	return !exists || string(code) == "0"
+	switch string(code) {
+	case "401", "419", "440", `"UNAUTHORIZED"`, `"SESSION_EXPIRED"`:
+		return false, ErrSessionExpired
+	case "403", `"FORBIDDEN"`:
+		return false, ErrPermissionDenied
+	}
+	return !exists || string(code) == "0", nil
 }

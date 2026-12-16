@@ -3,9 +3,16 @@ package localstate
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"time"
+)
+
+var (
+	ErrAuthRequired    = errors.New("当前环境未登录，请运行 ml env connect")
+	ErrAuthExpired     = errors.New("当前环境的登录缓存已过期")
+	ErrBusinessUnbound = errors.New("当前环境 selected.businessId 无效或业务选择已失效")
 )
 
 type Credentials struct {
@@ -30,6 +37,9 @@ type credentialFile struct {
 func (p Paths) CredentialsFor(profile Profile) (Credentials, error) {
 	var file credentialFile
 	if err := readJSON(p.Credentials(), &file); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return Credentials{}, ErrAuthRequired
+		}
 		return Credentials{}, err
 	}
 	return file.forProfile(profile)
@@ -52,7 +62,7 @@ func (p Paths) EnvironmentCredentials(profiles []Profile) map[string]Credentials
 func (file credentialFile) forProfile(profile Profile) (Credentials, error) {
 	creds, exists := file.Profiles[profile.Name]
 	if !exists {
-		return Credentials{}, errors.New("当前环境缺少可用的预览登录缓存")
+		return Credentials{}, ErrAuthRequired
 	}
 	if creds.Profile != profile.Name || creds.Origin != profile.Origin() ||
 		!identifier.MatchString(creds.StateID) || !validHeader(creds.Username) || !validHeader(creds.Cookie) ||
@@ -72,7 +82,7 @@ func (p Paths) LoadCredentials(profile Profile, now time.Time) (Credentials, err
 		return Credentials{}, err
 	}
 	if !now.Before(expiry) {
-		return Credentials{}, errors.New("当前环境的登录缓存已过期")
+		return Credentials{}, ErrAuthExpired
 	}
 	return creds, nil
 }
@@ -177,7 +187,27 @@ func (file businessFile) entry(creds Credentials, allowLegacy bool) (BusinessEnt
 }
 
 func (p Paths) SelectedBusiness(creds Credentials) (string, error) {
+	entry, err := p.SelectedBusinessEntry(creds)
+	return entry.Selected.BusinessID, err
+}
+
+// SelectedBusinessEntry returns the same validated selection and catalog used for the request.
+func (p Paths) SelectedBusinessEntry(creds Credentials) (BusinessEntry, error) {
 	return p.selectedBusiness(creds, nil)
+}
+
+func (entry BusinessEntry) TenantName() string {
+	for _, dept := range entry.Catalog {
+		if dept.ID != entry.Selected.DepartmentID {
+			continue
+		}
+		for _, t := range dept.Tenants {
+			if t.ID == entry.Selected.TenantID {
+				return t.Name
+			}
+		}
+	}
+	return ""
 }
 
 type KeepaliveTarget struct {
@@ -197,49 +227,50 @@ func (p Paths) KeepaliveTarget(creds Credentials) (KeepaliveTarget, error) {
 	if state.Current != creds.Profile {
 		return KeepaliveTarget{}, ErrSessionEnvUnbound
 	}
-	id, err := p.selectedBusiness(creds, &state)
-	return KeepaliveTarget{BusinessID: id, SessionUpdatedAt: state.UpdatedAt}, err
+	entry, err := p.selectedBusiness(creds, &state)
+	return KeepaliveTarget{BusinessID: entry.Selected.BusinessID, SessionUpdatedAt: state.UpdatedAt}, err
 }
 
-func (p Paths) selectedBusiness(creds Credentials, state *SessionState) (string, error) {
+func (p Paths) selectedBusiness(creds Credentials, state *SessionState) (BusinessEntry, error) {
 	if err := p.ValidateSession(); err != nil {
-		return "", err
+		return BusinessEntry{}, err
 	}
 	if !p.IsSessionIsolated() || p.BusinessOverride != "" {
 		entry, err := p.BusinessEntry(creds)
 		if err != nil {
-			return "", err
+			return BusinessEntry{}, err
 		}
 		saved := entry.Selected
 		if !validHeader(saved.BusinessID) || !matchesSelection(entry.Catalog, saved) {
-			return "", errors.New("当前环境 selected.businessId 无效或业务选择已失效")
+			return BusinessEntry{}, ErrBusinessUnbound
 		}
-		return saved.BusinessID, nil
+		return entry, nil
 	}
 	var file businessFile
 	if err := readJSON(p.Business(), &file); err != nil {
-		return "", err
+		return BusinessEntry{}, err
 	}
 	entry, err := file.entry(creds, false)
 	if err != nil {
-		return "", err
+		return BusinessEntry{}, err
 	}
 	if state == nil {
 		loaded, _, err := p.LoadSessionState()
 		if err != nil {
-			return "", err
+			return BusinessEntry{}, err
 		}
 		state = &loaded
 	}
 	sel, ok := state.Selections[creds.Profile]
 	if !ok || sel.BusinessID == "" {
-		return "", sessionBusinessUnboundError(creds.Profile)
+		return BusinessEntry{}, sessionBusinessUnboundError(creds.Profile)
 	}
 	candidate := sel.toSelection()
 	if !sel.matchesAccount(creds) || !validHeader(candidate.BusinessID) || !matchesSelection(entry.Catalog, candidate) {
-		return "", sessionBusinessInvalidError(creds.Profile)
+		return BusinessEntry{}, sessionBusinessInvalidError(creds.Profile)
 	}
-	return candidate.BusinessID, nil
+	entry.Selected = candidate
+	return entry, nil
 }
 
 func matchesSelection(departments []Department, selected Selection) bool {
@@ -272,7 +303,7 @@ func validHeader(value string) bool {
 func readJSON(path string, target any) error {
 	contents, err := os.ReadFile(path)
 	if err != nil {
-		return errors.New("无法读取状态文件: " + path)
+		return fmt.Errorf("无法读取状态文件: %w", err)
 	}
 	if err := json.Unmarshal(contents, target); err != nil {
 		return errors.New("状态文件 JSON 无效: " + path)

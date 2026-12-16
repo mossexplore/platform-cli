@@ -23,6 +23,7 @@ Windows 用户可用 `ml context` 核对重定向后的配置路径。MSI 修复
 5. **非交互参数与写操作确认**：
    - 有确认提示的命令仅在用户授权具体目标后加 `--yes`；`service host log-search` 及仅传 `SERVICE_ID` 的 `pod-event` / `log-stdout` 必加 `--no-input`，日志检索的 `--type` 按[主机类型](references/services.md#业务日志检索service-host-log-search)选择；统一日志下载遇到分布式（`dps-train`）作业时，用户未指定具体角色默认加 `--all`，指定角色时传 `--role-job-id`；不使用无子命令的 `ml history`。
    - **提交写操作前**必须核对环境、账号、业务和目标 ID（与确认目标不一致时停止）；**`product` 环境写操作须先复述环境、目标和参数并获得明确确认，笼统授权不算**（日志下载和执行实例首次归档直接使用当前业务，含 `product` 均免环境确认。遇到归档失败，先报告原因并询问是否重新下载该作业的全部日志；仅在用户明确确认该作业后执行一次 `--retry`）。
+6. **登录环境只按用户意图选择**。普通查询沿用当前会话。业务响应的 `env`、`envId`、`clusterName` 等只按业务命令定义使用，即使与环境标识同名，也禁止据此查询候选、建议切换、切换或重新登录。查询为空、资源归属其他业务、监控环境不唯一均不改变登录环境。用户说的环境含义不清时先澄清。
 
 ## Windows 下定位 ml.exe
 
@@ -34,18 +35,20 @@ Windows 用户可用 `ml context` 核对重定向后的配置路径。MSI 修复
 
 三处均未找到时停止操作，提示用户检查 MSI 安装或提供便携包中 `ml.exe` 的路径。当前会话后续命令复用已确认的绝对路径，文中的 `ml` 均指该程序。见 [PowerShell 查找示例](references/session.md#定位-cli)。
 
-## 上下文检查与登录（高频最短闭环）
+## 按需认证与登录
 
-1. **一步预检**：先执行 `ml context --agent`（查看当前环境、业务与登录状态），并与用户指定的环境、租户/团队比对。
-   - **普通只读查询**：若 `当前环境`、`当前业务` 均已绑定、**与用户指定目标一致（或用户未指定）**且 `登录状态` 为 `有效`，**直接执行业务查询**，无需再跑 `ml auth status`；若与用户指定目标不同，先按第 2/4 步切换（核对当前租户/团队名称用 `ml business show --agent`）。
-   - **写操作 / 长任务 / 跨租户（`-A`）前**：补执行 `ml auth status --agent`，确认 `status=valid`、`profile` 一致、`businessId` 有效及剩余有效期/权限角色。
-2. **未绑定或需切换环境**（DeepSeek Harness 会话隔离模式下新会话默认 `未绑定`，绝不回退全局配置；**同一环境的登录凭据跨会话共享**）：
-   - 已知精确英文 `环境标识` 直接 `ml env use NAME --agent`；未指定或给的是中文名/简称时先执行 `ml env list --agent` 查候选：**仅当列表中无其他包含同核心词的相似环境（仅 1 条相关候选）时**直接用其 `环境标识` 切换；**只要存在多个包含该词的相似环境（即便其中 1 条完全同名，如“镜像环境”与“mlops镜像环境”“乌兰镜像环境”），禁止自动切换或登录，先按序号列出所有候选（环境名、环境标识、管理台类型、状态）待用户确认后再切**（匹配细则见 [session.md](references/session.md)）。
-   - `ml env use NAME --agent` 会直接返回该环境的 `loginStatus`、`businessId` 与 `tenant`：若 `loginStatus` 为 `有效`，**直接复用已有登录态，不要执行 `ml login`**（除非用户明确要求重新登录或切换账号）；若 `businessId` 已有有效值（非空且非 `未绑定`/`未获取`）且符合用户目标（或用户未指定），**直接使用该 `businessId` 继续任务，不要要求用户重新绑定租户**；仅当 `businessId` 为 `未绑定`/`未获取` 或与目标不符时，才进入第 4 步绑定业务。
-3. **仅当未登录或已过期时才执行登录**：
-   - 确认已绑定目标环境且 `loginStatus` / `登录状态` 为 `未登录` 或 `已过期`（或用户明确要求重登/换号）时，运行 `ml login --agent`（**务必为执行工具预留至少 10 分钟 / 600 秒超时**，等待用户在 Edge 完成 SSO 或验证码；不靠跑业务命令触发登录）。
-   - 登录返回 JSON 若 `businessId` 有效（非空且非 `未获取`）且符合用户目标，直接继续任务；若为 `未获取` 或与目标不符，进入第 4 步绑定业务。
-4. **未绑定或需切换业务**：当 `当前业务` 为 `未绑定`、`businessId` 为 `未获取` 或与用户指定目标不同时，运行 `ml business list --agent`，按用户选择执行 `ml business TENANT_ID --agent` 或 `ml business use --tenant TENANT_ID --team TEAM_ID --agent`。
+- **普通只读查询直接执行业务命令**，首次和连续查询均不前置 `ml context`、`ml auth status`、`ml env list` 或登录。成功后从顶层 `context.environment`、`context.businessId`、`context.tenant` 读取本次登录环境、当前业务和租户。资源字段仅描述资源。用户明确指定租户或团队时先核对目标，必要时用 `ml business show --agent`。
+- **用户明确指定登录环境**时直接执行 `ml env connect NAME --agent`，仅要求登录当前环境时省略 NAME。仅切换不登录用 `ml env use NAME --agent`（精确标识）。主动重登或换号用 `ml login --agent`。可能打开 Edge 的命令预留至少 600 秒。连接成功且 `ready=true`、业务符合目标时直接继续，不重复预检。仅查询登录状态用 `ml context --agent`。
+- **写操作、长任务和跨租户（`-A`）** 仍须先用 `ml context --agent` 和 `ml auth status --agent` 核对环境、账号、业务、角色和有效期。保留生产环境确认规则。不得自动重放写操作。
+- **失败时**检查退出码和 `error.code`，按下表处理。仅在认证或绑定恢复、核对目标一致后重试原普通只读命令一次。再次失败或错误未分类时报告原因，禁止循环登录。
+
+| 错误码或状态 | 处理 |
+| --- | --- |
+| `ENV_NOT_BOUND`、`ENV_NOT_FOUND` | 用 `ml env list --agent` 展示候选，用户明确选择后连接。DSH 新会话不回退全局环境 |
+| `ENV_AMBIGUOUS` | 编号列出 `error.candidates` 的环境名、标识、管理台和状态，等用户确认后用精确标识连接 |
+| `AUTH_REQUIRED`、`AUTH_EXPIRED` | 当前环境执行 `ml env connect --agent`。若 `error.refreshRequired=true`，平台已拒绝缓存凭据，改用 `ml login --agent` |
+| `BUSINESS_NOT_BOUND`、`ready=false` 或目标业务不同 | 需要业务时用 `ml business list --agent` 查候选，按用户选择执行 `ml business TENANT_ID --agent` 或 `ml business use --tenant TENANT_ID --team TEAM_ID --agent` |
+| `PERMISSION_DENIED`、`NETWORK_ERROR` | 按[故障排查](references/troubleshooting.md)处理，禁止因此登录或切换环境 |
 
 ## 调用铁律
 
@@ -58,14 +61,16 @@ Windows 用户可用 `ml context` 核对重定向后的配置路径。MSI 修复
      `--exact` 按完整名称匹配。算法仓、数据集和服务也可使用各自的名称别名搭配 `--exact`。查服务时，`--exact` 作用于服务名称。
   2. **当前租户查不到 → 超管自动 `-A` 兜底**：若上述查询返回 0 条（或不支持 `--exact` 但支持 `-A` 的列表在当前租户查不到），先核对账号角色（未知时查 `ml auth status --agent` 的 `role`）；**若为超级管理员或超级管理员只读，直接加 `-A` 跨租户查询**（支持精确查的先 `-A --name NAME --exact --agent`）。命中其他租户资源时，回复中明确标出其 `businessId`（后续对其做单租户详情或写操作前须先核对/切换业务）。
   3. **仍为 0 条再回退模糊查**：去掉 `--exact` 查当前租户 `--name NAME --agent`（超管仍无结果可再 `-A --name NAME --agent`）。
-- **回复规范**：写明环境、业务、目标 ID、实际命令与可观察结果，时间统一北京时间 `YYYY-MM-DD HH:mm:ss`。
+- **回复规范**：区分登录环境与服务环境，写明业务、目标 ID、实际命令与可观察结果，时间统一北京时间 `YYYY-MM-DD HH:mm:ss`。
 
 ## 高频命令直达卡片
 
 常规只读查询与登录切环境可直接执行，无需先翻参考文档：
 
 ```powershell
-# 上下文、登录与切换
+# 按需选择一条，普通查询跳过此组
+ml env connect NAME --agent
+ml env connect --agent
 ml context --agent
 ml auth status --agent
 ml env list --agent

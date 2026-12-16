@@ -205,7 +205,7 @@ func TestModelBuildExperimentClone(t *testing.T) {
 				t.Fatalf("unexpected requests: legacy checks %d, details %d, creates %d", legacyChecks.Load(), detailCalls.Load(), createCalls.Load())
 			}
 			if tc.deniedAfterPreview {
-				if code == 0 || out != "" || !strings.Contains(stderr, "服务端拒绝命令") {
+				if code == 0 || !strings.Contains(out, `"code":"PERMISSION_DENIED"`) || !strings.Contains(stderr, "服务端拒绝命令") {
 					t.Fatalf("legacy rejection did not stop cloning: %d %q %q", code, out, stderr)
 				}
 				return

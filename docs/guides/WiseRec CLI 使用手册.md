@@ -39,6 +39,7 @@ ml                                              WiseRec 平台命令行工具
 │   ├── show                                    查看当前租户或团队上下文
 │   └── use                                     交互式或通过 ID 切换租户和团队
 ├── env                                         查看与切换运行环境
+│   ├── connect                                 连接登录环境并复用有效登录态
 │   ├── list                                    列出默认可见和已授权的运行环境
 │   ├── show                                    查看当前运行环境
 │   └── use                                     切换当前运行环境
@@ -253,8 +254,7 @@ ml train history logs download --help
 ```text
 install.cmd
 msiexec /i PATH_TO_MSI
-ml env use NAME
-ml login
+ml env connect NAME
 ml business use
 ```
 
@@ -286,7 +286,7 @@ Windows 安装程序会解析程序目录、Skill 和快捷命令父目录中的
 
 **请将个人文件放在 `wiserec-platform` 之外。** 安装、修复和升级会整体替换该目录，卸载会清理整个目录，包括自行添加的文件。可以重定向 `skills`，请勿将 `wiserec-platform` 本身设为链接。共享的 `commands` 目录只清理 `ml.md` 和历史入口 `ml-lab.md`。旧资源优先移入 Windows 回收站，系统不支持回收时会直接删除。卸载保留 CLI 配置和登录数据。
 
-Python 客户端需要 Python 运行环境。浏览器登录需要 Microsoft Edge。首次使用依次选择环境、登录、选择业务。
+Python 客户端需要 Python 运行环境。浏览器登录需要 Microsoft Edge。首次使用可通过 `ml env connect NAME` 选择环境并登录，若尚未绑定业务，再选择业务。
 
 安装器提示覆盖时，选择「卸载并安装」或「重新安装」即可自动完成覆盖，并保留环境配置和登录数据。点击「取消」可保留现有安装。
 
@@ -294,8 +294,7 @@ Python 客户端需要 Python 运行环境。浏览器登录需要 Microsoft Edg
 
 ```bash
 ml env list
-ml env use dev
-ml login
+ml env connect ENV_NAME
 ml business use
 ml business show
 ml train list
@@ -337,7 +336,11 @@ ml COMMAND [ARGS] --agent
 
 不传命令时显示帮助。`ml tree` 无需登录；各级 `--help` 无需登录或联网。帮助先显示命令说明和 `Usage`，再按需展示 `Arguments`、`Options` 和子命令分组面板（根命令按业务域分组），高频或复杂命令底部附 `Examples` 示例，父命令底部附子命令帮助查询提示。必填项标有 `*` 和 `[required]`，默认值写在选项说明里，或标为 `[default: …]`。单独列出的可选值以「可选值：」开头。终端较窄时，内容会换行。带 `--output` 的命令可切换输出格式；业务命令在未指定 `--output` 时优先读取当前环境配置中的 `output_format`，未配置时默认 `table`。
 
-业务命令向标准输出写单行 JSON，进度与诊断写入标准错误。仍需满足该命令原有的平台、登录、业务选择和确认条件。帮助、版本、Shell 补全脚本、宿主保活协议与交互终端使用各自原有格式。批量操作同时检查退出码与逐项结果。
+普通只读查询可直接执行，无需先查登录状态。使用 `--agent` 时，业务结果的 `context.environment`、`context.businessId` 和 `context.tenant` 分别表示本次请求的登录环境、当前业务和租户。跨租户命中的资源可能属于其他业务。服务记录中的 `env` 表示服务环境，不能作为切换登录环境的依据。若原结果不是对象或已有顶层 `context`，原结果放入 `data`。
+
+遇到非零退出码时，检查标准错误和可用的 `error.code`。`ENV_NOT_BOUND`、`ENV_NOT_FOUND` 或 `ENV_AMBIGUOUS` 时先核对环境。`AUTH_REQUIRED` 或 `AUTH_EXPIRED` 时执行 `ml env connect --agent`，若 `error.refreshRequired=true` 则用 `ml login --agent` 刷新凭据。`BUSINESS_NOT_BOUND` 时选择业务。`PERMISSION_DENIED` 和 `NETWORK_ERROR` 分别检查授权和网络。恢复后仅重试只读查询，写操作先核对实际结果。
+
+使用 `--agent` 时，业务命令向标准输出写单行 JSON，进度与诊断写入标准错误。仍需满足该命令原有的平台、登录、业务选择和确认条件。帮助、版本、Shell 补全脚本、宿主保活协议与交互终端使用各自原有格式。批量操作同时检查退出码与逐项结果。
 
 Agent 列表在顶层提供一次 `fields` 字典，说明 `items` 的字段含义、单位和适用的枚举映射。空列表也提供字典，嵌套字段用点号路径表示，例如 `roleJobInfo.status`。记录有后端展示文案时优先使用该文案，缺失时参考 `fields`，未收录时显示原码。筛选值以命令参数说明为准。
 
@@ -353,9 +356,9 @@ Agent 列表在顶层提供一次 `fields` 字典，说明 `items` 的字段含�
 
 结果正文和表格输出到标准输出流；操作提示、进度、交互输入、警告及错误输出到标准错误流。JSON、文件内容及远端程序输出保留原格式。未知命令或参数错误显示简短错误和对应的 `--help` 用法，不显示异常堆栈。重定向消息到文件时自动关闭颜色，设置 `NO_COLOR` 环境变量也可关闭颜色。警告不单独改变退出码；操作成功返回 `0`，失败返回非零，已有超时及中断退出码保持不变。
 
-提示未登录时执行 `ml login`。未选择业务时，用 `ml business TENANT_ID` 直接切换，或用 `ml business use` 交互选择。查询不到目标时核对环境、业务和页码；操作超时后先查询远程状态，再决定是否重试。
+提示未登录时执行 `ml env connect`。未选择业务时，用 `ml business TENANT_ID` 直接切换，或用 `ml business use` 交互选择。查询不到目标时核对环境、业务和页码；操作超时后先查询远程状态，再决定是否重试。
 
-在支持多会话隔离的运行环境中（如 DeepSeek Harness 自动注入 `DSH_SHELL=1` 与 `DSH_SESSION_ID`，或显式设置环境变量 `ML_SESSION_ID`），每个会话独立保存环境与业务选择，不改写全局默认状态，也互不覆盖其他会话；新会话默认未绑定环境与业务，须先运行 `ml env use` 和 `ml business use` 后再执行业务命令。同一环境的登录凭据与业务目录在多会话间共享。可用 `ml context` 或 `ml context -o json` 核对当前上下文模式、会话 ID、环境及业务。
+在支持多会话隔离的运行环境中（如 DeepSeek Harness 自动注入 `DSH_SHELL=1` 与 `DSH_SESSION_ID`，或显式设置环境变量 `ML_SESSION_ID`），每个会话独立保存环境与业务选择，不改写全局默认状态，也互不覆盖其他会话；新会话默认未绑定环境与业务，先用 `ml env connect NAME` 连接，若业务仍未绑定，再运行 `ml business use`。同一环境的登录凭据与业务目录在多会话间共享。可用 `ml context` 或 `ml context -o json` 核对当前上下文模式、会话 ID、环境及业务。
 
 ### 3.4 示例
 
@@ -444,6 +447,7 @@ ml logout
 ### 5.1 命令格式
 
 ```text
+ml env connect [NAME] [--agent]
 ml env list [--output table|json]
 ml env show
 ml env use NAME
@@ -453,10 +457,16 @@ ml env use NAME
 
 | 参数 | 用途 |
 | --- | --- |
-| `NAME` | 要切换到的环境原始标识，取自 `config.json` 中 `profiles[].name`，不是显示别名 |
+| `connect [NAME]` | 登录环境标识、环境名或简称，省略时仅连接当前已绑定环境 |
+| `--agent` | 输出紧凑 JSON，连接时包含登录复用和业务绑定状态 |
+| `use NAME` | 要切换到的环境原始标识，取自 `config.json` 中 `profiles[].name`，不是显示别名 |
 | `--output` / `-o` | `env list` 的输出格式为 `table` 或 `json`，默认 `table` |
 
 ### 5.3 说明
+
+`connect` 支持两种管理台。精确环境标识直接定位，环境名或简称去掉末尾“环境”后匹配可见候选。匹配多项时查看候选并用标识重新连接，未匹配或有歧义时保持原环境。指定其他环境时先切换，随后复用有效登录态。未登录或本地登录已过期时需要在 Edge 完成登录，取消或失败后仍保留已切换的环境。
+
+连接结果显示登录环境、账号、登录状态和业务。`--agent` 的 `environmentChanged` 表示是否切换，`loginReused` 表示是否复用登录态。`ready` 表示本地登录有效且已选择业务，实际权限以业务请求为准。若为 `false`，用 `ml business list` 查看候选并选择业务。
 
 每个 profile 可通过 `command_policy.deny` 禁止当前环境的业务命令或命令分组。填写包含 `ml` 前缀的完整路径，与权限管理系统一致；兼容已有的不带 `ml` 前缀配置。禁止父命令时，其下所有现有及未来新增子命令同时禁止。例如 `ml jupyter` 禁止全部 Jupyter 命令，`ml jupyter files` 只禁止文件操作分组；`ml jupyter files upload` 仅禁止上传。匹配按完整命令层级判断，不会把 `ml jupyter-other` 视为 `ml jupyter` 的子命令。
 
@@ -470,7 +480,7 @@ ml env use NAME
 
 安装或重装后，本地策略采用安装包中的配置。`ml tree` 隐藏禁用分组及其子命令，`ml tree --all` 在受影响的分组和命令描述末尾显示红色 `[当前环境禁用]`。直接执行会提示“当前环境 ENV 禁止执行 COMMAND”，在登录、保活和业务请求前报错退出；`--help` 仍可查看。
 
-`list` 显示“当前在用环境”“环境标识”“环境名”“管理台类型”“管理台地址”“状态”六列。管理台类型 `wiserec` 显示为“搜推广工程平台”，`mlops` 显示为“WiseMLOps平台”。“环境标识”显示 profile 的 `name`，“环境名”显示 `alias`，未配置别名时显示 `name`。星号表示当前环境。在支持彩色输出的终端中，表头以加粗青色显示，当前环境整行以加粗绿色显示。重定向或设置 `NO_COLOR` 后，表格以纯文本显示。`show` 显示当前环境，`use` 切换环境。切换仍使用 `name`，例如 `ml env use dev`，不能使用别名。
+`list` 显示“当前在用环境”“环境标识”“环境名”“管理台类型”“管理台地址”“状态”六列。管理台类型 `wiserec` 显示为“搜推广工程平台”，`mlops` 显示为“WiseMLOps平台”。“环境标识”显示 profile 的 `name`，“环境名”显示 `alias`，未配置别名时显示 `name`。星号表示当前环境。在支持彩色输出的终端中，表头以加粗青色显示，当前环境整行以加粗绿色显示。重定向或设置 `NO_COLOR` 后，表格以纯文本显示。`show` 显示当前环境，`use` 切换环境。`use` 仅接受环境标识，例如 `ml env use ENV_NAME`，不能使用别名。
 
 打包用的 `config.json` 可设置 `"default_visible_environments": ["dev"]`。填写 `profiles[].name` 中的环境标识，缺省或填空数组时，未取得授权结果的用户看不到任何环境。修改后需重新打包安装。
 
@@ -489,7 +499,9 @@ JSON 输出为环境数组，字段与表格列一致。无可展示环境时，
 ```bash
 ml env list
 ml env list -o json
-ml env use dev
+ml env connect ENV_NAME --agent
+ml env connect --agent
+ml env use ENV_NAME
 ml context -o json
 ml env show
 ml auth status
@@ -1149,7 +1161,7 @@ ml featureset model config SET_ID
 
 ### 15.3 说明
 
-`wide` 查询宽表特征集，`model` 查询模型特征集。列表展示 ID、名称、类型、场景和创建、修改信息；时间按北京时间显示。先从列表取得 `SET_ID`，再查看配置。配置查询固定输出 JSON，不提供 `--output` 选项。
+`wide` 查询宽表特征集，`model` 查询模型特征集。列表展示 ID、名称、类型、场景和创建、修改信息；时间按北京时间显示。先从列表取得 `SET_ID`，再查看配置。配置查询固定输出 JSON，使用 `--agent` 时完整配置位于 `data`，不提供 `--output` 选项。
 
 导出前须登录并选择当前环境的业务。`wide export` 与 `model export` 分别用于导出宽表和模型特征集，原样保存服务端 CSV，保留编码、列及字段值。默认保存到当前目录，优先使用响应文件名，缺失时使用 `featuresInSet.csv`。重名时依次尝试 `featuresInSet (1).csv`、`featuresInSet (2).csv`，指定文件名同样自动编号，不覆盖已有文件；目标父目录须已存在。失败时清理临时文件。默认摘要显示最终绝对路径及自动换算的 B、KB、MB、GB 等大小单位，按 1024 换算，最多保留两位小数；JSON 摘要包含 `setId`、`lang`、`file` 和整数 `bytes`。`--lang` 控制服务端导出语言，`--output` 仅控制摘要格式。
 

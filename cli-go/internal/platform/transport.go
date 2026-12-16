@@ -130,7 +130,7 @@ func requestJSON(ctx context.Context, client *http.Client, method, endpoint stri
 		if ctx.Err() != nil {
 			return 0, nil, ctx.Err()
 		}
-		return 0, nil, fmt.Errorf("%s请求失败，请检查网络和证书配置", target)
+		return 0, nil, fmt.Errorf("%s%w", target, ErrNetwork)
 	}
 	defer resp.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))

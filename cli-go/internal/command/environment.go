@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/mossexplore/platform-cli/cli-go/internal/edgelogin"
 	"github.com/mossexplore/platform-cli/cli-go/internal/keepalive"
 	"github.com/mossexplore/platform-cli/cli-go/internal/localstate"
 	"github.com/mossexplore/platform-cli/cli-go/internal/output"
@@ -139,36 +140,10 @@ func newEnv(options Options, load loadConfig) *cobra.Command {
 			}
 			return nil
 		}
-		if paths.IsSessionIsolated() {
-			if creds, err := paths.CredentialsFor(profile); err == nil {
-				if _, err := paths.SelectedBusiness(creds); err != nil {
-					fmt.Fprintf(cmd.ErrOrStderr(), "[提示] 当前会话在环境 %s 下尚未选择业务，请运行 ml business <租户ID>\n", profile.Name)
-				}
-			}
-			if paths.Session.Mode == localstate.SessionModeDSH {
-				return finish()
-			}
-			if prevCurrent == profile.Name {
-				prevCurrent = ""
-			}
-			message, err := keepalive.SyncEnvironment(paths, cfg, prevCurrent, options.Version, cfg.PingEnabled() && canStartPing(cmd, paths))
-			switch {
-			case errors.Is(err, localstate.ErrLockBusy), errors.Is(err, keepalive.ErrRegistrationPending):
-				fmt.Fprintln(cmd.ErrOrStderr(), "[提示] 环境已切换，保活登记待重试：", err)
-			case err != nil:
-				fmt.Fprintln(cmd.ErrOrStderr(), "[警告] 环境已切换，自动保活登记失败：", err)
-			case message != "":
-				fmt.Fprintln(cmd.ErrOrStderr(), message)
-			}
-			return finish()
-		}
-		if prevCurrent != "" && prevCurrent != profile.Name && fromTerminal(cmd) {
-			_ = keepalive.DetachTerminal(paths, prevCurrent)
-		}
-		startAutoPing(cmd, paths, cfg, options.Version, true)
+		syncEnvironment(cmd, paths, cfg, prevCurrent, options)
 		return finish()
 	}
-	env.AddCommand(list, show, use)
+	env.AddCommand(list, show, use, newConnect(options, load, edgelogin.Run))
 	return env
 }
 
@@ -249,4 +224,35 @@ func newAccess(options Options, load loadConfig) *cobra.Command {
 	}
 	group.AddCommand(status)
 	return group
+}
+
+func syncEnvironment(cmd *cobra.Command, paths localstate.Paths, cfg localstate.Config, prevCurrent string, options Options) {
+	profile := cfg.Profile()
+	if paths.IsSessionIsolated() {
+		if creds, err := paths.CredentialsFor(profile); err == nil {
+			if _, err := paths.SelectedBusiness(creds); err != nil {
+				fmt.Fprintf(cmd.ErrOrStderr(), "[提示] 当前会话在环境 %s 下尚未选择业务，请运行 ml business <租户ID>\n", profile.Name)
+			}
+		}
+		if paths.Session.Mode == localstate.SessionModeDSH {
+			return
+		}
+		if prevCurrent == profile.Name {
+			prevCurrent = ""
+		}
+		message, err := keepalive.SyncEnvironment(paths, cfg, prevCurrent, options.Version, cfg.PingEnabled() && canStartPing(cmd, paths))
+		switch {
+		case errors.Is(err, localstate.ErrLockBusy), errors.Is(err, keepalive.ErrRegistrationPending):
+			fmt.Fprintln(cmd.ErrOrStderr(), "[提示] 环境已切换，保活登记待重试：", err)
+		case err != nil:
+			fmt.Fprintln(cmd.ErrOrStderr(), "[警告] 环境已切换，自动保活登记失败：", err)
+		case message != "":
+			fmt.Fprintln(cmd.ErrOrStderr(), message)
+		}
+		return
+	}
+	if prevCurrent != "" && prevCurrent != profile.Name && fromTerminal(cmd) {
+		_ = keepalive.DetachTerminal(paths, prevCurrent)
+	}
+	startAutoPing(cmd, paths, cfg, options.Version, true)
 }

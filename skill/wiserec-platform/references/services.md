@@ -2,6 +2,8 @@
 
 以下查询与操作默认使用 `--agent`（不与 `-o json` 同传）；仅在需要原始完整字段（如 `nodeId`、`deployId`、`mockResponseRaw`）时去掉 `--agent` 改用 `-o json`。
 
+**登录环境与服务环境**。直接查询服务，登录环境取顶层 `context.environment`。例如登录环境为 `mirror`，命中记录的 `env=production` 仅表示服务环境。只查服务时直接回答，继续查主机时在原登录环境使用该记录的 `serviceId`。禁止据此运行 `ml env list`、`ml env use`、`ml env connect` 或 `ml login`。监控环境歧义按原错误报告。
+
 **高频最短链路**：
 - **查服务与 Pod 诊断**：`ml service list --name NAME --exact --agent` → `ml service host list SERVICE_ID --agent`（取 `nodeName`、`clusterName`）→ `ml service host pod-event --pod POD_NAME --cluster-name CLUSTER_NAME --agent` / `ml service host log-stdout --pod POD_NAME --agent`
 - **业务日志检索**：先 `--type TYPE --list --no-input --agent` 取文件名 → 再 `--type TYPE --file FILE_NAME -k KEY -n 200 --no-input --agent` 查正文

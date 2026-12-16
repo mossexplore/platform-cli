@@ -77,6 +77,9 @@ func (s Session) requireAccess(ctx context.Context, metadata *invocation, profil
 	if err := metadata.checkAccessVersion(payload, base, denied); err != nil {
 		return err
 	}
+	if status == 403 || status == 401 {
+		return fmt.Errorf("权限检查失败，HTTP %d：%w", status, ErrPermissionDenied)
+	}
 	if status != http.StatusOK {
 		return fmt.Errorf("权限检查失败，HTTP %d，业务请求已停止", status)
 	}
@@ -87,7 +90,7 @@ func (s Session) requireAccess(ctx context.Context, metadata *invocation, profil
 		if result.Reason == "ENVIRONMENT_MISMATCH" {
 			return errors.New("当前 api_endpoint 与权限管理系统登记的平台地址不一致，业务请求已停止")
 		}
-		return errors.New("当前账号或命令未获授权，业务请求已停止")
+		return ErrPermissionDenied
 	}
 	if result.Username != username || result.Environment != profile.Name {
 		return errors.New("权限服务返回的账号或环境与当前登录不一致")
@@ -143,7 +146,7 @@ func (i *invocation) checkVersion(payload json.RawMessage) error {
 	}
 	if envelope.Allowed != nil && !*envelope.Allowed &&
 		(envelope.Reason == "COMMAND_DISABLED" || envelope.Reason == "COMMAND_REQUIRED") {
-		return errors.New("服务端拒绝命令：当前环境禁止该操作或要求完整命令路径")
+		return fmt.Errorf("服务端拒绝命令：当前环境禁止该操作或要求完整命令路径：%w", ErrPermissionDenied)
 	}
 	if envelope.Policy.Warning && !i.warned && i.stderr != nil {
 		fmt.Fprintln(i.stderr, "[提示] 权限服务建议升级 CLI")

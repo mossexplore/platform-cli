@@ -36,6 +36,10 @@ func authorized(options Options, load loadConfig, run func(*cobra.Command, []str
 		if err != nil {
 			return err
 		}
+		agent, _ := cmd.OutOrStdout().(*output.AgentWriter)
+		if agent != nil {
+			agent.Environment = profile.Name
+		}
 		format := profile.Output
 		textOutput := cmd.Annotations["text_output"] == "true"
 		htmlOutput := cmd.Annotations["html_output"] == "true"
@@ -71,6 +75,9 @@ func authorized(options Options, load loadConfig, run func(*cobra.Command, []str
 			return err
 		}
 		defer api.Close()
+		if agent != nil {
+			agent.Context = map[string]string{"environment": profile.Name, "businessId": api.BusinessID(), "tenant": api.Tenant()}
+		}
 		if allBusinessRequested(cmd) {
 			if err := api.RequireAllBusiness(cmd.Context()); err != nil {
 				return err

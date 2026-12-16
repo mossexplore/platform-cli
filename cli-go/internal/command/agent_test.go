@@ -280,7 +280,11 @@ func TestAgentConfigPreservesDocument(t *testing.T) {
 	paths := fixtureConfig(t, t.TempDir(), server.URL, server.URL, false, "wiserec", "")
 	saveState(t, paths, server.URL)
 	code, out, stderr := run(t, paths, "featureset", "wide", "config", "set", "--agent")
-	if code != 0 || out != config+"\n" {
+	var result struct {
+		Data    json.RawMessage
+		Context map[string]string
+	}
+	if code != 0 || json.Unmarshal([]byte(out), &result) != nil || string(result.Data) != config || result.Context["environment"] != "preview" {
 		t.Fatal(code, out, stderr)
 	}
 }

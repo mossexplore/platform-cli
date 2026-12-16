@@ -62,7 +62,7 @@ func newService(options Options, load loadConfig) *cobra.Command {
 			return withBusiness(body, cmd, nil, api)
 		}, items: "services", total: "count", totalJSON: "total", empty: "暂无服务记录", value: serviceValue,
 		columns: []recordColumn{{"服务 ID", "serviceId"}, {"服务名称", "serviceName"}, {"服务版本", "serviceVersion"},
-			{"环境", "env"}, {"状态", "status"}, {"服务实例", "instance"}, {"模型名称", "modelName"}, {"归属者", "owner"}},
+			{"服务环境", "env"}, {"状态", "status"}, {"服务实例", "instance"}, {"模型名称", "modelName"}, {"归属者", "owner"}},
 	}.build(options, load)
 	list.Example = "# 按完整服务名称精确查询\nml service list --name SERVICE_NAME --exact\n\n" +
 		"# 按模型名称和版本筛选服务\nml service list --model-name MODEL_NAME --model-version 1.0.0"

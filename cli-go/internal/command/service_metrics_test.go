@@ -121,6 +121,13 @@ func TestServiceMetrics(t *testing.T) {
 				if err := json.Compact(&expected, []byte(response)); err != nil {
 					t.Fatal(err)
 				}
+				if tc.flags[0] == "--agent" {
+					var envelope struct{ Context json.RawMessage }
+					if err := json.Unmarshal(got.Bytes(), &envelope); err != nil || len(envelope.Context) == 0 {
+						t.Fatalf("missing context: %v", err)
+					}
+					expected = *bytes.NewBuffer([]byte(`{"context":` + string(envelope.Context) + "," + expected.String()[1:]))
+				}
 				if !bytes.Equal(got.Bytes(), expected.Bytes()) {
 					t.Fatalf("output differs from the original response: got %d bytes, want %d", got.Len(), expected.Len())
 				}

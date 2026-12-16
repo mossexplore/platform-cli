@@ -84,3 +84,20 @@ func TestListTableKeepsFirstColumnIDAndWrapsLongFields(t *testing.T) {
 		}
 	}
 }
+
+func TestAgentContextReservedFields(t *testing.T) {
+	for _, raw := range []string{`{"context":{"environment":"resource"},"id":9007199254740993}`, `[0,false,null]`, `null`} {
+		var buf bytes.Buffer
+		agent := &AgentWriter{Writer: &buf, Context: map[string]string{"environment": "current"}}
+		if err := JSON(agent, json.RawMessage(raw)); err != nil {
+			t.Fatal(err)
+		}
+		var result struct {
+			Context map[string]string
+			Data    json.RawMessage
+		}
+		if err := json.Unmarshal(buf.Bytes(), &result); err != nil || result.Context["environment"] != "current" || string(result.Data) != raw {
+			t.Fatal(buf.String(), err)
+		}
+	}
+}

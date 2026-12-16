@@ -26,6 +26,7 @@ var argumentSpecs = map[string]map[string]argumentSpec{
 		"local_file": {description: "要上传的本地单个文件路径", value: "FILE"},
 	},
 	"deployment template detail":          {"template_id": {description: "部署模板 ID"}},
+	"env connect":                         {"name": {description: "登录环境标识、环境名或简称，省略时仅连接当前已绑定环境", value: "TEXT"}},
 	"env use":                             {"name": {description: "目标环境标识，可从 ml env list 获取"}},
 	"feature-task detail":                 {"task_id": {description: "特征任务 ID"}},
 	"feature-task execution list":         {"task_id": {description: "特征任务 ID"}},

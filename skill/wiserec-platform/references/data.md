@@ -67,7 +67,7 @@ ml featureset wide export SET_ID --lang zh_cn --file 'D:\data\wide.csv' --agent
 
 - 宽表（`wide`）与模型（`model`）特征集列表每页最多 200 条。
 - 宽表（`wide`）与模型（`model`）特征集 ID 不互换，且与 `ml quality wide-featureset` 为不同入口。
-- `config` 固定输出 JSON（`--agent` 为紧凑单行并完整保留嵌套、空集合与 null，不加 `-o`）。
+- `config` 固定输出 JSON（`--agent` 在 `data` 中完整保留嵌套、空集合与 null，不加 `-o`）。
 - `export` 支持 `--lang zh_cn|en_us`（默认 `zh_cn`），省略 `--file` 时保存到当前目录并自动命名，重名自动编号，按返回的实际路径读取导出文件。
 
 ## 质量监控报告

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"maps"
 	"strings"
 )
 
@@ -47,6 +48,45 @@ func (fields Fields) Table(out io.Writer) error {
 }
 
 func JSON(out io.Writer, value any) error {
+	if agent, ok := out.(*AgentWriter); ok && agent.Context != nil {
+		if obj, ok := value.(map[string]any); ok && obj != nil {
+			if _, reserved := obj["context"]; reserved {
+				value = map[string]any{"context": agent.Context, "data": value}
+			} else {
+				result := maps.Clone(obj)
+				result["context"] = agent.Context
+				value = result
+			}
+		} else {
+			// Preserve field order and numeric precision in raw platform responses.
+			var buf bytes.Buffer
+			enc := json.NewEncoder(&buf)
+			enc.SetEscapeHTML(false)
+			if err := enc.Encode(value); err != nil {
+				return err
+			}
+			raw := bytes.TrimSpace(buf.Bytes())
+			var keys map[string]json.RawMessage
+			if raw[0] == '{' {
+				if err := json.Unmarshal(raw, &keys); err != nil {
+					return err
+				}
+			}
+			if _, reserved := keys["context"]; keys == nil || reserved {
+				value = map[string]any{"context": agent.Context, "data": json.RawMessage(raw)}
+			} else {
+				meta, err := json.Marshal(agent.Context)
+				if err != nil {
+					return err
+				}
+				data := append([]byte(`{"context":`), meta...)
+				if len(keys) > 0 {
+					data = append(data, ',')
+				}
+				value = json.RawMessage(append(data, raw[1:]...))
+			}
+		}
+	}
 	encoder := json.NewEncoder(out)
 	encoder.SetEscapeHTML(false)
 	if !IsAgent(out) {

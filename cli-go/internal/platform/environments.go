@@ -87,6 +87,9 @@ func (s Session) EnvironmentStatuses(ctx context.Context, audit string) (map[str
 	if err != nil {
 		return nil, err
 	}
+	if status == http.StatusForbidden || status == http.StatusUnauthorized {
+		return nil, fmt.Errorf("批量环境权限查询失败，HTTP %d：%w", status, ErrPermissionDenied)
+	}
 	if status != http.StatusOK {
 		return nil, fmt.Errorf("批量环境权限查询失败，HTTP %d", status)
 	}

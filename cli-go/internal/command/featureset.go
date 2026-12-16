@@ -23,7 +23,7 @@ func newFeatureSet(options Options, load loadConfig) *cobra.Command {
 		list := catalogQuery{
 			route: prefix + "names", command: "list", summary: "分页查询当前业务下的" + set.kind, paged: true, maxPage: 200, wiseref: true,
 			nameHelp: set.kind + "名称",
-			strings: []string{"name"}, fixed: fixed, assign: map[string]string{"name": "setName"}, body: withBusiness,
+			strings:  []string{"name"}, fixed: fixed, assign: map[string]string{"name": "setName"}, body: withBusiness,
 			items: "featureSetInfoList", total: "totalCount", totalJSON: "count", empty: "暂无特征集",
 			columns: []recordColumn{{"特征集 ID", "setId"}, {"特征集名称", "setName"}, {"特征集类型", "setType"}, {"场景", "scene"},
 				{"创建者", "creator"}, {"创建时间", "createTime"}, {"修改者", "modifier"}, {"修改时间", "updateTime"}},
@@ -48,6 +48,9 @@ func newFeatureSet(options Options, load loadConfig) *cobra.Command {
 			config := bytes.TrimSpace([]byte(result.Text("featureJson")))
 			if len(config) == 0 || config[0] != '{' || !json.Valid(config) {
 				return errors.New("featureJson 必须是有效的 JSON 对象")
+			}
+			if agentMode(cmd) {
+				return agentResult(cmd, map[string]any{"data": json.RawMessage(config)})
 			}
 			return output.JSON(cmd.OutOrStdout(), json.RawMessage(config))
 		})
