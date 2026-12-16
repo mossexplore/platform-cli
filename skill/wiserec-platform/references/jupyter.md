@@ -21,6 +21,8 @@ ml webstudio start ENV_ID --agent          # 启动实例（约 15 秒返回，�
 
 ## 远端文件操作（`ml jupyter files`）
 
+文件列表按 `columns` 展示名称、类型、大小、更新时间和远端路径。后续操作使用原始 `path`。
+
 均支持 `--studio-id ENV_ID` 与 `--agent`。路径相对 Jupyter 根目录（先省略路径 `files list --agent` 取实际 `path`，勿假设 `projects`），**禁止 `/` 开头、`..` 或 Windows 路径**；`LOCAL` 与 `REMOTE` 不可互换。
 
 | 子命令 | 行为与关键选项 |

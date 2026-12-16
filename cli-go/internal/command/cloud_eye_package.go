@@ -117,7 +117,7 @@ func newCloudEyePackageList(options Options, load loadConfig) *cobra.Command {
 			return err
 		}
 		if agentMode(cmd) {
-			data := output.AgentList(agentRows(items, cloudEyeColumns), agentFields(cloudEyeColumns, nil), "paged", *page, *size, nil)
+			data := agentTableList(cloudEyeColumns, items, agentRows(items, cloudEyeColumns), catalogValue, agentFields(cloudEyeColumns, nil), "paged", *page, *size, nil)
 			data["query"] = map[string]string{"wiseEyeServiceId": query.service, "moduleName": query.module, "domain": query.domain, "source": query.source}
 			return agentResult(cmd, data)
 		}

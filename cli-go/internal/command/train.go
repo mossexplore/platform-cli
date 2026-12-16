@@ -172,10 +172,10 @@ func trainListCommand(use, short string, argsCount int, options Options, load lo
 			rows := agentRows(result.Items, columns)
 			fields := agentFields(columns, nil)
 			fields[statusKey] = statusSpec.FieldDesc(fields[statusKey])
+			now := time.Now()
 			switch group {
 			case "instance":
 				fields["jobType"] = "作业类型"
-				now := time.Now()
 				hasRoles := false
 				for i, r := range result.Items {
 					ok, err := agentInstance(r, rows[i], taskType, now)
@@ -206,7 +206,8 @@ func trainListCommand(use, short string, argsCount int, options Options, load lo
 					}
 				}
 			}
-			return agentResult(cmd, output.AgentList(rows, fields, "paged", result.PageIndex, result.PageSize, &result.Count))
+			value := trainPageFormatter(map[string]EnumSpec{statusKey: statusSpec}, group == "instance", now)
+			return agentResult(cmd, agentTableList(columns, result.Items, rows, value, fields, "paged", result.PageIndex, result.PageSize, &result.Count))
 		}
 		if format == "json" {
 			return output.JSON(cmd.OutOrStdout(), result)

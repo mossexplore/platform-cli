@@ -26,4 +26,6 @@
 
 ## 知识库原始文件列表与下载
 
+文件列表按 `columns` 展示，文件名和目录优先取 `display` 中的值。下载使用返回的原始标识。
+
 使用文件命令前，确认当前环境和账号分别获授目标库的列表或下载权限。`ml kb file list --kb KB_ID --all --agent` 返回文件名、目录、知识条目 ID、大小和更新时间。同名时对照目录；用唯一的文件 ID 执行 `ml kb file download KNOWLEDGE_ID --kb KB_ID --file PATH --agent`。核对保存目录已经存在，使用实际返回的保存路径，CLI 会为同名本地文件加序号。Wiki 页面的 Slug 不用于文件下载。

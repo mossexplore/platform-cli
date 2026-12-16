@@ -173,7 +173,7 @@ func continuousTrainingAgentList(items []platform.Record, mode string, page, siz
 	continuousTrainingTypes.describeField(fields, rows, "experimentType")
 	continuousTrainingTrafficTypes.describeField(fields, rows, "trafficType")
 	continuousTrainingSchedule.describeField(fields, rows, "cronIntervalStartFlag")
-	return output.AgentList(rows, fields, mode, page, size, total)
+	return agentTableList(continuousTrainingColumns, items, rows, continuousTrainingValue, fields, mode, page, size, total)
 }
 
 func renderContinuousTrainingTable(out io.Writer, items []platform.Record) error {

@@ -141,10 +141,7 @@ func renderRecordTable(out io.Writer, columns []recordColumn, records []platform
 }
 
 func recordTableRows(columns []recordColumn, records []platform.Record, value func(platform.Record, string) string) ([]string, [][]string) {
-	headers := make([]string, 0, len(columns))
-	for _, column := range columns {
-		headers = append(headers, column.title)
-	}
+	headers := columnTitles(columns)
 	rows := make([][]string, 0, len(records))
 	for _, record := range records {
 		row := make([]string, 0, len(columns))
@@ -179,22 +176,26 @@ func trainHistoryValue(item platform.Record, key string) string {
 	return trainValue(item, key)
 }
 
-func renderTrainPage(out io.Writer, page platform.Page, heading string, columns []recordColumn, empty string, enums map[string]EnumSpec, live bool) error {
-	if heading != "" {
-		fmt.Fprintln(out, heading)
-	}
-	format := func(item platform.Record, key string) string {
+func trainPageFormatter(enums map[string]EnumSpec, live bool, now time.Time) func(platform.Record, string) string {
+	return func(item platform.Record, key string) string {
 		if spec := enums[key]; spec != nil {
 			return spec.Label(fieldText(item[key]))
 		}
 		if key == "runningTime" && live {
 			if value, err := strconv.ParseFloat(fieldText(item["createTime"]), 64); err == nil {
-				mins := max(0, (time.Now().UnixMilli()-int64(value))/60000)
+				mins := max(0, (now.UnixMilli()-int64(value))/60000)
 				return trainValue(platform.Record{"runningTime": json.RawMessage(strconv.FormatInt(mins, 10))}, key)
 			}
 		}
 		return trainValue(item, key)
 	}
+}
+
+func renderTrainPage(out io.Writer, page platform.Page, heading string, columns []recordColumn, empty string, enums map[string]EnumSpec, live bool) error {
+	if heading != "" {
+		fmt.Fprintln(out, heading)
+	}
+	format := trainPageFormatter(enums, live, time.Now())
 	if err := renderRecordTable(out, columns, page.Items, format, enums); err != nil {
 		return err
 	}

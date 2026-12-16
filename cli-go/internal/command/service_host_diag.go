@@ -62,8 +62,15 @@ func newServiceHostPodEvent(options Options, load loadConfig) *cobra.Command {
 			return err
 		}
 		out := cmd.OutOrStdout()
+		cols := []recordColumn{
+			{"类型", "type"},
+			{"事件原因", "reason"},
+			{"消息", "message"},
+			{"最后更新时间", "lastTimestamp"},
+			{"次数", "count"},
+		}
 		if agentMode(cmd) {
-			return agentResult(cmd, output.AgentList(agentRows(events, nil, "type", "reason", "message", "lastTimestamp", "count"), map[string]string{
+			return agentResult(cmd, agentTableList(cols, events, agentRows(events, cols), podEventValue, map[string]string{
 				"type": "事件类型", "reason": "事件原因",
 				"message": "事件内容", "lastTimestamp": "最近发生时间",
 				"count": "发生次数",
@@ -72,13 +79,7 @@ func newServiceHostPodEvent(options Options, load loadConfig) *cobra.Command {
 		if format == "json" {
 			return output.JSON(out, result)
 		}
-		cols := []recordColumn{
-			{"类型", "type"},
-			{"事件原因", "reason"},
-			{"消息", "message"},
-			{"最后更新时间", "lastTimestamp"},
-			{"次数", "count"},
-		}
+
 		if err := renderRecordTable(out, cols, events, podEventValue); err != nil {
 			return err
 		}

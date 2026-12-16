@@ -49,6 +49,7 @@ func newDatasetFiles(options Options, load loadConfig) *cobra.Command {
 		if info == nil || json.Unmarshal(info["files"], &files) != nil || files == nil || json.Unmarshal(info["hasMore"], &more) != nil || more == nil {
 			return errors.New("目录响应缺少有效的 files 或 hasMore")
 		}
+		cols := []recordColumn{{"类别", "dir"}, {"文件名", "name"}, {"更新时间", "lastModifyDate"}, {"文件大小", "size"}, {"完整路径", "fullPath"}}
 		rows := make([][]string, 0, len(files))
 		for _, item := range files {
 			var kind *bool
@@ -74,16 +75,22 @@ func newDatasetFiles(options Options, load loadConfig) *cobra.Command {
 			items := agentRows(files, nil, "name", "path", "size", "dir", "lastModifyDate")
 			for i := range items {
 				_ = items[i].Put("fullPath", rows[i][4])
+				display := map[string]string{"dir": rows[i][0]}
+				if size := rows[i][3]; size != fieldText(items[i]["size"]) {
+					display["size"] = size
+				}
+				_ = items[i].Put("display", display)
 			}
 			mode := "unpaged"
 			if *more {
 				mode = "limited"
 			}
 			v := output.AgentList(items, map[string]string{
-				"name": "文件名", "path": "条目路径",
+				"display": "类别与文件大小的展示值", "name": "文件名", "path": "条目路径",
 				"size": "文件大小（字节）", "dir": "是否为目录",
 				"lastModifyDate": "更新时间", "fullPath": "数据集内完整路径",
 			}, mode, 0, 0, nil)
+			v["columns"] = agentColumns(cols)
 			v["currentDir"], v["hasMore"] = directory, *more
 			return agentResult(cmd, v)
 		}
@@ -91,7 +98,7 @@ func newDatasetFiles(options Options, load loadConfig) *cobra.Command {
 			return output.JSON(cmd.OutOrStdout(), map[string]any{"currentDir": directory, "response": payload})
 		}
 		fmt.Fprintln(cmd.OutOrStdout(), "当前位置："+directory)
-		if err := output.Table(cmd.OutOrStdout(), []string{"类别", "文件名", "更新时间", "文件大小", "完整路径"}, rows); err != nil {
+		if err := output.Table(cmd.OutOrStdout(), columnTitles(cols), rows); err != nil {
 			return err
 		}
 		if len(rows) == 0 {

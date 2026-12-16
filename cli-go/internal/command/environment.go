@@ -33,6 +33,7 @@ func newEnv(options Options, load loadConfig) *cobra.Command {
 		if accessErr != nil {
 			_ = output.WriteErrorLine(cmd.ErrOrStderr(), accessErr.Error())
 		}
+		headers := []string{"当前在用环境", "环境标识", "环境名", "管理台类型", "管理台地址", "状态"}
 		rows := []output.Fields{}
 		currentRow := -1
 		for _, profile := range cfg.Profiles {
@@ -57,20 +58,28 @@ func newEnv(options Options, load loadConfig) *cobra.Command {
 			if profile.PlatformType == "mlops" {
 				platformName = "WiseMLOps平台"
 			}
-			rows = append(rows, output.Fields{{Key: "当前在用环境", Value: marker}, {Key: "环境标识", Value: profile.Name},
-				{Key: "环境名", Value: labelOrID(profile.Alias, profile.Name)}, {Key: "管理台类型", Value: platformName},
-				{Key: "管理台地址", Value: profile.PublicEndpoint()}, {Key: "状态", Value: state}})
+			row := make(output.Fields, len(headers))
+			for i, value := range []string{marker, profile.Name, labelOrID(profile.Alias, profile.Name), platformName, profile.PublicEndpoint(), state} {
+				row[i] = output.Field{Key: headers[i], Value: value}
+			}
+			rows = append(rows, row)
 		}
 		if len(rows) == 0 && selected == "table" {
 			_, err := fmt.Fprintln(cmd.ErrOrStderr(), "[提示] 暂无可展示环境")
 			return err
 		}
 		if agentMode(cmd) {
-			return agentResult(cmd, output.AgentList(rows, map[string]string{
+			v := output.AgentList(rows, map[string]string{
 				"当前在用环境": "星号表示当前环境", "环境标识": "环境标识",
 				"环境名": "环境名称", "管理台类型": "管理台类型",
 				"管理台地址": "管理台地址", "状态": "环境授权状态",
-			}, "unpaged", 0, 0, nil))
+			}, "unpaged", 0, 0, nil)
+			columns := make([]agentColumn, len(headers))
+			for i, key := range headers {
+				columns[i] = agentColumn{Key: key, Title: key}
+			}
+			v["columns"] = columns
+			return agentResult(cmd, v)
 		}
 		return renderEnvironmentList(cmd, selected, rows, currentRow)
 	}

@@ -42,7 +42,7 @@ func newQuality(options Options, load loadConfig) *cobra.Command {
 	list := catalogQuery{route: qualityPrefix, command: "list", summary: "分页查询当前业务下的特征质量记录", paged: true, maxPage: 100, wiseref: true,
 		nameHelp: "特征名称",
 		strings:  []string{"name", "table-name", "feature-value-type", "indicator-type"},
-		assign:  map[string]string{"name": "featureName", "table-name": "tableName"},
+		assign:   map[string]string{"name": "featureName", "table-name": "tableName"},
 		body: func(body map[string]any, cmd *cobra.Command, _ []string, _ *platform.API) (any, error) {
 			for flag, key := range map[string]string{"feature-value-type": "featureValueType", "indicator-type": "indicatorType"} {
 				if !cmd.Flags().Changed(flag) {
@@ -112,8 +112,12 @@ func newAssembly(options Options, load loadConfig, kind, label string) *cobra.Co
 				return errors.New("sampleDefinitionList 包含无效条目")
 			}
 		}
+		cols := []recordColumn{
+			{"样本定义ID", "definitionId"}, {"样本定义名称", "definitionName"}, {"装配输出表名", "outputTable"},
+			{"装配最新周期", "latestCycle"}, {"正负样本比例", "latestRatio"},
+		}
 		if agentMode(cmd) {
-			v := output.AgentList(agentRows(items, nil, "definitionId", "definitionName", "outputTable", "latestCycle", "latestRatio"), map[string]string{
+			v := agentTableList(cols, items, agentRows(items, cols), assemblyValue, map[string]string{
 				"definitionId": "定义 ID", "definitionName": "定义名称",
 				"outputTable": "输出表", "latestCycle": "最新周期",
 				"latestRatio": "最新比例",
@@ -135,10 +139,7 @@ func newAssembly(options Options, load loadConfig, kind, label string) *cobra.Co
 		if id := result.Text("featureSetId"); id != "" && id != set {
 			fmt.Fprintf(cmd.ErrOrStderr(), "[提示] 接口返回 featureSetId=%s，与请求 setId=%s 不同\n", id, set)
 		}
-		if err := renderRecordTable(cmd.OutOrStdout(), []recordColumn{
-			{"样本定义ID", "definitionId"}, {"样本定义名称", "definitionName"}, {"装配输出表名", "outputTable"},
-			{"装配最新周期", "latestCycle"}, {"正负样本比例", "latestRatio"},
-		}, items, assemblyValue); err != nil {
+		if err := renderRecordTable(cmd.OutOrStdout(), cols, items, assemblyValue); err != nil {
 			return err
 		}
 		if len(items) == 0 {

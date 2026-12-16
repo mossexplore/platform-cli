@@ -342,9 +342,11 @@ ml COMMAND [ARGS] --agent
 
 使用 `--agent` 时，业务命令向标准输出写单行 JSON，进度与诊断写入标准错误。仍需满足该命令原有的平台、登录、业务选择和确认条件。帮助、版本、Shell 补全脚本、宿主保活协议与交互终端使用各自原有格式。批量操作同时检查退出码与逐项结果。
 
-`ml model list --agent` 和 `ml service list --agent` 还会返回有序的 `columns`，与终端表格的列名和顺序一致。用 `title` 作表头，按 `key` 从每条记录取值。若该行的 `display` 中有对应字段，优先展示其中的文案。空值或缺失字段显示 `-`。没有需要转换的字段时，该行省略 `display`。
+列表命令使用 `--agent` 时返回有序的 `columns`。有默认表格的列表沿用其列名和顺序。用 `title` 作表头，按 `key` 从每条记录取值。若该行的 `display` 中有对应字段，优先展示其中的文案。空值或缺失字段显示 `-`。没有需要转换的字段时，该行省略 `display`。原有字段仍可用于后续查询，数字 0 和布尔值 false 都是有效值。
 
-Agent 列表在顶层提供一次 `fields` 字典，说明 `items` 的字段含义、单位和适用的枚举映射。空列表也提供字典，嵌套字段用点号路径表示，例如 `roleJobInfo.status`。记录有后端展示文案时优先使用该文案，缺失时参考 `fields`，未收录时显示原码。筛选值以命令参数说明为准。
+业务目录用 `childColumns` 分别说明租户和团队的列，`selected` 表示当前选择。样本执行周期按周期和状态逐行读取。Jupyter 文件列表提供名称、类型、大小、更新时间和远端路径五列。
+
+Agent 列表在顶层提供一次 `fields` 字典，说明 `items` 的字段含义、单位和适用的枚举映射。空列表也提供字典，嵌套字段用点号路径表示，例如 `roleJobInfo.status`。没有列定义时优先使用记录中的后端展示文案，缺失时参考 `fields`，未收录时显示原码。筛选值以命令参数说明为准。
 
 列表的 `returnedCount` 是本次返回数，`total` 是接口提供的匹配总数。`pagination` 为 `paged` 时可翻页，`fixedFirstPage` 表示仅能查询首页。训练看板实验列表的接口未报告容量时，`pageSize` 为 `null`。`limited` 表示受条数上限约束，`unpaged` 表示无分页。`unpaged` 和 `limited` 省略页码和容量。文件列表提供 `hasMore` 或 `has_more` 时以该值核对结果范围。数值和状态保留源单位和代码，时间按北京时间展示。训练记录的 `runningTime`、`queueTime` 单位为分钟，`waitTime` 为秒。数据集描述超过 256 个字符时，`_truncated.description` 给出原长度，可用相同筛选和页码加 `-o json` 获取全文。
 
@@ -370,6 +372,8 @@ ml tree
 ml train --help
 ml train list --help
 ml train list -o json
+ml train list --agent
+ml business list --agent
 ml dataset list --name DATASET_NAME --page 1 --agent
 ml --agent service host list SERVICE_ID
 ml train history list TASK_ID --latest-flag all --agent

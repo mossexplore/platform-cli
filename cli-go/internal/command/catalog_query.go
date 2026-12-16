@@ -43,7 +43,6 @@ type catalogQuery struct {
 	paginationFromServer bool
 	fullListFallback     bool
 	optionalCode         bool
-	agentTable           bool
 	columns              []recordColumn
 	fields               []recordColumn
 	empty                string
@@ -245,12 +244,7 @@ func (q catalogQuery) render(out io.Writer, record platform.Record, raw json.Raw
 		for key, spec := range q.enums {
 			spec.describeField(fields, rows, key)
 		}
-		result := output.AgentList(rows, fields, mode, page, size, total)
-		if q.agentTable {
-			if err := addAgentTable(result, columns, items, rows, value); err != nil {
-				return err
-			}
-		}
+		result := agentTableList(columns, items, rows, value, fields, mode, page, size, total)
 		return output.JSON(out, result)
 	}
 	if format == "json" {

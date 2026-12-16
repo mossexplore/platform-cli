@@ -156,12 +156,7 @@ ml model-build exp trial exec list TRIAL_ID --sort-field createTime --sort-order
 			_, err = fmt.Fprintln(out, scope.describe("暂无", "执行记录"))
 			return err
 		}
-		headers, rows := recordTableRows(continuousExecColumns, items, func(row platform.Record, key string) string {
-			if spec, ok := continuousExecEnums[key]; ok {
-				return spec.Label(fieldText(row[key]))
-			}
-			return trainValue(row, key)
-		})
+		headers, rows := recordTableRows(continuousExecColumns, items, continuousExecValue)
 		// Execution IDs can exceed the standard 36-cell ID column.
 		color := func(row, col int) string {
 			if continuousExecColumns[col].key == "status" {
@@ -175,6 +170,13 @@ ml model-build exp trial exec list TRIAL_ID --sort-field createTime --sort-order
 		return writePageFooter(out, q.Page, q.Size, len(items), total)
 	})
 	return cmd
+}
+
+func continuousExecValue(row platform.Record, key string) string {
+	if spec, ok := continuousExecEnums[key]; ok {
+		return spec.Label(fieldText(row[key]))
+	}
+	return trainValue(row, key)
 }
 
 func (q continuousExecQuery) agentList(items []platform.Record, total *int, scope executionScope, id string) map[string]any {
@@ -200,5 +202,5 @@ func (q continuousExecQuery) agentList(items []platform.Record, total *int, scop
 	for key, spec := range continuousExecEnums {
 		spec.describeField(fields, rows, key)
 	}
-	return output.AgentList(rows, fields, "paged", q.Page, q.Size, total)
+	return agentTableList(continuousExecColumns, items, rows, continuousExecValue, fields, "paged", q.Page, q.Size, total)
 }

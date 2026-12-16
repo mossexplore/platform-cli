@@ -67,16 +67,19 @@ func newJupyter(options Options, load loadConfig) *cobra.Command {
 		if err != nil {
 			return err
 		}
+		cols := []recordColumn{{"终端名称", "name"}, {"最后活动（北京时间）", "last_activity"}}
 		if agentMode(cmd) {
-			return agentResult(cmd, output.AgentList(agentRows(items, nil, "name", "last_activity"), map[string]string{
+			v := output.AgentList(agentRows(items, cols), map[string]string{
 				"name": "终端名称", "last_activity": "最后活动时间",
-			}, "unpaged", 0, 0, nil))
+			}, "unpaged", 0, 0, nil)
+			v["columns"] = agentColumns(cols)
+			return agentResult(cmd, v)
 		}
 		rows := make([][]string, 0, len(items))
 		for _, item := range items {
 			rows = append(rows, []string{item.Text("name"), dateText(item["last_activity"])})
 		}
-		return output.Table(cmd.OutOrStdout(), []string{"终端名称", "最后活动（北京时间）"}, rows)
+		return output.Table(cmd.OutOrStdout(), columnTitles(cols), rows)
 	})
 	closeCmd := &cobra.Command{
 		Use:   "close NAME",

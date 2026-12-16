@@ -75,6 +75,7 @@ func newJupyterFiles(options Options, load loadConfig) *cobra.Command {
 						rows = append(rows, row)
 					}
 					v := output.AgentList(rows, fields, "unpaged", 0, 0, nil)
+					v["columns"] = agentColumns([]recordColumn{{"名称", "name"}, {"类型", "type"}, {"大小（字节）", "size"}, {"更新时间", "last_modified"}, {"远端路径", "path"}})
 					v["path"] = model["path"]
 					return agentResult(cmd, v)
 				}

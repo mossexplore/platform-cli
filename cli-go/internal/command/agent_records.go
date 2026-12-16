@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mossexplore/platform-cli/cli-go/internal/output"
 	"github.com/mossexplore/platform-cli/cli-go/internal/platform"
 )
 
@@ -186,17 +187,37 @@ type agentColumn struct {
 	Title string `json:"title"`
 }
 
-// Use the terminal's column order and cell formatter. Keep the existing Agent
-// values for follow-up commands and only send differences for presentation.
-func addAgentTable(result map[string]any, columns []recordColumn, records, rows []platform.Record, value func(platform.Record, string) string) error {
+func agentColumns(columns []recordColumn) []agentColumn {
 	schema := make([]agentColumn, len(columns))
 	for i, col := range columns {
 		schema[i] = agentColumn{Key: col.key, Title: col.title}
 	}
-	result["columns"] = schema
+	return schema
+}
+
+func columnTitles(columns []recordColumn) []string {
+	titles := make([]string, len(columns))
+	for i, col := range columns {
+		titles[i] = col.title
+	}
+	return titles
+}
+
+// Agent rows retain their original values. Compare with the terminal formatter
+// on the source record, including computed columns absent from the projection.
+func agentTableList(columns []recordColumn, records, rows []platform.Record, value func(platform.Record, string) string, fields map[string]string, mode string, page, size int, total *int) map[string]any {
+	result := output.AgentList(rows, fields, mode, page, size, total)
+	result["columns"] = agentColumns(columns)
 	for i, row := range rows {
 		var display map[string]string
+		var truncated platform.Record
+		if row["_truncated"] != nil {
+			truncated = row.Object("_truncated")
+		}
 		for _, col := range columns {
+			if _, limited := truncated[col.key]; limited {
+				continue
+			}
 			text := value(records[i], col.key)
 			if text == fieldText(row[col.key]) {
 				continue
@@ -207,10 +228,10 @@ func addAgentTable(result map[string]any, columns []recordColumn, records, rows 
 			display[col.key] = text
 		}
 		if display != nil {
-			if err := row.Put("display", display); err != nil {
-				return err
-			}
+			// A string-to-string map always has a JSON representation.
+			_ = row.Put("display", display)
+			fields["display"] = "按字段名映射的表格展示值"
 		}
 	}
-	return nil
+	return result
 }

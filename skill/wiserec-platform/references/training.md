@@ -8,6 +8,8 @@
 
 ## 训练任务
 
+列表按 `columns` 展示。状态和时长优先取行内 `display`，查询执行记录时使用原始任务 ID。
+
 - **概念区分**：**执行实例（`train instance`）**代表当前**正在运行/排队中**的作业；**执行记录（`train history`）**代表**历史已执行过**（完成/失败/取消/超时等）的作业。查运行中状态/日志用 `instance`，查历史结果/日志用 `history`；用户笼统问“当前状态”时先查 `instance list`，无运行中实例再查 `history list`。
 - `train detail -o table` 的七个区块按顺序编号。支持配色的终端以粗体亮青色显示标题，纯文本输出也保留编号。
 - 已有完整任务 ID 时，直接调用 `ml train instance list TASK_ID --agent` 或 `ml train history list TASK_ID --agent`，无需先翻页查找任务。提示未找到任务时，核对当前业务和任务 ID。
@@ -62,6 +64,8 @@ ml train history logs show JOB_ID --page 1 --page-size 1000 --agent
 - `ml train config update TASK_ID --customize-config VALUE --agent` **无内置确认**直接生效，按原样传字符串（含双引号见 [session.md](session.md)），更新后用 `config export`（父目录须已存在）核对；禁止传入改码程序。
 
 ## 样本任务
+
+执行周期按返回顺序逐行列出周期和状态，保留周期原值。
 
 ```powershell
 ml sample-task list --source legacy --name NAME --type feature_preprocess_offline --status stopped --agent

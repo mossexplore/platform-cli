@@ -81,8 +81,9 @@ func newSwanBoard(options Options, load loadConfig) *cobra.Command {
 		if err != nil {
 			return err
 		}
+		columns := []recordColumn{{"项目实验id", "experimentId"}, {"实验名称", "name"}, {"创建时间", "createTime"}}
 		if agentMode(cmd) {
-			v := output.AgentList(agentRows(items, nil, "experimentId", "name", "createTime"), map[string]string{
+			v := agentTableList(columns, items, agentRows(items, columns), catalogValue, map[string]string{
 				"experimentId": "实验 ID", "name": "实验名称",
 				"createTime": "创建时间",
 			}, "fixedFirstPage", 0, 0, nil)
@@ -111,7 +112,7 @@ func newSwanBoard(options Options, load loadConfig) *cobra.Command {
 			return output.JSON(cmd.OutOrStdout(), map[string]any{"pageNum": data["pageNum"], "pageSize": data["pageSize"],
 				"total": total, "totalPages": data["totalPages"], "items": items})
 		}
-		return renderRecordTable(cmd.OutOrStdout(), []recordColumn{{"项目实验id", "experimentId"}, {"实验名称", "name"}, {"创建时间", "createTime"}}, items, catalogValue)
+		return renderRecordTable(cmd.OutOrStdout(), columns, items, catalogValue)
 	})
 	experimentList.Flags().String("team-id", "", "团队 ID（模糊匹配）")
 	featureList := newLeaf("list EXPERIMENT_ID", "查询训练看板实验特性", 1, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
@@ -154,16 +155,8 @@ func newSwanBoard(options Options, load loadConfig) *cobra.Command {
 			return err
 		}
 		if agentMode(cmd) {
-			keys := make([]string, 0, len(data))
-			for key := range data {
-				keys = append(keys, key)
-			}
-			sort.Strings(keys)
-			items := make([]map[string]any, 0, len(keys))
-			for _, key := range keys {
-				items = append(items, map[string]any{"name": key, "config": data[key]})
-			}
-			return agentResult(cmd, output.AgentList(items, map[string]string{"name": "配置项", "config": "配置值"}, "unpaged", 0, 0, nil))
+			items := swanConfigItems(data)
+			return agentResult(cmd, agentTableList(swanConfigColumns, items, items, swanConfigValue, map[string]string{"name": "配置项", "config": "配置值"}, "unpaged", 0, 0, nil))
 		}
 		if format == "json" {
 			return output.JSON(cmd.OutOrStdout(), data)
@@ -281,7 +274,7 @@ func showSwanPage(out io.Writer, record platform.Record, format string, page, si
 			if size == 0 {
 				mode = "unpaged"
 			}
-			v := output.AgentList(agentRows(items, columns), agentFields(columns, nil), mode, page, size, nil)
+			v := agentTableList(columns, items, agentRows(items, columns), catalogValue, agentFields(columns, nil), mode, page, size, nil)
 			if raw := record["count"]; len(raw) > 0 && string(raw) != "null" {
 				v["total"] = raw
 			}
@@ -320,21 +313,34 @@ func renderSwanMetrics(out io.Writer, items []platform.Record) error {
 		})
 }
 
-func renderSwanConfig(out io.Writer, data platform.Record) error {
+var swanConfigColumns = []recordColumn{{"配置项", "name"}, {"值", "config"}}
+
+func swanConfigItems(data platform.Record) []platform.Record {
 	keys := make([]string, 0, len(data))
-	for name := range data {
-		keys = append(keys, name)
+	for key := range data {
+		keys = append(keys, key)
 	}
 	sort.Strings(keys)
-	rows := [][]string{}
+	items := make([]platform.Record, 0, len(keys))
 	for _, name := range keys {
-		raw := data[name]
-		if obj := data.Object(name); obj != nil {
-			raw = obj["value"]
-		}
-		rows = append(rows, []string{name, fieldText(raw)})
+		item := platform.Record{"config": data[name]}
+		_ = item.Put("name", name)
+		items = append(items, item)
 	}
-	return output.Table(out, []string{"配置项", "值"}, rows)
+	return items
+}
+
+func swanConfigValue(row platform.Record, key string) string {
+	if key == "config" {
+		if obj := row.Object(key); obj != nil {
+			return fieldText(obj["value"])
+		}
+	}
+	return fieldText(row[key])
+}
+
+func renderSwanConfig(out io.Writer, data platform.Record) error {
+	return renderRecordTable(out, swanConfigColumns, swanConfigItems(data), swanConfigValue)
 }
 
 func swanInspect(cmd *cobra.Command, args []string, api *platform.API, format string) error {

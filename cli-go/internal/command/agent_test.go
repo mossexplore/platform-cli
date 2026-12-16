@@ -228,7 +228,7 @@ func TestAgentQueryWorkflow(t *testing.T) {
 				}
 				for i, raw := range items {
 					row := raw.(map[string]any)
-					if row["nodeName"] != fmt.Sprintf("pod-%d", i) || row["clusterName"] != "cluster" || row["health_status"] != float64(0) {
+					if row["display"].(map[string]any)["health_status"] != "正常" || row["nodeName"] != fmt.Sprintf("pod-%d", i) || row["clusterName"] != "cluster" || row["health_status"] != float64(0) {
 						t.Fatal(row)
 					}
 				}
@@ -242,19 +242,20 @@ func TestAgentQueryWorkflow(t *testing.T) {
 						t.Errorf("virtual field %s in row", key)
 					}
 				}
-				if row["imageName"] != "repo" || row["imageVersion"] != "tag" || row["cpuLimit"] != float64(0) ||
+				if row["display"].(map[string]any)["image"] != "repo tag" || row["imageName"] != "repo" || row["imageVersion"] != "tag" || row["cpuLimit"] != float64(0) ||
 					fields["imageName"] == nil || fields["cpuLimit"] == nil {
 					t.Fatal(v)
 				}
 			case strings.HasPrefix(tc.args, "dataset"):
 				r := items[0].(map[string]any)
-				if r["fileSize"] != float64(0) || r["ignored"] != nil || r["modifyTime"] != "2026-09-08 14:54:36" || r["description"] != strings.Repeat("汉", 256) || r["_truncated"].(map[string]any)["description"] != float64(257) {
+				display, _ := r["display"].(map[string]any)
+				if display["description"] != nil || r["fileSize"] != float64(0) || r["ignored"] != nil || r["modifyTime"] != "2026-09-08 14:54:36" || r["description"] != strings.Repeat("汉", 256) || r["_truncated"].(map[string]any)["description"] != float64(257) {
 					t.Fatal(r)
 				}
 			case strings.HasPrefix(tc.args, "train"):
 				row := items[0].(map[string]any)
 				roles := row["roleJobInfo"].([]any)
-				if row["status"] != "LACK_RESOURCE" || roles[0].(map[string]any)["status"] != "COMPLETED" ||
+				if row["display"].(map[string]any)["status"] != "资源不足" || row["status"] != "LACK_RESOURCE" || roles[0].(map[string]any)["status"] != "COMPLETED" ||
 					!strings.Contains(fields["status"].(string), "LACK_RESOURCE=资源不足") || fields["roleJobInfo.status"] != fields["status"] {
 					t.Fatal(v)
 				}
@@ -351,12 +352,17 @@ func TestAgentListCommandSchemas(t *testing.T) {
 			saveState(t, paths, server.URL)
 			v := compactResult(t, paths, append([]string{"--agent"}, strings.Fields(tc.args)...)...)
 			columns, hasColumns := v["columns"].([]any)
-			if tc.args == "model list" || tc.args == "service list" {
-				if !hasColumns || len(columns) == 0 {
-					t.Fatal(v)
+			if !hasColumns || len(columns) == 0 {
+				t.Fatalf("missing columns for %s: %v", tc.args, v)
+			}
+			seen := map[string]bool{}
+			for _, raw := range columns {
+				col := raw.(map[string]any)
+				key := col["key"].(string)
+				if key == "" || col["title"] == "" || seen[key] {
+					t.Fatalf("invalid column: %v", col)
 				}
-			} else if _, exists := v["columns"]; exists {
-				t.Fatalf("unexpected table schema for %s", tc.args)
+				seen[key] = true
 			}
 			items, ok := v["items"].([]any)
 			fields, described := v["fields"].(map[string]any)

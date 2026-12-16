@@ -91,7 +91,7 @@ func TestDataTaskList(t *testing.T) {
 				var result struct {
 					PageIndex, PageSize, ReturnedCount, Total int
 					Pagination                                string
-					Items                                     []map[string]string
+					Items                                     []map[string]any
 					Fields                                    map[string]string
 				}
 				if err := json.Unmarshal([]byte(out), &result); err != nil {
@@ -101,7 +101,7 @@ func TestDataTaskList(t *testing.T) {
 					result.Pagination != "paged" || len(result.Items) != 1 ||
 					result.Items[0]["taskId"] != taskID || result.Items[0]["category"] != "spark_jar" ||
 					result.Items[0]["taskStatus"] != "STOP" || result.Items[0]["businessId"] != "tenant-fixture" ||
-					result.Items[0]["updateTime"] != "2026-12-07 11:31:52" ||
+					result.Items[0]["display"].(map[string]any)["taskStatus"] != "调度停止" || result.Items[0]["updateTime"] != "2026-12-07 11:31:52" ||
 					!strings.Contains(result.Fields["category"], "data_export=数据导出（DataOps->MLOps）") ||
 					!strings.Contains(result.Fields["taskStatus"], "START=调度启动") {
 					t.Fatal(out)

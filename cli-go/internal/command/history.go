@@ -19,6 +19,11 @@ import (
 
 const historyPageSize = 20
 
+var historyColumns = []recordColumn{{"执行时间", "time"}, {"环境", "env"}, {"结果", "status"}, {"耗时", "duration_ms"}, {"命令", "command"}}
+var historyStatuses = EnumSpec{{Code: "success", Label: "成功"}, {Code: "failed", Label: "失败"}, {Code: "interrupted", Label: "中断"}}
+
+func historyDuration(ms int64) string { return fmt.Sprintf("%.2fs", float64(ms)/1000) }
+
 func newHistory(options Options) *cobra.Command {
 	group := &cobra.Command{
 		Use:   "history",
@@ -34,11 +39,13 @@ func newHistory(options Options) *cobra.Command {
 	query := list.Flags().String("search", "", "命令内容关键字（子串匹配，不区分大小写）")
 	env := list.Flags().String("env", "", "命令执行前所在的环境标识（精确匹配）")
 	status := list.Flags().String("status", "", "")
-	setOptionHelp(list, "status", "命令执行结果", "success 成功", "failed 失败", "interrupted 中断")
+	statusFilters := historyStatuses.allFilters()
+	setOptionHelp(list, "status", "命令执行结果", statusFilters.labeledInputs()...)
 	format := list.Flags().StringP("output", "o", "table", "输出格式为 table 或 json")
 	list.RunE = func(cmd *cobra.Command, _ []string) error {
+		_, known := statusFilters.find(*status)
 		if *limit < 1 || *limit > 1000 || (*format != "json" && *format != "table") ||
-			!slices.Contains([]string{"", "success", "failed", "interrupted"}, *status) {
+			(*status != "" && !known) {
 			return usageError{errors.New("limit、status 或 output 超出有效范围")}
 		}
 		paths, err := options.Paths()
@@ -82,16 +89,31 @@ func newHistory(options Options) *cobra.Command {
 			}
 		}
 		if agentMode(cmd) {
-			return agentResult(cmd, output.AgentList(filtered, map[string]string{
+			type historyItem struct {
+				localstate.HistoryEntry
+				Display map[string]string `json:"display"`
+			}
+			items := make([]historyItem, 0, len(filtered))
+			for _, row := range filtered {
+				display := map[string]string{"duration_ms": historyDuration(row.Duration)}
+				if label := historyStatuses.Label(row.Status); label != row.Status {
+					display["status"] = label
+				}
+				items = append(items, historyItem{row, display})
+			}
+			v := output.AgentList(items, map[string]string{
+				"display":    "结果与耗时的展示值",
 				"time":       "执行时间",
 				"started_at": "开始时间（Unix 秒）", "finished_at": "结束时间（Unix 秒）",
 				"duration_ms": "耗时（毫秒）", "command": "命令",
 				"env": "执行前环境", "env_after": "执行后环境",
 				"config": "配置路径", "cwd": "工作目录",
 				"business_id": "业务 ID", "version": "CLI 版本",
-				"exit_code": "退出码", "status": "结果状态",
+				"exit_code": "退出码", "status": historyStatuses.FieldDesc("结果状态"),
 				"redacted": "是否脱敏", "truncated": "是否截断",
-			}, "limited", 0, 0, nil))
+			}, "limited", 0, 0, nil)
+			v["columns"] = agentColumns(historyColumns)
+			return agentResult(cmd, v)
 		}
 		if *format == "json" {
 			return output.JSON(cmd.OutOrStdout(), filtered)
@@ -175,10 +197,10 @@ func renderHistory(out io.Writer, rows []localstate.HistoryEntry) error {
 		if row.Before != nil {
 			env = *row.Before
 		}
-		state := labelOrID(map[string]string{"success": "成功", "failed": "失败", "interrupted": "中断"}[row.Status], row.Status)
-		table = append(table, []string{row.Time, env, state, fmt.Sprintf("%.2fs", float64(row.Duration)/1000), row.Command})
+		state := historyStatuses.Label(row.Status)
+		table = append(table, []string{row.Time, env, state, historyDuration(row.Duration), row.Command})
 	}
-	if err := output.Table(out, []string{"执行时间", "环境", "结果", "耗时", "命令"}, table); err != nil {
+	if err := output.Table(out, columnTitles(historyColumns), table); err != nil {
 		return err
 	}
 	if len(rows) == 0 {

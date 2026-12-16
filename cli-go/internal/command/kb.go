@@ -90,6 +90,9 @@ type kbItem struct {
 	Updated                                     string `json:"updated_at"`
 }
 
+var kbColumns = []recordColumn{{"知识库 ID", "id"}, {"名称", "name"}, {"更新时间", "updated_at"}, {"说明", "description"}}
+var kbPageColumns = []recordColumn{{"Slug", "slug"}, {"标题", "title"}, {"更新时间", "updated_at"}, {"摘要", "summary"}}
+
 func writeKBResult(cmd *cobra.Command, route, format string, raw json.RawMessage) error {
 	if agentMode(cmd) && route != "page" {
 		var parsed struct {
@@ -120,6 +123,11 @@ func writeKBResult(cmd *cobra.Command, route, format string, raw json.RawMessage
 			"updated_at": "更新时间", "kb_id": "所属知识库 ID",
 			"source_refs": "来源引用", "score": "搜索相关性分数",
 		}, mode, parsed.Page, parsed.Size, parsed.Total)
+		columns := kbPageColumns
+		if route == "list" {
+			columns = kbColumns
+		}
+		v["columns"] = agentColumns(columns)
 		if parsed.KBID != "" {
 			v["kb_id"] = parsed.KBID
 		}
@@ -163,7 +171,7 @@ func writeKBResult(cmd *cobra.Command, route, format string, raw json.RawMessage
 		for _, item := range result.Items {
 			rows = append(rows, []string{item.ID, item.Name, item.Updated, item.Description})
 		}
-		return output.Table(out, []string{"知识库 ID", "名称", "更新时间", "说明"}, rows)
+		return output.Table(out, columnTitles(kbColumns), rows)
 	}
 	for _, item := range result.Items {
 		rows = append(rows, []string{item.Slug, item.Title, item.Updated, item.Summary})
@@ -174,5 +182,5 @@ func writeKBResult(cmd *cobra.Command, route, format string, raw json.RawMessage
 	if result.Window {
 		fmt.Fprintln(cmd.ErrOrStderr(), "候选窗口已满，请使用更精确的关键词")
 	}
-	return output.Table(out, []string{"Slug", "标题", "更新时间", "摘要"}, rows, 0)
+	return output.Table(out, columnTitles(kbPageColumns), rows, 0)
 }

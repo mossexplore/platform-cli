@@ -52,6 +52,12 @@ func newBusiness(options Options, load loadConfig) *cobra.Command {
 				"tenants.teams.key": "团队标识", "tenants.teams.status": "团队状态",
 				"tenants.teams.businessId": "业务 ID",
 			}, "unpaged", 0, 0, nil)
+			// Preserve the hierarchy and the selection instead of flattening repeated tenant IDs.
+			v["columns"] = agentColumns([]recordColumn{{"部门", "name"}, {"部门 ID", "id"}, {"租户", "tenants"}})
+			v["childColumns"] = map[string][]agentColumn{
+				"tenants":       agentColumns([]recordColumn{{"租户", "name"}, {"租户 ID", "id"}, {"团队", "teams"}}),
+				"tenants.teams": agentColumns([]recordColumn{{"团队", "name"}, {"团队 ID", "id"}, {"状态", "status"}, {"业务编码", "businessId"}}),
+			}
 			v["selected"] = sel
 			return agentResult(cmd, v)
 		}

@@ -10,7 +10,7 @@
 
 ## 定位服务与主机
 
-`service list` 和 `service host list` 每页最多 200 条。仅服务列表按 `columns` 渲染；跨租户时末列为业务编码。状态优先使用 `display.status`，缺少时保留 `status` 原值。
+`service list` 和 `service host list` 每页最多 200 条。各列表按 `columns` 渲染。服务列表跨租户时末列为业务编码。部署列表可从 `display` 读取组合后的镜像、资源规格和框架文案。状态优先使用 `display.status`，缺少时保留 `status` 原值。
 
 ```powershell
 ml service list --agent

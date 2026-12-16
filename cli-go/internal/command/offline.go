@@ -252,13 +252,19 @@ func showOfflineResult(cmd *cobra.Command, format string, value any) error {
 }
 
 func renderOfflineList(cmd *cobra.Command, format string, result platform.Record, items []platform.Record, page, pageSize int, columns []recordColumn, enums map[string]EnumSpec) error {
+	value := func(row platform.Record, key string) string {
+		if spec, ok := enums[key]; ok {
+			return spec.Label(fieldText(row[key]))
+		}
+		return catalogValue(row, key)
+	}
 	if agentMode(cmd) {
 		rows := agentRows(items, columns)
 		fields := agentFields(columns, nil)
 		for key, spec := range enums {
 			fields[key] = spec.FieldDesc(fields[key])
 		}
-		v := output.AgentList(rows, fields, "paged", page, pageSize, nil)
+		v := agentTableList(columns, items, rows, value, fields, "paged", page, pageSize, nil)
 		if raw := result["total"]; len(raw) > 0 && string(raw) != "null" {
 			v["total"] = raw
 		}
@@ -287,12 +293,7 @@ func renderOfflineList(cmd *cobra.Command, format string, result platform.Record
 		return output.JSON(cmd.OutOrStdout(), map[string]any{"pageIndex": page, "pageSize": pageSize, "count": count, "total": total, "items": filtered})
 	}
 	out := cmd.OutOrStdout()
-	if err := renderRecordTable(out, columns, items, func(row platform.Record, key string) string {
-		if spec, ok := enums[key]; ok {
-			return spec.Label(fieldText(row[key]))
-		}
-		return catalogValue(row, key)
-	}, enums); err != nil {
+	if err := renderRecordTable(out, columns, items, value, enums); err != nil {
 		return err
 	}
 	total := validPageTotal(result["total"], page, pageSize, len(items))

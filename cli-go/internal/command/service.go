@@ -63,7 +63,7 @@ func newService(options Options, load loadConfig) *cobra.Command {
 			body["clusterBusinessId"] = api.BusinessID()
 			return withBusiness(body, cmd, nil, api)
 		}, items: "services", total: "count", totalJSON: "total", empty: "暂无服务记录", value: serviceValue,
-		agentTable: true, enums: map[string]EnumSpec{"status": serviceStatuses},
+		enums: map[string]EnumSpec{"status": serviceStatuses},
 		columns: []recordColumn{{"服务 ID", "serviceId"}, {"服务名称", "serviceName"}, {"服务版本", "serviceVersion"},
 			{"服务环境", "env"}, {"状态", "status"}, {"服务实例", "instance"}, {"模型名称", "modelName"}, {"归属者", "owner"}},
 	}.build(options, load)

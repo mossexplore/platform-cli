@@ -15,6 +15,12 @@ import (
 	"github.com/spf13/cobra"
 )
 
+var kbFileColumns = []recordColumn{{"知识条目 ID", "id"}, {"文件名", "file_name"}, {"目录", "folder_path"}, {"字节数", "file_size"}, {"更新时间", "updated_at"}}
+
+func (item kbFile) labels() (string, string) {
+	return terminalControl.ReplaceAllString(item.Name, ""), labelOrID(terminalControl.ReplaceAllString(item.Folder, ""), "/")
+}
+
 func newKBFiles(options Options, load loadConfig, cfg localstate.KnowledgeBase) *cobra.Command {
 	group := &cobra.Command{Use: "file", Short: "查询和下载知识库原始文件"}
 	list := &cobra.Command{Use: "list", Short: "列出知识库原始文件", Args: positional(0)}
@@ -41,21 +47,37 @@ func newKBFiles(options Options, load loadConfig, cfg localstate.KnowledgeBase) 
 			return err
 		}
 		if agentMode(cmd) {
-			for i, item := range result.Items {
+			type agentFile struct {
+				kbFile
+				Display map[string]string `json:"display,omitempty"`
+			}
+			items := make([]agentFile, 0, len(result.Items))
+			for _, item := range result.Items {
 				if item.Updated != "" {
 					raw, _ := json.Marshal(item.Updated)
-					result.Items[i].Updated = dateText(raw)
+					item.Updated = dateText(raw)
 				}
+				name, folder := item.labels()
+				display := map[string]string{}
+				if name != item.Name {
+					display["file_name"] = name
+				}
+				if folder != item.Folder {
+					display["folder_path"] = folder
+				}
+				items = append(items, agentFile{item, display})
 			}
 			mode := "paged"
 			if *all {
 				mode = "unpaged"
 			}
-			v := output.AgentList(result.Items, map[string]string{
-				"id": "知识条目 ID", "file_name": "文件名",
+			v := output.AgentList(items, map[string]string{
+				"display": "文件名与目录的展示值",
+				"id":      "知识条目 ID", "file_name": "文件名",
 				"folder_path": "目录", "file_size": "文件大小（字节）",
 				"updated_at": "更新时间",
 			}, mode, result.Page, result.Size, nil)
+			v["columns"] = agentColumns(kbFileColumns)
 			v["kb_id"], v["kb_name"] = result.ID, result.Name
 			if result.HasMore != nil {
 				v["has_more"] = *result.HasMore
@@ -72,8 +94,8 @@ func newKBFiles(options Options, load loadConfig, cfg localstate.KnowledgeBase) 
 			if item.Size != nil {
 				size = strconv.FormatInt(*item.Size, 10)
 			}
-			rows = append(rows, []string{item.ID, terminalControl.ReplaceAllString(item.Name, ""),
-				labelOrID(terminalControl.ReplaceAllString(item.Folder, ""), "/"), size, item.Updated})
+			name, folder := item.labels()
+			rows = append(rows, []string{item.ID, name, folder, size, item.Updated})
 		}
 		if *all {
 			fmt.Fprintf(cmd.OutOrStdout(), "共 %d 个文件\n", len(rows))
@@ -83,7 +105,7 @@ func newKBFiles(options Options, load loadConfig, cfg localstate.KnowledgeBase) 
 				fmt.Fprintln(cmd.ErrOrStderr(), "[提示] 还有下一页，可增加 --page 或使用 --all")
 			}
 		}
-		return output.Table(cmd.OutOrStdout(), []string{"知识条目 ID", "文件名", "目录", "字节数", "更新时间"}, rows)
+		return output.Table(cmd.OutOrStdout(), columnTitles(kbFileColumns), rows)
 	}
 
 	download := &cobra.Command{Use: "download KNOWLEDGE_ID", Short: "下载知识库原始文件", Args: positional(1)}

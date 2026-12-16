@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mossexplore/platform-cli/cli-go/internal/localstate"
 	"github.com/mossexplore/platform-cli/cli-go/internal/output"
 	"github.com/mossexplore/platform-cli/cli-go/internal/platform"
 )
@@ -88,5 +89,29 @@ func TestAgentTableMatchesTerminal(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestAgentLocalLists(t *testing.T) {
+	const origin = "https://preview.example.test"
+	p := fixtureConfig(t, t.TempDir(), origin, "https://access.example.test", false, "wiserec", "")
+	env := compactResult(t, p, "env", "list", "--agent")
+	if len(env["columns"].([]any)) != 6 {
+		t.Fatal(env)
+	}
+	saveState(t, p, origin)
+	business := compactResult(t, p, "business", "list", "--agent")
+	children := business["childColumns"].(map[string]any)
+	if len(business["columns"].([]any)) != 3 || children["tenants"] == nil || children["tenants.teams"] == nil || business["selected"].(map[string]any)["businessId"] != "business-real" {
+		t.Fatal(business)
+	}
+	if err := p.AppendHistory(localstate.HistoryEntry{Time: "2026-01-01 00:00:00", Started: 1, Command: "ml train list [REDACTED]", Duration: 1250, Status: "success"}); err != nil {
+		t.Fatal(err)
+	}
+	history := compactResult(t, p, "history", "list", "--search", "REDACTED", "--agent")
+	row := history["items"].([]any)[0].(map[string]any)
+	display := row["display"].(map[string]any)
+	if row["duration_ms"] != float64(1250) || row["status"] != "success" || display["duration_ms"] != "1.25s" || display["status"] != "成功" {
+		t.Fatal(history)
 	}
 }

@@ -28,7 +28,8 @@ var serviceLogTypes = map[string]struct {
 	"rtc":          {categories: []string{"rtc", "run", "interface", "dcs", "metrics", "gc", "interface_manager", "interface_extend", "engine", "monitor", "catalina", "dmq"}},
 }
 
-var serviceLogFileHeaders = []string{"编号", "文件名称", "大小", "修改时间"}
+var serviceLogFileColumns = []recordColumn{{"编号", "number"}, {"文件名称", "fileName"}, {"大小", "fileSize"}, {"修改时间", "updateTime"}}
+var serviceLogFileHeaders = columnTitles(serviceLogFileColumns)
 
 func newServiceLogs(options Options, load loadConfig) *cobra.Command {
 	cmd := &cobra.Command{
@@ -124,10 +125,17 @@ func newServiceLogs(options Options, load loadConfig) *cobra.Command {
 		}
 		if *list {
 			if agentMode(cmd) {
-				return agentResult(cmd, output.AgentList(agentRows(files, nil, "fileName", "fileSize", "updateTime"), map[string]string{
+				items := agentRows(files, nil, "fileName", "fileSize", "updateTime")
+				for i, item := range items {
+					_ = item.Put("display", map[string]string{"number": rows[i][0]})
+				}
+				v := output.AgentList(items, map[string]string{
+					"display":  "文件列表展示编号",
 					"fileName": "日志文件名", "fileSize": "日志文件大小",
 					"updateTime": "更新时间",
-				}, "unpaged", 0, 0, nil))
+				}, "unpaged", 0, 0, nil)
+				v["columns"] = agentColumns(serviceLogFileColumns)
+				return agentResult(cmd, v)
 			}
 			return output.Table(cmd.OutOrStdout(), serviceLogFileHeaders, rows)
 		}

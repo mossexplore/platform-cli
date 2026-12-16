@@ -3,6 +3,7 @@
 本表列出全部命令、常用选项与副作用。**业务与查询命令直接按签名加 `--agent` 调用，不要预先执行 `--help`**（查看 Trial 或持续训练链路图用 `--agent=false` 打开 HTML，分析链路和查日志用 `--agent`。宿主协议 `auth ping tick` 与禁止的交互终端除外；`jupyter exec` 须把 `--agent` 放在 `--` 之前；严禁 `--agent` 与 `-o`/`--output` 同传；仅需原始全量字段时改用 `-o json`）。遇到用法错误（退出码 2 且 stderr 含 `[用法]`/`[选项]`）时按提示直接修正；`jupyter exec` 的退出码 2 也可能表示 `LOST`，不可当参数错重跑。
 
 - **平台与跨租户**：WiseRec/MLOps 均支持 `train` 和 `feature-task`，`algorithm` 仅 WiseRec 支持；标有 `-A` 的列表支持 `--all-business`（需超管或超管只读权限；用户要求查全租户，或按名称定位资源确认当前租户无匹配且确认为超管角色时均可自动加 `-A` 兜底，命中其他租户须标出 `businessId` 并在后续操作前核对业务）。
+- **列表展示**：按 `columns` 的顺序和标题展示当页记录，优先取行内 `display[key]`，再取原字段。业务目录按 `childColumns` 分层展示。后续命令使用原字段，保留截断提示，无需再查表格。
 - **列表分页**：普通浏览只查默认一页，省略 `--page` 和 `--page-size`。用户指定哪项就传哪项。多数列表默认第 1 页、每页 10 条，具体以命令默认值为准。下表的每页上限仅用于校验。分页回复区分本页条数与总数，翻页时沿用原查询条件和页长。
 - **名称精确查询**：标有 `--exact` 的列表使用 `--name NAME --exact` 按完整名称匹配。
 - **确认与副作用**：“确认”列为“是”表示 CLI 内置确认（用户授权后传 `--yes`）。**只要有远端副作用，即使无内置确认也须先核对授权、执行后核验。**
@@ -99,14 +100,14 @@
 | `ml component-pkg clodeye-pkg list [--wise-eye-service-id ID] [--module-name NAME] [--domain DOMAIN] [--source ""\|aiexplore\|aiexploreForPipeline] [--version FILE_VERSION] [--page N] [--page-size N] [--no-input]` | 查询云眼候选或软件包，来源使用 `envType` 原值。终端无参可编号选择来源，带参省略来源时默认生产。软件包列表每页最多 200 条 | {{confirm}} | |
 | `ml component-pkg import --name NAME --version COMPONENT_VERSION --type java\|python\|mix --service-id ID --module-name NAME --domain DOMAIN --file-version FILE_VERSION --sha256 SHA256 [--source SOURCE] [--enabled BOOL] [--description TEXT] [--dry-run]` | 终端可直接启动交互导入。Agent 传齐参数并先预览，授权后传 `--yes`；`--enabled` 仅 Java 可传 | {{confirm}} | 创建组件包 |
 | `ml component-pkg list [--name NAME] [--version COMPONENT_VERSION] [--type java\|python\|mix] [--page N] [--page-size N]` | 查询组件包，默认 Java，支持 `-A`，每页最多 200 条 | {{confirm}} | |
-| `ml model list [--name NAME] [--exact] [--type TYPE] [--owner USER] [--team-id ID] [--page N] [--page-size N]` | 当前业务的模型；按 `columns` 展示，优先取行内 `display`；列表支持 `-A`，`--exact` 精确查，每页最多 200 条 | {{confirm}} | |
+| `ml model list [--name NAME] [--exact] [--type TYPE] [--owner USER] [--team-id ID] [--page N] [--page-size N]` | 当前业务的模型；列表支持 `-A`，`--exact` 精确查，每页最多 200 条 | {{confirm}} | |
 | `ml model detail MODEL_ID` | 模型详情 | {{confirm}} | |
 | `ml model source MODEL_ID [--train-task]` | 按模型 ID 查询输出版本及关联训练任务 | {{confirm}} | |
 | `ml model trace MODEL_NAME [MODEL_VERSION] [-o json]` | 按模型名称和版本汇总来源、训练详情及任务上下游依赖 | {{confirm}} | |
 | `ml model deploy MODEL_ID --template DEPLOY_TEMPLATE_ID [--dry-run] [--service-timeout MS] [--execute-limit N]` | 部署为服务，先 `--dry-run` 预览 | {{confirm}} | 创建服务 |
 | `ml resource template list [--name NAME] [--env ENV] [--page N] [--page-size N]` / `detail RESOURCE_TEMPLATE_ID` | 资源模板；列表支持 `-A`，每页最多 200 条 | {{confirm}} | |
 | `ml deployment template list [--name NAME] [--env ENV] [--page N] [--page-size N]` / `detail DEPLOY_TEMPLATE_ID` | 部署模板；列表支持 `-A`，每页最多 200 条 | {{confirm}} | |
-| `ml service list [--name NAME] [--exact] [--model-name NAME] [--model-version VER] [--page N] [--page-size N]` | 服务的 env 仅表示服务环境；按 `columns` 展示，优先取行内 `display`；列表支持 `-A`，`--exact` 精确查，每页最多 200 条 | {{confirm}} | |
+| `ml service list [--name NAME] [--exact] [--model-name NAME] [--model-version VER] [--page N] [--page-size N]` | 服务的 env 仅表示服务环境；列表支持 `-A`，`--exact` 精确查，每页最多 200 条 | {{confirm}} | |
 | `ml service metrics MODEL_NAME [MODEL_VERSION] [-o html\|table\|json] [--keep-history]` | 查当前业务最近 24 小时的服务监控，默认模型版本为 `1.0.0`，`--agent` 输出完整接口响应 | {{confirm}} | 默认写入报告并打开浏览器。默认目录 HTML 达 10 个时，交互终端列出全部本工具历史报告经两次确认后删除，非交互报错；回退到当前目录或加 `--keep-history` 时跳过清理 |
 | `ml service mock SERVICE_ID [--request-sample-file PATH] [--transmission-tag 0\|1]` | 使用文档或 JSON 文件样例测试服务，默认不调用透传接口 | {{confirm}} | 写（无内置确认）：调用一次服务 |
 | `ml service host list SERVICE_ID [--status STATUS] [--cluster-name CLUSTER_NAME] [--pod-ip IP] [--page N] [--page-size N]` | 按状态、集群名称或 Pod IP 分页查询主机，每页最多 200 条，表格以中文和颜色标识状态 | {{confirm}} | |

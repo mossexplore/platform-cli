@@ -62,19 +62,20 @@ func newStudio(options Options, load loadConfig) *cobra.Command {
 
 		cols := []recordColumn{{"envId", "envId"}, {"名称", "labelName"}, {"集群类型", "clusterType"}, {"资源规格", "imageSpecific"},
 			{"状态", "status"}, {"创建者", "operator"}, {"修改者", "modifier"}, {"启动时间", "accessTime"}}
-		if agentMode(cmd) {
-			columns := allBusinessColumns(cols, allBusinessRequested(cmd))
-			return agentResult(cmd, output.AgentList(agentRows(items, columns), agentFields(columns, nil), "paged", *page, *size, count))
-		}
-		if format == "json" {
-			return output.JSON(cmd.OutOrStdout(), payload)
-		}
-		err = renderRecordTable(cmd.OutOrStdout(), allBusinessColumns(cols, allBusinessRequested(cmd)), items, func(item platform.Record, key string) string {
+		columns := allBusinessColumns(cols, allBusinessRequested(cmd))
+		value := func(item platform.Record, key string) string {
 			if key == "accessTime" {
 				return dateText(item[key])
 			}
 			return fieldText(item[key])
-		})
+		}
+		if agentMode(cmd) {
+			return agentResult(cmd, agentTableList(columns, items, agentRows(items, columns), value, agentFields(columns, nil), "paged", *page, *size, count))
+		}
+		if format == "json" {
+			return output.JSON(cmd.OutOrStdout(), payload)
+		}
+		err = renderRecordTable(cmd.OutOrStdout(), columns, items, value)
 		if err != nil {
 			return err
 		}

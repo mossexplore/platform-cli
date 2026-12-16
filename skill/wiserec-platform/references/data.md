@@ -28,6 +28,8 @@ ml data-task dependency down TASK_ID --agent
 
 ## 数据集
 
+按 `columns` 展示数据集和文件列表。若 `_truncated` 标记描述已截断，向用户说明，只有需要完整描述时才改查 `-o json`。
+
 ```powershell
 ml dataset list --name DATASET_NAME --exact --agent
 ml dataset detail DATASET_ID --agent

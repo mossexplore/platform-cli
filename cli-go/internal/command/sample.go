@@ -43,9 +43,9 @@ var (
 
 func newSampleList(options Options, load loadConfig) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:         "list",
-		Short:       "分页查询样本任务列表",
-		Long:        "分页查询当前业务下的样本任务，默认查询旧版任务管理列表（传 --source new 可切换新版）。仅 wiserec 管理台可用。",
+		Use:   "list",
+		Short: "分页查询样本任务列表",
+		Long:  "分页查询当前业务下的样本任务，默认查询旧版任务管理列表（传 --source new 可切换新版）。仅 wiserec 管理台可用。",
 		Example: "# 查询旧版任务管理中的启动状态样本任务\nml sample-task list --status started\n\n" +
 			"# 切换查询新版任务管理中的样本任务\nml sample-task list --source new --name TASK_NAME",
 		Args:        positional(0),
@@ -162,7 +162,7 @@ func newSampleList(options Options, load loadConfig) *cobra.Command {
 				sampleTaskStatus.describeField(fields, rows, "taskState")
 				taskTypes.describeField(fields, rows, "taskSubCategory")
 			}
-			v := output.AgentList(rows, fields, "paged", *page, *size, &total)
+			v := agentTableList(cols, items, rows, sampleTaskValue, fields, "paged", *page, *size, &total)
 			v["source"] = *source
 			return agentResult(cmd, v)
 		}
@@ -264,8 +264,11 @@ func newSampleExecution(options Options, load loadConfig, periods bool) *cobra.C
 		if err != nil {
 			return err
 		}
+		cols := []recordColumn{{"JOB ID", "jobId"}, {"算法名称", "algorithmName"}, {"状态", "status"}, {"文件大小", "fileSize"},
+			{"周期时间", "periodDate"}, {"执行时长", "runningTime"}, {"最新实例", "latestFlag"}, {"检查时间", "checkTime"},
+			{"开始时间", "createTime"}, {"结束时间", "statusTime"}}
 		if agentMode(cmd) {
-			keys := strings.Fields("jobId algorithmName status fileSize periodDate runningTime latestFlag checkTime createTime statusTime")
+			value := scheduledJobValue
 			fields := map[string]string{
 				"jobId": "作业 ID", "algorithmName": "算法名称",
 				"status": "状态", "fileSize": "文件大小（字节）",
@@ -275,15 +278,16 @@ func newSampleExecution(options Options, load loadConfig, periods bool) *cobra.C
 			}
 			if periods {
 				fields = map[string]string{"period": "周期", "state": "状态"}
-				keys = []string{"period", "state"}
+				cols = []recordColumn{{"周期", "period"}, {"状态", "state"}}
+				value = samplePeriodValue
 			}
-			rows := agentRows(items, nil, keys...)
+			rows := agentRows(items, cols)
 			if periods {
 				sampleStates.describeField(fields, rows, "state")
 			} else {
 				trainStatus.describeField(fields, rows, "status")
 			}
-			v := output.AgentList(rows, fields, "paged", *page, *size, &total)
+			v := agentTableList(cols, items, rows, value, fields, "paged", *page, *size, &total)
 			v["taskId"] = args[0]
 			return agentResult(cmd, v)
 		}
@@ -297,16 +301,13 @@ func newSampleExecution(options Options, load loadConfig, periods bool) *cobra.C
 			}
 			entries := make([]string, len(items))
 			for index, item := range items {
-				state := fieldText(item["state"])
-				entries[index] = fmt.Sprintf("%d %s %s", index+1, fieldText(item["period"]), sampleStates.Label(state))
+				entries[index] = fmt.Sprintf("%d %s %s", index+1, samplePeriodValue(item, "period"), samplePeriodValue(item, "state"))
 			}
 			if err := output.Grid(cmd.OutOrStdout(), entries, 4); err != nil {
 				return err
 			}
 		} else if len(items) > 0 {
-			cols := []recordColumn{{"JOB ID", "jobId"}, {"算法名称", "algorithmName"}, {"状态", "status"}, {"文件大小", "fileSize"},
-				{"周期时间", "periodDate"}, {"执行时长", "runningTime"}, {"最新实例", "latestFlag"}, {"检查时间", "checkTime"},
-				{"开始时间", "createTime"}, {"结束时间", "statusTime"}}
+
 			err := renderRecordTable(cmd.OutOrStdout(), cols, items, scheduledJobValue, map[string]EnumSpec{"status": trainStatus})
 			if err != nil {
 				return err
@@ -317,6 +318,13 @@ func newSampleExecution(options Options, load loadConfig, periods bool) *cobra.C
 		return sampleFooter(cmd, *page, *size, total)
 	})
 	return cmd
+}
+
+func samplePeriodValue(row platform.Record, key string) string {
+	if key == "state" {
+		return sampleStates.Label(fieldText(row[key]))
+	}
+	return fieldText(row[key])
 }
 
 // Sample and feature execution lists use the same scheduled-job API.

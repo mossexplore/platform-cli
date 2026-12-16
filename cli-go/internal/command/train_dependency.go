@@ -140,11 +140,12 @@ func (page trainDependencyPage) relatedItems() []platform.Record {
 
 func (page trainDependencyPage) agent() map[string]any {
 	fields := agentFields(trainDependencyColumns, nil)
-	rows := agentRows(page.relatedItems(), trainDependencyColumns)
+	items := page.relatedItems()
+	rows := agentRows(items, trainDependencyColumns)
 	for key, spec := range trainDependencyEnums {
 		spec.describeField(fields, rows, key)
 	}
-	return output.AgentList(rows, fields, "fixedFirstPage", 1, trainDependencyPageSize, &page.Total)
+	return agentTableList(trainDependencyColumns, items, rows, trainDependencyValue, fields, "fixedFirstPage", 1, trainDependencyPageSize, &page.Total)
 }
 
 func (page trainDependencyPage) table(out io.Writer, label string) error {

@@ -119,6 +119,10 @@ func TestContinuousExecList(t *testing.T) {
 				if len(v.Items) != 1 || v.Items[0]["status"] != "COMPLETED" || v.Items[0]["createTime"] != float64(1797177606000) || v.Items[0]["periodStep"] != float64(0) || v.Items[0]["experimentId"] != "exp" || v.Items[0]["extra"] != nil {
 					t.Fatal(out)
 				}
+				display, ok := v.Items[0]["display"].(map[string]any)
+				if !ok || display["status"] != "执行完成" || display["createTime"] != "2026-12-14 00:00:06" {
+					t.Fatal(out)
+				}
 				for key, want := range map[string]string{"status": "COMPLETED=执行完成", "actionType": "triger=触发器", "periodPolicy": "batch=批式并行", "intervalType": "MINUTE=分钟"} {
 					if !strings.Contains(v.Fields[key], want) {
 						t.Fatal(out)

@@ -34,7 +34,7 @@ func newDataTaskDependency(options Options, load loadConfig) *cobra.Command {
 				items = down
 			}
 			if agentMode(cmd) {
-				return agentResult(cmd, output.AgentList(items, dataTaskDependencyFields(), "unpaged", 0, 0, nil))
+				return agentResult(cmd, agentTableList(dataTaskDependencyColumns, items, items, dataTaskDependencyValue, dataTaskDependencyFields(), "unpaged", 0, 0, nil))
 			}
 			out := cmd.OutOrStdout()
 			if format == "json" {
