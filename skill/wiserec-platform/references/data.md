@@ -81,5 +81,6 @@ ml quality wide-featureset feature-assemble list --set-id SET_ID --agent
 ml quality wide-featureset feature-assemble feature list --set-id SET_ID --definition-id DEFINITION_ID --agent
 ```
 
+- 只问特征质量记录总数时，用 `ml quality feature list --page-size 1 --agent`，保留用户指定的筛选条件，读取顶层 `total`。
 - 分页列表默认每页 10 条、最大 100 条；`--feature-value-type` 与 `--indicator-type` 独立筛选，均接受 `连续/CONTINUOUS`、`离散/DISCRETE`、`有序/ORDINAL`、`分类/CATEGORICAL`、`序列/SEQUENCE`、`长序列/LONG_SEQUENCE`、`向量/VECTOR`（忽略大小写并去除首尾空白）。Agent 输出的 `fields` 包含类型映射，`latestCycleTime` 的小时分区值保留原类型。
 - 装配查询分 `feature-assemble` 与 `label-assemble` 两个分组（不传 `--type`）。样本定义列表不分页（返回 `featureSetId`，若与请求不同先核对，后续显式传经确认的 `--set-id`）；装配特征列表必同时传 `--set-id` 与 `--definition-id`（不混用特征 ID）。

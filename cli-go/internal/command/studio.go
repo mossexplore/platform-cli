@@ -69,9 +69,7 @@ func newStudio(options Options, load loadConfig) *cobra.Command {
 			}
 			return fieldText(item[key])
 		}
-		if api.PlatformType() == "wiserec" {
-			count = checkedPageTotal(count, *page, *size, len(items))
-		}
+		count = checkedPageTotal(count, *page, *size, len(items))
 		if agentMode(cmd) {
 			return agentResult(cmd, agentTableList(columns, items, agentRows(items, columns), value, agentFields(columns, nil), "paged", *page, *size, count))
 		}
@@ -82,11 +80,7 @@ func newStudio(options Options, load loadConfig) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		if api.PlatformType() == "wiserec" {
-			return writePageFooter(cmd.OutOrStdout(), *page, *size, len(items), count)
-		}
-		_, err = fmt.Fprintf(cmd.OutOrStdout(), "第 %d 页 · 本页 %d 条 · 总计 %d 条\n", *page, len(items), *count)
-		return err
+		return writePageFooter(cmd.OutOrStdout(), *page, *size, len(items), count)
 	})
 	login := &cobra.Command{
 		Use:   "login ENV_ID",

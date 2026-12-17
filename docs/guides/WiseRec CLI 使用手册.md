@@ -348,7 +348,7 @@ ml COMMAND [ARGS] --agent
 
 Agent 列表在顶层提供一次 `fields` 字典，说明 `items` 的字段含义、单位和适用的枚举映射。空列表也提供字典，嵌套字段用点号路径表示，例如 `roleJobInfo.status`。没有列定义时优先使用记录中的后端展示文案，缺失时参考 `fields`，未收录时显示原码。筛选值以命令参数说明为准。
 
-列表的 `returnedCount` 是本次返回数，`total` 是接口提供的匹配总数。只想了解当前业务的模型数量时，运行 `ml model list --page-size 1 --agent`，读取顶层 `total`。筛选后该值表示符合条件的总数。值为 0 表示没有匹配记录，缺少该字段时总数未知，不能从本页条数推断。`pagination` 为 `paged` 时可翻页，`fixedFirstPage` 表示仅能查询首页。训练看板实验列表的接口未报告容量时，`pageSize` 为 `null`。`limited` 表示受条数上限约束，`unpaged` 表示无分页。`unpaged` 和 `limited` 省略页码和容量。文件列表提供 `hasMore` 或 `has_more` 时以该值核对结果范围。数值和状态保留源单位和代码，时间按北京时间展示。训练记录的 `runningTime`、`queueTime` 单位为分钟，`waitTime` 为秒。数据集描述超过 256 个字符时，`_truncated.description` 给出原长度，可用相同筛选和页码加 `-o json` 获取全文。
+列表的 `returnedCount` 是本次返回数，`total` 是接口提供的匹配总数。在 WiseRec 或 MLOps 中，只想了解当前业务的模型数量时，运行 `ml model list --page-size 1 --agent`，读取顶层 `total`。筛选后该值表示符合条件的总数。值为 0 表示没有匹配记录，缺少该字段时总数未知，不能从本页条数推断。`pagination` 为 `paged` 时可翻页，`fixedFirstPage` 表示仅能查询首页。训练看板实验列表的接口未报告容量时，`pageSize` 为 `null`。`limited` 表示受条数上限约束，`unpaged` 表示无分页。`unpaged` 和 `limited` 省略页码和容量。文件列表提供 `hasMore` 或 `has_more` 时以该值核对结果范围。数值和状态保留源单位和代码，时间按北京时间展示。训练记录的 `runningTime`、`queueTime` 单位为分钟，`waitTime` 为秒。数据集描述超过 256 个字符时，`_truncated.description` 给出原长度，可用相同筛选和页码加 `-o json` 获取全文。
 
 分布式作业从目标角色的 `roleJobInfo` 条目读取 `roleJobId` 和 `plogReady`；普通作业从记录本身读取 `plogReady`。
 
@@ -2049,7 +2049,7 @@ ml quality feature list [--name TEXT] [--table-name TEXT] [--feature-value-type 
 
 表格依次展示特征id、特征名、特征表名、特征类型、特征值类型、指标类型、创建人、特征产出时间、时效性、空值率。首列固定宽度 36，完整展示 ID；其他长字段换行。两个类型字段显示中文，未知类型保留原值。特征产出时间保留原周期标识，如 `2026102800`；时效性仅显示原始数值，不拼接单位。空值率乘以 100 并加百分号，如 `0.125` 显示为 `12.5%`，`0` 显示为 `0%`。缺失、null 和空字符串显示为 `-`，数值 0 保留。
 
-分页摘要优先使用服务端返回的页码和每页条数，缺失时使用请求值。空列表显示“暂无特征质量记录”。JSON 包含 `items`、`count`、`pageIndex`、`pageSize`，保留记录中的全部原始字段和值，不转换类型名称、百分比或空值。非法参数、业务未选择及接口失败返回非零退出码。
+分页摘要优先使用服务端返回的页码和每页条数，缺失时使用请求值。空列表显示“暂无特征质量记录”。仅查询数量时可用 `--page-size 1 --agent`，读取顶层 `total` 获取符合筛选条件的记录总数。`-o json` 包含 `items`、`count`、`pageIndex`、`pageSize`，保留记录中的全部原始字段和值，不转换类型名称、百分比或空值。非法参数、业务未选择及接口失败返回非零退出码。
 
 ### 示例
 
@@ -2059,6 +2059,7 @@ ml quality feature list --name FEATURE_NAME --table-name TABLE_NAME
 ml quality feature list --feature-value-type 离散 --indicator-type 向量
 ml quality feature list --feature-value-type DISCRETE --indicator-type VECTOR
 ml quality feature list --page 2 --page-size 100 -o json
+ml quality feature list --page-size 1 --agent
 ```
 
 ## 质量监控宽表特征集
@@ -2220,7 +2221,7 @@ ml component-pkg import --name NAME --version COMPONENT_VERSION --type java|pyth
 
 ### 说明
 
-先登录并选择业务。在终端无参数运行云眼列表时，可以按编号选择服务、模块、领域和来源，回车采用默认来源生产。带参数查询时，省略 `--source` 直接使用生产，缺少 `--domain` 时按候选选择领域。使用 `--no-input`、`--agent` 或以 JSON 查询时，缺少筛选条件会返回相应候选，以便继续填写。补齐服务、模块和领域后，`--agent` 的 `total` 表示符合筛选条件的软件包总数。列表的时间按北京时间展示；组件包列表原样显示类型，例如 `java`、`python`、`mix`。状态显示废弃、启用、未启用或已导入，大小沿用平台返回值。
+先登录并选择业务。在终端无参数运行云眼列表时，可以按编号选择服务、模块、领域和来源，回车采用默认来源生产。带参数查询时，省略 `--source` 直接使用生产，缺少 `--domain` 时按候选选择领域。使用 `--no-input`、`--agent` 或以 JSON 查询时，缺少筛选条件会返回相应候选，以便继续填写。在 WiseRec 和 MLOps 中，补齐服务、模块和领域后，`--agent` 的 `total` 表示符合筛选条件的软件包总数。列表的时间按北京时间展示；组件包列表原样显示类型，例如 `java`、`python`、`mix`。状态显示废弃、启用、未启用或已导入，大小沿用平台返回值。
 
 在终端直接运行 `ml component-pkg import`，输入名称和版本后立即查重。若同名同版本已存在，按提示重新填写两项。查重通过后选择组件包类型，再从云眼列表按编号选取软件包。可用 `n` 和 `p` 翻页，`b` 返回修改筛选。CLI 自动填写选中记录的版本和 SHA256。
 

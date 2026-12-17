@@ -35,6 +35,29 @@ var qualityFilters = func() filterOptions {
 	return options
 }()
 
+// Older responses put all fields directly under result. Prefer the nested
+// counter even when the list or pagination fields remain at the outer level.
+func qualityFeaturePage(result platform.Record) (platform.Record, error) {
+	if _, ok := result["data"]; !ok {
+		return result, nil
+	}
+	data, err := dataRecord(result)
+	if err != nil {
+		return nil, err
+	}
+	page := platform.Record{"totalCount": data["totalCount"]}
+	for _, key := range []string{"featureList", "pageIndex", "pageSize"} {
+		value, ok := data[key]
+		if !ok {
+			value = result[key]
+		}
+		if value != nil {
+			page[key] = value
+		}
+	}
+	return page, nil
+}
+
 func newQuality(options Options, load loadConfig) *cobra.Command {
 	group := &cobra.Command{Use: "quality", Short: "查询特征与宽表特征集质量监控"}
 	feature := &cobra.Command{Use: "feature", Short: "查询特征质量记录"}
@@ -56,7 +79,7 @@ func newQuality(options Options, load loadConfig) *cobra.Command {
 				body[key] = option.APICode
 			}
 			return body, nil
-		}, items: "featureList", total: "totalCount", totalJSON: "count", paginationFromServer: true,
+		}, selectData: qualityFeaturePage, items: "featureList", total: "totalCount", totalJSON: "count", paginationFromServer: true, checkPageTotal: true,
 		empty: "暂无特征质量记录", value: qualityValue,
 		enums: map[string]EnumSpec{"featureValueType": qualityTypes, "indicatorType": qualityTypes},
 		columns: []recordColumn{{"特征id", "featureId"}, {"特征名", "featureName"}, {"特征表名", "featTableName"}, {"特征类型", "featureType"},

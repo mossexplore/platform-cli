@@ -127,10 +127,6 @@ func newCloudEyePackageList(options Options, load loadConfig) *cobra.Command {
 		if err := renderRecordTable(cmd.OutOrStdout(), cloudEyeColumns, items, catalogValue); err != nil {
 			return err
 		}
-		if api.PlatformType() != "wiserec" {
-			_, err = fmt.Fprintf(cmd.OutOrStdout(), "第 %d 页 · 每页 %d 条 · 本页 %d 条\n", *page, *size, len(items))
-			return err
-		}
 		return writePageFooter(cmd.OutOrStdout(), *page, *size, len(items), total)
 	})
 	return cmd
@@ -190,10 +186,7 @@ func (query cloudEyeQuery) cloudEyePackages(ctx context.Context, api *platform.A
 		return nil, nil, nil, err
 	}
 	items, err := cloudEyeRecords(result, "wiseEyeSoftwarePackageInfoList")
-	var total *int
-	if api.PlatformType() == "wiserec" {
-		total = validPageTotal(result["count"], page, size, len(items))
-	}
+	total := validPageTotal(result["count"], page, size, len(items))
 	return raw, items, total, err
 }
 

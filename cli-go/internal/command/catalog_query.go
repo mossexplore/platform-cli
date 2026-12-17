@@ -39,7 +39,7 @@ type catalogQuery struct {
 	total                string
 	totalJSON            string
 	optionalTotal        bool
-	checkWiseRecTotal    bool
+	checkPageTotal       bool
 	preserve             bool
 	paginationFromServer bool
 	fullListFallback     bool
@@ -132,7 +132,7 @@ func (q catalogQuery) build(options Options, load loadConfig) *cobra.Command {
 				return err
 			}
 		}
-		return q.render(cmd.OutOrStdout(), result, payload, format, page, size, allBusinessRequested(cmd), api.PlatformType() == "wiserec")
+		return q.render(cmd.OutOrStdout(), result, payload, format, page, size, allBusinessRequested(cmd))
 	})
 	return cmd
 }
@@ -173,7 +173,7 @@ func catalogResult(payload json.RawMessage, label string, optional bool) (platfo
 	return platform.Result(payload, label, false)
 }
 
-func (q catalogQuery) render(out io.Writer, record platform.Record, raw json.RawMessage, format string, page, size int, allBusiness, wiseRec bool) error {
+func (q catalogQuery) render(out io.Writer, record platform.Record, raw json.RawMessage, format string, page, size int, allBusiness bool) error {
 	value := q.value
 	if value == nil {
 		value = catalogValue
@@ -236,7 +236,7 @@ func (q catalogQuery) render(out io.Writer, record platform.Record, raw json.Raw
 		}
 	}
 	displayTotal := total
-	if wiseRec && q.checkWiseRecTotal {
+	if q.checkPageTotal {
 		displayTotal = checkedPageTotal(total, page, size, len(items))
 	}
 	columns := allBusinessColumns(q.columns, allBusiness && q.appendBusinessColumn)

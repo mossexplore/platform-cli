@@ -42,7 +42,7 @@ func newDataTask(options Options, load loadConfig) *cobra.Command {
 	allCategories := strings.Join(categories.inputs(), ",")
 	list := catalogQuery{
 		route: dataTaskListPath, command: "list", summary: "分页查询当前业务下的数据任务",
-		paged: true, checkWiseRecTotal: true, maxPage: 200, allowAllBusiness: true, exactName: "数据任务",
+		paged: true, checkPageTotal: true, maxPage: 200, allowAllBusiness: true, exactName: "数据任务",
 		strings: []string{"category"}, nullable: []string{"name", "create-user", "update-user", "sort-field", "sort-order"},
 		assign: map[string]string{
 			"name": "taskName", "category": "category", "create-user": "createUser",

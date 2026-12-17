@@ -18,7 +18,7 @@ func newAlgorithm(options Options, load loadConfig) *cobra.Command {
 	group := &cobra.Command{Use: "algorithm", Short: "查询、下载与克隆算法仓"}
 	const prefix = "/ai/backend/modelDev/algorithmWarehouse/"
 	fixed := defaultFields("updater creator visualTag algorithmVersion region algorithmPurpose enableFlag teamId", "beginTime endTime", "tagsList noticeTime")
-	list := catalogQuery{route: prefix + "list", command: "list", summary: "分页查询当前业务的算法仓", paged: true, checkWiseRecTotal: true, maxPage: 100, wiseref: true, allowAllBusiness: true, exactName: "算法仓", appendBusinessColumn: true,
+	list := catalogQuery{route: prefix + "list", command: "list", summary: "分页查询当前业务的算法仓", paged: true, checkPageTotal: true, maxPage: 100, wiseref: true, allowAllBusiness: true, exactName: "算法仓", appendBusinessColumn: true,
 		strings: []string{"name", "bucket-name"}, fixed: fixed, assign: map[string]string{"name": "algorithmName", "bucket-name": "bucketName"},
 		body: func(body map[string]any, cmd *cobra.Command, _ []string, api *platform.API) (any, error) {
 			setListBusiness(body, cmd, api.BusinessID())

@@ -159,10 +159,7 @@ func trainListCommand(use, short string, argsCount int, options Options, load lo
 		if err != nil {
 			return err
 		}
-		total := &result.Count
-		if api.PlatformType() == "wiserec" {
-			total = checkedPageTotal(total, result.PageIndex, result.PageSize, len(result.Items))
-		}
+		total := checkedPageTotal(&result.Count, result.PageIndex, result.PageSize, len(result.Items))
 		group := cmd.Parent().Name()
 		statusKey, statusSpec := "jobStatus", continuousNodeStatuses
 		switch group {

@@ -137,82 +137,120 @@ func TestListPageFooters(t *testing.T) {
 }
 
 // Each candidate counter differs from both the matching total and the single returned row.
-func TestWiseRecListTotals(t *testing.T) {
+func TestListTotalsByPlatform(t *testing.T) {
 	t.Setenv("ML_AGENT", "")
-	for _, tc := range []struct{ args, rows, source string }{
-		{"component-pkg list", "componentPkgs", "count"},
-		{"component-pkg clodeye-pkg list --wise-eye-service-id com.abc.cloud --module-name demo.module --domain rcm", "wiseEyeSoftwarePackageInfoList", "count"},
-		{"model-build exp list", "data", "count"},
-		{"model-build exp trial list p", "data", "count"},
-		{"model-build exp trial exec list t", "data", "count"},
-		{"model-build ct list", "data", "count"},
-		{"model-build ct exec list e", "data", "count"},
-		{"train list", "taskInfos", "data.count"},
-		{"train history list task", "jobs", "count"},
-		{"train instance list task", "jobs", "count"},
-		{"sample-task list --source new", "list", "data.total"},
-		{"sample-task period list task", "instances", "count"},
-		{"sample-task execution list task", "jobs", "count"},
-		{"data-task list", "taskInfos", "count"},
-		{"model list", "models", "count"},
-		{"resource template list", "resourceTemplateInfoList", "count"},
-		{"deployment template list", "deployTemplates", "count"},
-		{"algorithm list", "list", "data.total"},
-		{"dataset list", "data", "totalSize"},
-		{"service list", "services", "count"},
-		{"service host list svc", "data", "count"},
-		{"featureset model list", "featureSetInfoList", "totalCount"},
-		{"featureset wide list", "featureSetInfoList", "totalCount"},
-		{"feature-task list", "taskInfos", "count"},
-		{"feature-task execution list task", "jobs", "count"},
-		{"webstudio list", "envs", "count"},
+	for _, tc := range []struct{ args, rows, wiseRec, mlops string }{
+		{"component-pkg list", "componentPkgs", "count", "count"},
+		{"component-pkg clodeye-pkg list --wise-eye-service-id com.abc.cloud --module-name demo.module --domain rcm", "wiseEyeSoftwarePackageInfoList", "count", "count"},
+		{"model-build exp list", "data", "count", ""},
+		{"model-build exp trial list p", "data", "count", ""},
+		{"model-build exp trial exec list t", "data", "count", ""},
+		{"model-build ct list", "data", "count", ""},
+		{"model-build ct exec list e", "data", "count", ""},
+		{"train list", "taskInfos", "data.count", "count"},
+		{"train history list task", "jobs", "count", "count"},
+		{"train instance list task", "jobs", "count", "count"},
+		{"sample-task list --source new", "list", "data.total", ""},
+		{"sample-task period list task", "instances", "count", ""},
+		{"sample-task execution list task", "jobs", "count", ""},
+		{"data-task list", "taskInfos", "count", "count"},
+		{"model list", "models", "count", "count"},
+		{"resource template list", "resourceTemplateInfoList", "count", "count"},
+		{"deployment template list", "deployTemplates", "count", "count"},
+		{"algorithm list", "list", "data.total", ""},
+		{"dataset list", "data", "totalSize", "totalSize"},
+		{"service list", "services", "count", "count"},
+		{"service host list svc", "data", "count", "count"},
+		{"featureset model list", "featureSetInfoList", "totalCount", ""},
+		{"featureset wide list", "featureSetInfoList", "totalCount", ""},
+		{"feature-task list", "taskInfos", "count", "count"},
+		{"feature-task execution list task", "jobs", "count", "count"},
+		{"webstudio list", "envs", "count", "count"},
+		{"quality feature list", "featureList", "data.totalCount", ""},
 	} {
-		t.Run(tc.args, func(t *testing.T) {
-			var calls atomic.Int32
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				assertBusinessHeader(t, r)
-				if strings.HasSuffix(r.URL.Path, "/access/check") {
-					fmt.Fprint(w, `{"allowed":true,"username":"preview-user","environment":"preview"}`)
-					return
-				}
-				if tc.rows == "wiseEyeSoftwarePackageInfoList" && r.URL.Path != cloudEyePrefix+"queryCloudEyePackages" {
-					serveCloudEyeFixture(t, w, r, "")
-					return
-				}
-				if tc.rows == "jobs" && strings.HasPrefix(tc.args, "train ") && strings.HasSuffix(r.URL.Path, "/modelTrain/list") {
-					fmt.Fprint(w, `{"result":{"code":0,"data":{"count":1,"taskInfos":[{"taskId":"task","taskType":"dps-train","businessId":"business-real"}]}}}`)
-					return
-				}
-				calls.Add(1)
-				result := map[string]any{"code": 0, "count": 12, "total": 13, "totalCount": 14, "totalSize": 15}
-				target := result
-				if strings.HasPrefix(tc.source, "data.") {
-					target = map[string]any{"count": 16, "total": 17}
-					result["data"] = target
-				}
-				target[strings.TrimPrefix(tc.source, "data.")] = 156
-				target[tc.rows] = []any{map[string]any{"taskId": "task", "jobId": "job", "status": "RUNNING", "jobType": "dps-train", "experimentId": "e", "experimentJobId": "job"}}
-				if err := json.NewEncoder(w).Encode(map[string]any{"result": result}); err != nil {
-					t.Error(err)
-				}
-			}))
-			defer server.Close()
-			paths := fixtureConfig(t, t.TempDir(), server.URL, server.URL, false, "wiserec", "")
-			saveState(t, paths, server.URL)
-			args := strings.Fields(tc.args + " --page-size 1")
-			v := compactResult(t, paths, append(args, "--agent")...)
-			if calls.Load() != 1 || v["total"] != float64(156) || v["returnedCount"] != float64(1) || v["pageSize"] != float64(1) || v["pageIndex"] != float64(1) {
-				t.Fatal(calls.Load(), v)
+		for manager, source := range map[string]string{"wiserec": tc.wiseRec, "mlops": tc.mlops} {
+			if source == "" {
+				continue
 			}
-			code, out, stderr := run(t, paths, args...)
-			if code != 0 || !strings.Contains(out, "共 156 条") {
-				t.Fatal(out, stderr)
-			}
-		})
+			t.Run(manager+"/"+tc.args, func(t *testing.T) {
+				var calls atomic.Int32
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					assertBusinessHeader(t, r)
+					if strings.HasSuffix(r.URL.Path, "/access/check") {
+						fmt.Fprint(w, `{"allowed":true,"username":"preview-user","environment":"preview"}`)
+						return
+					}
+					if tc.rows == "wiseEyeSoftwarePackageInfoList" && r.URL.Path != cloudEyePrefix+"queryCloudEyePackages" {
+						serveCloudEyeFixture(t, w, r, "")
+						return
+					}
+					if tc.rows == "jobs" && strings.HasPrefix(tc.args, "train ") {
+						switch r.URL.Path {
+						case "/ai/backend/mtp/traintask/queryList":
+							fmt.Fprint(w, `{"result":{"code":0,"count":1,"taskInfos":[{"taskId":"task","taskType":"dps-train","businessId":"business-real"}]}}`)
+							return
+						case "/ai/backend/modelDev/modelTrain/list":
+							fmt.Fprint(w, `{"result":{"code":0,"data":{"count":1,"taskInfos":[{"taskId":"task","taskType":"dps-train","businessId":"business-real"}]}}}`)
+							return
+						}
+					}
+					calls.Add(1)
+					result := map[string]any{"code": 0, "count": 12, "total": 13, "totalCount": 14, "totalSize": 15}
+					target := result
+					if strings.HasPrefix(source, "data.") {
+						target = map[string]any{"count": 16, "total": 17}
+						result["data"] = target
+					}
+					target[strings.TrimPrefix(source, "data.")] = 156
+					target[tc.rows] = []any{map[string]any{"taskId": "task", "jobId": "job", "status": "RUNNING", "jobType": "dps-train", "experimentId": "e", "experimentJobId": "job"}}
+					if err := json.NewEncoder(w).Encode(map[string]any{"result": result}); err != nil {
+						t.Error(err)
+					}
+				}))
+				defer server.Close()
+				paths := fixtureConfig(t, t.TempDir(), server.URL, server.URL, false, manager, "")
+				saveState(t, paths, server.URL)
+				args := strings.Fields(tc.args + " --page-size 1")
+				v := compactResult(t, paths, append(args, "--agent")...)
+				if calls.Load() != 1 || v["total"] != float64(156) || v["returnedCount"] != float64(1) || v["pageSize"] != float64(1) || v["pageIndex"] != float64(1) {
+					t.Fatal(calls.Load(), v)
+				}
+				code, out, stderr := run(t, paths, args...)
+				if code != 0 || !strings.Contains(out, "共 156 条") {
+					t.Fatal(out, stderr)
+				}
+			})
+		}
 	}
 }
 
-func TestWiseRecPageTotalValidation(t *testing.T) {
+func TestQualityFeatureMixedPage(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/access/check") {
+			assertAccess(t, w, r, "ml quality feature list")
+			return
+		}
+		assertBusinessHeader(t, r)
+		fmt.Fprint(w, `{"result":{"code":0,"totalCount":99,"featureList":[{"featureId":"f"}],"pageSize":5,"data":{"pageIndex":2,"totalCount":13}}}`)
+	}))
+	defer server.Close()
+	p := fixtureConfig(t, t.TempDir(), server.URL, server.URL, false, "wiserec", "")
+	saveState(t, p, server.URL)
+	v := compactResult(t, p, "quality", "feature", "list", "--agent")
+	if v["total"] != float64(13) || v["pageSize"] != float64(5) || v["pageIndex"] != float64(2) || v["returnedCount"] != float64(1) {
+		t.Fatal(v)
+	}
+	code, out, stderr := run(t, p, "quality", "feature", "list", "-o", "json")
+	var page struct {
+		Count int
+		Items []struct{ FeatureID string }
+	}
+	if code != 0 || json.Unmarshal([]byte(out), &page) != nil || page.Count != 13 || len(page.Items) != 1 || page.Items[0].FeatureID != "f" {
+		t.Fatal(out, stderr)
+	}
+}
+
+func TestPageTotalValidation(t *testing.T) {
 	for _, tc := range []struct {
 		raw                  string
 		page, returned, want int
@@ -235,7 +273,8 @@ func TestModelTotalScope(t *testing.T) {
 	}{
 		{"wiserec", 2, `[{}]`, nil},
 		{"wiserec", 2, `[]`, float64(3)},
-		{"mlops", 2, `[{}]`, float64(3)},
+		{"mlops", 2, `[{}]`, nil},
+		{"mlops", 2, `[]`, float64(3)},
 	} {
 		t.Run(tc.manager, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
