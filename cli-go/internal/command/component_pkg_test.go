@@ -64,7 +64,7 @@ func TestComponentPackageQueries(t *testing.T) {
 	filters := append(slices.Clone(scope), "--module-name", "demo.module", "--domain", "rcm", "--agent")
 	packages := compactResult(t, paths, append(slices.Clone(filters), "--source", "aiexplore")...)
 	pkg := packages["items"].([]any)[0].(map[string]any)
-	if pkg["sha256"] != fixtureCloudSHA || pkg["createTime"] != "2026-12-02 18:05:38" ||
+	if packages["total"] != float64(31) || packages["returnedCount"] != float64(1) || pkg["sha256"] != fixtureCloudSHA || pkg["createTime"] != "2026-12-02 18:05:38" ||
 		packages["query"].(map[string]any)["source"] != "aiexplore" {
 		t.Fatal(packages)
 	}
@@ -291,7 +291,7 @@ func serveCloudEyeFixture(t *testing.T, w http.ResponseWriter, r *http.Request, 
 			body["businessId"] != "business-real" || body["serviceId"] != "com.abc.cloud" || body["pageIndex"] != float64(1) {
 			t.Errorf("云眼软件包查询：%v", body)
 		}
-		fmt.Fprintf(w, "{\"result\":{\"code\":0,\"count\":1,\"wiseEyeSoftwarePackageInfoList\":[{\"moduleName\":\"demo.module\",\"orgName\":\"rcm\",\"versionNum\":\"5\",\"fileName\":\"demo.zip\",\"sha256\":\"%s\",\"createTime\":1796205938583}]}}", fixtureCloudSHA)
+		fmt.Fprintf(w, "{\"result\":{\"code\":0,\"count\":31,\"total\":1,\"wiseEyeSoftwarePackageInfoList\":[{\"moduleName\":\"demo.module\",\"orgName\":\"rcm\",\"versionNum\":\"5\",\"fileName\":\"demo.zip\",\"sha256\":\"%s\",\"createTime\":1796205938583}]}}", fixtureCloudSHA)
 	default:
 		t.Errorf("意外的请求：%s", r.URL.Path)
 		w.WriteHeader(http.StatusNotFound)

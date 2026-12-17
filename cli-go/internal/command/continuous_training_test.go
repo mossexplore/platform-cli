@@ -40,12 +40,12 @@ func TestContinuousTrainingList(t *testing.T) {
 		body  string
 		code  int
 	}{
-		{"table without total", nil, defaultQuery(), `"count":3,"total":0,"data":[` + row + "," + streaming + "," + missingTraffic + "]", 0},
-		{"filtered agent", []string{"--name", "train & demo", "--type", "streaming", "--creator", "owner", "--updater", "editor", "--page", "2", "--page-size", "100", "--agent"}, filtered, `"count":1,"total":103,"data":[` + streaming + "]", 0},
-		{"agent without total", []string{"--agent"}, defaultQuery(), `"count":1,"total":0,"data":[` + row + "]", 0},
+		{"table without total", nil, defaultQuery(), `"count":0,"total":3,"data":[` + row + "," + streaming + "," + missingTraffic + "]", 0},
+		{"filtered agent", []string{"--name", "train & demo", "--type", "streaming", "--creator", "owner", "--updater", "editor", "--page", "2", "--page-size", "100", "--agent"}, filtered, `"count":103,"total":1,"data":[` + streaming + "]", 0},
+		{"agent without total", []string{"--agent"}, defaultQuery(), `"count":0,"total":1,"data":[` + row + "]", 0},
 		{"raw", []string{"-o", "json"}, defaultQuery(), `"total":0,"data":[` + row + "]", 0},
-		{"empty table", nil, defaultQuery(), `"total":0,"data":[]`, 0},
-		{"empty agent", []string{"--agent"}, defaultQuery(), `"total":0,"data":[]`, 0},
+		{"empty table", nil, defaultQuery(), `"count":0,"total":99,"data":[]`, 0},
+		{"empty agent", []string{"--agent"}, defaultQuery(), `"count":0,"total":99,"data":[]`, 0},
 		{"invalid type", []string{"--type", "stream"}, nil, "", 2},
 		{"invalid page", []string{"--page", "0"}, nil, "", 2},
 		{"invalid size", []string{"--page-size", "101"}, nil, "", 2},
@@ -107,7 +107,7 @@ func TestContinuousTrainingList(t *testing.T) {
 					t.Fatal(out)
 				}
 			case "empty table":
-				if strings.TrimSpace(out) != "暂无持续训练记录" {
+				if strings.TrimSpace(out) != "暂无持续训练记录\n第 1 页 · 每页 10 条 · 共 0 条" {
 					t.Fatal(out)
 				}
 			default:

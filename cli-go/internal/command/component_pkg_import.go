@@ -199,7 +199,7 @@ func findCloudEyePackage(ctx context.Context, api *platform.API, query cloudEyeQ
 	var matched platform.Record
 	seenPages := map[[sha256.Size]byte]bool{}
 	for page := 1; ; page++ {
-		_, items, err := query.cloudEyePackages(ctx, api, page, pageSize)
+		_, items, _, err := query.cloudEyePackages(ctx, api, page, pageSize)
 		if err != nil {
 			return nil, err
 		}

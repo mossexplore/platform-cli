@@ -39,6 +39,7 @@ type catalogQuery struct {
 	total                string
 	totalJSON            string
 	optionalTotal        bool
+	checkWiseRecTotal    bool
 	preserve             bool
 	paginationFromServer bool
 	fullListFallback     bool
@@ -131,7 +132,7 @@ func (q catalogQuery) build(options Options, load loadConfig) *cobra.Command {
 				return err
 			}
 		}
-		return q.render(cmd.OutOrStdout(), result, payload, format, page, size, allBusinessRequested(cmd))
+		return q.render(cmd.OutOrStdout(), result, payload, format, page, size, allBusinessRequested(cmd), api.PlatformType() == "wiserec")
 	})
 	return cmd
 }
@@ -172,7 +173,7 @@ func catalogResult(payload json.RawMessage, label string, optional bool) (platfo
 	return platform.Result(payload, label, false)
 }
 
-func (q catalogQuery) render(out io.Writer, record platform.Record, raw json.RawMessage, format string, page, size int, allBusiness bool) error {
+func (q catalogQuery) render(out io.Writer, record platform.Record, raw json.RawMessage, format string, page, size int, allBusiness, wiseRec bool) error {
 	value := q.value
 	if value == nil {
 		value = catalogValue
@@ -234,6 +235,10 @@ func (q catalogQuery) render(out io.Writer, record platform.Record, raw json.Raw
 			return err
 		}
 	}
+	displayTotal := total
+	if wiseRec && q.checkWiseRecTotal {
+		displayTotal = checkedPageTotal(total, page, size, len(items))
+	}
 	columns := allBusinessColumns(q.columns, allBusiness && q.appendBusinessColumn)
 	if output.IsAgent(out) {
 		mode := "paged"
@@ -244,7 +249,7 @@ func (q catalogQuery) render(out io.Writer, record platform.Record, raw json.Raw
 		for key, spec := range q.enums {
 			spec.describeField(fields, rows, key)
 		}
-		result := agentTableList(columns, items, rows, value, fields, mode, page, size, total)
+		result := agentTableList(columns, items, rows, value, fields, mode, page, size, displayTotal)
 		return output.JSON(out, result)
 	}
 	if format == "json" {
@@ -264,8 +269,7 @@ func (q catalogQuery) render(out io.Writer, record platform.Record, raw json.Raw
 		fmt.Fprintln(out, q.empty)
 	}
 	if total != nil {
-		_, err := fmt.Fprintf(out, "第 %d 页 · 每页 %d 条 · 共 %d 条\n", page, size, *total)
-		return err
+		return writePageFooter(out, page, size, len(items), displayTotal)
 	}
 	return nil
 }

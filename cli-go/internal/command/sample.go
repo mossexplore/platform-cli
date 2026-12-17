@@ -136,6 +136,10 @@ func newSampleList(options Options, load loadConfig) *cobra.Command {
 			return err
 		}
 
+		matched := &total
+		if !legacy {
+			matched = checkedPageTotal(matched, *page, *size, len(items))
+		}
 		sourceName := "任务管理（新）"
 		cols := []recordColumn{{"任务ID", "taskId"}, {"任务名称", "taskName"}, {"任务类型", "taskSubCategoryCn"},
 			{"创建者", "createBy"}, {"修改者", "updateBy"}, {"创建时间", "createTime"}, {"开始执行时间", "latestRunTime"},
@@ -162,7 +166,7 @@ func newSampleList(options Options, load loadConfig) *cobra.Command {
 				sampleTaskStatus.describeField(fields, rows, "taskState")
 				taskTypes.describeField(fields, rows, "taskSubCategory")
 			}
-			v := agentTableList(cols, items, rows, sampleTaskValue, fields, "paged", *page, *size, &total)
+			v := agentTableList(cols, items, rows, sampleTaskValue, fields, "paged", *page, *size, matched)
 			v["source"] = *source
 			return agentResult(cmd, v)
 		}
@@ -177,7 +181,7 @@ func newSampleList(options Options, load loadConfig) *cobra.Command {
 		if len(items) == 0 {
 			fmt.Fprintln(cmd.OutOrStdout(), "暂无样本任务")
 		}
-		return sampleFooter(cmd, *page, *size, total)
+		return writePageFooter(cmd.OutOrStdout(), *page, *size, len(items), matched)
 	})
 	return cmd
 }
@@ -264,6 +268,7 @@ func newSampleExecution(options Options, load loadConfig, periods bool) *cobra.C
 		if err != nil {
 			return err
 		}
+		matched := checkedPageTotal(&total, *page, *size, len(items))
 		cols := []recordColumn{{"JOB ID", "jobId"}, {"算法名称", "algorithmName"}, {"状态", "status"}, {"文件大小", "fileSize"},
 			{"周期时间", "periodDate"}, {"执行时长", "runningTime"}, {"最新实例", "latestFlag"}, {"检查时间", "checkTime"},
 			{"开始时间", "createTime"}, {"结束时间", "statusTime"}}
@@ -287,7 +292,7 @@ func newSampleExecution(options Options, load loadConfig, periods bool) *cobra.C
 			} else {
 				trainStatus.describeField(fields, rows, "status")
 			}
-			v := agentTableList(cols, items, rows, value, fields, "paged", *page, *size, &total)
+			v := agentTableList(cols, items, rows, value, fields, "paged", *page, *size, matched)
 			v["taskId"] = args[0]
 			return agentResult(cmd, v)
 		}
@@ -315,7 +320,7 @@ func newSampleExecution(options Options, load loadConfig, periods bool) *cobra.C
 		} else {
 			fmt.Fprintln(cmd.OutOrStdout(), "暂无执行记录")
 		}
-		return sampleFooter(cmd, *page, *size, total)
+		return writePageFooter(cmd.OutOrStdout(), *page, *size, len(items), matched)
 	})
 	return cmd
 }
@@ -369,11 +374,6 @@ func sampleItems(raw json.RawMessage, allowNested bool) ([]platform.Record, erro
 		withRows = append(withRows, row)
 	}
 	return withRows, nil
-}
-
-func sampleFooter(cmd *cobra.Command, page, size, total int) error {
-	_, err := fmt.Fprintf(cmd.OutOrStdout(), "第 %d 页 · 每页 %d 条 · 共 %d 条\n", page, size, total)
-	return err
 }
 
 func sampleTaskValue(row platform.Record, key string) string {

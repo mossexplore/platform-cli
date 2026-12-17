@@ -21,7 +21,7 @@ func newFeatureSet(options Options, load loadConfig) *cobra.Command {
 		fixed := defaultFields("teamId scene subscene operator modifier tagIdList", "", "")
 		fixed["setType"] = set.name
 		list := catalogQuery{
-			route: prefix + "names", command: "list", summary: "分页查询当前业务下的" + set.kind, paged: true, maxPage: 200, wiseref: true,
+			route: prefix + "names", command: "list", summary: "分页查询当前业务下的" + set.kind, paged: true, checkWiseRecTotal: true, maxPage: 200, wiseref: true,
 			nameHelp: set.kind + "名称",
 			strings:  []string{"name"}, fixed: fixed, assign: map[string]string{"name": "setName"}, body: withBusiness,
 			items: "featureSetInfoList", total: "totalCount", totalJSON: "count", empty: "暂无特征集",

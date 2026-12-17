@@ -47,7 +47,7 @@ func newService(options Options, load loadConfig) *cobra.Command {
 	host := &cobra.Command{Use: "host", Short: "查询、测试与诊断服务主机"}
 	deploy := &cobra.Command{Use: "deployment", Short: "查询服务部署视图"}
 	const prefix = "/ai/backend/mep/services/"
-	list := catalogQuery{route: prefix + "queryList", command: "list", summary: "分页查询当前业务下的服务列表", paged: true, maxPage: 200, allowAllBusiness: true, exactName: "服务", appendBusinessColumn: true,
+	list := catalogQuery{route: prefix + "queryList", command: "list", summary: "分页查询当前业务下的服务列表", paged: true, checkWiseRecTotal: true, maxPage: 200, allowAllBusiness: true, exactName: "服务", appendBusinessColumn: true,
 		nullable: []string{"name", "model-name", "model-version"}, fixed: serviceListDefaults(),
 		assign: map[string]string{"name": "serviceName", "model-name": "modelName", "model-version": "modelVersion"},
 		body: func(body map[string]any, cmd *cobra.Command, _ []string, api *platform.API) (any, error) {
@@ -69,7 +69,7 @@ func newService(options Options, load loadConfig) *cobra.Command {
 	}.build(options, load)
 	list.Example = "# 按完整服务名称精确查询\nml service list --name SERVICE_NAME --exact\n\n" +
 		"# 按模型名称和版本筛选服务\nml service list --model-name MODEL_NAME --model-version 1.0.0"
-	hostList := catalogQuery{route: prefix + "rtcContainer/queryServiceHostList", command: "list SERVICE_ID", summary: "分页查询指定服务的主机视图", args: 1, paged: true, maxPage: 200,
+	hostList := catalogQuery{route: prefix + "rtcContainer/queryServiceHostList", command: "list SERVICE_ID", summary: "分页查询指定服务的主机视图", args: 1, paged: true, checkWiseRecTotal: true, maxPage: 200,
 		fullListFallback: true,
 		strings:          []string{"pod-ip"}, assign: map[string]string{"pod-ip": "hostIp"},
 		fixed: map[string]any{"preheatStatus": "ALL", "quotaType": nil},

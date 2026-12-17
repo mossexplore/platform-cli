@@ -191,7 +191,7 @@ func trainPageFormatter(enums map[string]EnumSpec, live bool, now time.Time) fun
 	}
 }
 
-func renderTrainPage(out io.Writer, page platform.Page, heading string, columns []recordColumn, empty string, enums map[string]EnumSpec, live bool) error {
+func renderTrainPage(out io.Writer, page platform.Page, total *int, heading string, columns []recordColumn, empty string, enums map[string]EnumSpec, live bool) error {
 	if heading != "" {
 		fmt.Fprintln(out, heading)
 	}
@@ -202,8 +202,7 @@ func renderTrainPage(out io.Writer, page platform.Page, heading string, columns 
 	if len(page.Items) == 0 {
 		fmt.Fprintln(out, empty)
 	}
-	_, err := fmt.Fprintf(out, "第 %d 页 · 每页 %d 条 · 共 %d 条\n", page.PageIndex, page.PageSize, page.Count)
-	return err
+	return writePageFooter(out, page.PageIndex, page.PageSize, len(page.Items), total)
 }
 
 func renderTrainHistoryDetail(out io.Writer, item platform.Record, taskID, jobID, format string) error {
@@ -211,7 +210,8 @@ func renderTrainHistoryDetail(out io.Writer, item platform.Record, taskID, jobID
 		return output.JSON(out, item)
 	}
 	if item.Text("jobType") != "dps-train" {
-		return renderTrainPage(out, platform.Page{Count: 1, PageIndex: 1, PageSize: 1, Items: []platform.Record{item}},
+		page := platform.Page{Count: 1, PageIndex: 1, PageSize: 1, Items: []platform.Record{item}}
+		return renderTrainPage(out, page, &page.Count,
 			"任务 ID："+taskID, trainHistoryColumns, "", map[string]EnumSpec{"status": trainStatus}, false)
 	}
 	var roles []platform.Record

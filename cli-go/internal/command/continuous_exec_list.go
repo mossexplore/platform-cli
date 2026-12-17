@@ -144,7 +144,7 @@ ml model-build exp trial exec list TRIAL_ID --sort-field createTime --sort-order
 		if err != nil {
 			return err
 		}
-		total := validPageTotal(result["total"], q.Page, q.Size, len(items))
+		total := validPageTotal(result["count"], q.Page, q.Size, len(items))
 		out := cmd.OutOrStdout()
 		if agentMode(cmd) {
 			return agentResult(cmd, q.agentList(items, total, scope, id))
@@ -153,8 +153,10 @@ ml model-build exp trial exec list TRIAL_ID --sort-field createTime --sort-order
 			return output.JSON(out, raw)
 		}
 		if len(items) == 0 {
-			_, err = fmt.Fprintln(out, scope.describe("暂无", "执行记录"))
-			return err
+			if _, err = fmt.Fprintln(out, scope.describe("暂无", "执行记录")); err != nil {
+				return err
+			}
+			return writePageFooter(out, q.Page, q.Size, 0, total)
 		}
 		headers, rows := recordTableRows(continuousExecColumns, items, continuousExecValue)
 		// Execution IDs can exceed the standard 36-cell ID column.

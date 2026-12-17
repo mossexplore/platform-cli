@@ -112,12 +112,12 @@ func newCloudEyePackageList(options Options, load loadConfig) *cobra.Command {
 			}
 			return nil
 		}
-		raw, items, err := query.cloudEyePackages(cmd.Context(), api, *page, *size)
+		raw, items, total, err := query.cloudEyePackages(cmd.Context(), api, *page, *size)
 		if err != nil {
 			return err
 		}
 		if agentMode(cmd) {
-			data := agentTableList(cloudEyeColumns, items, agentRows(items, cloudEyeColumns), catalogValue, agentFields(cloudEyeColumns, nil), "paged", *page, *size, nil)
+			data := agentTableList(cloudEyeColumns, items, agentRows(items, cloudEyeColumns), catalogValue, agentFields(cloudEyeColumns, nil), "paged", *page, *size, total)
 			data["query"] = map[string]string{"wiseEyeServiceId": query.service, "moduleName": query.module, "domain": query.domain, "source": query.source}
 			return agentResult(cmd, data)
 		}
@@ -127,8 +127,11 @@ func newCloudEyePackageList(options Options, load loadConfig) *cobra.Command {
 		if err := renderRecordTable(cmd.OutOrStdout(), cloudEyeColumns, items, catalogValue); err != nil {
 			return err
 		}
-		_, err = fmt.Fprintf(cmd.OutOrStdout(), "第 %d 页 · 每页 %d 条 · 本页 %d 条\n", *page, *size, len(items))
-		return err
+		if api.PlatformType() != "wiserec" {
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "第 %d 页 · 每页 %d 条 · 本页 %d 条\n", *page, *size, len(items))
+			return err
+		}
+		return writePageFooter(cmd.OutOrStdout(), *page, *size, len(items), total)
 	})
 	return cmd
 }
@@ -173,10 +176,10 @@ func cloudEyeValues(result platform.Record, field, key string) ([]string, error)
 	return values, nil
 }
 
-func (query cloudEyeQuery) cloudEyePackages(ctx context.Context, api *platform.API, page, size int) (json.RawMessage, []platform.Record, error) {
+func (query cloudEyeQuery) cloudEyePackages(ctx context.Context, api *platform.API, page, size int) (json.RawMessage, []platform.Record, *int, error) {
 	code, err := componentFilter(cloudEyeSources, "source", query.source)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	body := map[string]any{
 		"serviceId": query.service, "moduleName": query.module, "scopeName": query.domain, "envType": code,
@@ -184,10 +187,14 @@ func (query cloudEyeQuery) cloudEyePackages(ctx context.Context, api *platform.A
 	}
 	raw, result, err := cloudEyeResult(ctx, api, http.MethodPost, cloudEyePrefix+"queryCloudEyePackages", nil, body, "查询云眼软件包")
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	items, err := cloudEyeRecords(result, "wiseEyeSoftwarePackageInfoList")
-	return raw, items, err
+	var total *int
+	if api.PlatformType() == "wiserec" {
+		total = validPageTotal(result["count"], page, size, len(items))
+	}
+	return raw, items, total, err
 }
 
 type cloudEyeField struct {

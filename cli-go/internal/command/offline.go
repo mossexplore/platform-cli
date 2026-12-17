@@ -252,6 +252,7 @@ func showOfflineResult(cmd *cobra.Command, format string, value any) error {
 }
 
 func renderOfflineList(cmd *cobra.Command, format string, result platform.Record, items []platform.Record, page, pageSize int, columns []recordColumn, enums map[string]EnumSpec) error {
+	total := validPageTotal(result["count"], page, pageSize, len(items))
 	value := func(row platform.Record, key string) string {
 		if spec, ok := enums[key]; ok {
 			return spec.Label(fieldText(row[key]))
@@ -264,10 +265,7 @@ func renderOfflineList(cmd *cobra.Command, format string, result platform.Record
 		for key, spec := range enums {
 			fields[key] = spec.FieldDesc(fields[key])
 		}
-		v := agentTableList(columns, items, rows, value, fields, "paged", page, pageSize, nil)
-		if raw := result["total"]; len(raw) > 0 && string(raw) != "null" {
-			v["total"] = raw
-		}
+		v := agentTableList(columns, items, rows, value, fields, "paged", page, pageSize, total)
 		return agentResult(cmd, v)
 	}
 	if format == "json" {
@@ -283,20 +281,12 @@ func renderOfflineList(cmd *cobra.Command, format string, result platform.Record
 			}
 			filtered = append(filtered, record)
 		}
-		count, total := any(len(items)), any(len(items))
-		if len(result["count"]) > 0 {
-			count = result["count"]
-		}
-		if len(result["total"]) > 0 {
-			total = result["total"]
-		}
-		return output.JSON(cmd.OutOrStdout(), map[string]any{"pageIndex": page, "pageSize": pageSize, "count": count, "total": total, "items": filtered})
+		return output.JSON(cmd.OutOrStdout(), map[string]any{"pageIndex": page, "pageSize": pageSize, "count": total, "total": total, "items": filtered})
 	}
 	out := cmd.OutOrStdout()
 	if err := renderRecordTable(out, columns, items, value, enums); err != nil {
 		return err
 	}
-	total := validPageTotal(result["total"], page, pageSize, len(items))
 	return writePageFooter(out, page, pageSize, len(items), total)
 }
 

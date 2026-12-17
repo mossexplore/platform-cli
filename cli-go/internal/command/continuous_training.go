@@ -92,7 +92,7 @@ ml model-build ct list --creator USER --type streaming`
 		if err != nil {
 			return err
 		}
-		total := validPageTotal(result["total"], *page, *pageSize, len(items))
+		total := validPageTotal(result["count"], *page, *pageSize, len(items))
 		out := cmd.OutOrStdout()
 		if agentMode(cmd) {
 			return agentResult(cmd, continuousTrainingAgentList(items, "paged", *page, *pageSize, total))
@@ -101,10 +101,10 @@ ml model-build ct list --creator USER --type streaming`
 			return output.JSON(out, raw)
 		}
 		if len(items) == 0 {
-			_, err := fmt.Fprintln(out, "暂无持续训练记录")
-			return err
-		}
-		if err := renderContinuousTrainingTable(out, items); err != nil {
+			if _, err := fmt.Fprintln(out, "暂无持续训练记录"); err != nil {
+				return err
+			}
+		} else if err := renderContinuousTrainingTable(out, items); err != nil {
 			return err
 		}
 		return writePageFooter(out, *page, *pageSize, len(items), total)
@@ -147,7 +147,7 @@ func findContinuousTrainingByName(ctx context.Context, api *platform.API, name s
 		if err != nil {
 			return nil, err
 		}
-		total := validPageTotal(result["total"], page, size, len(rows))
+		total := validPageTotal(result["count"], page, size, len(rows))
 		pageData := string(result["data"])
 		if seenPages[pageData] || (len(rows) == 0 && total != nil && returned < *total) {
 			return nil, errors.New("持续训练列表分页结果不完整或重复，无法确认唯一的持续训练")

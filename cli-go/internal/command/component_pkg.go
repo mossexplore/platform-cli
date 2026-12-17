@@ -37,7 +37,7 @@ func newComponentPackage(options Options, load loadConfig) *cobra.Command {
 	types := componentTypes.allFilters()
 	list := catalogQuery{
 		route: componentPackagePrefix + "queryList", command: "list", summary: "分页查询组件包",
-		paged: true, maxPage: 200, allowAllBusiness: true, preserve: true,
+		paged: true, checkWiseRecTotal: true, maxPage: 200, allowAllBusiness: true, preserve: true,
 		nameHelp: "组件包名称",
 		nullable: []string{"name", "version"}, strings: []string{"type"},
 		defaults: map[string]string{"type": "java"}, assign: map[string]string{"name": "name", "version": "version", "type": "runType"},

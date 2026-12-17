@@ -348,7 +348,7 @@ ml COMMAND [ARGS] --agent
 
 Agent 列表在顶层提供一次 `fields` 字典，说明 `items` 的字段含义、单位和适用的枚举映射。空列表也提供字典，嵌套字段用点号路径表示，例如 `roleJobInfo.status`。没有列定义时优先使用记录中的后端展示文案，缺失时参考 `fields`，未收录时显示原码。筛选值以命令参数说明为准。
 
-列表的 `returnedCount` 是本次返回数，`total` 是接口提供的匹配总数。`pagination` 为 `paged` 时可翻页，`fixedFirstPage` 表示仅能查询首页。训练看板实验列表的接口未报告容量时，`pageSize` 为 `null`。`limited` 表示受条数上限约束，`unpaged` 表示无分页。`unpaged` 和 `limited` 省略页码和容量。文件列表提供 `hasMore` 或 `has_more` 时以该值核对结果范围。数值和状态保留源单位和代码，时间按北京时间展示。训练记录的 `runningTime`、`queueTime` 单位为分钟，`waitTime` 为秒。数据集描述超过 256 个字符时，`_truncated.description` 给出原长度，可用相同筛选和页码加 `-o json` 获取全文。
+列表的 `returnedCount` 是本次返回数，`total` 是接口提供的匹配总数。只想了解当前业务的模型数量时，运行 `ml model list --page-size 1 --agent`，读取顶层 `total`。筛选后该值表示符合条件的总数。值为 0 表示没有匹配记录，缺少该字段时总数未知，不能从本页条数推断。`pagination` 为 `paged` 时可翻页，`fixedFirstPage` 表示仅能查询首页。训练看板实验列表的接口未报告容量时，`pageSize` 为 `null`。`limited` 表示受条数上限约束，`unpaged` 表示无分页。`unpaged` 和 `limited` 省略页码和容量。文件列表提供 `hasMore` 或 `has_more` 时以该值核对结果范围。数值和状态保留源单位和代码，时间按北京时间展示。训练记录的 `runningTime`、`queueTime` 单位为分钟，`waitTime` 为秒。数据集描述超过 256 个字符时，`_truncated.description` 给出原长度，可用相同筛选和页码加 `-o json` 获取全文。
 
 分布式作业从目标角色的 `roleJobInfo` 条目读取 `roleJobId` 和 `plogReady`；普通作业从记录本身读取 `plogReady`。
 
@@ -372,6 +372,7 @@ ml tree
 ml train --help
 ml train list --help
 ml train list -o json
+ml model list --page-size 1 --agent
 ml train list --agent
 ml business list --agent
 ml dataset list --name DATASET_NAME --page 1 --agent
@@ -723,7 +724,7 @@ Go CLI 的离线实验列表支持 `--all-business` / `-A`，默认查询当前�
 
 ### 10.3 说明
 
-离线实验仅支持 WiseRec。离线实验列表和 Trial 列表的表格底部显示页码、每页条数和总条数。总数缺失或与本页数据矛盾时，只显示页码和本页条数。全租户结果按所属业务编码区分，JSON 记录也保留该字段。服务端未提供总数时，JSON 的计数可能仅表示本页条数。
+离线实验仅支持 WiseRec。离线实验列表和 Trial 列表的表格底部显示页码、每页条数和总条数。总数缺失或与本页数据矛盾时，只显示页码和本页条数。全租户结果按所属业务编码区分，JSON 记录也保留该字段。总数不可用时，`--agent` 省略 `total`，`-o json` 的 `count` 和 `total` 均为 `null`。
 
 `ml model-build exp list` 查询当前业务的离线实验。实验名称后依次显示「是否已转持续训练」「trial数量」和「模型身份」。已转持续训练显示绿色「是」，未转显示「否」，空值显示 `-`。`--agent` 和 `-o json` 中的状态保留接口布尔值。
 
@@ -2219,7 +2220,7 @@ ml component-pkg import --name NAME --version COMPONENT_VERSION --type java|pyth
 
 ### 说明
 
-先登录并选择业务。在终端无参数运行云眼列表时，可以按编号选择服务、模块、领域和来源，回车采用默认来源生产。带参数查询时，省略 `--source` 直接使用生产，缺少 `--domain` 时按候选选择领域。使用 `--no-input`、`--agent` 或以 JSON 查询时，缺少筛选条件会返回相应候选，以便继续填写。列表的时间按北京时间展示；组件包列表原样显示类型，例如 `java`、`python`、`mix`。状态显示废弃、启用、未启用或已导入，大小沿用平台返回值。
+先登录并选择业务。在终端无参数运行云眼列表时，可以按编号选择服务、模块、领域和来源，回车采用默认来源生产。带参数查询时，省略 `--source` 直接使用生产，缺少 `--domain` 时按候选选择领域。使用 `--no-input`、`--agent` 或以 JSON 查询时，缺少筛选条件会返回相应候选，以便继续填写。补齐服务、模块和领域后，`--agent` 的 `total` 表示符合筛选条件的软件包总数。列表的时间按北京时间展示；组件包列表原样显示类型，例如 `java`、`python`、`mix`。状态显示废弃、启用、未启用或已导入，大小沿用平台返回值。
 
 在终端直接运行 `ml component-pkg import`，输入名称和版本后立即查重。若同名同版本已存在，按提示重新填写两项。查重通过后选择组件包类型，再从云眼列表按编号选取软件包。可用 `n` 和 `p` 翻页，`b` 返回修改筛选。CLI 自动填写选中记录的版本和 SHA256。
 

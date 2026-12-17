@@ -46,7 +46,7 @@ func TestContinuousExecList(t *testing.T) {
 					if tc.name != "empty" || r.URL.Query().Get("experimentNameRef") != "demo" || access.Load() != 3 {
 						t.Errorf("unexpected name lookup: %s", r.URL)
 					}
-					fmt.Fprint(w, `{"result":{"code":0,"data":[{"experimentId":"exp","experimentName":"demo"}],"total":1}}`)
+					fmt.Fprint(w, `{"result":{"code":0,"data":[{"experimentId":"exp","experimentName":"demo"}],"count":1}}`)
 				case "/ai/backend/pipeline/job/list":
 					calls.Add(1)
 					body := readRequest(t, r)
@@ -58,7 +58,7 @@ func TestContinuousExecList(t *testing.T) {
 					if r.Method != "POST" || body["version"] != "1.0" || !reflect.DeepEqual(body["data"], want) || len(body["meta"].(map[string]any)["uuid"].(string)) != 36 {
 						t.Errorf("request %v", body)
 					}
-					fmt.Fprintf(w, `{"result":{"code":0,"data":%s,"count":10,"total":%d},"additional":true}`, tc.data, tc.total)
+					fmt.Fprintf(w, `{"result":{"code":0,"data":%s,"total":10,"count":%d},"additional":true}`, tc.data, tc.total)
 				default:
 					t.Errorf("unexpected request %s", r.URL)
 					http.NotFound(w, r)

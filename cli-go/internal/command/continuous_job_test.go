@@ -213,7 +213,7 @@ func TestLatestContinuousJobByName(t *testing.T) {
 						http.NotFound(w, r)
 						return
 					}
-					fmt.Fprintf(w, `{"result":{"code":0,"data":%s,"total":%d}}`, tc.pages[page-1], tc.total)
+					fmt.Fprintf(w, `{"result":{"code":0,"data":%s,"count":%d}}`, tc.pages[page-1], tc.total)
 				case "/ai/backend/pipeline/job/list":
 					jobCalls.Add(1)
 					body := readRequest(t, r)

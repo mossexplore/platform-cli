@@ -22,7 +22,7 @@ func newDataset(options Options, load loadConfig) *cobra.Command {
 		"expireStatus", "noticeTime updateNoticeTime")
 	fixed["private"], fixed["sharing"] = false, false
 	list := catalogQuery{
-		route: prefix + "queryList", command: "list", summary: "分页查询当前业务下的数据集", paged: true, maxPage: 200, allowAllBusiness: true, exactName: "数据集",
+		route: prefix + "queryList", command: "list", summary: "分页查询当前业务下的数据集", paged: true, checkWiseRecTotal: true, maxPage: 200, allowAllBusiness: true, exactName: "数据集",
 		strings: []string{"name", "create-user", "update-user"}, nullable: []string{"bucket-name"},
 		fixed: fixed, assign: map[string]string{"name": "dataSetName", "create-user": "createUser", "update-user": "updateUser", "bucket-name": "bucketName"},
 		body: withBusiness, items: "data", total: "totalSize", totalJSON: "total", columns: listCols, empty: "暂无数据集记录",

@@ -36,7 +36,7 @@ func TestSamplePeriodListUsesFourColumnGrid(t *testing.T) {
 						t.Errorf("unexpected query: %s %v", r.Method, body)
 					}
 					_ = json.NewEncoder(w).Encode(map[string]any{
-						"result": map[string]any{"code": 0, "count": count, "instances": items},
+						"result": map[string]any{"code": 0, "count": 30 + count, "instances": items},
 					})
 				default:
 					t.Errorf("unexpected route: %s", r.URL.Path)
@@ -52,7 +52,7 @@ func TestSamplePeriodListUsesFourColumnGrid(t *testing.T) {
 				t.Fatalf("period query: %d %s %s", code, out, stderr)
 			}
 			header := "任务 ID：sample-task-id\n"
-			footer := fmt.Sprintf("第 2 页 · 每页 30 条 · 共 %d 条\n", count)
+			footer := fmt.Sprintf("第 2 页 · 每页 30 条 · 共 %d 条\n", 30+count)
 			if !strings.HasPrefix(out, header) || !strings.HasSuffix(out, footer) {
 				t.Fatalf("unexpected header or footer: %s", out)
 			}
@@ -99,7 +99,7 @@ func TestSamplePeriodListUsesFourColumnGrid(t *testing.T) {
 					Items                 []map[string]any
 				}
 				if code != 0 || stderr != "" || json.Unmarshal([]byte(out), &result) != nil || result.TaskID != "sample-task-id" ||
-					result.Page != 2 || result.PageSize != 30 || result.Total != count || len(result.Items) != count ||
+					result.Page != 2 || result.PageSize != 30 || result.Total != 30+count || len(result.Items) != count ||
 					result.Items[0]["state"] != "COMPLETED" || result.Items[0]["extra"] != true || result.Items[6]["state"] != "" {
 					t.Fatalf("unexpected JSON output: %d %s %s", code, out, stderr)
 				}

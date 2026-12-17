@@ -191,7 +191,7 @@ func pickCloudEyePackage(cmd *cobra.Command, api *platform.API, query cloudEyeQu
 	const pageSize = 10
 	out := cmd.ErrOrStderr()
 	for page := 1; ; {
-		_, items, err := query.cloudEyePackages(cmd.Context(), api, page, pageSize)
+		_, items, _, err := query.cloudEyePackages(cmd.Context(), api, page, pageSize)
 		if err != nil {
 			return nil, err
 		}

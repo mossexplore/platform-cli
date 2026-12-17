@@ -159,6 +159,10 @@ func trainListCommand(use, short string, argsCount int, options Options, load lo
 		if err != nil {
 			return err
 		}
+		total := &result.Count
+		if api.PlatformType() == "wiserec" {
+			total = checkedPageTotal(total, result.PageIndex, result.PageSize, len(result.Items))
+		}
 		group := cmd.Parent().Name()
 		statusKey, statusSpec := "jobStatus", continuousNodeStatuses
 		switch group {
@@ -207,12 +211,12 @@ func trainListCommand(use, short string, argsCount int, options Options, load lo
 				}
 			}
 			value := trainPageFormatter(map[string]EnumSpec{statusKey: statusSpec}, group == "instance", now)
-			return agentResult(cmd, agentTableList(columns, result.Items, rows, value, fields, "paged", result.PageIndex, result.PageSize, &result.Count))
+			return agentResult(cmd, agentTableList(columns, result.Items, rows, value, fields, "paged", result.PageIndex, result.PageSize, total))
 		}
 		if format == "json" {
 			return output.JSON(cmd.OutOrStdout(), result)
 		}
-		return renderTrainPage(cmd.OutOrStdout(), result, heading, allBusinessColumns(cols, allBusinessRequested(cmd)), empty, map[string]EnumSpec{statusKey: statusSpec}, group == "instance")
+		return renderTrainPage(cmd.OutOrStdout(), result, total, heading, allBusinessColumns(cols, allBusinessRequested(cmd)), empty, map[string]EnumSpec{statusKey: statusSpec}, group == "instance")
 	})
 	return cmd
 }

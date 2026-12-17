@@ -28,7 +28,14 @@ func validatePagination(page, size, maxSize int) error {
 
 func validPageTotal(raw json.RawMessage, page, pageSize, returned int) *int {
 	var total *int
-	if json.Unmarshal(raw, &total) != nil || total == nil || *total < 0 {
+	if json.Unmarshal(raw, &total) != nil {
+		return nil
+	}
+	return checkedPageTotal(total, page, pageSize, returned)
+}
+
+func checkedPageTotal(total *int, page, pageSize, returned int) *int {
+	if total == nil || *total < 0 || page < 1 || pageSize < 1 {
 		return nil
 	}
 	// The total must cover both this page's offset and the returned rows.

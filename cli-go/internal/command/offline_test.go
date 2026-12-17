@@ -26,7 +26,7 @@ func TestOfflineExperimentListColumns(t *testing.T) {
 			}
 			fmt.Fprint(w, `{"allowed":true,"username":"preview-user","environment":"preview"}`)
 		case offlinePrefix + "/project/list":
-			fmt.Fprint(w, `{"result":{"code":0,"total":3,"data":[
+			fmt.Fprint(w, `{"result":{"code":0,"count":37,"total":3,"data":[
 				{"projectId":"`+projectID+`","projectName":"ranking-project","hasContinuousTraining":true,"experimentCount":1,"modelIdentityName":"ranking"},
 				{"projectName":"unconverted","hasContinuousTraining":false,"experimentCount":0},
 				{"projectName":"empty-project","hasContinuousTraining":null}
@@ -53,7 +53,7 @@ func TestOfflineExperimentListColumns(t *testing.T) {
 		}
 		last = position
 	}
-	for _, want := range []string{projectID, "│ 是 ", "│ 否 ", "│ 0 ", "ranking", "empty-project"} {
+	for _, want := range []string{projectID, "共 37 条", "│ 是 ", "│ 否 ", "│ 0 ", "ranking", "empty-project"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("table missing %q:\n%s", want, out)
 		}
@@ -284,7 +284,7 @@ func TestOfflineTrialList(t *testing.T) {
 					t.Errorf("expected empty %s: %v", k, q)
 				}
 			}
-			fmt.Fprint(w, `{"result":{"code":0,"total":15,"count":4,"data":[
+			fmt.Fprint(w, `{"result":{"code":0,"total":4,"count":15,"data":[
  {"experimentId":"`+id+`","experimentName":"trial-a","associateContinuousTrainName":"ct-a","experimentType":"batch","creator":"alice","updater":"bob","createTime":"2026-12-15T11:11:20.000Z","updateTime":"2026-12-15T20:00:00.000+00:00","latestJobPeriod":"20261008-000000","latestJobStatus":"INIT","description":"demo","extra":1},
  {"experimentName":"trial-b","associateContinuousTrainName":"","experimentType":"stream","latestJobStatus":"QUEUE_TIMEOUT"},
  {"experimentName":"trial-c","associateContinuousTrainName":null,"latestJobStatus":"NEW_STATUS"},

@@ -57,7 +57,7 @@ ml resource template detail RESOURCE_TEMPLATE_ID --agent
 
 用户可在终端直接运行 `ml component-pkg import`，名称和版本通过查重后，在命令内按编号选择云眼软件包。Agent 使用下面的完整参数流程。
 
-先用 `ml component-pkg clodeye-pkg list --agent` 获取 `serviceIds`。指定 `--wise-eye-service-id` 再查 `moduleNames` 和 `domains`，补齐后查询软件包。来源使用 `envType` 原值，包括 `""`（生产，默认）、`aiexplore` 和 `aiexploreForPipeline`。候选匹配多个用户目标时由用户选择。
+先用 `ml component-pkg clodeye-pkg list --agent` 获取 `serviceIds`。指定 `--wise-eye-service-id` 再查 `moduleNames` 和 `domains`，补齐后查询软件包。候选服务、模块和领域的数量与软件包总数无关。只问软件包数量时在完整条件上加 `--page-size 1 --agent`，读取 `total`。来源使用 `envType` 原值，包括 `""`（生产，默认）、`aiexplore` 和 `aiexploreForPipeline`。候选匹配多个用户目标时由用户选择。
 
 ```powershell
 ml component-pkg clodeye-pkg list --wise-eye-service-id SERVICE_ID --module-name MODULE_NAME --domain DOMAIN --source aiexplore --agent
