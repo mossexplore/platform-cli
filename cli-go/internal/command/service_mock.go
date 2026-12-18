@@ -204,10 +204,8 @@ func renderServiceMock(cmd *cobra.Command, raw json.RawMessage, result platform.
 		switch {
 		case json.Unmarshal(node["retCode"], &code) != nil || code == nil:
 			issues = append(issues, name+"：节点结果码缺失或不是整数")
-		case host && *code != 0:
-			warnings = append(warnings, name+"：服务响应码异常")
 		case *code != 0:
-			issues = append(issues, name+"：节点测试未成功")
+			warnings = append(warnings, name+"：服务响应码异常")
 		}
 		node["mockResponseRaw"] = node["mockResponse"]
 		if raw := node.Text("mockResponse"); json.Valid([]byte(raw)) {

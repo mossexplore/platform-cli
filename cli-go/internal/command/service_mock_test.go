@@ -108,7 +108,7 @@ func TestServiceMockResponseCode(t *testing.T) {
 	}{
 		{"zero", true, "0", "{}", false, false},
 		{"host warning", true, "200", "{}", true, false},
-		{"service error", false, "200", "{}", false, true},
+		{"service warning", false, "200", "{}", true, false},
 		{"invalid response", true, "-1", "invalid", true, true},
 		{"missing code", true, "", "{}", false, true},
 		{"string code", true, `"0"`, "{}", false, true},
