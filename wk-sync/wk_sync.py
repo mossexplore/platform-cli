@@ -305,51 +305,112 @@ def render_index(args, paths, docs):
         all_cat_names.append(cat_cn)
         sub_slug = f"{slug_prefix}/index"
         cat_kw_set: list[str] = []
-        table_lines: list[str] = []
+        sub_groups: dict[str, list[dict]] = {}
 
-        for idx, d in enumerate(items, 1):
+        for d in items:
+            m = d["meta"]
+            kws = m.get("keywords", []) or []
+            for k in kws[:2]:
+                if k not in cat_kw_set and len(cat_kw_set) < 8:
+                    cat_kw_set.append(k)
+            rel_inside = d["rel"][len(cat_dir) + 1 :]
+            parts = rel_inside.split("/")
+            sub = "/".join(parts[:-1])
+            sub_groups.setdefault(sub, []).append(d)
+
+        ordered_subs = ([""] if "" in sub_groups else []) + sorted(s for s in sub_groups if s)
+        has_subdirs = any(s != "" for s in ordered_subs)
+
+        sub_keywords = [cat_cn, "导航", "目录"]
+        for s in ordered_subs:
+            if s and s not in sub_keywords:
+                sub_keywords.append(s)
+        for k in cat_kw_set:
+            if k not in sub_keywords:
+                sub_keywords.append(k)
+
+        sub_header_lines = [
+            "---",
+            f"title: {cat_cn}目录导航",
+            f"slug: {sub_slug}",
+            f"category: {cat_dir}",
+            "page_type: concept",
+            f"summary: {cat_cn}下全部 {len(items)} 篇文档清单、高频检索词与真实 slug 索引",
+            f"keywords: {array_text(sub_keywords)}",
+            "status: active",
+            f"updated_at: {today}",
+            "---",
+            "",
+            f"# {cat_cn}目录导航",
+            "",
+            f"> - **所属目录**：{cat_cn}",
+            f"> - **适用主题**：{cat_desc}",
+            f"> - **检索关键词**：{'、'.join(sub_keywords)}",
+            "",
+            "---",
+            "",
+        ]
+        sub_prefix = "\n".join(sub_header_lines)
+
+        def fmt_row(idx: int, d: dict, sub_label: str | None = None) -> str:
             m = d["meta"]
             title = m.get("title", d["path"].stem)
             summary = m.get("summary", "[待补充]")
             slug = m.get("slug", "")
             kws = m.get("keywords", []) or []
-            for k in kws[:2]:
-                if k not in cat_kw_set and len(cat_kw_set) < 8:
-                    cat_kw_set.append(k)
-            table_lines.append(f"| {idx:02d} | {title} | {summary} | {'、'.join(kws)} | `{slug}` |")
+            if sub_label is not None:
+                return f"| {idx:02d} | {sub_label} | {title} | {summary} | {'、'.join(kws)} | `{slug}` |"
+            return f"| {idx:02d} | {title} | {summary} | {'、'.join(kws)} | `{slug}` |"
 
-        sub_keywords = [cat_cn, "导航", "目录"] + cat_kw_set
-        sub_md = "\n".join(
-            [
-                "---",
-                f"title: {cat_cn}目录导航",
-                f"slug: {sub_slug}",
-                f"category: {cat_dir}",
-                "page_type: concept",
-                f"summary: {cat_cn}下全部 {len(items)} 篇文档清单、高频检索词与真实 slug 索引",
-                f"keywords: {array_text(sub_keywords)}",
-                "status: active",
-                f"updated_at: {today}",
-                "---",
-                "",
-                f"# {cat_cn}目录导航",
-                "",
-                f"> - **所属目录**：{cat_cn}",
-                f"> - **适用主题**：{cat_desc}",
-                f"> - **检索关键词**：{'、'.join(sub_keywords)}",
-                "",
-                "---",
-                "",
-                "| 序号 | 文档标题 | 解决什么问题 | 高频检索词 | 真实 slug |",
-                "| --- | --- | --- | --- | --- |",
-                *table_lines,
-                "",
-            ]
-        )
-        if len(parse_frontmatter(sub_md)[1].encode()) >= 15 * 1024:
-            prefix, table = sub_md.split("| 序号 |", 1)
-            header = f"# {cat_cn}目录导航\n\n" + "\n".join(("| 序号 |" + table).splitlines()[:2]) + "\n"
-            sub_md = prefix + paginate(paths, slug_prefix, cat_cn, header, table_lines, output)
+        if not has_subdirs:
+            table_lines = [fmt_row(idx, d) for idx, d in enumerate(items, 1)]
+            table_block = "\n".join(
+                [
+                    "| 序号 | 文档标题 | 解决什么问题 | 高频检索词 | 真实 slug |",
+                    "| --- | --- | --- | --- | --- |",
+                    *table_lines,
+                    "",
+                ]
+            )
+            sub_md = sub_prefix + table_block
+            if len(parse_frontmatter(sub_md)[1].encode()) >= 15 * 1024:
+                header = (
+                    f"# {cat_cn}目录导航\n\n"
+                    "| 序号 | 文档标题 | 解决什么问题 | 高频检索词 | 真实 slug |\n"
+                    "| --- | --- | --- | --- | --- |\n"
+                )
+                sub_md = sub_prefix + paginate(paths, slug_prefix, cat_cn, header, table_lines, output)
+        else:
+            section_blocks: list[str] = []
+            paged_rows: list[str] = []
+            global_idx = 0
+            for s in ordered_subs:
+                label = s if s else "通用"
+                group_docs = sub_groups[s]
+                group_rows = [fmt_row(idx, d) for idx, d in enumerate(group_docs, 1)]
+                for d in group_docs:
+                    global_idx += 1
+                    paged_rows.append(fmt_row(global_idx, d, sub_label=label))
+                section_blocks.append(
+                    "\n".join(
+                        [
+                            f"## {label}",
+                            "",
+                            "| 序号 | 文档标题 | 解决什么问题 | 高频检索词 | 真实 slug |",
+                            "| --- | --- | --- | --- | --- |",
+                            *group_rows,
+                        ]
+                    )
+                )
+            sub_md = sub_prefix + "\n\n".join(section_blocks) + "\n"
+            if len(parse_frontmatter(sub_md)[1].encode()) >= 15 * 1024:
+                header = (
+                    f"# {cat_cn}目录导航\n\n"
+                    "| 序号 | 子目录 | 文档标题 | 解决什么问题 | 高频检索词 | 真实 slug |\n"
+                    "| --- | --- | --- | --- | --- | --- |\n"
+                )
+                sub_md = sub_prefix + paginate(paths, slug_prefix, cat_cn, header, paged_rows, output)
+
         output[sub_index_path] = sub_md
         root_rows.append(
             f"| {cat_cn} | {cat_desc} | {'、'.join(cat_kw_set[:5])} | `{sub_slug}` | {len(items)} |"

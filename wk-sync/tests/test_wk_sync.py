@@ -447,6 +447,80 @@ class TestWkSync(unittest.TestCase):
             pages = client.list_pages()
         self.assertEqual(len(pages), 65)
 
+    def test_build_index_groups_by_second_level_subdirs(self) -> None:
+        wk_sync.main(["--root", str(self.root), "init"])
+        write_doc(
+            self.root,
+            "02-guides/overview.md",
+            title="通用入门",
+            slug="guides/overview",
+            category="02-guides",
+            summary="通用入门说明",
+            keywords=["入门", "通用", "指南"],
+        )
+        write_doc(
+            self.root,
+            "02-guides/cli/01-login.md",
+            title="CLI 登录指南",
+            slug="guides/cli/login",
+            category="02-guides",
+            summary="登录与环境切换",
+            keywords=["ml login", "登录", "环境切换"],
+        )
+        write_doc(
+            self.root,
+            "02-guides/ops/01-release.md",
+            title="发布与回滚",
+            slug="guides/ops/release",
+            category="02-guides",
+            summary="标准发布流程",
+            keywords=["发布", "回滚", "灰度"],
+        )
+
+        rc = wk_sync.main(["--root", str(self.root), "build-index"])
+        self.assertEqual(rc, 0)
+        rc = wk_sync.main(["--root", str(self.root), "lint"])
+        self.assertEqual(rc, 0)
+
+        sub_index = (self.root / "wiki" / "02-guides" / "_index.md").read_text(encoding="utf-8")
+        self.assertIn("## 通用\n", sub_index)
+        self.assertIn("## cli\n", sub_index)
+        self.assertIn("## ops\n", sub_index)
+        self.assertLess(sub_index.index("## 通用"), sub_index.index("## cli"))
+        self.assertLess(sub_index.index("## cli"), sub_index.index("## ops"))
+        self.assertIn("`guides/cli/login`", sub_index)
+        self.assertIn("`guides/ops/release`", sub_index)
+        meta, _ = wk_sync.parse_frontmatter(sub_index)
+        self.assertIn("cli", meta["keywords"])
+        self.assertIn("ops", meta["keywords"])
+
+    def test_build_index_paginates_with_subdirs(self) -> None:
+        wk_sync.main(["--root", str(self.root), "init"])
+        for i in range(95):
+            sub = "cli" if i % 2 == 0 else "ops"
+            write_doc(
+                self.root,
+                f"02-guides/{sub}/doc-{i:03d}.md",
+                title=f"操作指南文档名称示例 {i:03d}",
+                slug=f"guides/{sub}/doc-{i:03d}",
+                category="02-guides",
+                summary=f"这是用于测试二级目录导航自动分页的较长摘要内容编号 {i:03d}",
+                keywords=[f"关键词{i}", "操作指引", "自动化分页"],
+            )
+
+        rc = wk_sync.main(["--root", str(self.root), "build-index"])
+        self.assertEqual(rc, 0)
+        rc = wk_sync.main(["--root", str(self.root), "lint"])
+        self.assertEqual(rc, 0)
+
+        sub_index = (self.root / "wiki" / "02-guides" / "_index.md").read_text(encoding="utf-8")
+        self.assertIn("guides/index-001", sub_index)
+        self.assertIn("guides/index-002", sub_index)
+        page1 = (self.root / "wiki" / "_nav" / "guides-001.md").read_text(encoding="utf-8")
+        self.assertIn("| 序号 | 子目录 | 文档标题 |", page1)
+        self.assertIn("| cli |", page1)
+        self.assertIn("| ops |", page1)
+
 
 if __name__ == "__main__":
     unittest.main()
