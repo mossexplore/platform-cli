@@ -1,0 +1,10 @@
+# 忽略本地真实连接配置（保留 *.example 模板）
+wk-sync.env
+wk-sync.*.env
+!wk-sync.env.example
+
+# 忽略运行期缓存与快照
+__pycache__/
+*.py[cod]
+.pytest_cache/
+_meta/remote_snapshot/

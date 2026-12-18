@@ -32,3 +32,8 @@ agent-service/test-results/
 /config.json
 /cli-python/config.json
 /cli-go/config.json
+
+# WeKnora wk-sync local credentials; only *.example is tracked
+wk-sync.env
+wk-sync.*.env
+!wk-sync.env.example
