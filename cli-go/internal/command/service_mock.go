@@ -189,19 +189,24 @@ func serviceDocumentSample(document platform.Record) (string, error) {
 	return sample, nil
 }
 
-func renderServiceMock(cmd *cobra.Command, raw json.RawMessage, result platform.Record, format string, vertical bool) error {
+func renderServiceMock(cmd *cobra.Command, raw json.RawMessage, result platform.Record, format string, host bool) error {
 	nodes, err := responseRecords(result, "nodeList")
 	if err != nil {
 		return err
 	}
-	var issues []string
+	var warnings, issues []string
 	if len(nodes) == 0 {
 		issues = append(issues, "未返回可测试节点")
 	}
 	for i, node := range nodes {
 		name := labelOrID(node.Text("hostName"), fmt.Sprintf("第 %d 个节点", i+1))
 		var code *int
-		if json.Unmarshal(node["retCode"], &code) != nil || code == nil || *code != 0 {
+		switch {
+		case json.Unmarshal(node["retCode"], &code) != nil || code == nil:
+			issues = append(issues, name+"：节点结果码缺失或不是整数")
+		case host && *code != 0:
+			warnings = append(warnings, name+"：服务响应码异常")
+		case *code != 0:
 			issues = append(issues, name+"：节点测试未成功")
 		}
 		node["mockResponseRaw"] = node["mockResponse"]
@@ -238,7 +243,7 @@ func renderServiceMock(cmd *cobra.Command, raw json.RawMessage, result platform.
 		if err := output.JSON(out, envelope); err != nil {
 			return err
 		}
-	} else if vertical {
+	} else if host {
 		for _, node := range nodes {
 			fields := output.Fields{}
 			for _, col := range cols {
@@ -250,6 +255,9 @@ func renderServiceMock(cmd *cobra.Command, raw json.RawMessage, result platform.
 		}
 	} else if err := renderRecordTable(out, cols, nodes, catalogValue); err != nil {
 		return err
+	}
+	for _, warning := range warnings {
+		fmt.Fprintln(cmd.ErrOrStderr(), "[警告]", warning)
 	}
 	if len(issues) != 0 {
 		for _, issue := range issues {

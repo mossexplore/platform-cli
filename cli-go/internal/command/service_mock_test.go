@@ -1,6 +1,7 @@
 package command
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -9,6 +10,9 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/mossexplore/platform-cli/cli-go/internal/platform"
+	"github.com/spf13/cobra"
 )
 
 func TestServiceMockAcceptsDocumentSamples(t *testing.T) {
@@ -90,6 +94,45 @@ func TestServiceMockAcceptsDocumentSamples(t *testing.T) {
 			result := compactResult(t, paths, append(args[:len(args)-2], "--agent")...)
 			if len(result["nodeList"].([]any)) != 1 || calls.Load() != 2 {
 				t.Fatal(result, calls.Load())
+			}
+		})
+	}
+}
+
+func TestServiceMockResponseCode(t *testing.T) {
+	for _, tc := range []struct {
+		name             string
+		host             bool
+		code, response   string
+		warning, failure bool
+	}{
+		{"zero", true, "0", "{}", false, false},
+		{"host warning", true, "200", "{}", true, false},
+		{"service error", false, "200", "{}", false, true},
+		{"invalid response", true, "-1", "invalid", true, true},
+		{"missing code", true, "", "{}", false, true},
+		{"string code", true, `"0"`, "{}", false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out, stderr bytes.Buffer
+			cmd := &cobra.Command{}
+			cmd.SetOut(&out)
+			cmd.SetErr(&stderr)
+			node := platform.Record{"hostName": json.RawMessage(`"pod-a"`), "mockResponse": json.RawMessage(fmt.Sprintf("%q", tc.response))}
+			if tc.code != "" {
+				node["retCode"] = json.RawMessage(tc.code)
+			}
+			result := platform.Record{}
+			if err := result.Put("nodeList", []platform.Record{node}); err != nil {
+				t.Fatal(err)
+			}
+			err := renderServiceMock(cmd, nil, result, "table", tc.host)
+			var want error
+			if tc.failure {
+				want = silentExit(1)
+			}
+			if err != want || !strings.Contains(out.String(), "pod-a") || strings.Contains(stderr.String(), "[警告] pod-a：服务响应码异常") != tc.warning || strings.Contains(stderr.String(), "[错误]") != tc.failure {
+				t.Fatal(err, out.String(), stderr.String())
 			}
 		})
 	}

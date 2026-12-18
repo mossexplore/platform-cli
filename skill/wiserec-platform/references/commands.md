@@ -114,7 +114,7 @@
 | `ml service metrics MODEL_NAME [MODEL_VERSION] [-o html\|table\|json] [--keep-history]` | 查当前业务最近 24 小时的服务监控，默认模型版本为 `1.0.0`，`--agent` 输出完整接口响应 | | 默认写入报告并打开浏览器。默认目录 HTML 达 10 个时，交互终端列出全部本工具历史报告经两次确认后删除，非交互报错；回退到当前目录或加 `--keep-history` 时跳过清理 |
 | `ml service mock SERVICE_ID [--request-sample-file PATH] [--transmission-tag 0\|1]` | 使用文档或 JSON 文件样例测试服务，默认不调用透传接口 | | 写（无内置确认）：调用一次服务 |
 | `ml service host list SERVICE_ID [--status STATUS] [--cluster-name CLUSTER_NAME] [--pod-ip IP] [--page N] [--page-size N]` | 按状态、集群名称或 Pod IP 分页查询主机，每页最多 200 条，表格以中文和颜色标识状态，可查总数 | | |
-| `ml service host mock SERVICE_ID --pod-ip POD_IP [--request-sample-file PATH] [--transmission-tag 0\|1]` | 先按 Pod IP 查询主机，再使用文档或文件样例测试 | | 写（无内置确认）：调用一次服务 |
+| `ml service host mock SERVICE_ID --pod-ip POD_IP [--request-sample-file PATH] [--transmission-tag 0\|1]` | 先按 Pod IP 查询主机，再使用文档或文件样例测试，非零整数响应码仅警告 | | 写（无内置确认）：调用一次服务 |
 | `ml service host pod-event [SERVICE_ID] [--pod POD_NAME] [--cluster-name CLUSTER_NAME] [--no-input]` | 查询指定主机的 Pod 事件，支持 `SERVICE_ID` 或 `--pod --cluster-name` 双模式 | | |
 | `ml service host log-stdout [SERVICE_ID] [--pod POD_NAME] [-c CONTAINER] [--no-input]` | 查询指定主机的标准输出日志，默认 `appcontainer` 并动态校验容器列表 | | |
 | `ml service host log-search SERVICE_ID --type TYPE [--pod POD] [--cluster-name CLUSTER] [--list \| --file FILE [-k KEY] [-n 200]] --no-input` | 检索指定主机的业务日志文件列表或正文，`--type` 按 `algo`、`infer-python` 或 `rtc` 主机类型选择 | | |
