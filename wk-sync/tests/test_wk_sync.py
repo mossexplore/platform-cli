@@ -521,6 +521,47 @@ class TestWkSync(unittest.TestCase):
         self.assertIn("| cli |", page1)
         self.assertIn("| ops |", page1)
 
+    def test_force_adopts_default_remote_index_page(self) -> None:
+        kb_id = "kb-default-index"
+        api_key = "test-key"
+        transport = FakeWeKnoraTransport(kb_id=kb_id, api_key=api_key)
+        # WeKnora creates a default root index page with page_type="index"
+        transport.pages["index"] = {
+            "slug": "index",
+            "title": "Index",
+            "page_type": "index",
+            "summary": "",
+            "content": "",
+            "status": "published",
+            "version": 1,
+        }
+        wk_sync.main(["--root", str(self.root), "init"])
+        (self.root / "wk-sync.env").write_text(
+            "\n".join(
+                [
+                    f"WEKNORA_BASE_URL={transport.base_url}",
+                    f"WEKNORA_ADMIN_API_KEY={api_key}",
+                    f"WEKNORA_KB_ID={kb_id}",
+                ]
+            ),
+            encoding="utf-8",
+        )
+        write_doc(
+            self.root,
+            "02-guides/a.md",
+            title="指南A",
+            slug="guides/a",
+            category="02-guides",
+            summary="指南A摘要",
+            keywords=["指南", "接入", "示例"],
+        )
+        with patch("urllib.request.urlopen", side_effect=transport.urlopen):
+            rc = wk_sync.main(["--root", str(self.root), "push", "--force"])
+        self.assertEqual(rc, 0)
+        self.assertEqual(transport.pages["index"]["page_type"], "index")
+        self.assertEqual(transport.pages["index"]["version"], 2)
+        self.assertIn("guides/index", transport.pages["index"]["content"])
+
 
 if __name__ == "__main__":
     unittest.main()

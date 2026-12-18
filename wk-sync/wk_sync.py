@@ -430,7 +430,7 @@ def render_index(args, paths, docs):
             f"title: {kb_title}总览与导航",
             "slug: index",
             "category: root",
-            "page_type: concept",
+            "page_type: index",
             f"summary: {kb_title}全分类导航路由（共 {len(active_docs)} 篇）与高频术语对照，查具体文档请先进入对应子导航",
             f"keywords: {array_text(root_keywords)}",
             "status: active",
