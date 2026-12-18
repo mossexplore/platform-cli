@@ -11,6 +11,7 @@ const (
 	boldCyan       = "\x1b[1;36m"
 	boldBrightCyan = "\x1b[1;96m"
 	boldGreen      = "\x1b[1;32m"
+	boldYellow     = "\x1b[1;33m"
 	boldRed        = "\x1b[1;31m"
 )
 
@@ -59,13 +60,21 @@ func WriteSectionHeading(out io.Writer, title string, section ...int) error {
 
 // WriteErrorLine writes an error message in red when the terminal supports color.
 func WriteErrorLine(out io.Writer, message string) error {
+	return writeDiagnostic(out, "[错误] "+message, boldRed)
+}
+
+// WriteWarningLine writes a warning in yellow when the terminal supports color.
+func WriteWarningLine(out io.Writer, message string) error {
+	return writeDiagnostic(out, "[警告] "+message, boldYellow)
+}
+
+func writeDiagnostic(out io.Writer, line, color string) error {
 	colored, restore := terminalColor(out)
 	if restore != nil {
 		defer restore()
 	}
-	line := "[错误] " + message
 	if colored {
-		line = paintANSI(line, boldRed)
+		line = paintANSI(line, color)
 	}
 	_, err := io.WriteString(out, line+"\n")
 	return err

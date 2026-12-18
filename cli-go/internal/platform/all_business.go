@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+
+	"github.com/mossexplore/platform-cli/cli-go/internal/output"
 )
 
 func (a *API) RequireAllBusiness(ctx context.Context) error {
@@ -35,7 +37,7 @@ func (a *API) refreshAdminFlags(ctx context.Context) error {
 		return errors.New("管理台未返回有效的超级管理员权限标志，请重新登录或联系管理员")
 	}
 	if err := a.session.Paths.UpdateAdminFlags(a.credentials, *superAdmin, *aiSupporter); err != nil && a.session.Stderr != nil {
-		fmt.Fprintln(a.session.Stderr, "[警告] 无法保存当前账号权限，下次跨租户查询将重新核对")
+		_ = output.WriteWarningLine(a.session.Stderr, "无法保存当前账号权限，下次跨租户查询将重新核对")
 	}
 	a.credentials.IsSuperAdmin, a.credentials.IsAISupporter = superAdmin, aiSupporter
 	return nil

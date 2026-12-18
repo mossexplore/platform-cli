@@ -69,7 +69,7 @@ func newDatasetFiles(options Options, load loadConfig) *cobra.Command {
 			rows = append(rows, []string{label, *name, catalogValue(item, "lastModifyDate"), trainValue(platform.Record{"fileSize": item["size"]}, "fileSize"), fullPath})
 		}
 		if *more {
-			fmt.Fprintln(cmd.ErrOrStderr(), "[警告] 当前结果不完整，接口分页规则尚未提供")
+			_ = output.WriteWarningLine(cmd.ErrOrStderr(), "当前结果不完整，接口分页规则尚未提供")
 		}
 		if agentMode(cmd) {
 			items := agentRows(files, nil, "name", "path", "size", "dir", "lastModifyDate")

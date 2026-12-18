@@ -57,7 +57,7 @@ func newHistory(options Options) *cobra.Command {
 			return err
 		}
 		if damaged != 0 {
-			fmt.Fprintf(cmd.ErrOrStderr(), "[警告] 历史文件有 %d 条损坏记录，已跳过\n", damaged)
+			_ = output.WriteWarningLine(cmd.ErrOrStderr(), fmt.Sprintf("历史文件有 %d 条损坏记录，已跳过", damaged))
 		}
 		in, inOK := cmd.InOrStdin().(*os.File)
 		out, outOK := cmd.OutOrStdout().(*os.File)
@@ -308,6 +308,6 @@ func (record *historyInvocation) finish(code int, options Options) {
 		entry.Status = "interrupted"
 	}
 	if err := record.paths.AppendHistory(entry); err != nil {
-		fmt.Fprintln(options.Stderr, "[警告] 无法保存本次命令历史")
+		_ = output.WriteWarningLine(options.Stderr, "无法保存本次命令历史")
 	}
 }

@@ -299,7 +299,7 @@ func renderDeploymentTemplate(cmd *cobra.Command, template platform.Record, reso
 		fmt.Fprintln(out, "暂无匹配的容器资源模板")
 	}
 	for _, message := range linkedErrors {
-		fmt.Fprintln(cmd.ErrOrStderr(), "[警告]", message)
+		_ = output.WriteWarningLine(cmd.ErrOrStderr(), message)
 	}
 	return nil
 }

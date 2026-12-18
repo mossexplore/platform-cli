@@ -229,7 +229,7 @@ func newTrainStart(options Options, load loadConfig) *cobra.Command {
 			return agentResult(cmd, map[string]string{"taskId": args[0], "jobId": jobID})
 		}
 		if jobID == "" {
-			_, err = fmt.Fprintln(cmd.ErrOrStderr(), "[警告] 训练任务执行成功，但接口未返回有效 jobId，请查询执行记录确认。")
+			err = output.WriteWarningLine(cmd.ErrOrStderr(), "训练任务执行成功，但接口未返回有效 jobId，请查询执行记录确认。")
 		} else {
 			_, err = fmt.Fprintln(cmd.ErrOrStderr(), "[成功] 训练任务执行成功，jobId："+jobID)
 		}

@@ -171,7 +171,7 @@ func startAutoPing(cmd *cobra.Command, paths localstate.Paths, cfg localstate.Co
 	}
 	message, err := keepalive.Start(cmd.Context(), paths, cfg, version, automatic)
 	if err != nil {
-		fmt.Fprintln(cmd.ErrOrStderr(), "[警告]", err)
+		_ = output.WriteWarningLine(cmd.ErrOrStderr(), err.Error())
 		return
 	}
 	if message != "" {

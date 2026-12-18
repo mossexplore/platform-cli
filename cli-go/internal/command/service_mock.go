@@ -255,7 +255,7 @@ func renderServiceMock(cmd *cobra.Command, raw json.RawMessage, result platform.
 		return err
 	}
 	for _, warning := range warnings {
-		fmt.Fprintln(cmd.ErrOrStderr(), "[警告]", warning)
+		_ = output.WriteWarningLine(cmd.ErrOrStderr(), warning)
 	}
 	if len(issues) != 0 {
 		for _, issue := range issues {

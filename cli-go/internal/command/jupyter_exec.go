@@ -188,7 +188,7 @@ func newJupyterNotebook(options Options, load loadConfig) *cobra.Command {
 			}
 			warnings, _ := result["cleanup_errors"].([]string)
 			for _, warning := range warnings {
-				fmt.Fprintln(cmd.ErrOrStderr(), "[警告]", warning)
+				_ = output.WriteWarningLine(cmd.ErrOrStderr(), warning)
 			}
 		}
 		return executionStatus(result, 0)

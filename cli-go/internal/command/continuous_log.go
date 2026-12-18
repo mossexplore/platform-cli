@@ -115,6 +115,5 @@ func continuousLogWarning(cmd *cobra.Command, format, execID, jobID, message str
 	if format == "json" {
 		return output.JSON(cmd.OutOrStdout(), result)
 	}
-	_, err := fmt.Fprintln(cmd.ErrOrStderr(), "[警告]", message)
-	return err
+	return output.WriteWarningLine(cmd.ErrOrStderr(), message)
 }

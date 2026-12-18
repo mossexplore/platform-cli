@@ -254,7 +254,7 @@ func syncEnvironment(cmd *cobra.Command, paths localstate.Paths, cfg localstate.
 		case errors.Is(err, localstate.ErrLockBusy), errors.Is(err, keepalive.ErrRegistrationPending):
 			fmt.Fprintln(cmd.ErrOrStderr(), "[提示] 环境已切换，保活登记待重试：", err)
 		case err != nil:
-			fmt.Fprintln(cmd.ErrOrStderr(), "[警告] 环境已切换，自动保活登记失败：", err)
+			_ = output.WriteWarningLine(cmd.ErrOrStderr(), "环境已切换，自动保活登记失败： "+err.Error())
 		case message != "":
 			fmt.Fprintln(cmd.ErrOrStderr(), message)
 		}
