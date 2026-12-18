@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+from dataclasses import dataclass, field
 import hashlib
 import json
 import os
@@ -15,6 +16,7 @@ from pathlib import Path
 import re
 import shutil
 import sys
+import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -51,7 +53,7 @@ class WorkspacePaths:
         self.wiki_dir = self.root / "wiki"
         self.raw_dir = self.root / "raw"
         self.meta_dir = self.root / "_meta"
-        self.state_file = self.meta_dir / "sync_state.json"
+        self.marker = self.meta_dir / "workspace"
         self.log_file = self.meta_dir / "log.md"
         self.desc_file = self.meta_dir / "kb_description.txt"
         self.default_config_file = self.root / "wk-sync.env"
@@ -109,31 +111,50 @@ def resolve_config(args: argparse.Namespace, paths: WorkspacePaths) -> dict[str,
 
 
 def parse_frontmatter(text: str) -> tuple[dict, str]:
-    """Parse minimal YAML frontmatter without third-party packages."""
+    """Accept flat scalar fields and inline arrays only. Never infer a destructive status."""
     lines = text.splitlines()
     if not lines or lines[0].strip() != "---":
-        return {}, text
-    end_idx = None
-    for i in range(1, len(lines)):
-        if lines[i].strip() == "---":
-            end_idx = i
-            break
-    if end_idx is None:
-        return {}, text
+        raise ValueError("缺少 Frontmatter 起始标记")
+    try:
+        end_idx = lines.index("---", 1)
+    except ValueError:
+        raise ValueError("缺少 Frontmatter 结束标记") from None
 
-    meta: dict = {}
+    meta = {}
     for line in lines[1:end_idx]:
-        raw = line.strip()
-        if not raw or raw.startswith("#") or ":" not in raw:
+        if not line.strip() or line.lstrip().startswith("#"):
             continue
-        key, val = raw.split(":", 1)
-        key = key.strip()
+        key, sep, val = line.partition(":")
+        if not sep or not re.fullmatch(r"[a-z][a-z0-9_]*", key) or key in meta:
+            raise ValueError("字段重复或格式不支持，请使用单行 key: value")
         val = val.strip()
-        if val.startswith("[") and val.endswith("]"):
+        if key in ("aliases", "keywords", "sources"):
+            if not (val.startswith("[") and val.endswith("]")):
+                raise ValueError(f"{key} 须使用单行数组")
             inner = val[1:-1].strip()
-            meta[key] = [x.strip().strip("'\"") for x in inner.split(",") if x.strip()] if inner else []
+            values = []
+            while inner:
+                match = re.fullmatch(r"""(?:"([^"]*)"|'([^']*)'|([^,'"\[\]]+?))\s*(?:,\s*(.+))?""", inner)
+                if not match:
+                    raise ValueError(f"{key} 数组格式错误")
+                item = next(x for x in match.groups()[:3] if x is not None).strip()
+                if not item:
+                    raise ValueError(f"{key} 不允许空项")
+                values.append(item)
+                inner = match[4] or ""
+            meta[key] = values
         else:
-            meta[key] = val.strip("'\"")
+            if val.startswith(("'", '"')):
+                if len(val) < 2 or val[-1] != val[0]:
+                    raise ValueError(f"{key} 引号未闭合")
+                val = val[1:-1]
+            elif val.startswith(("[", "{", "|", ">")) or " #" in val:
+                raise ValueError(f"{key} 不支持嵌套、多行值或行内注释")
+            meta[key] = val
+    if not meta.get("page_type", "concept").strip():
+        raise ValueError("page_type 不能为空")
+    if meta.get("status", "active") not in ("active", "archived"):
+        raise ValueError("status 仅支持 active 或 archived")
     body = "\n".join(lines[end_idx + 1 :]).lstrip("\n")
     return meta, body
 
@@ -146,41 +167,48 @@ def encode_slug(slug: str) -> str:
     return "/".join(urllib.parse.quote(seg, safe="") for seg in slug.split("/"))
 
 
+def generated_path(rel: str) -> bool:
+    return (rel == "index.md" or rel in {f"{cat}/_index.md" for cat in CATEGORIES}
+            or bool(re.fullmatch(r"_nav/[a-z]+-[0-9]+\.md", rel)))
+
+
 def load_wiki_docs(paths: WorkspacePaths, include_generated: bool = False) -> list[dict]:
     docs: list[dict] = []
     if not paths.wiki_dir.exists():
         return docs
     for path in sorted(paths.wiki_dir.rglob("*.md")):
         rel = path.relative_to(paths.wiki_dir).as_posix()
-        is_generated = rel == "index.md" or path.name == "_index.md"
+        is_generated = generated_path(rel)
         if is_generated and not include_generated:
             continue
         raw_text = path.read_text(encoding="utf-8")
-        meta, body = parse_frontmatter(raw_text)
-        normalized_body = body.rstrip() + "\n"
-        content_hash = sha256_text(
-            json.dumps(
-                {
-                    "title": meta.get("title", ""),
-                    "summary": meta.get("summary", ""),
-                    "body": body.rstrip(),
-                },
-                ensure_ascii=False,
-                sort_keys=True,
-            )
-        )
-        docs.append(
-            {
-                "path": path,
-                "rel": rel,
-                "is_generated": is_generated,
-                "meta": meta,
-                "body": normalized_body,
-                "bytes": len(normalized_body.encode("utf-8")),
-                "hash": content_hash,
-            }
-        )
+        docs.append(parse_doc(path, rel, raw_text))
     return docs
+
+
+def parse_doc(path, rel, raw_text):
+    try:
+        meta, body = parse_frontmatter(raw_text)
+    except ValueError as exc:
+        raise ValueError(f"{rel}: {exc}") from exc
+    normalized_body = body.rstrip() + "\n"
+    content_hash = sha256_text(
+        json.dumps(
+            {
+                "title": meta.get("title", ""),
+                "page_type": meta.get("page_type", "concept"),
+                "summary": meta.get("summary", ""),
+                "body": body.rstrip(),
+            },
+            ensure_ascii=False,
+            sort_keys=True,
+        )
+    )
+    return {
+        "path": path, "rel": rel, "is_generated": generated_path(rel),
+        "meta": meta, "body": normalized_body, "bytes": len(normalized_body.encode("utf-8")),
+        "hash": content_hash,
+    }
 
 
 def append_log(paths: WorkspacePaths, action: str, message: str) -> None:
@@ -208,24 +236,57 @@ def cmd_init(args: argparse.Namespace, paths: WorkspacePaths) -> int:
         if src.exists() and not dst.exists():
             shutil.copy2(src, dst)
 
+    paths.marker.write_text("wk-sync-v1\n", encoding="utf-8")
     print(f"Initialized LLM-Wiki workspace under: {paths.root}")
     if not paths.default_config_file.exists():
         print("Next step: copy wk-sync.env.example to wk-sync.env and fill in WeKnora credentials.")
     return 0
 
 
-def cmd_build_index(args: argparse.Namespace, paths: WorkspacePaths) -> int:
+def paginate(paths, section, title, header, rows, output):
+    """Split whole table rows, reserving the repeated heading and header on every page."""
+    chunks = []
+    current = []
+    capacity = 15 * 1024 - len(header.encode())
+    remaining = capacity
+    for row in rows:
+        size = len(row.encode()) + 1
+        if size >= remaining:
+            if size >= capacity:
+                raise ValueError(f"{section} 单行超过导航页容量，请缩短元数据")
+            chunks.append(current)
+            current = []
+            remaining = capacity
+        current.append(row)
+        remaining -= size
+    if current:
+        chunks.append(current)
+    links = []
+    for num, chunk in enumerate(chunks, 1):
+        slug = f"{section}/index-{num:03d}"
+        path = paths.wiki_dir / "_nav" / f"{section}-{num:03d}.md"
+        caption = f"{title} 第 {num} 页"
+        front = f"---\ntitle: {caption}\nslug: {slug}\nsummary: {caption}\nstatus: active\n---\n\n"
+        output[path] = front + header + "\n".join(chunk) + "\n"
+        links.append(f"- {caption}（{len(chunk)} 条） `{slug}`")
+    return "\n".join(links) + "\n"
+
+
+def array_text(items):
+    return "[" + ", ".join("'" + item + "'" if "'" not in item else '"' + item + '"' for item in items) + "]"
+
+
+def render_index(args, paths, docs):
     cfg = resolve_config(args, paths)
-    docs = load_wiki_docs(paths, include_generated=False)
+    output = {}
     active_docs = [d for d in docs if d["meta"].get("status", "active").lower() == "active"]
     by_cat: dict[str, list[dict]] = {k: [] for k in CATEGORIES}
     glossary: list[tuple[str, str, str]] = []
 
     for d in active_docs:
         cat = d["meta"].get("category", "")
-        if cat not in by_cat:
-            top = d["rel"].split("/")[0]
-            cat = top if top in by_cat else "01-concepts"
+        if cat not in by_cat or not d["rel"].startswith(cat + "/"):
+            raise ValueError(f"{d['rel']}: category 须与一级目录一致")
         by_cat[cat].append(d)
         for alias in d["meta"].get("aliases", []) or []:
             glossary.append((alias, d["meta"].get("title", d["rel"]), f"{CATEGORIES[cat][1]}/index"))
@@ -235,14 +296,10 @@ def cmd_build_index(args: argparse.Namespace, paths: WorkspacePaths) -> int:
     root_rows: list[str] = []
     all_cat_names: list[str] = []
 
-    paths.wiki_dir.mkdir(parents=True, exist_ok=True)
-
     for cat_dir, (cat_cn, slug_prefix, cat_desc) in CATEGORIES.items():
         items = by_cat[cat_dir]
         sub_index_path = paths.wiki_dir / cat_dir / "_index.md"
         if not items:
-            if sub_index_path.exists():
-                sub_index_path.unlink()
             continue
 
         all_cat_names.append(cat_cn)
@@ -270,7 +327,7 @@ def cmd_build_index(args: argparse.Namespace, paths: WorkspacePaths) -> int:
                 f"category: {cat_dir}",
                 "page_type: concept",
                 f"summary: {cat_cn}下全部 {len(items)} 篇文档清单、高频检索词与真实 slug 索引",
-                f"keywords: [{', '.join(sub_keywords)}]",
+                f"keywords: {array_text(sub_keywords)}",
                 "status: active",
                 f"updated_at: {today}",
                 "---",
@@ -289,8 +346,11 @@ def cmd_build_index(args: argparse.Namespace, paths: WorkspacePaths) -> int:
                 "",
             ]
         )
-        sub_index_path.parent.mkdir(parents=True, exist_ok=True)
-        sub_index_path.write_text(sub_md, encoding="utf-8")
+        if len(parse_frontmatter(sub_md)[1].encode()) >= 15 * 1024:
+            prefix, table = sub_md.split("| 序号 |", 1)
+            header = f"# {cat_cn}目录导航\n\n" + "\n".join(("| 序号 |" + table).splitlines()[:2]) + "\n"
+            sub_md = prefix + paginate(paths, slug_prefix, cat_cn, header, table_lines, output)
+        output[sub_index_path] = sub_md
         root_rows.append(
             f"| {cat_cn} | {cat_desc} | {'、'.join(cat_kw_set[:5])} | `{sub_slug}` | {len(items)} |"
         )
@@ -311,7 +371,7 @@ def cmd_build_index(args: argparse.Namespace, paths: WorkspacePaths) -> int:
             "category: root",
             "page_type: concept",
             f"summary: {kb_title}全分类导航路由（共 {len(active_docs)} 篇）与高频术语对照，查具体文档请先进入对应子导航",
-            f"keywords: [{', '.join(root_keywords)}]",
+            f"keywords: {array_text(root_keywords)}",
             "status: active",
             f"updated_at: {today}",
             "---",
@@ -335,17 +395,53 @@ def cmd_build_index(args: argparse.Namespace, paths: WorkspacePaths) -> int:
             "",
         ]
     )
-    (paths.wiki_dir / "index.md").write_text(root_md, encoding="utf-8")
-
-    paths.meta_dir.mkdir(parents=True, exist_ok=True)
+    if len(parse_frontmatter(root_md)[1].encode()) >= 5 * 1024:
+        header = "# 高频术语与简称对照表\n\n" + "\n".join(glossary_lines[:2]) + "\n"
+        root_md = root_md.split("| 简称 / 别名 |", 1)[0] + paginate(
+            paths, "glossary", "术语对照", header, glossary_lines[2:], output
+        )
+    output[paths.wiki_dir / "index.md"] = root_md
     cats_text = "、".join(all_cat_names) if all_cat_names else "核心业务"
     desc = (
         f"{kb_title}，覆盖{cats_text}等共 {len(active_docs)} 篇结构化知识。"
         "提供两级导航页 index，首次查阅或定位主题时优先读取 index。"
     )
+    return output, desc
+
+
+def write_index(paths, output, desc):
+    for path, content in output.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+    for old in paths.wiki_dir.rglob("*.md"):
+        if generated_path(old.relative_to(paths.wiki_dir).as_posix()) and old not in output:
+            old.unlink()
+    paths.meta_dir.mkdir(parents=True, exist_ok=True)
     paths.desc_file.write_text(desc + "\n", encoding="utf-8")
-    print(f"Built index.md + {len(root_rows)} category _index.md ({len(active_docs)} active docs).")
-    return 0
+    print(f"Built {len(output)} navigation pages.")
+
+
+def prepare_docs(args, paths, *, write):
+    docs = load_wiki_docs(paths)
+    if not docs and args.cmd != "build-index":
+        raise ValueError("没有业务文档，拒绝同步空目录")
+    output, desc = render_index(args, paths, docs)
+    generated = [parse_doc(path, path.relative_to(paths.wiki_dir).as_posix(), text)
+                 for path, text in output.items()]
+    if getattr(args, "skip_index", False):
+        existing = [d for d in load_wiki_docs(paths, include_generated=True) if d["is_generated"]]
+        if {d["rel"]: d["hash"] for d in existing} != {d["rel"]: d["hash"] for d in generated}:
+            raise ValueError("导航缺失或已过期，请先执行 build-index")
+    docs.extend(generated)
+    if cmd_lint(args, paths, docs):
+        return None
+    if write and not getattr(args, "skip_index", False):
+        write_index(paths, output, desc)
+    return docs
+
+
+def cmd_build_index(args, paths):
+    return 0 if prepare_docs(args, paths, write=True) is not None else 1
 
 
 def check_balanced_fences(body: str) -> bool:
@@ -360,8 +456,9 @@ def check_balanced_fences(body: str) -> bool:
     return (not bt_open) and (not tilde_open)
 
 
-def cmd_lint(args: argparse.Namespace, paths: WorkspacePaths) -> int:
-    docs = load_wiki_docs(paths, include_generated=True)
+def cmd_lint(args: argparse.Namespace, paths: WorkspacePaths, docs=None) -> int:
+    if docs is None:
+        docs = load_wiki_docs(paths, include_generated=True)
     errors: list[str] = []
     warnings: list[str] = []
     seen_slugs: dict[str, str] = {}
@@ -381,12 +478,21 @@ def cmd_lint(args: argparse.Namespace, paths: WorkspacePaths) -> int:
                 errors.append(f"{rel}: 非法 slug 格式 '{slug}'")
 
         for req in ("title", "summary"):
-            if not m.get(req):
+            if not m.get(req, "").strip():
                 errors.append(f"{rel}: 缺少必填字段 {req}")
-        if not d["is_generated"] and not m.get("keywords"):
-            warnings.append(f"{rel}: 建议补充 keywords 提升字面搜索命中率")
-
+        if not d["is_generated"]:
+            if m.get("category") not in CATEGORIES or not rel.startswith(m["category"] + "/"):
+                errors.append(f"{rel}: category 须与一级目录一致")
+            if re.fullmatch(r"index|(?:concepts|guides|reference|troubleshooting|glossary)/index(?:-\d+)?", slug):
+                errors.append(f"{rel}: slug 为导航保留")
+            if len(m.get("summary", "")) > 80:
+                errors.append(f"{rel}: summary 超过 80 字")
+            if not 3 <= len(m.get("keywords", [])) <= 8:
+                errors.append(f"{rel}: keywords 须有 3 至 8 项")
         kb_size = d["bytes"] / 1024
+        limit = 5 if rel == "index.md" else 15
+        if d["is_generated"] and kb_size >= limit:
+            errors.append(f"{rel}: 导航正文须小于 {limit} KB，请缩短元数据或拆分目录")
         if kb_size > 60:
             errors.append(f"{rel}: 正文体积 {kb_size:.1f} KB 超过 60 KB 上限（存在 64 KB 截断风险）")
         elif kb_size > 45:
@@ -396,12 +502,12 @@ def cmd_lint(args: argparse.Namespace, paths: WorkspacePaths) -> int:
             errors.append(f"{rel}: 代码块围栏未成对闭合")
 
         for pat, msg in SECRET_PATTERNS:
-            if pat.search(d["body"]):
+            if any(pat.search(str(value)) for value in [d["body"], *m.values()]):
                 errors.append(f"{rel}: {msg}，请脱敏后再同步")
 
-    if getattr(args, "remote", False):
+    if not errors and getattr(args, "remote", False):
         client = make_client(args, paths)
-        _, _, _, orphans, _ = compute_diff(client, paths)
+        orphans = compute_diff(client, paths, docs).orphans
         if orphans:
             warnings.append(f"远端存在 {len(orphans)} 个未在本地跟踪的孤儿页: {', '.join(orphans)}")
 
@@ -420,7 +526,7 @@ class WeKnoraClient:
         self.kb_id = kb_id
         self.timeout = timeout
 
-    def _req(self, method: str, path: str, payload: dict | None = None) -> tuple[int, dict]:
+    def _req(self, method: str, path: str, payload: dict | None = None, *, allow_missing=False) -> tuple[int, dict]:
         url = f"{self.base_url}{path}"
         headers = {"Accept": "application/json", "X-API-Key": self.api_key}
         data = None
@@ -432,14 +538,15 @@ class WeKnoraClient:
             with urllib.request.urlopen(req, timeout=self.timeout) as resp:
                 raw = resp.read().decode("utf-8")
                 parsed = json.loads(raw) if raw.strip() else {}
+                if isinstance(parsed, dict) and parsed.get("success") is False:
+                    raise ValueError(f"{method} {path} 业务请求失败")
                 if isinstance(parsed, dict) and isinstance(parsed.get("data"), dict):
                     return resp.status, parsed["data"]
                 return resp.status, parsed if isinstance(parsed, dict) else {"items": parsed}
         except urllib.error.HTTPError as e:
-            err_body = e.read().decode("utf-8", errors="replace")
-            if e.code == 404:
-                return 404, {"error": err_body}
-            raise RuntimeError(f"HTTP {e.code} {method} {path}: {err_body}") from e
+            if allow_missing and e.code == 404:
+                return 404, {}
+            raise RuntimeError(f"HTTP {e.code} {method} {path}") from e
 
     def list_pages(self) -> dict[str, dict]:
         pages: dict[str, dict] = {}
@@ -448,22 +555,32 @@ class WeKnoraClient:
             _, data = self._req(
                 "GET", f"/api/v1/knowledgebase/{self.kb_id}/wiki/pages?page={page}&page_size=50"
             )
-            items = data.get("items") or data.get("pages") or []
+            items = data.get("items", data.get("pages"))
+            if not isinstance(items, list):
+                raise ValueError("远端列表缺少 items/pages")
             for item in items:
-                slug = item.get("slug")
-                if slug:
-                    pages[slug] = item
+                if (not isinstance(item, dict) or not isinstance(item.get("slug"), str)
+                        or not item["slug"] or item["slug"] in pages):
+                    raise ValueError("远端列表含无效或重复页面")
+                pages[item["slug"]] = item
             if len(items) < 50:
+                if data.get("total", len(pages)) != len(pages):
+                    raise ValueError("远端分页总数不一致")
                 break
             page += 1
         return pages
 
-    def get_page(self, slug: str) -> dict | None:
-        code, data = self._req("GET", f"/api/v1/knowledgebase/{self.kb_id}/wiki/pages/{encode_slug(slug)}")
-        return None if code == 404 else data
+    def get_page(self, slug: str, *, allow_missing=False) -> dict | None:
+        code, data = self._req("GET", f"/api/v1/knowledgebase/{self.kb_id}/wiki/pages/{encode_slug(slug)}",
+                               allow_missing=allow_missing)
+        if code == 404:
+            return None
+        if data.get("slug") != slug:
+            raise ValueError(f"{slug} 远端详情不匹配")
+        return data
 
-    def create_page(self, slug: str, title: str, page_type: str, summary: str, content: str) -> None:
-        _, created = self._req(
+    def create_page(self, slug: str, title: str, page_type: str, content: str) -> None:
+        self._req(
             "POST",
             f"/api/v1/knowledgebase/{self.kb_id}/wiki/pages",
             {
@@ -473,17 +590,8 @@ class WeKnoraClient:
                 "content": content,
             },
         )
-        # If POST does not persist summary, issue a follow-up PUT with returned version
-        if summary and created.get("summary", "") != summary:
-            ver = int(created.get("version", 1))
-            self.update_page(slug, title, summary, content, ver)
 
-    def update_page(
-        self, slug: str, title: str, summary: str, content: str, version: int | None = None
-    ) -> None:
-        if version is None:
-            existing = self.get_page(slug)
-            version = int((existing or {}).get("version", 1))
+    def update_page(self, slug: str, title: str, summary: str, content: str, version: int) -> None:
         self._req(
             "PUT",
             f"/api/v1/knowledgebase/{self.kb_id}/wiki/pages/{encode_slug(slug)}",
@@ -524,106 +632,212 @@ def make_client(args: argparse.Namespace, paths: WorkspacePaths) -> WeKnoraClien
     return WeKnoraClient(cfg["base_url"], cfg["api_key"], cfg["kb_id"], timeout=timeout)
 
 
-def load_state(paths: WorkspacePaths) -> dict:
-    if paths.state_file.exists():
-        return json.loads(paths.state_file.read_text(encoding="utf-8"))
-    return {"pages": {}}
+def version_of(page):
+    version = page.get("version")
+    if type(version) is not int or version < 1:
+        raise ValueError("远端缺少有效 version")
+    return version
 
 
-def compute_diff(
-    client: WeKnoraClient, paths: WorkspacePaths
-) -> tuple[list[dict], list[dict], list[str], list[str], dict]:
-    docs = load_wiki_docs(paths, include_generated=True)
-    state = load_state(paths)
+def state_path(paths, client):
+    target = sha256_text(json.dumps([client.base_url, client.kb_id]))
+    return paths.meta_dir / "targets" / f"{target}.json"
+
+
+def save_state(path, pages):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, delete=False)
+    try:
+        with tmp:
+            json.dump(pages, tmp, ensure_ascii=False, indent=2)
+            tmp.write("\n")
+            tmp.flush()
+            os.fsync(tmp.fileno())
+        os.replace(tmp.name, path)
+    finally:
+        Path(tmp.name).unlink(missing_ok=True)
+
+
+@dataclass
+class Plan:
+    pages: dict
+    writes: list = field(default_factory=list)
+    deletes: dict = field(default_factory=dict)
+    conflicts: list = field(default_factory=list)
+    orphans: list = field(default_factory=list)
+    removed_missing: bool = False
+
+
+def compute_diff(client, paths, docs, *, prune=False, force=False):
+    path = state_path(paths, client)
+    pages = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    if not isinstance(pages, dict) or not all(
+        isinstance(v, dict) and {"hash", "version", "page_type", "generated"} <= v.keys()
+        and type(v["generated"]) is bool and version_of(v) > 0 for v in pages.values()
+    ):
+        raise ValueError("同步状态损坏，请恢复备份")
+    plan = Plan(pages)
     remote = client.list_pages()
+    local = {d["meta"]["slug"]: d for d in docs}
 
-    to_create: list[dict] = []
-    to_update: list[dict] = []
-    to_archive: list[str] = []
-    local_active_slugs: set[str] = set()
-
-    for d in docs:
-        slug = d["meta"].get("slug", "")
-        if not slug:
+    for slug in sorted(set(local) | set(remote) | set(pages)):
+        doc = local.get(slug)
+        old = pages.get(slug)
+        exists = slug in remote
+        active = doc and doc["meta"].get("status", "active") == "active"
+        if not active and not exists:
+            if pages.pop(slug, None) is not None:
+                plan.removed_missing = True
             continue
-        status = d["meta"].get("status", "active").lower()
-        if status != "active":
-            if slug in remote:
-                to_archive.append(slug)
+        if not active and (not old or (not doc and not prune and not old["generated"])):
+            plan.orphans.append(slug)
             continue
-        local_active_slugs.add(slug)
-        if slug not in remote:
-            to_create.append(d)
-        elif state.get("pages", {}).get(slug) != d["hash"]:
-            to_update.append(d)
+        if not exists:
+            if old and not force:
+                plan.conflicts.append(f"{slug} 远端已删除")
+            else:
+                plan.writes.append((doc, None))
+            continue
 
-    remote_orphans = sorted(set(remote.keys()) - local_active_slugs - set(to_archive))
-    return to_create, to_update, to_archive, remote_orphans, state
+        item = remote[slug]
+        if "version" not in item or (old and old.get("id") and not item.get("id")):
+            item = client.get_page(slug)
+        version = version_of(item)
+        drift = old and (
+            version != old["version"] or (old.get("id") and old["id"] != item.get("id"))
+            or item.get("status", "published") != "published"
+        )
+        if not active:
+            if drift:
+                plan.conflicts.append(f"{slug} 远端已修改，禁止删除")
+            else:
+                plan.deletes[slug] = old
+            continue
+
+        kind = doc["meta"].get("page_type", "concept")
+        if not old or drift:
+            if not force:
+                reason = "未接管的同名页" if not old else "远端已修改"
+                plan.conflicts.append(f"{slug} {reason}")
+                continue
+            item = client.get_page(slug)
+            version = version_of(item)
+        elif old["hash"] == doc["hash"]:
+            continue
+        remote_kind = item.get("page_type") or (old or {}).get("page_type")
+        if not remote_kind:
+            remote_kind = client.get_page(slug).get("page_type")
+        if kind != remote_kind:
+            plan.conflicts.append(f"{slug} 页面类型不一致，请使用新 slug 迁移")
+            continue
+        plan.writes.append((doc, version))
+
+    def order(change):
+        doc, _ = change
+        if not doc["is_generated"]:
+            return 0
+        if doc["rel"].startswith("_nav/"):
+            return 1
+        return 3 if doc["rel"] == "index.md" else 2
+
+    plan.writes.sort(key=order)
+    return plan
 
 
-def cmd_status(args: argparse.Namespace, paths: WorkspacePaths) -> int:
-    client = make_client(args, paths)
-    to_create, to_update, to_archive, orphans, _ = compute_diff(client, paths)
-    print(f"CREATE  ({len(to_create)}):", [d["meta"]["slug"] for d in to_create])
-    print(f"UPDATE  ({len(to_update)}):", [d["meta"]["slug"] for d in to_update])
-    print(f"ARCHIVE ({len(to_archive)}):", to_archive)
-    print(f"ORPHAN  ({len(orphans)}):", orphans)
-    return 0
+def cmd_status(args, paths):
+    return sync(args, paths, preview=True)
 
 
-def cmd_push(args: argparse.Namespace, paths: WorkspacePaths) -> int:
-    if not args.skip_index:
-        cmd_build_index(args, paths)
-    if cmd_lint(args, paths) != 0:
-        print("Lint 未通过，已终止同步。")
+def cmd_push(args, paths):
+    return sync(args, paths, preview=args.dry_run)
+
+
+def sync(args, paths, preview):
+    if not paths.marker.is_file() or paths.marker.read_text().strip() != "wk-sync-v1" or not paths.wiki_dir.is_dir():
+        raise ValueError("工作目录未初始化或 wiki/ 缺失，请核对 --root 后执行 init")
+    docs = prepare_docs(args, paths, write=not preview)
+    if docs is None:
         return 1
 
     client = make_client(args, paths)
-    to_create, to_update, to_archive, orphans, state = compute_diff(client, paths)
-    to_delete = list(to_archive) + (list(orphans) if args.prune else [])
-
-    print(
-        f"Plan: +{len(to_create)} create, ~{len(to_update)} update, -{len(to_delete)} delete "
-        f"(dry_run={args.dry_run})"
-    )
-    if args.dry_run:
-        for d in to_create:
-            print(f"  [CREATE] {d['meta']['slug']}")
-        for d in to_update:
-            print(f"  [UPDATE] {d['meta']['slug']}")
-        for s in to_delete:
-            print(f"  [DELETE] {s}")
+    print(f"Target: {client.base_url} kb={client.kb_id}")
+    plan = compute_diff(client, paths, docs, prune=getattr(args, "prune", False),
+                        force=getattr(args, "force", False))
+    for doc, version in plan.writes:
+        print(f"  [{'CREATE' if version is None else 'UPDATE'}] {doc['meta']['slug']}")
+    for slug in plan.deletes:
+        print(f"  [DELETE] {slug}")
+    for slug in plan.orphans:
+        print(f"  [KEEP] {slug}")
+    for reason in plan.conflicts:
+        print(f"  [CONFLICT] {reason}")
+    creates = sum(ver is None for _, ver in plan.writes)
+    print(f"Plan: +{creates} create, ~{len(plan.writes)-creates} update, -{len(plan.deletes)} delete")
+    if plan.conflicts:
+        return 1
+    if preview:
         return 0
+    if len(plan.deletes) >= 5 and args.confirm_delete != client.kb_id:
+        raise ValueError("删除至少 5 页，核对清单后请加 --confirm-delete KB_ID")
 
-    pages_state = state.setdefault("pages", {})
-    for d in to_create:
-        m = d["meta"]
-        print(f"  + Creating {m['slug']} ...")
-        client.create_page(
-            m["slug"], m["title"], m.get("page_type", "concept"), m.get("summary", ""), d["body"]
-        )
-        pages_state[m["slug"]] = d["hash"]
+    path = state_path(paths, client)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    for doc, version in plan.writes:
+        m = doc["meta"]
+        slug = m["slug"]
+        kind = m.get("page_type", "concept")
+        if version is None:
+            client.create_page(slug, m["title"], kind, doc["body"])
+            page = client.get_page(slug)
+            verify_page(doc, page, check_summary=False)
+            version = version_of(page)
+            if page.get("summary") != m["summary"]:
+                # Keep ownership if the follow-up summary PUT fails.
+                plan.pages[slug] = record(doc, page, pending=True)
+                save_state(path, plan.pages)
+            else:
+                version = None
+        if version is not None:
+            client.update_page(slug, m["title"], m["summary"], doc["body"], version)
+            page = client.get_page(slug)
+            verify_page(doc, page)
+            if version_of(page) <= version:
+                raise ValueError(f"{slug} 更新后版本未递增")
+        plan.pages[slug] = record(doc, page)
+        save_state(path, plan.pages)
 
-    for d in to_update:
-        m = d["meta"]
-        print(f"  ~ Updating {m['slug']} ...")
-        client.update_page(m["slug"], m["title"], m.get("summary", ""), d["body"])
-        pages_state[m["slug"]] = d["hash"]
+    for slug, old in plan.deletes.items():
+        current = client.get_page(slug)
+        if (version_of(current) != old["version"] or current.get("status") != "published"
+                or (old.get("id") and old["id"] != current.get("id"))):
+            raise ValueError(f"{slug} 版本已变化，停止删除")
+        client.delete_page(slug)
+        if client.get_page(slug, allow_missing=True) is not None:
+            raise ValueError(f"{slug} 删除后仍存在")
+        del plan.pages[slug]
+        save_state(path, plan.pages)
 
-    for s in to_delete:
-        print(f"  - Deleting {s} ...")
-        client.delete_page(s)
-        pages_state.pop(s, None)
-
-    paths.meta_dir.mkdir(parents=True, exist_ok=True)
-    paths.state_file.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    append_log(
-        paths,
-        "sync",
-        f"+{len(to_create)} ~{len(to_update)} -{len(to_delete)} (kb={client.kb_id})",
-    )
+    if plan.removed_missing and not (plan.writes or plan.deletes):
+        save_state(path, plan.pages)
+    append_log(paths, "sync", f"+{creates} ~{len(plan.writes)-creates} -{len(plan.deletes)} (kb={client.kb_id})")
     print("Sync completed.")
     return 0
+
+
+def record(doc, page, pending=False):
+    return {"id": page.get("id"), "version": version_of(page), "hash": None if pending else doc["hash"],
+            "page_type": doc["meta"].get("page_type", "concept"), "generated": doc["is_generated"]}
+
+
+def verify_page(doc, page, check_summary=True):
+    m = doc["meta"]
+    expected = {"slug": m["slug"], "title": m["title"], "content": doc["body"],
+                "page_type": m.get("page_type", "concept"), "status": "published"}
+    if check_summary:
+        expected["summary"] = m["summary"]
+    for key, value in expected.items():
+        if page.get(key) != value:
+            raise ValueError(f"{m['slug']} 回读校验失败，字段 {key} 不一致")
 
 
 def cmd_pull(args: argparse.Namespace, paths: WorkspacePaths) -> int:
@@ -663,8 +877,10 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("status", help="比对本地与远端差异")
     p_push = sub.add_parser("push", help="重建索引、体检并增量同步到 WeKnora")
     p_push.add_argument("--dry-run", action="store_true", help="仅预览变更不执行远端写入")
-    p_push.add_argument("--prune", action="store_true", help="同时删除远端已不在本地的孤儿页")
-    p_push.add_argument("--skip-index", action="store_true", help="跳过自动重建 index")
+    p_push.add_argument("--prune", action="store_true", help="清理本目标已管理且本地已移除的页面")
+    p_push.add_argument("--force", action="store_true", help="以本地活跃页覆盖冲突或接管同名页，不能强制删除")
+    p_push.add_argument("--confirm-delete", metavar="KB_ID", help="删除至少 5 页时指定目标知识库 ID 确认")
+    p_push.add_argument("--skip-index", action="store_true", help="复用现有导航，缺失或过期时中止")
     p_pull = sub.add_parser("pull", help="导出远端页面快照")
     p_pull.add_argument("--out-dir", default="", help="导出目录（默认 <root>/_meta/remote_snapshot）")
     p_pull.add_argument("--with-content", action="store_true", help="同时拉取每页完整正文")
@@ -683,7 +899,11 @@ def main(argv: list[str] | None = None) -> int:
         "push": cmd_push,
         "pull": cmd_pull,
     }
-    return handlers[args.cmd](args, paths)
+    try:
+        return handlers[args.cmd](args, paths)
+    except (ValueError, RuntimeError, OSError) as exc:
+        print(f"[ERROR] {exc}", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":

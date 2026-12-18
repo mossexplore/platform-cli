@@ -140,7 +140,7 @@ def write_doc(
     status: str = "active",
     body: str = "# 正文\n\n测试内容。\n",
 ) -> Path:
-    kw = ", ".join(keywords or ["测试", "关键词"])
+    kw = ", ".join(keywords or ["测试", "关键词", "示例"])
     al = ", ".join(aliases or [])
     content = "\n".join(
         [
@@ -242,7 +242,7 @@ class TestWkSync(unittest.TestCase):
             slug="troubleshooting/train-logs",
             category="04-troubleshooting",
             summary="排查归档超时与代理拦截",
-            keywords=["日志下载", "dps-train"],
+            keywords=["日志下载", "dps-train", "排障"],
             aliases=["plog失败", "日志拉不下来"],
         )
         write_doc(
@@ -348,7 +348,7 @@ class TestWkSync(unittest.TestCase):
             slug="guides/快速接入",
             category="02-guides",
             summary="新业务接入完整步骤",
-            keywords=["接入", "上线"],
+            keywords=["接入", "上线", "指南"],
             body="# 快速接入\n\n步骤 1。\n",
         )
 
@@ -399,7 +399,7 @@ class TestWkSync(unittest.TestCase):
             self.assertEqual(transport.pages["guides/快速接入"]["summary"], "新业务接入完整步骤V2")
             self.assertEqual(transport.pages["guides/快速接入"]["version"], 3)
 
-            # 6) archive doc + --prune deletes both archived doc and remote orphan
+            # 6) archive removes managed navigation but preserves unmanaged pages
             write_doc(
                 self.root,
                 "02-guides/中文-guide.md",
@@ -412,7 +412,7 @@ class TestWkSync(unittest.TestCase):
             self.assertEqual(rc, 0)
             self.assertNotIn("guides/快速接入", transport.pages)
             self.assertNotIn("guides/index", transport.pages)
-            self.assertNotIn("legacy/orphan", transport.pages)
+            self.assertIn("legacy/orphan", transport.pages)
             self.assertIn("index", transport.pages)
 
             # 7) pull exports snapshot with content
@@ -421,7 +421,7 @@ class TestWkSync(unittest.TestCase):
             snap = json.loads(
                 (self.root / "_meta" / "remote_snapshot" / "remote_pages.json").read_text(encoding="utf-8")
             )
-            self.assertEqual(len(snap), 1)
+            self.assertEqual(len(snap), 2)
             self.assertEqual(snap[0]["slug"], "index")
             self.assertIn("content", snap[0])
 
