@@ -38,6 +38,10 @@
       "alias": "开发环境"
     }
   ],
+  "wiki": {
+    "url_prefixes": ["https://wiki.abcdef.com/domains/"],
+    "cli_install_url": "https://tools.example.com/wiki-cli/install"
+  },
   "knowledge_base": {
     "enable": true,
     "url": "https://kb-gateway.internal.example.com",

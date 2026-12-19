@@ -67,6 +67,8 @@ if (-not (Test-Path .\config.json)) {
 notepad .\config.json
 ```
 
+内网 Wiki 文档读取独立于共享知识库。打包前将 `config.example.json` 中 `wiki.url_prefixes` 换为企业允许的 HTTPS 文档目录前缀数组，`wiki.cli_install_url` 换为可直接访问的 HTTPS 安装指南或留空。不要使用带凭据的地址。省略 `wiki` 或使用空数组时不自动读取链接。`ml wiki status` 仍可检查本机工具。修改地址后需重新打包。
+
 在打包用的 `config.json` 顶层用 `default_visible_environments` 配置允许所有人查看的环境标识，例如 `["dev"]`。标识须取自 `profiles[].name`。缺省或为空时，`ml env list` 只在实时查询确认授权后列出环境。
 
 保存配置后，在资源管理器中双击 `cli-go\build.cmd`。它会读取同目录的 `config.json`，生成 ZIP 和 MSI。窗口会实时显示资源准备、配置校验、Go 编译、WiX 打包和 ZIP 压缩的步骤及工具输出，完成后显示产物路径或失败原因。每次构建在 `cli-go\dist\` 下创建新的输出目录。如果之前已把离线模块缓存解压到 `cli-go\dist\go-module-cache`，双击脚本会默认复用它。

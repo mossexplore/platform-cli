@@ -65,6 +65,7 @@ var argumentSpecs = map[string]map[string]argumentSpec{
 	"jupyter terminal close":                {"name": {description: "要关闭的远端终端名称"}},
 	"kb file download":                      {"knowledge_id": {description: "原始文件对应的知识条目 ID，可从 ml kb file list 获取"}},
 	"kb page show":                          {"slug": {description: "已发布 Wiki 页面的 slug，可从 ml kb page list 或 ml kb search 获取"}},
+	"wiki get":                              {"url": {description: "内网 Wiki 文档的 HTTPS 地址"}},
 	"kb search":                             {"query": {description: "检索已发布 Wiki 页面的关键词"}},
 	"model deploy":                          {"model_id": {description: "要部署的模型 ID"}},
 	"model detail":                          {"model_id": {description: "模型 ID"}},

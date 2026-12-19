@@ -173,6 +173,13 @@
 | `ml jupyter terminal close NAME` | 关闭远程终端及其中进程，无确认 | | 高危（无内置确认）：结束远端进程 |
 | `ml jupyter terminal open` / `attach NAME` | 交互终端，**禁止使用** | | 禁止使用 |
 
+## 内网 Wiki
+
+| 命令 | 用途 | 确认 | 副作用 |
+| --- | --- | --- | --- |
+| `ml wiki status` | 检查 wiki-cli 安装和登录状态 | | 只读，无需平台登录 |
+| `ml wiki get URL` | 按当前 Wiki 账号权限读取文档正文 | | 只读，自动检查工具和认证 |
+
 <!-- KB_START -->
 ## 共享 Wiki
 

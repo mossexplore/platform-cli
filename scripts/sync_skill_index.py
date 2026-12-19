@@ -117,6 +117,10 @@ def go_cli_tree(contract_path=CONTRACT):
     business = root.commands.get("business")
     if isinstance(business, click.Group):
         business.params.append(click.Argument(["tenant_id"]))
+    wiki = click.Group("wiki")
+    root.add_command(wiki)
+    wiki.add_command(click.Command("status", params=[click.Option(["--output", "-o"])]))
+    wiki.add_command(click.Command("get", params=[click.Argument(["url"]), click.Option(["--output", "-o"])]))
     kb = click.Group('kb')
     pages = click.Group('page')
     files = click.Group('file')

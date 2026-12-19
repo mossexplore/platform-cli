@@ -1,6 +1,6 @@
 ---
 name: wiserec-platform
-description: 通过 WiseRec CLI（ml）在 WiseRec 和 WiseMLOps 环境中操作平台资源。用于登录与环境业务切换、训练/样本/特征任务及日志、Trial 与持续训练的链路、节点日志和失败或阻塞诊断、WiseRec 算法仓、模型与模板部署、组件包查询与导入、服务与主机诊断、数据集、特征集与质量监控、离线实验、训练看板、Web Studio 和 Jupyter。
+description: 通过 WiseRec CLI（ml）在 WiseRec 和 WiseMLOps 环境中操作平台资源。用于登录与环境业务切换、训练/样本/特征任务及日志、Trial 与持续训练的链路、节点日志和失败或阻塞诊断、WiseRec 算法仓、模型与模板部署、组件包查询与导入、服务与主机诊断、数据集、特征集与质量监控、离线实验、训练看板、Web Studio 和 Jupyter，也用于阅读、总结用户直接提供的内网 Wiki 链接。
 metadata:
   category: domain-ai
   granularity: functional
@@ -13,6 +13,8 @@ metadata:
 通过已安装的 `ml` 查询和操作平台。业务规则不依赖 Agent 产品或版本；不探测 Agent 版本，不自动切换 Agent 或扩大权限。
 
 Windows 用户可用 `ml context` 核对重定向后的配置路径。MSI 修复和升级会整体替换 `wiserec-platform`，卸载会清理该目录。不要将用户文件保存在此目录。需要重定向时请使用上级 `skills` 目录。
+
+用户直接提供内网文档链接时，按[内网 Wiki 原文](references/wiki.md)执行 `ml wiki get "URL" --agent`。仅诊断工具时使用 `ml wiki status --agent`。这两条命令无需平台登录与业务绑定。
 
 ## 核心红线
 

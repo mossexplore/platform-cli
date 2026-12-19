@@ -94,6 +94,7 @@ type Config struct {
 	Browser struct {
 		LoginTimeoutMS int `json:"login_timeout"`
 	} `json:"browser"`
+	Wiki      WikiSettings  `json:"wiki"`
 	Knowledge KnowledgeBase `json:"knowledge_base"`
 	Access    Access        `json:"access_control"`
 }
@@ -166,6 +167,9 @@ func decodeConfig(data []byte) (Config, error) {
 }
 
 func (c *Config) validate() error {
+	if err := c.Wiki.validate(); err != nil {
+		return err
+	}
 	if c.Current == "" || len(c.Profiles) == 0 {
 		return errors.New("须配置 current 和 profiles")
 	}

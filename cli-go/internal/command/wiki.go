@@ -1,0 +1,237 @@
+package command
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"os/exec"
+	"strings"
+	"time"
+	"unicode"
+
+	"github.com/mossexplore/platform-cli/cli-go/internal/localstate"
+	"github.com/mossexplore/platform-cli/cli-go/internal/output"
+	"github.com/spf13/cobra"
+)
+
+var wikiStatuses = EnumSpec{
+	{Code: "ready", Label: "已安装且已认证"},
+	{Code: "success", Label: "读取成功"},
+	{Code: "unsupported_url", Label: "不支持此文档地址"},
+	{Code: "not_installed", Label: "未找到 wiki-cli，请安装或检查 PATH"},
+	{Code: "not_authenticated", Label: "未认证，请在本机执行 wiki auth login 或 wiki auth token"},
+	{Code: "invalid_cli", Label: "无法识别 wiki-cli，请检查同名程序"},
+	{Code: "auth_unknown", Label: "无法确认登录状态，请检查 wiki auth status"},
+	{Code: "execution_error", Label: "wiki-cli 执行失败或超时"},
+	{Code: "read_failed", Label: "读取文档失败，请检查访问权限、登录状态、地址和网络"},
+	{Code: "invalid_content", Label: "未获取到有效的 Wiki 文档正文"},
+}
+
+func newWiki(paths func() (localstate.Paths, error)) *cobra.Command {
+	group := &cobra.Command{Use: "wiki", Short: "查阅内网 Wiki 文档"}
+	status := &cobra.Command{Use: "status", Short: "检查 wiki-cli 安装和登录状态", Args: positional(0)}
+	get := &cobra.Command{Use: "get URL", Short: "读取内网 Wiki 文档正文", Args: positional(1),
+		Long:        "读取内网 Wiki 文档正文。\n\n需要本机安装并登录 wiki-cli，当前 Wiki 账号须有文档访问权限。命令会自动检查安装和登录状态。",
+		Example:     "# 阅读文档正文\nml wiki get URL\n\n# 获取文档的结构化结果\nml wiki get URL -o json",
+		Annotations: map[string]string{"text_output": "true"}}
+	for _, leaf := range []*cobra.Command{status, get} {
+		outputFlag(leaf)
+		leaf.RunE = func(cmd *cobra.Command, args []string) error {
+			format, _ := cmd.Flags().GetString("output")
+			if format == "" && !cmd.Flags().Changed("output") {
+				format = "table"
+			}
+			if format != "json" && ((cmd == status && format != "table") || (cmd == get && format != "text")) {
+				return usageError{errors.New("输出格式无效")}
+			}
+			p, err := paths()
+			if err != nil {
+				return err
+			}
+			cfg, err := p.WikiSettings()
+			if err != nil {
+				return err
+			}
+			target := ""
+			if cmd == get {
+				target = args[0]
+				ok, err := cfg.Supports(target)
+				if err != nil {
+					return usageError{err}
+				}
+				if !ok {
+					return writeWiki(cmd, format, wikiResult{Status: "unsupported_url"})
+				}
+			}
+			result := readWiki(cmd.Context(), target, cfg.InstallURL)
+			if cmd.Context().Err() != nil {
+				return cmd.Context().Err()
+			}
+			return writeWiki(cmd, format, result)
+		}
+		group.AddCommand(leaf)
+	}
+	return group
+}
+
+type wikiResult struct {
+	Status        string            `json:"status"`
+	Installed     *bool             `json:"installed"`
+	Authenticated *bool             `json:"authenticated"`
+	InstallURL    string            `json:"install_url,omitempty"`
+	URL           string            `json:"url,omitempty"`
+	Title         string            `json:"title,omitempty"`
+	Type          string            `json:"document_type,omitempty"`
+	Updated       string            `json:"last_update_time,omitempty"`
+	Content       string            `json:"content,omitempty"`
+	Fields        map[string]string `json:"fields,omitempty"`
+}
+
+// Preserve line breaks without letting document text emit terminal controls.
+func wikiText(value string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) && r != '\n' && r != '\t' {
+			return -1
+		}
+		return r
+	}, value)
+}
+
+func writeWiki(cmd *cobra.Command, format string, r wikiResult) error {
+	out := cmd.OutOrStdout()
+	label := wikiStatuses.Label(r.Status)
+	failed := r.Status != "ready" && r.Status != "success"
+	if format == "json" {
+		if agentMode(cmd) {
+			r.Fields = map[string]string{"status": wikiStatuses.FieldDescForValues("Wiki 状态", []string{r.Status})}
+		}
+		if err := output.JSON(out, r); err != nil {
+			return err
+		}
+	} else if r.Status == "success" {
+		if r.Title != "" {
+			fmt.Fprintln(out, wikiText(r.Title))
+		}
+		fmt.Fprintln(out, r.URL)
+		_, err := fmt.Fprintln(out, wikiText(r.Content))
+		return err
+	} else {
+		fields := output.Fields{{Key: "wiki-cli", Value: label}}
+		if r.InstallURL != "" {
+			fields = append(fields, output.Field{Key: "安装指南", Value: r.InstallURL})
+		}
+		if err := fields.Table(out); err != nil {
+			return err
+		}
+	}
+	if failed {
+		return silentExit(1)
+	}
+	return nil
+}
+
+// Only probes inspect stderr. Never relay subprocess diagnostics or credentials.
+func wikiRun(ctx context.Context, path string, timeout time.Duration, args ...string) (string, error) {
+	child, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	c := exec.CommandContext(child, path, args...)
+	c.WaitDelay = time.Second
+	var stdout, stderr bytes.Buffer
+	c.Stdout = &stdout
+	if args[0] != "doc" {
+		c.Stderr = &stderr
+	}
+	err := c.Run()
+	if child.Err() != nil {
+		return "", child.Err()
+	}
+	if args[0] != "doc" {
+		return stdout.String() + "\n" + stderr.String(), err
+	}
+	return stdout.String(), err
+}
+
+func wikiAuth(ctx context.Context, path string, r *wikiResult) {
+	raw, err := wikiRun(ctx, path, 10*time.Second, "auth", "status")
+	yes, no := strings.Contains(raw, "已认证"), strings.Contains(raw, "未认证")
+	r.Authenticated = nil
+	switch {
+	case yes == no:
+		r.Status = "auth_unknown"
+		if err != nil && !yes {
+			r.Status = "execution_error"
+		}
+	case no:
+		r.Authenticated = &yes
+		r.Status = "not_authenticated"
+	case err != nil:
+		r.Status = "execution_error"
+	default:
+		r.Authenticated = &yes
+		r.Status = "ready"
+	}
+}
+
+func readWiki(ctx context.Context, target, installURL string) wikiResult {
+	r := wikiResult{Status: "execution_error"}
+	path, err := exec.LookPath("wiki")
+	installed := err == nil
+	if errors.Is(err, exec.ErrNotFound) {
+		r.Status = "not_installed"
+		r.InstallURL = installURL
+		r.Installed = &installed
+		return r
+	}
+	if err != nil {
+		return r
+	}
+	raw, err := wikiRun(ctx, path, 10*time.Second, "-v")
+	if err != nil {
+		return r
+	}
+	if !strings.Contains(raw, "wiki version") {
+		r.Status = "invalid_cli"
+		return r
+	}
+	r.Installed = &installed
+	wikiAuth(ctx, path, &r)
+	if target == "" || r.Status != "ready" {
+		return r
+	}
+	raw, err = wikiRun(ctx, path, 60*time.Second, "doc", "get", target)
+	if err != nil {
+		if ctx.Err() != nil || errors.Is(err, context.DeadlineExceeded) {
+			r.Status = "execution_error"
+			return r
+		}
+		wikiAuth(ctx, path, &r)
+		if r.Status == "ready" {
+			r.Status = "read_failed"
+		}
+		return r
+	}
+	var doc struct {
+		Title   string          `json:"title"`
+		Type    string          `json:"document_type"`
+		Updated json.RawMessage `json:"last_update_time"`
+		Content string          `json:"content"`
+	}
+	if json.Unmarshal([]byte(raw), &doc) != nil || strings.TrimSpace(doc.Content) == "" {
+		r.Status = "invalid_content"
+		return r
+	}
+	r.Status = "success"
+	r.Title, r.Type, r.Content = doc.Title, doc.Type, doc.Content
+	u, _ := url.Parse(target)
+	u.ForceQuery = false
+	u.RawQuery = ""
+	u.Fragment = ""
+	r.URL = u.String()
+	if updated, ok := recordTime(doc.Updated); ok {
+		r.Updated = updated.In(beijing).Format(time.DateTime)
+	}
+	return r
+}

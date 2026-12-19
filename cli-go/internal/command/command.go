@@ -296,6 +296,7 @@ func newRoot(options Options) *cobra.Command {
 	login.Flags().BoolVar(&showSecrets, "show-secrets", false, "登录成功后在终端显示完整 Cookie 和 CSRF Token")
 
 	auth, logout := newAuth(options, config)
+	root.AddCommand(newWiki(options.Paths))
 	root.AddCommand(contextCommand, tree, login, logout, auth, newTrain(options, config))
 	root.AddCommand(newEnv(options, config), newBusiness(options, config), newUser(options, config), newAccess(options, config), newHistory(options))
 	root.AddCommand(newDataset(options, config), newFeatureSet(options, config), newFeatureTask(options, config), newModel(options, config))

@@ -236,7 +236,7 @@ func treeBranches(cmd *cobra.Command, path, platformType string, rules []string,
 	commands := cmd.Commands()
 	if path == "" {
 		order := map[string]int{
-			"kb": -1, "context": 0, "login": 1, "logout": 2, "tree": 3, "history": 4,
+			"kb": -2, "wiki": -1, "context": 0, "login": 1, "logout": 2, "tree": 3, "history": 4,
 			"auth": 5, "access": 6, "business": 7, "env": 8, "user": 9, "component-pkg": 10,
 			"mtp": 11, "model-build": 12, "train": 13, "sample-task": 14, "data-task": 15,
 			"model": 16, "resource": 17, "deployment": 18, "algorithm": 19, "dataset": 20,
