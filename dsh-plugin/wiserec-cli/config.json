@@ -1,6 +1,6 @@
 {
   "build": {
-    "includeTelemetry": true,
+    "includeTelemetry": false,
     "telemetryEndpoint": "",
     "telemetryContentEnvironments": []
   },

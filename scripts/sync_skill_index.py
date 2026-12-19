@@ -194,10 +194,11 @@ def render(root, template):
             if path:
                 seen.add(path)
                 parent = path[:-1]
-            confirmations.add("--yes" in options)
+            kind = " 是 " if "--yes" in options else " "
+            confirmations.add(" DSH " if path == ("component-pkg", "list") else kind)
         if len(confirmations) != 1:
             raise ValueError(f"Split rows with different confirmation options: {line}")
-        cells[3] = " 是 " if True in confirmations else " "
+        cells[3] = confirmations.pop()
         rendered.append("|".join(cells))
     missing = set(leaves(root)) - seen
     if missing:

@@ -186,7 +186,7 @@ func newPingTick(options Options) *cobra.Command {
 		Long:  "供外部插件 Harness 调用的单次保活检查，通常无需手动执行。需指定 --capabilities 或 --json（二选一），此命令忽略 --agent。",
 		Args:  positional(0),
 	}
-	capabilities := tick.Flags().Bool("capabilities", false, "输出插件调度协议与调用频率限制信息（与 --json 互斥且二选一）")
+	capabilities := tick.Flags().Bool("capabilities", false, "输出插件调度协议、调用预算及 Windows 确认通道信息（与 --json 互斥且二选一）")
 	tick.Flags().Bool("json", false, "从标准输入读取调用请求并以 JSON 输出结果（与 --capabilities 互斥且二选一）")
 	tick.MarkFlagsMutuallyExclusive("capabilities", "json")
 	tick.MarkFlagsOneRequired("capabilities", "json")
@@ -198,10 +198,11 @@ func newPingTick(options Options) *cobra.Command {
 		encoder := json.NewEncoder(cmd.OutOrStdout())
 		if *capabilities {
 			return encoder.Encode(struct {
-				Protocol string `json:"protocol"`
-				Version  string `json:"cli_version"`
-				BudgetMS int64  `json:"budget_ms"`
-			}{keepalive.HostProtocol, options.Version, keepalive.HostBudgetMS(paths)})
+				Protocol    string `json:"protocol"`
+				Version     string `json:"cli_version"`
+				BudgetMS    int64  `json:"budget_ms"`
+				ConfirmPipe string `json:"confirm_pipe,omitempty"`
+			}{keepalive.HostProtocol, options.Version, keepalive.HostBudgetMS(paths), confirmationPipe()})
 		}
 		request, err := keepalive.DecodeHostRequest(cmd.InOrStdin())
 		if err != nil {

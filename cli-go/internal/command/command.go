@@ -26,6 +26,8 @@ type Options struct {
 	Stderr     io.Writer
 	Paths      func() (localstate.Paths, error)
 	KBSettings func() (localstate.KnowledgeBase, error)
+
+	confirmComponents func(context.Context, componentConfirmation) error
 }
 
 type usageError struct{ error }

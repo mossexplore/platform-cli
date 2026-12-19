@@ -46,7 +46,7 @@ jobs:
           cache-dependency-path: cli-go/go.sum
 
       - name: Test the plugin
-        run: node --test dsh-plugin/wiserec-cli/tests/plugin.test.mjs dsh-plugin/wiserec-cli/tests/telemetry.test.mjs
+        run: node --test dsh-plugin/wiserec-cli/tests/confirmation.test.mjs dsh-plugin/wiserec-cli/tests/plugin.test.mjs dsh-plugin/wiserec-cli/tests/telemetry.test.mjs
       - name: Verify both bundle variants and ZIP wrappers
         run: python -m unittest discover -s tests -p test_dsh_plugin_package.py
       - name: Test Go CLI and build the compatible Windows binary
@@ -90,7 +90,7 @@ jobs:
           if ($buildOutput -notcontains "SHA256: $actual") { throw 'Bundle SHA256 does not match build output' }
           $bundleFiles = @(& tar.exe -tf $bundle.FullName)
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          foreach ($file in @('package.json', 'release.json', 'index.js', 'client.js', 'config.js', 'config.json', 'logging.js', 'runner.js', 'session-status.js', 'session-title.js', 'cordis.patch.yml', 'README.md', 'LICENSE')) {
+          foreach ($file in @('package.json', 'release.json', 'index.js', 'client.js', 'confirmation.js', 'config.js', 'config.json', 'logging.js', 'runner.js', 'session-status.js', 'session-title.js', 'cordis.patch.yml', 'README.md', 'LICENSE')) {
             if ($bundleFiles -notcontains "package/$file") { throw "Missing bundle file: $file" }
           }
           $manifestJson = @(& tar.exe -xOf $bundle.FullName package/package.json)

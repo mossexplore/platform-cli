@@ -300,6 +300,7 @@ test('renders session badge colors and Beijing times through the DSH client modu
     window: { __ModuleLoader__: { load(definition) { loaded = definition } } },
     AbortController, AbortSignal, setTimeout: () => undefined, clearTimeout: () => {},
     async fetch(path) {
+      if (path === '/api/wiserec-cli/confirmations') return Response.json(['pending'])
       assert.equal(path, '/api/wiserec-cli/keepalive-status')
       return Response.json(state)
     },
@@ -336,6 +337,8 @@ test('renders session badge colors and Beijing times through the DSH client modu
       assert.equal(badge.props['aria-label'], label)
     }
     assert.equal(Mark({ sessionId: 'unknown', t }), null)
+    assert.equal(Mark({ sessionId: 'pending', t }).props.title, '组件包查询等待确认')
+    assert.equal(typeof slots.get('conversation.input.dock'), 'function')
     assert.deepEqual(Detail({ sessionId: 'session-a', t }).children.map(item => item.children[0]), [
       'WiseRec 保活正常', '环境 dev', '最近检查 2026-11-22 14:30:00', '环境上次续期成功 2026-11-22 14:29:00',
     ])

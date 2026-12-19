@@ -55,6 +55,8 @@ class BundleTests(unittest.TestCase):
                 self.assertEqual(metadata["cli_context_args"], ["context", "-o", "json"])
                 self.assertEqual(metadata["runner_sha256"], hashlib.sha256(files["runner.js"]).hexdigest())
                 self.assertEqual(files["README.md"], readme)
+                self.assertIn("confirmation.js", files)
+                self.assertIn(b"conversation.input.dock", files["client.js"])
                 self.assertEqual(json.loads(files["package.json"])["description"], notice + features)
                 self.assertNotIn("INSTALL.md", files)
                 self.assertNotRegex(readme.decode("utf-8"), r"遥测|上报|上传|Langfuse")

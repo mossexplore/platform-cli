@@ -30,6 +30,8 @@
 | `缺少有效的 DSH_SESSION_ID` / `ML_SESSION_ID 无效` | 停止并报告原始错误，不绕过或回退全局配置 |
 | `CLI_VERSION_TOO_OLD` | 转告版本要求，请用户在交互终端升级或联系管理员；Agent 不代确认 |
 | 权限服务证书校验失败 | 运行 `ml access status --diagnose --agent` 核对 CA 来源（见第 4 节） |
+| `USER_CONFIRMATION_REJECTED`、`USER_CONFIRMATION_TIMEOUT`、`USER_CONFIRMATION_CANCELLED` | 组件包查询已取消，停止并反馈，不自动重试 |
+| `DSH_CONFIRM_PLUGIN_REQUIRED`、`CONFIRM_BUSY`、`CONFIRM_REQUEST_INVALID` | 停止查询。检查 Windows 插件及 CLI、当前待确认项或查询条件，不切换通道 |
 | `history clear` 报“非交互清理必须传入 --yes” | 先核对清理范围，获用户明确授权后再传 `--yes` |
 | 退出码 2（用法错误） | **优先按 stderr 中的 `[提示]`/`[用法]`/`[选项]` 直接修正**，仍不明确时再查 `--help`；不按网络问题重试 |
 | 显示“已取消操作”（退出码 1/130）或超时/断连 | 只读查询可有限重试；**写操作先查远端状态再决定是否重试** |

@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { loadPluginConfiguration } from './config.js'
-import { createRunner } from './runner.js'
+import { startConfirmation } from './confirmation.js'
+import { confirmationPipe, createRunner } from './runner.js'
 import { createKeepaliveLog, failureReason } from './logging.js'
 import { createSessionStatus } from './session-status.js'
 import { startSessionTitles } from './session-title.js'
@@ -174,6 +175,23 @@ export function apply(ctx, rawConfig) {
   for (const issue of issues) log.record('config_invalid', issue)
   const statuses = createSessionStatus(config.pollSeconds * 1000)
   ctx.inject(['connection'], routeCtx => statuses.register(routeCtx))
+  if (process.platform === 'win32') {
+    ctx.inject(['connection'], routeCtx => {
+      routeCtx.effect(() => {
+        const controller = new AbortController()
+        const ready = confirmationPipe(config.mlPath, controller.signal).then(path => {
+          if (!controller.signal.aborted) return startConfirmation(routeCtx, path)
+        }).catch(() => {
+          if (!controller.signal.aborted) log.record('cli_failed', { reason: 'incompatible_cli' })
+        })
+        return async () => {
+          controller.abort()
+          const service = await ready
+          await service?.stop()
+        }
+      }, 'WiseRec component query confirmation')
+    })
+  }
   if ((process.platform === 'win32' || config.mlPath) && typeof ctx.agents?.list === 'function') {
     const titleDirectory = logOptions.directory
       ? join(logOptions.directory, '..', '.session-titles')

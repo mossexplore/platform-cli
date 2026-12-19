@@ -414,7 +414,7 @@ ml auth ping tick --json
 | `ml auth ping start` | 为当前终端或 DeepSeek Harness 会话启动自动保活 |
 | `ml auth ping status` | 查看终端或插件的保活状态和最近请求结果，不发送请求 |
 | `ml auth ping stop` | 停止当前环境的终端与插件保活 |
-| `ml auth ping tick --capabilities` | 查看插件协议和调用预算，无需登录 |
+| `ml auth ping tick --capabilities` | 查看插件协议、调用预算和 Windows 确认通道信息，无需登录 |
 | `ml auth ping tick --json` | 由插件检查宿主会话，返回保活状态及已知的环境、续期时间和请求 ID |
 
 ### 4.3 说明
@@ -2269,6 +2269,8 @@ ml component-pkg import --name NAME --version COMPONENT_VERSION --type java|pyth
 
 ### 说明
 
+在 DSH 中使用 `ml component-pkg list`，请先启用支持查询确认的 Windows WiseRec 插件。WiseRec 和 MLOps 的所有环境均须逐次确认，包括翻页、使用 `-A` 或 `--agent`。核对卡片中的环境、账号、租户范围和筛选条件后点击「确认查询」。拒绝、60 秒超时或插件不可用时不会查询列表。普通终端、外部脚本和云眼列表无需此确认。
+
 先登录并选择业务。在终端无参数运行云眼列表时，可以按编号选择服务、模块、领域和来源，回车采用默认来源生产。带参数查询时，省略 `--source` 直接使用生产，缺少 `--domain` 时按候选选择领域。使用 `--no-input`、`--agent` 或以 JSON 查询时，缺少筛选条件会返回相应候选，以便继续填写。在 WiseRec 和 MLOps 中，补齐服务、模块和领域后，`--agent` 的 `total` 表示符合筛选条件的软件包总数。列表的时间按北京时间展示；组件包列表原样显示类型，例如 `java`、`python`、`mix`。状态显示废弃、启用、未启用或已导入，大小沿用平台返回值。
 
 在终端直接运行 `ml component-pkg import`，输入名称和版本后立即查重。若同名同版本已存在，按提示重新填写两项。查重通过后选择组件包类型，再从云眼列表按编号选取软件包。可用 `n` 和 `p` 翻页，`b` 返回修改筛选。CLI 自动填写选中记录的版本和 SHA256。
@@ -2285,6 +2287,7 @@ ml component-pkg clodeye-pkg list
 ml component-pkg clodeye-pkg list --wise-eye-service-id SERVICE_ID --module-name MODULE_NAME
 ml component-pkg clodeye-pkg list --wise-eye-service-id SERVICE_ID --module-name MODULE_NAME --domain DOMAIN --source aiexplore --agent
 ml component-pkg import --name NAME --version COMPONENT_VERSION --type java --service-id SERVICE_ID --module-name MODULE_NAME --domain DOMAIN --source aiexplore --file-version FILE_VERSION --sha256 SHA256 --dry-run --agent
+# 在 DSH 中核对当前业务并确认查询
 ml component-pkg list --name NAME --version COMPONENT_VERSION --type java --agent
 ```
 

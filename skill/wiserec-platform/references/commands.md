@@ -9,7 +9,7 @@
 - **可查总数**：适用于 WiseRec 和 MLOps 各自支持的标记命令。只问数量且条件可由服务端完全筛选时，加 `--page-size 1 --agent` 读取顶层 `total`，0 有效，缺失时不能用 `returnedCount` 代替。兼问列表时沿用正常分页，一次取回列表与总数。
 - **列表分页**：普通浏览只查默认一页，省略 `--page` 和 `--page-size`。用户指定哪项就传哪项。多数列表默认第 1 页、每页 10 条，具体以命令默认值为准。下表的每页上限仅用于校验。分页回复区分本页条数与总数，翻页时沿用原查询条件和页长。
 - **名称精确查询**：标有 `--exact` 的列表使用 `--name NAME --exact` 按完整名称匹配。
-- **确认与副作用**：“确认”列为“是”表示 CLI 内置确认（用户授权后传 `--yes`）。**只要有远端副作用，即使无内置确认也须先核对授权、执行后核验。**
+- **确认与副作用**：“DSH”表示在 DSH 中等待卡片确认，不自动重试。“确认”列为“是”表示 CLI 内置确认（用户授权后传 `--yes`）。**只要有远端副作用，即使无内置确认也须先核对授权、执行后核验。**
 
 ## 会话、业务与本地记录
 
@@ -25,7 +25,7 @@
 | `ml logout [--all] [--forget-browser]` | 清除当前或全部环境的认证，保留上次业务选择 | | 本地凭据 |
 | `ml auth status` | 本地认证状态、剩余有效时长和保活提示 | | |
 | `ml auth ping start` / `stop` / `status` | 启动终端保活或恢复已登记的 Harness 插件；同一环境插件优先，终端待命；停止作用于当前环境，查看状态只读 | | 本地进程与会话登记 |
-| `ml auth ping tick --capabilities` / `ml auth ping tick --json` | 检查插件兼容性或由宿主执行单次探活；结果含状态及已知的环境、续期时间和请求 ID，Agent 不调用 `--json` | | `--json` 可能续期当前会话 |
+| `ml auth ping tick --capabilities` / `ml auth ping tick --json` | 检查插件兼容性及 Windows 确认通道或由宿主执行单次探活；结果含状态及已知的环境、续期时间和请求 ID，Agent 不调用 `--json` | | `--json` 可能续期当前会话 |
 | `ml access status [--diagnose]` | 检查 CLI 访问授权 | | 诊断信息写入 stderr，隐藏权限服务地址 |
 | `ml business list` / `ml business show` | 业务候选 / 当前业务 | | |
 | `ml business TENANT_ID` / `ml business use TENANT_ID` / `ml business use --tenant ID` | 直接选择租户；`use` 可加 `--team ID` 或 `--department ID` | | 本地配置 |
@@ -102,7 +102,7 @@
 | --- | --- | --- | --- |
 | `ml component-pkg clodeye-pkg list [--wise-eye-service-id ID] [--module-name NAME] [--domain DOMAIN] [--source ""\|aiexplore\|aiexploreForPipeline] [--version FILE_VERSION] [--page N] [--page-size N] [--no-input]` | 查询云眼候选或软件包，来源使用 `envType` 原值。终端无参可编号选择来源，带参省略来源时默认生产。软件包列表每页最多 200 条，可查总数（仅软件包结果） | | |
 | `ml component-pkg import --name NAME --version COMPONENT_VERSION --type java\|python\|mix --service-id ID --module-name NAME --domain DOMAIN --file-version FILE_VERSION --sha256 SHA256 [--source SOURCE] [--enabled BOOL] [--description TEXT] [--dry-run]` | 终端可直接启动交互导入。Agent 传齐参数并先预览，授权后传 `--yes`；`--enabled` 仅 Java 可传 | 是 | 创建组件包 |
-| `ml component-pkg list [--name NAME] [--version COMPONENT_VERSION] [--type java\|python\|mix] [--page N] [--page-size N]` | 查询组件包，默认 Java，支持 `-A`，每页最多 200 条，可查总数 | | |
+| `ml component-pkg list [--name NAME] [--version COMPONENT_VERSION] [--type java\|python\|mix] [--page N] [--page-size N]` | 查询组件包，DSH 中所有环境逐次人工确认，不支持 `--yes`，默认 Java，支持 `-A`，每页最多 200 条，可查总数 | DSH | |
 | `ml model list [--name NAME] [--exact] [--type TYPE] [--owner USER] [--team-id ID] [--page N] [--page-size N]` | 当前业务的模型；列表支持 `-A`，`--exact` 精确查，每页最多 200 条，可查总数 | | |
 | `ml model detail MODEL_ID` | 模型详情 | | |
 | `ml model source MODEL_ID [--train-task]` | 按模型 ID 查询输出版本及关联训练任务 | | |
