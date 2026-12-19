@@ -50,12 +50,12 @@ func TestControlledChannelSignals(t *testing.T) {
 	t.Setenv("DSH_SHELL", "1")
 	t.Setenv("DSH_SESSION_ID", "one")
 	for _, scope := range []localstate.SessionScope{{Mode: localstate.SessionModeEnv, ID: "one"}, {Mode: localstate.SessionModeGlobal}, {Mode: localstate.SessionModeDSH, ID: "two"}} {
-		if executionChannel(scope) != "unknown" {
+		if (Options{}).executionChannel(scope) != "unknown" {
 			t.Fatal("conflicting DSH signals cannot fall back to terminal")
 		}
 	}
 	t.Setenv("ML_SESSION_ID", "other")
-	if executionChannel(localstate.SessionScope{Mode: localstate.SessionModeDSH, ID: "one"}) != "unknown" {
+	if (Options{}).executionChannel(localstate.SessionScope{Mode: localstate.SessionModeDSH, ID: "one"}) != "unknown" {
 		t.Fatal("session override")
 	}
 }
@@ -73,6 +73,7 @@ func TestControlledBusinessBoundary(t *testing.T) {
 		{"changed", "train delete fixture-task --yes", "CONFIRM_SCOPE_CHANGED", 0, 1},
 		{"legacy", "train delete fixture-task --yes", "CLI_PROTOCOL_UNSUPPORTED", 0, 0},
 		{"contradict", "component-pkg list", "CLI_PROTOCOL_UNSUPPORTED", 0, 0},
+		{"unknown", "train delete fixture-task --yes", "EXECUTION_CHANNEL_DENIED", 0, 0},
 		{"disabled", "component-pkg list", "CONTROLLED_COMMAND_DENIED", 0, 0},
 		{"query", "component-pkg list", "USER_CONFIRMATION_REJECTED", 0, 1},
 		{"jupyter", "jupyter exec -- python -c password=fixturesecret", "USER_CONFIRMATION_REJECTED", 0, 1},
@@ -131,6 +132,13 @@ func TestControlledBusinessBoundary(t *testing.T) {
 							return
 						}
 						fmt.Fprint(w, `{"recorded":true}`)
+						return
+					}
+					if tc.name == "unknown" {
+						if body["execution_channel"] != "unknown" {
+							t.Errorf("unverified host reported %v", body["execution_channel"])
+						}
+						fmt.Fprint(w, `{"allowed":false,"reason":"EXECUTION_CHANNEL_DENIED","username":"preview-user","environment":"preview"}`)
 						return
 					}
 					if body["execution_channel"] != "terminal" {
@@ -197,26 +205,32 @@ func TestControlledBusinessBoundary(t *testing.T) {
 			paths := fixtureConfig(t, t.TempDir(), server.URL, server.URL, false, manager, server.URL)
 			saveState(t, paths, server.URL)
 			var stdout, stderr bytes.Buffer
-			code := Run(context.Background(), Options{Args: append([]string{"--agent"}, strings.Fields(tc.args)...), Version: "1.2.3", Paths: func() (localstate.Paths, error) { return paths, nil }, Stdin: strings.NewReader("yes\nfixturesecret"), Stdout: &stdout, Stderr: &stderr, confirmControlled: func(ctx context.Context, q platform.Challenge) (string, error) {
-				mu.Lock()
-				defer mu.Unlock()
-				prompts++
-				text := promptText(q)
-				if remaining, _ := ctx.Deadline(); time.Until(remaining) < 8*time.Minute || strings.Contains(text, "fixturesecret") || !strings.Contains(text, "等待审批") || !strings.Contains(text, "[preview环境]") {
-					t.Errorf("invalid prompt %s", text)
-				}
-				if tc.name == "batch" && len(q.Items) != 2 {
-					t.Error("missing target list")
-				}
-				if tc.name == "stdin" && !strings.Contains(q.Impact, "SHA256") {
-					t.Error("write summary not prepared")
-				}
-				switch tc.name {
-				case "reject", "query", "jupyter", "stdin":
-					return "rejected", rejected
-				}
-				return "approved", nil
-			}})
+			code := Run(context.Background(), Options{
+				Args: append([]string{"--agent"}, strings.Fields(tc.args)...), Version: "1.2.3",
+				Paths: func() (localstate.Paths, error) { return paths, nil },
+				Stdin: strings.NewReader("yes\nfixturesecret"), Stdout: &stdout, Stderr: &stderr,
+				// The CI worker's real ancestor chain may be incomplete. Model both outcomes.
+				checkShell: func() bool { return tc.name != "unknown" },
+				confirmControlled: func(ctx context.Context, q platform.Challenge) (string, error) {
+					mu.Lock()
+					defer mu.Unlock()
+					prompts++
+					text := promptText(q)
+					if remaining, _ := ctx.Deadline(); time.Until(remaining) < 8*time.Minute || strings.Contains(text, "fixturesecret") || !strings.Contains(text, "等待审批") || !strings.Contains(text, "[preview环境]") {
+						t.Errorf("invalid prompt %s", text)
+					}
+					if tc.name == "batch" && len(q.Items) != 2 {
+						t.Error("missing target list")
+					}
+					if tc.name == "stdin" && !strings.Contains(q.Impact, "SHA256") {
+						t.Error("write summary not prepared")
+					}
+					switch tc.name {
+					case "reject", "query", "jupyter", "stdin":
+						return "rejected", rejected
+					}
+					return "approved", nil
+				}})
 			mu.Lock()
 			defer mu.Unlock()
 			if writes != tc.writes || prompts != tc.prompts || ((code == 0) != (tc.code == "")) || !strings.Contains(stdout.String(), tc.code) || !json.Valid(stdout.Bytes()) {

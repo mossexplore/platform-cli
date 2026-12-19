@@ -22,7 +22,7 @@ var noConsole = &confirmationError{"CONFIRM_CHANNEL_UNAVAILABLE", "需要可交�
 var rejected = &confirmationError{"USER_CONFIRMATION_REJECTED", "未输入完整小写 yes，已取消本次操作"}
 var cancelled = &confirmationError{"USER_CONFIRMATION_CANCELLED", "已取消本次操作"}
 
-func executionChannel(scope localstate.SessionScope) string {
+func (options Options) executionChannel(scope localstate.SessionScope) string {
 	raw, hasID := os.LookupEnv("DSH_SESSION_ID")
 	shell, hasShell := os.LookupEnv("DSH_SHELL")
 	if scope.Mode == localstate.SessionModeInvalid || scope.Err != nil {
@@ -37,7 +37,11 @@ func executionChannel(scope localstate.SessionScope) string {
 		}
 		return "dsh"
 	}
-	if hasID || hasShell || !independentShell() {
+	check := options.checkShell
+	if check == nil {
+		check = independentShell
+	}
+	if hasID || hasShell || !check() {
 		return "unknown"
 	}
 	return "terminal"
@@ -45,7 +49,7 @@ func executionChannel(scope localstate.SessionScope) string {
 
 func businessSession(options Options, cmd *cobra.Command, paths localstate.Paths, cfg localstate.Config) platform.Session {
 	command := strings.TrimPrefix(cmd.CommandPath(), cmd.Root().Name()+" ")
-	s := platform.Session{Paths: paths, Config: cfg, CLIVersion: options.Version, Stderr: cmd.ErrOrStderr(), Channel: executionChannel(paths.Session)}
+	s := platform.Session{Paths: paths, Config: cfg, CLIVersion: options.Version, Stderr: cmd.ErrOrStderr(), Channel: options.executionChannel(paths.Session)}
 	// Only these commands perform bounded preparation before calling Confirm.
 	switch command {
 	case "train delete", "train cancel", "train clone", "algorithm clone", "model deploy", "component-pkg import", "model-build exp clone", "jupyter files write", "jupyter files upload", "jupyter notebook run", "dataset files upload", "component-pkg list":
