@@ -9,6 +9,13 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+$moduleDirectory = Split-Path $PSScriptRoot
+if (-not $ConfigPath) {
+    $ConfigPath = Join-Path $moduleDirectory 'config.json'
+}
+if (-not (Test-Path -LiteralPath $ConfigPath -PathType Leaf)) {
+    throw "Build configuration not found: $ConfigPath. Copy cli-go/config.example.json to cli-go/config.json or supply -ConfigPath."
+}
 if (-not $OutputDirectory) {
     $OutputDirectory = Join-Path (Split-Path -Parent $PSScriptRoot) 'dist'
 }
@@ -33,19 +40,6 @@ New-Item -ItemType Directory -Path $work -Force | Out-Null
 $published = [System.Collections.Generic.List[string]]::new()
 try {
     Write-Verbose 'Preparing the Agent Skill files and package metadata'
-    $moduleDirectory = Split-Path $PSScriptRoot
-    $repository = Split-Path $moduleDirectory
-    if (-not $ConfigPath) {
-        $candidates = @(
-            (Join-Path $moduleDirectory 'config.json'),
-            (Join-Path $repository 'cli-python/config.json'),
-            (Join-Path $repository 'config.json')
-        )
-        $ConfigPath = $candidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
-    }
-    if (-not $ConfigPath) {
-        throw 'Missing build config.json. Supply -ConfigPath or prepare cli-go/config.json.'
-    }
     $snapshot = Join-Path $work 'build-config.json'
     Copy-Item -LiteralPath $ConfigPath -Destination $snapshot
     $ConfigPath = $snapshot

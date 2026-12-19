@@ -41,6 +41,21 @@ jobs:
       - name: Verify shared Wiki gateway
         working-directory: kb-gateway
         run: go test ./...
+      - name: Reject missing Go configuration even with a repository-level file
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP 'config-isolation'
+          $scripts = New-Item -ItemType Directory -Path (Join-Path $root 'cli-go/scripts') -Force
+          Copy-Item ./cli-go/config.example.json (Join-Path $root 'config.json')
+          foreach ($name in 'build-release.ps1', 'build-windows.ps1') {
+            $script = Copy-Item "./cli-go/scripts/$name" $scripts.FullName -PassThru
+            try {
+              & $script.FullName -OutputDirectory (Join-Path $root 'out')
+              throw "Unexpected success without cli-go/config.json in $name"
+            } catch {
+              if ($_.Exception.Message -notlike 'Build configuration not found:*') { throw }
+            }
+          }
       - name: Set up WiX and build through the double-click launcher
         working-directory: cli-go
         shell: pwsh
@@ -50,7 +65,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $tools >> $env:GITHUB_PATH
           $env:Path = "$tools;$env:Path"
-          Copy-Item ../cli-python/config.example.json ./config.json
+          Copy-Item -LiteralPath ./config.example.json -Destination ./config.json
           cmd.exe /d /c 'build.cmd < nul'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $output = @(Get-ChildItem -LiteralPath ./dist -Directory)
@@ -73,7 +88,7 @@ jobs:
         working-directory: cli-go
         shell: pwsh
         run: |
-          ./scripts/build-release.cmd -ConfigPath ./config.json -OutputDirectory "$env:RUNNER_TEMP/go-replacement-packages"
+          ./scripts/build-release.cmd -OutputDirectory "$env:RUNNER_TEMP/go-replacement-packages"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build a higher version in an isolated source tree for upgrade verification
         working-directory: cli-go
@@ -103,7 +118,7 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             python ../scripts/sync_versions.py
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            ./scripts/build-release.cmd -ConfigPath ../cli-python/config.example.json -OutputDirectory "$env:RUNNER_TEMP/go-upgrade-packages"
+            ./scripts/build-release.cmd -ConfigPath ./config.example.json -OutputDirectory "$env:RUNNER_TEMP/go-upgrade-packages"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           } finally {
             Pop-Location
@@ -115,9 +130,11 @@ jobs:
           $source = Join-Path $env:RUNNER_TEMP 'previous-go'
           git worktree add --detach $source 350a07de1e3b8e3dc51c1daef2091a86b89ad2e7
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # The historical checkout predates the Go configuration example.
+          $goConfig = Join-Path $env:GITHUB_WORKSPACE 'cli-go/config.example.json'
           Push-Location (Join-Path $source 'cli-go')
           try {
-            ./scripts/build-release.cmd -ConfigPath ../cli-python/config.example.json -OutputDirectory "$env:RUNNER_TEMP/previous-go-packages"
+            ./scripts/build-release.cmd -ConfigPath $goConfig -OutputDirectory "$env:RUNNER_TEMP/previous-go-packages"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           } finally {
             Pop-Location

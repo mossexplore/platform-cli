@@ -9,22 +9,16 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $moduleDirectory = Split-Path $PSScriptRoot
-$repository = Split-Path $moduleDirectory
+if (-not $ConfigPath) {
+    $ConfigPath = Join-Path $moduleDirectory 'config.json'
+}
+if (-not (Test-Path -LiteralPath $ConfigPath -PathType Leaf)) {
+    throw "Build configuration not found: $ConfigPath. Copy cli-go/config.example.json to cli-go/config.json or supply -ConfigPath."
+}
 $outputRoot = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
 $output = Join-Path $outputRoot 'ml.exe'
 if (Test-Path -LiteralPath $output) {
     throw 'Choose a new output directory to avoid replacing an existing ml.exe.'
-}
-if (-not $ConfigPath) {
-    $candidates = @(
-        (Join-Path $moduleDirectory 'config.json'),
-        (Join-Path $repository 'cli-python/config.json'),
-        (Join-Path $repository 'config.json')
-    )
-    $ConfigPath = $candidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
-}
-if (-not $ConfigPath) {
-    throw 'Missing build config.json. Supply -ConfigPath or prepare cli-go/config.json.'
 }
 $source = (Resolve-Path -LiteralPath $ConfigPath).ProviderPath
 $work = Join-Path ([System.IO.Path]::GetTempPath()) ('wiserec-go-build-' + [Guid]::NewGuid().ToString('N'))

@@ -67,7 +67,7 @@ if (-not (Test-Path .\config.json)) {
 notepad .\config.json
 ```
 
-内网 Wiki 文档读取独立于共享知识库。打包前将 `config.example.json` 中 `wiki.url_prefixes` 换为企业允许的 HTTPS 文档目录前缀数组，`wiki.cli_install_url` 换为可直接访问的 HTTPS 安装指南或留空。不要使用带凭据的地址。省略 `wiki` 或使用空数组时不自动读取链接。`ml wiki status` 仍可检查本机工具。修改地址后需重新打包。
+内网 Wiki 文档读取独立于共享知识库。打包前将本地 `config.json` 中 `wiki.url_prefixes` 换为企业允许的 HTTPS 文档目录前缀数组，`wiki.cli_install_url` 换为可直接访问的 HTTPS 安装指南或留空。不要使用带凭据的地址。省略 `wiki` 或使用空数组时不自动读取链接。`ml wiki status` 仍可检查本机工具。修改地址后需重新打包。
 
 `ml wiki login` 在 Windows 独立控制台运行 wiki-cli 登录，默认每 3 秒检查一次认证状态。打包配置 `wiki.login_timeout` 使用正整数秒，默认 300 秒，与浏览器登录超时的毫秒单位不同。未认证且无法打开窗口时请在本机执行 `wiki auth login`。
 
@@ -83,14 +83,14 @@ notepad .\config.json
 .\scripts\build-release.cmd -ConfigPath .\config.json
 ```
 
-也可使用 `./scripts/build-release.ps1`。从终端打包时加 `-Verbose` 可显示同样的详细输出。配置优先取 `-ConfigPath PATH`，其次依次查找 `./config.json`、`../cli-python/config.json` 和 `../config.json`。只打 ZIP 时加 `-PortableOnly`，也可在装有 PowerShell 的 macOS 或 Linux 上执行。默认输出在 `cli-go/dist/`，可用 `-OutputDirectory DIR` 指定其他目录。构建脚本校验环境和权限配置并编译进 `ml.exe`。更新这些配置需重新出包。构建输入请使用获准分发的环境信息，密码、Token 等秘密由服务端管理。
+也可使用 `./scripts/build-release.ps1`。从终端打包时加 `-Verbose` 可显示同样的详细输出。未传入 `-ConfigPath` 时，构建脚本只读取 `cli-go/config.json`，与启动脚本时的工作目录无关。传入 `-ConfigPath PATH` 时只使用指定文件。文件不存在时构建会停止。只打 ZIP 时加 `-PortableOnly`，也可在装有 PowerShell 的 macOS 或 Linux 上执行。默认输出在 `cli-go/dist/`，可用 `-OutputDirectory DIR` 指定其他目录。构建脚本校验环境和权限配置并编译进 `ml.exe`。更新这些配置需重新出包。构建输入请使用获准分发的环境信息，密码、Token 等秘密由服务端管理。
 
 | 产物 | 内容 |
 | --- | --- |
 | `wiserec-cli-VERSION-windows-x64.zip` | 含部署配置的 `ml.exe`、正式 Skill 和 `/ml` 资源、`release.json` 和本说明 |
 | `wiserec-cli-VERSION-windows-x64.msi` | 同一个 `ml.exe`、正式 Skill 和 `/ml` 的每用户安装包 |
 
-开发时只需裸 EXE，可运行 `./scripts/build-windows.ps1 -OutputDirectory ./dist/exe -ConfigPath ./config.json`。命令使用相同的构建配置优先级，生成的 EXE 可单独运行。
+开发时只需裸 EXE，可运行 `./scripts/build-windows.ps1 -OutputDirectory ./dist/exe -ConfigPath ./config.json`。命令使用相同的配置读取规则，生成的 EXE 可单独运行。
 
 ### Go 依赖下载超时
 
@@ -173,4 +173,4 @@ DeepSeek Harness 的自动保活由 [Windows Desktop 宿主插件](../dsh-plugin
 
 在 `cli-go` 下运行 `go test ./...` 和 `go vet ./...`。独立的 [Windows 打包工作流](../.github/workflows/cli-go-windows.yml) 使用示例配置构建测试产物，验证 ZIP 和 MSI 的二进制一致性，以及旧 PATH 自动清理、失败回滚、版本、修复、升级、降级拒绝和卸载。真实平台登录、在线权限和 Jupyter 需在获准环境另行验收。
 
-当前源码版本为 1.1.6，详见 [内网 Wiki 与训练执行诊断](../docs/releases/CLI_GO_RELEASE_NOTES_1.1.6.md)。CLI 支持可选共享 Wiki 命令和获授权知识库的原始文件列表与下载。文件操作需要配套的权限服务和网关，具体授权见 [知识库网关说明](../kb-gateway/README.md)。使用 `cli-go/config.example.json` 作为启用知识库的打包配置模板，将两个 HTTPS 地址和环境配置替换为实际部署值。将该文件作为 `build-release.ps1 -ConfigPath` 的输入。未配置 knowledge_base 的旧包配置继续隐藏命令。知识库地址在构建时锁定；本机 kb.json 可设置默认库或关闭命令。
+当前源码版本为 1.1.6，详见 [内网 Wiki 与训练执行诊断](../docs/releases/CLI_GO_RELEASE_NOTES_1.1.6.md)。CLI 支持可选共享 Wiki 命令和获授权知识库的原始文件列表与下载。文件操作需要配套的权限服务和网关，具体授权见 [知识库网关说明](../kb-gateway/README.md)。使用 `cli-go/config.example.json` 作为启用知识库的打包配置模板，将两个 HTTPS 地址和环境配置替换为实际部署值。将填写好的本地 `config.json` 作为构建输入。未配置 knowledge_base 的旧包配置继续隐藏命令。知识库地址在构建时锁定；本机 kb.json 可设置默认库或关闭命令。
