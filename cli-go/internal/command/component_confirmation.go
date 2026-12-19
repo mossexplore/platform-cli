@@ -12,6 +12,7 @@ import (
 
 	"github.com/mossexplore/platform-cli/cli-go/internal/localstate"
 	"github.com/mossexplore/platform-cli/cli-go/internal/platform"
+	"github.com/spf13/cobra"
 )
 
 const confirmationProtocol = "dsh-confirm-v1"
@@ -24,23 +25,26 @@ var pluginRequired = &confirmationError{"DSH_CONFIRM_PLUGIN_REQUIRED", "无法�
 var confirmationTimeout = &confirmationError{"USER_CONFIRMATION_TIMEOUT", "等待确认超时，已取消组件包查询，请勿自动重试"}
 
 type componentConfirmation struct {
-	Protocol    string `json:"protocol"`
-	ID          string `json:"confirmationId"`
-	Session     string `json:"sessionId"`
-	Environment string `json:"environment"`
-	Platform    string `json:"platform"`
-	Username    string `json:"username"`
-	Tenant      string `json:"tenant"`
-	BusinessID  string `json:"businessId"`
-	All         bool   `json:"allBusiness"`
-	Name        string `json:"name"`
-	Version     string `json:"version"`
-	Type        string `json:"type"`
-	Page        int    `json:"page"`
-	Size        int    `json:"size"`
+	Protocol    string   `json:"protocol"`
+	ID          string   `json:"confirmationId"`
+	Session     string   `json:"sessionId"`
+	Environment string   `json:"environment"`
+	Platform    string   `json:"platform"`
+	Username    string   `json:"username"`
+	Tenant      string   `json:"tenant"`
+	BusinessID  string   `json:"businessId"`
+	All         bool     `json:"allBusiness"`
+	Name        string   `json:"name"`
+	Version     string   `json:"version"`
+	Type        string   `json:"type"`
+	Page        int      `json:"page"`
+	Size        int      `json:"size"`
+	Explicit    []string `json:"explicit,omitempty"`
+	Output      string   `json:"output,omitempty"`
 }
 
-func confirmComponentList(ctx context.Context, api *platform.API, body map[string]any, all bool, ask func(context.Context, componentConfirmation) error) error {
+func confirmComponentList(cmd *cobra.Command, api *platform.API, body map[string]any, ask func(context.Context, componentConfirmation) error) error {
+	ctx := cmd.Context()
 	scope, environment := api.ConfirmationContext()
 	if scope.Mode != localstate.SessionModeDSH {
 		// An explicit ML_SESSION_ID takes precedence during configuration loading.
@@ -58,7 +62,18 @@ func confirmComponentList(ctx context.Context, api *platform.API, body map[strin
 	request := componentConfirmation{
 		Protocol: confirmationProtocol, ID: rand.Text(), Session: scope.ID,
 		Environment: environment, Platform: api.PlatformType(), Username: api.Username(), Tenant: api.Tenant(), BusinessID: api.BusinessID(),
-		All: all, Name: name, Version: version, Type: body["runType"].(string), Page: body["pageIndex"].(int), Size: body["pageSize"].(int),
+		All: allBusinessRequested(cmd), Name: name, Version: version, Type: body["runType"].(string), Page: body["pageIndex"].(int), Size: body["pageSize"].(int),
+	}
+	// Preserve explicit defaults without forwarding arbitrary argv to the host.
+	for _, flag := range []string{"type", "page", "page-size"} {
+		if cmd.Flags().Changed(flag) {
+			request.Explicit = append(request.Explicit, flag)
+		}
+	}
+	if agentRequested(cmd) {
+		request.Output = "agent"
+	} else if cmd.Flags().Changed("output") {
+		request.Output, _ = cmd.Flags().GetString("output")
 	}
 	if ask == nil {
 		ask = requestConfirmation

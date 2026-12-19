@@ -180,7 +180,7 @@ export function apply(ctx, rawConfig) {
       routeCtx.effect(() => {
         const controller = new AbortController()
         const ready = confirmationPipe(config.mlPath, controller.signal).then(path => {
-          if (!controller.signal.aborted) return startConfirmation(routeCtx, path)
+          if (!controller.signal.aborted) return startConfirmation(routeCtx, path, 60000, config.environmentColors)
         }).catch(() => {
           if (!controller.signal.aborted) log.record('cli_failed', { reason: 'incompatible_cli' })
         })

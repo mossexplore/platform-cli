@@ -366,7 +366,7 @@ test('creates user config and layers it over Profile options without overwriting
   const root = await mkdtemp(join(tmpdir(), 'wiserec-user-config-'))
   const directory = join(root, 'WiseRec')
   const path = join(directory, 'config.json')
-  const profile = { mlPath: join(root, 'ml.exe'), pollSeconds: 180, timeoutSeconds: 45 }
+  const profile = { mlPath: join(root, 'ml.exe'), pollSeconds: 180, timeoutSeconds: 45, environmentColors: { qa: 'info' } }
   try {
     const initial = loadPluginConfiguration(profile, { directory })
     assert.deepEqual(initial.issues, [])
@@ -381,16 +381,20 @@ test('creates user config and layers it over Profile options without overwriting
     })
 
     const user = '\ufeff' + JSON.stringify({
-      pollSeconds: 60, logging: { directoryName: 'logs-test', maxFileKB: 8, retentionMinutes: 2 },
+      pollSeconds: 60, environmentColors: { staging: 'danger' }, logging: { directoryName: 'logs-test', maxFileKB: 8, retentionMinutes: 2 },
     })
     await writeFile(path, user)
     const resolved = loadPluginConfiguration(profile, { directory })
     assert.deepEqual(resolved.issues, [])
-    assert.deepEqual(resolved.config, { ...initial.config, pollSeconds: 60 })
+    assert.deepEqual(resolved.config, { ...initial.config, pollSeconds: 60, environmentColors: { staging: 'danger' } })
     assert.deepEqual(resolved.logOptions, {
       ...initial.logOptions, directory: join(directory, 'logs-test'), limit: 8 * 1024, maxAgeMs: 120_000,
     })
     assert.equal(await readFile(path, 'utf8'), user)
+    await writeFile(path, JSON.stringify({ environmentColors: { qa: '#abc' } }))
+    const invalid = loadPluginConfiguration(profile, { directory })
+    assert.deepEqual(invalid.config.environmentColors, profile.environmentColors)
+    assert.deepEqual(invalid.issues, [{ reason: 'invalid_field', field: 'environmentColors' }])
   } finally {
     await rm(root, { recursive: true, force: true })
   }
@@ -684,4 +688,55 @@ test('refreshes idle DSH agents after context failure without logging private er
     { event: 'title_context_failed', sessionID: 'session-retry', reason: 'unexpected_error' },
     { event: 'title_updated', sessionID: 'session-retry' },
   ])
+})
+
+test('confirmation dock uses the native card, responsive groups and a single decision', async t => {
+  const item = {
+    sessionId: 'active', confirmationId: 'id', nonce: 'secret', expiresAt: Date.now() + 60000,
+    query: { environment: 'qa', tone: 'success', tenant: '推荐平台', allBusiness: true,
+      command: ['ml component-pkg list', '--name ' + 'x'.repeat(100), '-A'] },
+  }
+  const decisions = []
+  let module, Dock
+  runInNewContext(await readFile(new URL('../client.js', import.meta.url), 'utf8'), {
+    window: { __ModuleLoader__: { load(definition) { module = definition } } },
+    AbortController, AbortSignal, setTimeout, clearTimeout,
+    async fetch(path, options) {
+      if (path.endsWith('/decide')) decisions.push(JSON.parse(options.body))
+      return Response.json(path.endsWith('/confirmations') ? ['active'] : {})
+    },
+  })
+  // Supply the loaded detail and simulate native element widths without a browser.
+  const react = {
+    Fragment: 'fragment', createElement: (tag, props, ...children) => ({ tag, props, children }),
+    useSyncExternalStore: (_, snapshot) => snapshot(), useEffect() {}, useMemo: fn => fn(),
+    useRef: current => ({ current }),
+    useState: initial => [initial === null ? item : typeof initial === 'function' ? initial() : initial, () => {}],
+  }
+  module.factory(id => id === 'react' ? react : { Tag: 'tag' }).apply({
+    effect(fn) { const stop = fn(); if (stop) t.after(stop) },
+    locale: { register() {} },
+    slots: { inject: (_, fn) => fn(), register({ name }, view) { if (name === 'conversation.input.dock') Dock = view } },
+  })
+  await setImmediate()
+  const render = node => node.tag(node.props)
+  const props = { sessionId: 'active', renderFactorySlot: (name, input) => ({ name, input }) }
+  assert.equal(Dock({ ...props, sessionId: 'other' }), null)
+  const { name, input } = render(render(Dock(props))).children[0]
+  assert.equal(name, 'conversation.approval.card')
+  assert.equal(input.allowLabel, '仅允许本次')
+  assert.equal(input.remember, undefined)
+  const heading = render(input.title)
+  assert.match(heading.children[0], /全部租户/)
+  const tags = heading.children[2].children[0]
+  const pair = tags(240, [80, 8, 100])
+  assert.equal(pair.tag, 'nobr')
+  assert.equal(pair.children[0].props.tone, 'success')
+  assert.equal(pair.children[2].children[0], '推荐平台租户')
+  assert.equal(tags(150, [80, 8, 100]).children[2].tag, 'br')
+  assert.equal(tags(150, [80, 8, 200]).children[3].tag, 'bdi')
+  const command = render(input.description).children[0]
+  assert.equal(command(300, [900, 160, 700, 20]).children[1].tag, 'br')
+  await Promise.all([input.onAllow(), input.onReject()])
+  assert.deepEqual(decisions, [{ sessionId: 'active', confirmationId: 'id', nonce: 'secret', decision: 'approved' }])
 })

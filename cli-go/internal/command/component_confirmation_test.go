@@ -56,6 +56,9 @@ func TestComponentDSHGate(t *testing.T) {
 				code := Run(context.Background(), Options{Args: []string{"component-pkg", "list", "--name", "demo", "--type", "mix", "--page", "2", "--agent"}, Version: "1.2.3", Stdout: &out, Stderr: &stderr, Paths: func() (localstate.Paths, error) { return sess, nil },
 					confirmComponents: func(ctx context.Context, q componentConfirmation) error {
 						calls++
+						if q.Output != "agent" || strings.Join(q.Explicit, ",") != "type,page" {
+							t.Fatalf("missing display options %+v", q)
+						}
 						if checks.Load() != 1 || queries.Load() != 0 || q.Environment != env || q.Session != "session" || q.Type != "mix" || q.Name != "demo" || q.Page != 2 || q.Size != 10 || q.BusinessID != "tenant-a" || q.Username != "alice" || q.All {
 							t.Fatalf("unexpected prompt %+v", q)
 						}

@@ -12,6 +12,8 @@ function integer(value, min, max) {
 }
 
 const pluginValidators = {
+  environmentColors: value => isObject(value) && Object.values(value).every(tone =>
+    ['warning', 'danger', 'success', 'info', 'neutral'].includes(tone)),
   enabled: value => typeof value === 'boolean',
   mlPath: value => typeof value === 'string' && (value === '' || isAbsolute(value)),
   pollSeconds: value => integer(value, 60, 180),
@@ -115,6 +117,10 @@ export function loadPluginConfiguration(profile = {}, { directory = windowsDirec
   const user = readUserConfiguration(directory, issues)
   const legacy = isObject(profile) ? profile : {}
   const config = resolveFields(pluginValidators, defaults, legacy, user, issues)
+  if (!pluginValidators.environmentColors(config.environmentColors)) {
+    if (config.environmentColors !== undefined) issues.push({ reason: 'invalid_field', field: 'environmentColors' })
+    config.environmentColors = {}
+  }
   const profileLog = isObject(legacy.logging) ? legacy.logging : {}
   const userLog = isObject(user.logging) ? user.logging : {}
   // An explicitly supplied user section can replace malformed legacy settings.

@@ -2269,7 +2269,7 @@ ml component-pkg import --name NAME --version COMPONENT_VERSION --type java|pyth
 
 ### 说明
 
-在 DSH 中使用 `ml component-pkg list`，请先启用支持查询确认的 Windows WiseRec 插件。WiseRec 和 MLOps 的所有环境均须逐次确认，包括翻页、使用 `-A` 或 `--agent`。核对卡片中的环境、账号、租户范围和筛选条件后点击「确认查询」。拒绝、60 秒超时或插件不可用时不会查询列表。普通终端、外部脚本和云眼列表无需此确认。
+在 DSH 中使用 `ml component-pkg list`，请先启用支持查询确认的 Windows WiseRec 插件。WiseRec 和 MLOps 的所有环境均须逐次确认，包括翻页、使用 `-A` 或 `--agent`。核对卡片中的环境、当前租户和命令后点击「仅允许本次」。使用 `-A` 时标题会提示查询全部租户。拒绝、60 秒超时或插件不可用时不会查询列表。普通终端、外部脚本和云眼列表无需此确认。
 
 先登录并选择业务。在终端无参数运行云眼列表时，可以按编号选择服务、模块、领域和来源，回车采用默认来源生产。带参数查询时，省略 `--source` 直接使用生产，缺少 `--domain` 时按候选选择领域。使用 `--no-input`、`--agent` 或以 JSON 查询时，缺少筛选条件会返回相应候选，以便继续填写。在 WiseRec 和 MLOps 中，补齐服务、模块和领域后，`--agent` 的 `total` 表示符合筛选条件的软件包总数。列表的时间按北京时间展示；组件包列表原样显示类型，例如 `java`、`python`、`mix`。状态显示废弃、启用、未启用或已导入，大小沿用平台返回值。
 

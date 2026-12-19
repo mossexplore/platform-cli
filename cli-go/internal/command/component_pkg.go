@@ -66,7 +66,7 @@ func newComponentPackage(options Options, load loadConfig) *cobra.Command {
 			}
 			body["runType"] = code
 			setListBusiness(body, cmd, api.BusinessID())
-			if err := confirmComponentList(cmd.Context(), api, body, allBusinessRequested(cmd), options.confirmComponents); err != nil {
+			if err := confirmComponentList(cmd, api, body, options.confirmComponents); err != nil {
 				return nil, err
 			}
 			return body, nil

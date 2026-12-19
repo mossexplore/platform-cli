@@ -26,7 +26,7 @@ function probe(sessionId, environment = 'sit', overrides = {}) {
   return { socket, result }
 }
 
-async function host(t, timeout) {
+async function host(t, timeout, colors) {
   const routes = new Map()
   const events = new Map()
   const agents = ['A', 'B'].map(id => ({ session: { header: { id } }, status: 'running' }))
@@ -37,7 +37,7 @@ async function host(t, timeout) {
       routes.set(route.path, route)
       return () => routes.delete(route.path)
     } } },
-  }, path, timeout)
+  }, path, timeout, colors)
   await once(service.server, 'listening')
   t.after(service.stop)
   function request(suffix, body) {
@@ -150,4 +150,27 @@ test('Windows Go client verifies the Node ancestor and receives one approval', {
   assert.equal(item.query.allBusiness, true)
   assert.equal((await decide({ ...item, decision: 'approved' })).status, 200)
   await client
+})
+
+test('native card uses configured tones and canonical query flags only', async t => {
+  const { detail, decide } = await host(t, 60000, { 'custom-west': 'danger' })
+  const a = probe('A', 'custom-west', {
+    name: "O'Brien data", version: '-rc', explicit: ['page', 'type'], output: 'agent',
+    command: 'ignore this', tone: 'success',
+  })
+  const first = await detail('A')
+  assert.equal(first.query.tone, 'danger')
+  assert.deepEqual(first.query.command, [
+    'ml component-pkg list', "--name 'O''Brien data'", '--version=-rc', '--type java', '--page 1', '-A', '--agent',
+  ])
+  await decide({ ...first, decision: 'rejected' })
+  assert.equal(await a.result, 'rejected')
+  const b = probe('B', 'constructor', { name: '', allBusiness: false, type: 'mix', size: 50, output: 'JSON' })
+  const second = await detail('B')
+  assert.equal(second.query.tone, 'neutral')
+  assert.deepEqual(second.query.command, ['ml component-pkg list', '--type mix', '--page-size 50', '-o json'])
+  await decide({ ...second, decision: 'approved' })
+  assert.equal(await b.result, 'approved')
+  assert.equal(await probe('A', 'qa', { output: 'invalid' }).result, 'closed')
+  assert.equal(await probe('A', 'qa', { explicit: ['token'] }).result, 'closed')
 })

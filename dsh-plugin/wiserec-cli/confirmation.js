@@ -5,22 +5,43 @@ const base = '/api/wiserec-cli/confirmations'
 const reply = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } })
 const validId = id => typeof id === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(id)
 
-export function startConfirmation(ctx, path, timeout = 60000) {
+// Only reconstruct this query from validated fields. Never evaluate the display string.
+function commandParts(query, explicit, output) {
+  const parts = ['ml component-pkg list']
+  for (const [flag, value, fallback] of [
+    ['name', query.name, ''], ['version', query.version, ''], ['type', query.type, 'java'],
+    ['page', query.page, 1], ['page-size', query.size, 10],
+  ]) {
+    if (value === fallback && !explicit.includes(flag)) continue
+    const text = String(value)
+    const quoted = /^[a-zA-Z0-9_./:-]+$/.test(text) ? text : "'" + text.replaceAll("'", "''") + "'"
+    parts.push('--' + flag + (text.startsWith('-') ? '=' : ' ') + quoted)
+  }
+  if (query.allBusiness) parts.push('-A')
+  if (output) parts.push(output === 'agent' ? '--agent' : '-o ' + output)
+  return parts
+}
+
+export function startConfirmation(ctx, path, timeout = 60000, environmentColors = {}) {
   const pending = new Map()
   const sockets = new Set()
   const running = id => Array.from(ctx.agents.list()).find(a => a.session?.header?.id === id && a.status === 'running')
   function accept(socket, request) {
     const { sessionId, confirmationId, protocol, environment, platform, username, tenant,
-      businessId, allBusiness, name, version, type, page, size } = request
+      businessId, allBusiness, name, version, type, page, size, explicit = [], output = '' } = request
     const clean = value => typeof value === 'string' && !/[\p{Cc}\p{Cf}]/u.test(value)
     if (protocol !== 'dsh-confirm-v1' || !validId(confirmationId) ||
         ![sessionId, environment, username, businessId].every(v => clean(v) && v.length > 0) ||
         ![tenant, name, version].every(clean) || !['wiserec', 'mlops'].includes(platform) ||
         !['java', 'python', 'mix'].includes(type) || typeof allBusiness !== 'boolean' ||
+        !Array.isArray(explicit) || !explicit.every(flag => ['type', 'page', 'page-size'].includes(flag)) ||
+        typeof output !== 'string' || !['', 'agent', 'table', 'json'].includes(output.toLowerCase()) ||
         !Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(size) || size < 1 || size > 200) {
       return socket.destroy()
     }
     const query = { environment, platform, username, tenant, businessId, allBusiness, name, version, type, page, size }
+    query.command = commandParts(query, explicit, output.toLowerCase())
+    query.tone = Object.hasOwn(environmentColors, environment) ? environmentColors[environment] : 'neutral'
     const answer = decision => socket.end(JSON.stringify({ protocol, sessionId, confirmationId, decision }) + '\n')
     const agent = running(sessionId)
     if (!agent) return answer('session_not_running')

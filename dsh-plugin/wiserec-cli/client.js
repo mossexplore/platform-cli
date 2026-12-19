@@ -1,7 +1,7 @@
 window.__ModuleLoader__.load({
   id: 'dsh-wiserec-cli',
   factory(require) {
-    const { createElement, useSyncExternalStore, useEffect, useState } = require('react')
+    const { createElement, useSyncExternalStore, useEffect, useState, useRef, useLayoutEffect, useMemo, Fragment } = require('react')
     const namespace = 'wiserec.keepalive'
     const colors = new Map([
       ['healthy', '#459a62'], ['expired', '#ce5058'], ['uncertain', '#b88016'],
@@ -53,7 +53,7 @@ window.__ModuleLoader__.load({
         return () => { controller.abort(); clearTimeout(timer) }
       }, 'WiseRec pending confirmations')
 
-      function Card({ sessionId }) {
+      function Card({ sessionId, renderFactorySlot }) {
         const [item, setItem] = useState(null)
         useEffect(() => {
           let timer
@@ -67,31 +67,94 @@ window.__ModuleLoader__.load({
               if (response.ok) detail = await response.json()
             } catch { /* no usable detail */ }
             if (controller.signal.aborted) return
-            setItem(detail?.sessionId === sessionId ? detail : null)
+            setItem(previous => {
+              if (detail?.sessionId !== sessionId) return null
+              return previous?.confirmationId === detail.confirmationId && previous.nonce === detail.nonce ? previous : detail
+            })
             timer = setTimeout(load, 1000)
           }
           void load()
           return () => { controller.abort(); clearTimeout(timer) }
         }, [sessionId])
-        return item?.sessionId === sessionId ? h(Decision, { key: item.confirmationId, item }) : null
+        return item?.sessionId === sessionId ? h(Decision, { key: item.confirmationId, item, renderFactorySlot }) : null
       }
 
-      function Decision({ item }) {
+      // Use the native scroll body's content width, not the window or a character limit.
+      // Measure the actual themed tags and code before paint, also after resizing.
+      function Fitted({ children }) {
+        const ref = useRef(null)
+        const [width, setWidth] = useState(null)
+        useLayoutEffect(() => {
+          const body = ref.current.closest('[data-approval-scroll]')
+          if (!body) return setWidth(0)
+          const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width))
+          observer.observe(body)
+          return () => observer.disconnect()
+        }, [])
+        return h('span', { ref }, width !== null && h(Measured, { key: width, width, children }))
+      }
+
+      function Measured({ width, children }) {
+        const ref = useRef(null)
+        const [sizes, setSizes] = useState(null)
+        useLayoutEffect(() => {
+          setSizes(Array.from(ref.current.children, el => el.getBoundingClientRect().width))
+        }, [])
+        return h('span', { ref }, children(width, sizes))
+      }
+
+      // A wbr is a soft break: copying the command never inserts a newline.
+      function wrapToken(text) {
+        return Array.from(text, (char, i) => h(Fragment, { key: i }, i ? h('wbr') : null, char))
+      }
+
+      function Heading({ query }) {
+        const { Tag } = require('@deepseek-ai/dsh-client-ui-primitives/client')
+        const labels = [query.environment + '环境', (query.tenant || query.businessId) + '租户']
+        const title = query.allBusiness ? '允许查询全部租户的组件包列表吗？' : '允许查询组件包列表吗？'
+        return h(Fragment, null, title, ' ', h(Fitted, null, (width, sizes) => {
+          const tags = labels.map((text, i) => sizes && sizes[i * 2] > width
+            ? h('bdi', { key: i }, wrapToken(text))
+            : h(Tag, { key: i, tone: i ? 'info' : query.tone }, text))
+          if (!sizes) return [tags[0], h('nobr', { key: 'gap' }, ' '), tags[1]]
+          const together = sizes.reduce((a, b) => a + b, 0) <= width
+          if (together) return h('nobr', null, tags[0], ' ', tags[1])
+          return h(Fragment, null, sizes[0] > width && h('br'), tags[0], h('br'), tags[1])
+        }))
+      }
+
+      function Command({ parts }) {
+        const label = '将执行如下CLI命令： '
+        return h(Fitted, null, (width, sizes) => {
+          if (!sizes) return [
+            h('nobr', { key: 'label' }, label, h('code', null, parts.join(' '))),
+            ...parts.map((part, i) => h('nobr', { key: i }, h('code', null, part))),
+          ]
+          return h(Fragment, null, label, sizes[0] > width && h('br'),
+            h('code', { dir: 'ltr' }, parts.map((part, i) => h(Fragment, { key: i },
+              i ? ' ' : null, sizes[i + 1] > width ? wrapToken(part) : h('nobr', null, part)))))
+        })
+      }
+
+      function Decision({ item, renderFactorySlot }) {
         const q = item.query
-        const production = /^(?:prod|product|production)(?:$|[-_.])/i.test(q.environment)
-        const accent = production ? '#c63d42' : '#98610d'
-        const [locked, lock] = useState(false)
-        const [cooling, cool] = useState(production)
+        const title = useMemo(() => h(Heading, { query: q }), [q])
+        const description = useMemo(() => h(Command, { parts: q.command }), [q])
+        const submitted = useRef(false)
+        const [readyAt] = useState(() => Date.now() + (/^(?:prod|product|production)(?:$|[-_.])/i.test(q.environment)
+          || ['danger', 'warning'].includes(q.tone) ? 500 : 0))
         const [now, tick] = useState(Date.now)
         const [failed, fail] = useState(false)
         useEffect(() => {
           const clock = setInterval(() => tick(Date.now()), 500)
-          const delay = setTimeout(() => cool(false), 500)
-          return () => { clearInterval(clock); clearTimeout(delay) }
+          return () => clearInterval(clock)
         }, [])
+        const canAnswer = () => !submitted.current && Date.now() < item.expiresAt
         async function decide(decision) {
-          if (locked || Date.now() >= item.expiresAt) return
-          lock(true)
+          if (!canAnswer()) return
+          // Native card releases its pending latch on a rejected callback.
+          if (decision === 'approved' && Date.now() < readyAt) throw Error('Approval cooling down')
+          submitted.current = true
           const { sessionId, confirmationId, nonce } = item
           try {
             const response = await fetch(base + '/decide', {
@@ -102,34 +165,26 @@ window.__ModuleLoader__.load({
             if (!response.ok) fail(true)
           } catch { fail(true) }
         }
-        const seconds = Math.ceil((item.expiresAt - now) / 1000)
-        if (seconds <= 0) return null
-        const row = { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10 }
-        const button = { padding: '6px 14px', borderRadius: 7, border: '1px solid currentColor', cursor: 'pointer' }
-        return h('section', { role: 'group', 'aria-label': 'WiseRec 组件包查询确认', style: {
-          padding: '12px 16px', margin: '8px 0', borderRadius: 12, border: '1px solid ' + accent,
-          borderLeftWidth: 4, background: 'color-mix(in srgb, ' + accent + ' 7%, transparent)',
-          fontSize: 13, lineHeight: 1.65, overflowWrap: 'anywhere',
-        } },
-        h('div', { style: row },
-          h('strong', null, production ? '生产环境 · 确认查询组件包' : '确认查询组件包'),
-          h('span', { style: { marginLeft: 'auto', fontVariantNumeric: 'tabular-nums' } }, seconds + ' 秒')),
-        h('div', { style: { maxHeight: '32vh', overflowY: 'auto', whiteSpace: 'pre-wrap' } },
-        h('div', null, q.environment + ' · ' + q.platform + ' · ' + q.username),
-        h('div', null, '当前业务 · ' + (q.tenant ? q.tenant + ' / ' : '') + q.businessId),
-        h('strong', null, q.allBusiness ? '查询范围 · 全部租户' : '查询范围 · 当前租户'),
-        h('div', null, '类型 ' + q.type + ' · 第 ' + q.page + ' 页 · 每页 ' + q.size + ' 条'),
-        q.name && h('div', null, '组件包名称 · ', h('bdi', null, q.name)),
-        q.version && h('div', null, '组件包版本 · ', h('bdi', null, q.version))),
-        h('div', { style: { ...row, marginTop: 10 } },
-          h('span', { style: { marginRight: 'auto' } }, failed ? '提交失败，请查看 CLI 输出' : 'ml component-pkg list'),
-          h('button', { type: 'button', style: { ...button, background: 'transparent', color: 'inherit' },
-            disabled: locked, onClick: () => decide('rejected') }, '拒绝'),
-          h('button', { type: 'button', disabled: cooling || locked, onClick: () => decide('approved'),
-            style: { ...button, background: accent, color: 'white', opacity: cooling || locked ? 0.5 : 1 } }, '确认查询')))
+        if (now >= item.expiresAt) return null
+        if (failed) return h('div', { role: 'alert' }, '提交失败，请查看 CLI 输出')
+        // rc.4 renders title and description as React children. Keep markup local:
+        // all query values are plain text, never HTML or executable shell input.
+        return h('div', {
+          // The native card maps Enter in its scroll area to allow. Require
+          // intentional button activation while reviewing or copying the command.
+          onKeyDownCapture(event) {
+            if (event.key === 'Enter' && !event.target.closest('button')) event.stopPropagation()
+          },
+        }, renderFactorySlot('conversation.approval.card', {
+          requestKey: item.confirmationId,
+          title, description,
+          allowLabel: '仅允许本次',
+          rejectCountdown: { remainingMs: item.expiresAt - now, onClear() {} },
+          canAnswer, onAllow: () => decide('approved'), onReject: () => decide('rejected'),
+        }))
       }
-      function Dock({ sessionId }) {
-        return usePending(sessionId) ? h(Card, { key: sessionId, sessionId }) : null
+      function Dock({ sessionId, renderFactorySlot }) {
+        return usePending(sessionId) ? h(Card, { key: sessionId, sessionId, renderFactorySlot }) : null
       }
       const name = 'conversation.input.dock'
       ctx.slots.inject(name, () => ctx.slots.register({ name, id: 'wiserec.confirm', order: 15 }, Dock))
