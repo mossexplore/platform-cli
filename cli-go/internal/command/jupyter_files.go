@@ -89,7 +89,7 @@ func newJupyterFiles(options Options, load loadConfig) *cobra.Command {
 		cmd.RunE = func(cmd *cobra.Command, args []string) error {
 			err := run(cmd, args)
 			var usage usageError
-			if err == nil || !strings.EqualFold(*format, "json") || errors.As(err, &usage) || cmd.Context().Err() != nil {
+			if err == nil || isConfirmationError(err) || !strings.EqualFold(*format, "json") || errors.As(err, &usage) || cmd.Context().Err() != nil {
 				return err
 			}
 			if writeErr := output.JSON(cmd.OutOrStdout(), map[string]string{"status": "FAILED", "error": terminalControl.ReplaceAllString(err.Error(), "")}); writeErr != nil {
@@ -125,19 +125,8 @@ func newJupyterFiles(options Options, load loadConfig) *cobra.Command {
 	setOptionNoDefault(read, "end-line")
 	write := add("write PATH", "写入内容到远端 UTF-8 文件", 1,
 		func(cmd *cobra.Command, args []string, client *jupyter.Client, _ string) (any, error) {
-			path, _ := cmd.Flags().GetString("from-file")
-			stdin, _ := cmd.Flags().GetBool("stdin")
 			overwrite, _ := cmd.Flags().GetBool("overwrite")
-			if (path != "") == stdin {
-				return nil, errors.New("--from-file 与 --stdin 必须且只能指定一个")
-			}
-			var data []byte
-			var err error
-			if stdin {
-				data, err = io.ReadAll(cmd.InOrStdin())
-			} else {
-				data, err = os.ReadFile(path)
-			}
+			data, err := jupyterInput(cmd, args)
 			if err != nil {
 				return nil, err
 			}
@@ -157,7 +146,7 @@ func newJupyterFiles(options Options, load loadConfig) *cobra.Command {
 	mkdir.Long = "在远端创建单个目录，其父目录必须已存在。"
 	upload := add("upload LOCAL REMOTE", "上传本地单文件到远端", 2, func(cmd *cobra.Command, args []string, client *jupyter.Client, _ string) (any, error) {
 		overwrite, _ := cmd.Flags().GetBool("overwrite")
-		data, err := os.ReadFile(args[0])
+		data, err := jupyterInput(cmd, args)
 		if err != nil {
 			return nil, err
 		}
@@ -184,7 +173,7 @@ func newJupyterFiles(options Options, load loadConfig) *cobra.Command {
 	del := add("delete PATH", "删除远端文件或空目录", 1, func(cmd *cobra.Command, args []string, client *jupyter.Client, _ string) (any, error) {
 		return client.Delete(cmd.Context(), args[0])
 	})
-	del.Long = "删除指定的远端文件或空目录。立即执行，不递归、不进行交互确认。"
+	del.Long = "删除指定的远端文件或空目录。不递归。命中环境人工确认规则时，须在获准的渠道确认后执行。"
 	return group
 }
 
@@ -247,3 +236,23 @@ func convertJupyterDates(value any) {
 type silentExit int
 
 func (s silentExit) Error() string { return fmt.Sprintf("exit %d", s) }
+
+type jupyterInputKey struct{}
+
+func jupyterInput(cmd *cobra.Command, args []string) ([]byte, error) {
+	if data, ok := cmd.Context().Value(jupyterInputKey{}).([]byte); ok {
+		return data, nil
+	}
+	if cmd.Name() == "upload" || cmd.Name() == "run" {
+		return os.ReadFile(args[0])
+	}
+	path, _ := cmd.Flags().GetString("from-file")
+	stdin, _ := cmd.Flags().GetBool("stdin")
+	if (path != "") == stdin {
+		return nil, usageError{errors.New("--from-file 与 --stdin 必须且只能指定一个")}
+	}
+	if stdin {
+		return io.ReadAll(cmd.InOrStdin())
+	}
+	return os.ReadFile(path)
+}

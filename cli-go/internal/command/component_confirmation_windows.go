@@ -45,10 +45,15 @@ func hasDSHAncestor() bool { return walkParents(0) }
 
 // An unmanaged shell must not be prompted solely because another DSH instance
 // is open. Only inspect its own ancestors. Never send data before PID checks.
-func walkParents(server uint32) bool {
+func independentShell() bool {
+	managed, known := parentStatus(0)
+	return known && !managed
+}
+func walkParents(server uint32) bool { found, _ := parentStatus(server); return found }
+func parentStatus(server uint32) (bool, bool) {
 	snap, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
 	if err != nil {
-		return false
+		return false, false
 	}
 	defer windows.CloseHandle(snap)
 	var entry windows.ProcessEntry32
@@ -58,33 +63,36 @@ func walkParents(server uint32) bool {
 		processes[entry.ProcessID] = entry
 	}
 	if err != windows.ERROR_NO_MORE_FILES {
-		return false
+		return false, false
 	}
 	pid := uint32(os.Getpid())
 	var child int64
 	for depth := 0; depth < 32 && pid != 0; depth++ {
 		p, ok := processes[pid]
 		if !ok {
-			return false
+			return false, false
 		}
 		start, err := processStart(pid)
 		if err != nil || (depth > 0 && start > child) {
-			return false
+			return false, false
 		}
 		if depth > 0 {
 			if pid == server {
-				return true
+				return true, true
 			}
 			if server == 0 {
 				switch strings.ToLower(windows.UTF16ToString(p.ExeFile[:])) {
 				case "dsh.exe", "deepseek harness.exe", "deepseek-harness.exe":
-					return true
+					return true, true
 				}
 			}
 		}
+		if server == 0 && strings.EqualFold(windows.UTF16ToString(p.ExeFile[:]), "explorer.exe") {
+			return false, true
+		}
 		child, pid = start, p.ParentProcessID
 	}
-	return false
+	return false, pid == 0
 }
 
 func processStart(pid uint32) (int64, error) {

@@ -115,7 +115,7 @@ func TestAgentTrainHistorySelectsReadyPlog(t *testing.T) {
 			if cmd != "ml train history list" && cmd != "ml train history logs download" {
 				t.Errorf("unexpected admission command: %v", cmd)
 			}
-			fmt.Fprint(w, `{"allowed":true,"username":"preview-user","environment":"preview"}`)
+			fmt.Fprint(w, allowPreview(r))
 		case "queryList":
 			fmt.Fprint(w, `{"result":{"code":0,"count":1,"taskInfos":[{"taskId":"task","taskName":"demo","taskType":"dps-train","businessId":"business-real"}]}}`)
 		case "queryScheduleTaskList":
@@ -171,7 +171,7 @@ func TestAgentJupyterFileListAndRead(t *testing.T) {
 			if command != "ml jupyter files list" && command != "ml jupyter files read" {
 				t.Errorf("unexpected admission command: %v", command)
 			}
-			fmt.Fprint(w, `{"allowed":true,"username":"preview-user","environment":"preview"}`)
+			fmt.Fprint(w, allowPreview(r))
 		case "/jupyter/api/contents/":
 			if r.URL.Query().Get("content") != "1" {
 				t.Errorf("directory contents not requested")

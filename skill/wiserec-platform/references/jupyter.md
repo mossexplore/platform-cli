@@ -2,6 +2,8 @@
 
 所有写入和执行均受 [SKILL.md](../SKILL.md) 禁止改码约束。文件操作限已授权非代码文件和下文说明的现有源码传输。只执行已确认不改码的既有程序或 Notebook。默认使用 `--agent`（不与 `-o` 同传）。
 
+受控写入在读取内容后核对路径、大小、摘要及覆盖风险。远端执行或 Notebook 须在启动资源前完成确认。不得将审批输入混入业务标准输入。
+
 **禁止 `ml jupyter terminal open|attach` 及分配 TTY/PTY**（失败也不能退回交互终端）。`ml jupyter terminal list --agent` 只读；`ml jupyter terminal close NAME --agent` 无确认且会杀进程，仅用户明确要求时执行。CLI 无 Cell/后台任务/Kernel 管理命令。
 
 ## 连接与选择实例
@@ -36,7 +38,7 @@ ml webstudio start ENV_ID --agent          # 启动实例（约 15 秒返回，�
 | `files download REMOTE LOCAL [--overwrite]` | 下载单文件，`LOCAL` 含文件名且本地父目录须存在 |
 | `files move SOURCE TARGET` | 移动/重命名，不覆盖 |
 | `files copy SOURCE TARGET_DIR` | 复制单文件至已有目录，新路径以返回 `path` 为准 |
-| `files delete PATH` | 立即删除文件或空目录，**无确认**、不递归 |
+| `files delete PATH` | 删除文件或空目录，不递归。命中确认规则时由用户核对路径后批准 |
 
 - 默认不覆盖（覆盖已授权非代码文件须加 `--overwrite`）；不递归、不展开通配符；大文件不适合 `read`/传输（整文件进内存）。
 - 调用 `write` 前，在用户可见的对话中展示目标路径与合规提示，即使工具界面隐藏标准错误流也须提示。提示可用以下文案。

@@ -27,6 +27,7 @@ type Options struct {
 	Paths      func() (localstate.Paths, error)
 	KBSettings func() (localstate.KnowledgeBase, error)
 
+	confirmControlled func(context.Context, platform.Challenge) (string, error)
 	confirmComponents func(context.Context, componentConfirmation) error
 }
 

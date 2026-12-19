@@ -33,6 +33,7 @@ ml model-build exp trial list PROJECT_ID --agent
 
 ```powershell
 ml model-build exp clone PROJECT_ID --name NEW_NAME --dry-run --agent
+# 跳过普通提示，环境强制确认仍由用户完成。预览与实际提交分别鉴权
 ml model-build exp clone PROJECT_ID --name NEW_NAME --yes --agent
 ```
 

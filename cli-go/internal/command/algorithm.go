@@ -60,14 +60,14 @@ func newAlgorithm(options Options, load loadConfig) *cobra.Command {
 	})
 	clone := &cobra.Command{
 		Use: "clone SOURCE_ID", Short: "按指定名称和版本克隆算法仓",
-		Long: "按指定名称和版本克隆算法仓（默认需确认，非交互请加 --yes）。仅 wiserec 管理台可用。",
+		Long: "按指定名称和版本克隆算法仓（默认需确认，--yes 仅跳过普通提示）。仅 wiserec 管理台可用。",
 		Example: "# 交互确认后克隆算法仓\nml algorithm clone SOURCE_ID --name NEW_NAME --version NEW_VERSION\n\n" +
-			"# 非交互跳过确认直接克隆\nml algorithm clone SOURCE_ID --name NEW_NAME --version NEW_VERSION --yes",
+			"# 已获授权后跳过普通克隆提示\nml algorithm clone SOURCE_ID --name NEW_NAME --version NEW_VERSION --yes",
 		Args: positional(1), Annotations: map[string]string{"platform": "wiserec"},
 	}
 	name := clone.Flags().String("name", "", "克隆后的新算法仓名称")
 	version := clone.Flags().String("version", "", "克隆后的新算法仓版本")
-	clone.Flags().BoolP("yes", "y", false, "跳过克隆确认（非交互运行时须指定）")
+	clone.Flags().BoolP("yes", "y", false, "跳过普通确认，不能跳过环境要求的人工确认")
 	_ = clone.MarkFlagRequired("name")
 	_ = clone.MarkFlagRequired("version")
 	clone.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, _ string) error {
@@ -75,7 +75,7 @@ func newAlgorithm(options Options, load loadConfig) *cobra.Command {
 			return usageError{errors.New("名称和版本均不能为空")}
 		}
 		fmt.Fprintf(cmd.ErrOrStderr(), "源算法仓：%s；新名称：%s；新版本：%s\n", args[0], *name, *version)
-		ok, err := approve(cmd, "确认克隆算法仓？")
+		ok, err := approvePlan(cmd, api, "确认克隆算法仓？", platform.Plan{Target: args[0], Impact: "克隆为 " + *name + " " + *version})
 		if !ok || err != nil {
 			if err == nil && agentMode(cmd) {
 				return agentResult(cmd, map[string]string{"status": "cancelled"})

@@ -242,17 +242,17 @@ func newTrainDelete(options Options, load loadConfig) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "delete TASK_ID",
 		Short: "软删除当前业务下的训练任务",
-		Long:  "软删除当前业务下的指定训练任务（默认需确认，非交互请加 --yes）。",
+		Long:  "软删除当前业务下的指定训练任务（默认需确认，--yes 仅跳过普通提示）。",
 		Args:  positional(1),
 	}
-	cmd.Flags().BoolP("yes", "y", false, "跳过删除确认（非交互运行时须指定）")
+	cmd.Flags().BoolP("yes", "y", false, "跳过普通确认，不能跳过环境要求的人工确认")
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, _ string) error {
 		task, err := api.TrainTask(cmd.Context(), args[0])
 		if err != nil {
 			return err
 		}
 		fmt.Fprintf(cmd.ErrOrStderr(), "待删除训练任务：%s · %s（团队 %s）\n", task.Text("taskName"), args[0], loginValue(task.Text("teamId")))
-		ok, err := approve(cmd, "确认软删除此任务？")
+		ok, err := approvePlan(cmd, api, "确认软删除此任务？", platform.Plan{Title: "软删除训练任务", Target: args[0], Impact: task.Text("taskName") + "，将软删除当前业务下的任务"})
 		if !ok || err != nil {
 			if err == nil && agentMode(cmd) {
 				return agentResult(cmd, map[string]string{"status": "cancelled"})
@@ -276,10 +276,10 @@ func newTrainCancel(options Options, load loadConfig) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "cancel TASK_ID",
 		Short: "取消训练任务下正在执行或排队中的全部实例",
-		Long:  "取消指定训练任务下所有正在执行或排队中的实例（默认需确认，非交互请加 --yes）。",
+		Long:  "取消指定训练任务下所有正在执行或排队中的实例（默认需确认，--yes 仅跳过普通提示）。",
 		Args:  positional(1),
 	}
-	cmd.Flags().BoolP("yes", "y", false, "跳过批量取消确认（非交互运行时须指定）")
+	cmd.Flags().BoolP("yes", "y", false, "跳过普通确认，不能跳过环境要求的人工确认")
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, _ string) error {
 		ctx := cmd.Context()
 		task, err := api.TrainTask(ctx, args[0])
@@ -291,10 +291,19 @@ func newTrainCancel(options Options, load loadConfig) *cobra.Command {
 			return err
 		}
 		if len(items) == 0 {
+			api.NoTarget()
 			return errors.New("没有正在执行的任务，无法取消任务执行")
 		}
 		fmt.Fprintf(cmd.ErrOrStderr(), "训练任务 %s 有 %d 个执行实例待取消。\n", args[0], len(items))
-		ok, err := approve(cmd, "确认逐个取消全部执行实例？")
+		plan := platform.Plan{Title: "取消训练任务", Target: args[0], Impact: fmt.Sprintf("将取消 %d 个执行实例", len(items))}
+		for _, item := range items {
+			id := item.Text("jobId")
+			if api.Controlled() && strings.TrimSpace(id) == "" {
+				return errors.New("执行实例缺少 ID，无法核对范围")
+			}
+			plan.Items = append(plan.Items, strings.TrimSpace(item.Text("status")+" "+id))
+		}
+		ok, err := approvePlan(cmd, api, "确认逐个取消全部执行实例？", plan)
 		if !ok || err != nil {
 			if err == nil && agentMode(cmd) {
 				return agentResult(cmd, map[string]string{"status": "cancelled"})
@@ -304,11 +313,15 @@ func newTrainCancel(options Options, load loadConfig) *cobra.Command {
 		}
 		failed := 0
 		var outcomes []map[string]any
-		for _, item := range items {
+		for index, item := range items {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
 			description, err := api.CancelTrainInstance(ctx, args[0], item)
+			if api.Controlled() && err != nil {
+				return fmt.Errorf("已取消 %d 个实例，当前实例 %s 未确认，后续操作已停止：%w", index, item.Text("jobId"), err)
+			}
+			api.CountItem(err == nil)
 			if agentMode(cmd) {
 				itemResult := map[string]any{"jobId": item.Text("jobId"), "cancelled": err == nil}
 				if err != nil {
@@ -345,7 +358,7 @@ func newTrainClone(options Options, load loadConfig) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "clone TASK_ID",
 		Short: "基于已有训练任务创建副本",
-		Long:  "基于已有训练任务配置创建副本（默认需确认，非交互请加 --yes）。",
+		Long:  "基于已有训练任务配置创建副本（默认需确认，--yes 仅跳过普通提示）。",
 		Example: "# 交互确认后克隆训练任务\nml train clone TASK_ID --name NEW_TASK_NAME\n\n" +
 			"# 非交互克隆并覆盖自定义参数\nml train clone TASK_ID --name NEW_TASK_NAME --customize-config '{\"lr\":0.001}' --yes",
 		Args: positional(1),
@@ -353,7 +366,7 @@ func newTrainClone(options Options, load loadConfig) *cobra.Command {
 	name := cmd.Flags().String("name", "", "克隆后的新训练任务名称")
 	_ = cmd.MarkFlagRequired("name")
 	custom := cmd.Flags().String("customize-config", "", "自定义参数字符串（按原样传递），省略时沿用源任务配置")
-	cmd.Flags().BoolP("yes", "y", false, "跳过克隆确认（非交互运行时须指定）")
+	cmd.Flags().BoolP("yes", "y", false, "跳过普通确认，不能跳过环境要求的人工确认")
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, _ string) error {
 		if err := positional(1)(cmd, []string{*name}); err != nil {
 			return usageError{errors.New("--name 不能为空")}
@@ -368,7 +381,7 @@ func newTrainClone(options Options, load loadConfig) *cobra.Command {
 			return err
 		}
 		fmt.Fprintf(cmd.ErrOrStderr(), "克隆为：%s（源任务：%s）\n", *name, args[0])
-		ok, err := approve(cmd, "确认克隆？")
+		ok, err := approvePlan(cmd, api, "确认克隆？", platform.Plan{Target: args[0], Impact: "克隆为 " + *name})
 		if !ok || err != nil {
 			if err == nil && agentMode(cmd) {
 				return agentResult(cmd, map[string]string{"status": "cancelled"})

@@ -46,6 +46,9 @@ type componentConfirmation struct {
 func confirmComponentList(cmd *cobra.Command, api *platform.API, body map[string]any, ask func(context.Context, componentConfirmation) error) error {
 	ctx := cmd.Context()
 	scope, environment := api.ConfirmationContext()
+	if api.Controlled() {
+		return api.Confirm(ctx, platform.Plan{})
+	}
 	if scope.Mode != localstate.SessionModeDSH {
 		// An explicit ML_SESSION_ID takes precedence during configuration loading.
 		// It must not silently opt a managed DSH shell out of the prompt.

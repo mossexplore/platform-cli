@@ -288,7 +288,7 @@ func TestConcurrentSessionsDoNotCrossTalkOrTriggerTargetChanged(t *testing.T) {
 				t.Errorf("decode access body: %v", err)
 				return
 			}
-			fmt.Fprintf(w, `{"allowed":true,"username":%q,"environment":%q}`, body["username"], body["environment"])
+			fmt.Fprint(w, allowResponse(body["username"], body["environment"], body["platform_origin"]))
 		case "/ai/user/info":
 			biz := r.Header.Get("ai-businessId")
 			if biz != r.Header.Get("businessid") {

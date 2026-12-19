@@ -1,6 +1,7 @@
 package command
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -131,6 +132,21 @@ func withJupyter(options Options, load loadConfig, f func(*cobra.Command, []stri
 		}
 		if err := api.CheckTarget(); err != nil {
 			return err
+		}
+		if api.Controlled() && (cmd.CommandPath() == "ml jupyter files write" || cmd.CommandPath() == "ml jupyter files upload" || cmd.CommandPath() == "ml jupyter notebook run") {
+			data, err := jupyterInput(cmd, args)
+			if err != nil {
+				return err
+			}
+			overwrite, _ := cmd.Flags().GetBool("overwrite")
+			plan := platform.Plan{Target: args[len(args)-1], Impact: fmt.Sprintf("%s，允许覆盖 %t", digest(data), overwrite)}
+			if cmd.Name() == "run" {
+				plan.Impact = "上传并执行 Notebook，" + digest(data)
+			}
+			if err := api.Confirm(cmd.Context(), plan); err != nil {
+				return err
+			}
+			cmd.SetContext(context.WithValue(cmd.Context(), jupyterInputKey{}, data))
 		}
 		id, _ := cmd.Flags().GetString("studio-id")
 		client, err := jupyter.Open(cmd.Context(), api, paths, cfg, id)

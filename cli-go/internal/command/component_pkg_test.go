@@ -22,7 +22,7 @@ func TestComponentPackageQueries(t *testing.T) {
 	var cloudRequests int
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/access/check") {
-			fmt.Fprint(w, "{\"allowed\":true,\"username\":\"preview-user\",\"environment\":\"preview\"}")
+			fmt.Fprint(w, allowPreview(r))
 			return
 		}
 		assertBusinessHeader(t, r)

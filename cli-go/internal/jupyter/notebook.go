@@ -27,11 +27,7 @@ type notebookOutput struct {
 	value platform.Record
 }
 
-func (c *Client) RunNotebook(ctx context.Context, source, download string, opts ExecutionOptions, emit func(string)) (map[string]any, error) {
-	body, err := os.ReadFile(source)
-	if err != nil {
-		return nil, err
-	}
+func (c *Client) RunNotebook(ctx context.Context, source, download string, body []byte, opts ExecutionOptions, emit func(string)) (map[string]any, error) {
 	var notebook platform.Record
 	var version int
 	var cells []platform.Record

@@ -73,8 +73,8 @@ func newKB(options Options, load loadConfig, cfg localstate.KnowledgeBase) *cobr
 				return e
 			}
 			command := strings.TrimPrefix(cmd.CommandPath(), "ml ")
-			session := platform.Session{Paths: paths, Config: c, CLIVersion: options.Version, Stderr: cmd.ErrOrStderr()}
-			raw, e := session.ReadKB(cmd.Context(), command, route, accessAuditCommand(options.Args), q)
+			session := businessSession(options, cmd, paths, c)
+			raw, e := session.ReadKB(cmd.Context(), command, route, accessAuditCommand(options.Args), q, nil)
 			if e != nil {
 				return e
 			}

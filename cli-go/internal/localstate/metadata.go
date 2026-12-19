@@ -47,6 +47,8 @@ func (p Paths) InstallationID() string {
 }
 
 type Policy struct {
+	Confirm     []string `json:"confirm"`
+	Risk        string   `json:"risk_level"`
 	Environment string   `json:"environment"`
 	Origin      string   `json:"platform_origin"`
 	Revision    *int     `json:"revision"`
@@ -74,17 +76,40 @@ func (p Paths) policyPath(settings Access, profile Profile) string {
 	return filepath.Join(p.Dir, "command-policies", fmt.Sprintf("%x.json", sha256.Sum256(identity)))
 }
 
+// Match the permission service's command grammar, including future commands.
+var onlinePath = regexp.MustCompile(`^ml( [a-z][a-z0-9_-]*)+$`)
+
+func (p Policy) ValidOnline(profile Profile) bool {
+	if p.Environment != profile.Name || p.Origin != profile.Origin() || p.Revision == nil || *p.Revision < 0 ||
+		(p.Risk != "unknown" && p.Risk != "production" && p.Risk != "non_production") {
+		return false
+	}
+	seen := map[string]bool{}
+	for _, list := range [][]string{p.Deny, p.Confirm} {
+		if list == nil || len(list) > 500 {
+			return false
+		}
+		for _, rule := range list {
+			if seen[rule] || len(rule) > 128 || !onlinePath.MatchString(rule) {
+				return false
+			}
+			seen[rule] = true
+		}
+	}
+	return true
+}
+
 func (p Policy) valid(profile Profile) bool {
 	if p.Environment != profile.Name || p.Origin != profile.Origin() ||
 		p.Revision == nil || *p.Revision < 0 || p.Deny == nil {
 		return false
 	}
-	for _, rule := range p.Deny {
+	for _, rule := range append(append([]string{}, p.Deny...), p.Confirm...) {
 		if !strings.HasPrefix(rule, "ml ") {
 			return false
 		}
 	}
-	return validateDeny(p.Deny) == nil
+	return validateDeny(p.Deny) == nil && validateDeny(p.Confirm) == nil
 }
 
 func WritePrivate(path string, contents []byte) error {

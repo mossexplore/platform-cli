@@ -33,7 +33,7 @@ func TestKBFileCommands(t *testing.T) {
 			if action == "" {
 				t.Errorf("unexpected admission command %v", command)
 			}
-			fmt.Fprintf(w, `{"allowed":true,"username":"preview-user","environment":"preview","kb_ticket":{
+			fmt.Fprintf(w, `{"protocol":"2","require_confirm":false,"command_policy":{"environment":"preview","platform_origin":"https://platform.test","revision":0,"risk_level":"unknown","confirm":[],"deny":[]},"allowed":true,"username":"preview-user","environment":"preview","kb_ticket":{
 				"ticket_id":"fixture","sig":"signed","action":%q,"username":"preview-user","environment":"preview","ak":"test","exp":1800000000}}`, action)
 		case "/v1/kb/files":
 			if r.Header.Get("X-KB-Action") != "kb_file_list" || q.Get("page_size") != "20" {

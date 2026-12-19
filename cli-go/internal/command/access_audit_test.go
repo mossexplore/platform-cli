@@ -14,7 +14,7 @@ func TestAccessStatusDiagnosticsHideServiceAddress(t *testing.T) {
 		t.Run(fmt.Sprint(status), func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.WriteHeader(status)
-				fmt.Fprintln(w, `{"allowed":true,"username":"preview-user","environment":"preview"}`)
+				fmt.Fprintln(w, allowResponse("preview-user", "preview", "https://platform.example.test"))
 			}))
 			defer server.Close()
 			const origin = "https://platform.example.test"
@@ -40,7 +40,7 @@ func TestAccessStatusDiagnosticsHideServiceAddress(t *testing.T) {
 	}
 }
 
-func TestAccessAuditPreservesCompleteConfigArgument(t *testing.T) {
+func TestAccessAuditMasksConfigArgument(t *testing.T) {
 	config := `--customize-config={"token":"` + strings.Repeat("fixture-value", 6000) + `"}`
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assertBusinessHeader(t, r)
@@ -50,9 +50,9 @@ func TestAccessAuditPreservesCompleteConfigArgument(t *testing.T) {
 			return
 		}
 		body := readRequest(t, r)
-		want := "ml train config update task " + quoteCommandArg(config)
+		want := "ml train config update task " + quoteCommandArg("--customize-config=[REDACTED]")
 		if body["command"] != "ml train config update" || body["full_command"] != want {
-			t.Errorf("unexpected audit fields: command=%v, complete argument preserved=%t", body["command"], body["full_command"] == want)
+			t.Errorf("unexpected audit fields: command=%v, sensitive argument masked=%t", body["command"], body["full_command"] == want)
 		}
 		fmt.Fprintln(w, `{"allowed":false}`)
 	}))

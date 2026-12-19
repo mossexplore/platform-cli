@@ -162,7 +162,7 @@ func newOfflineClone(options Options, load loadConfig) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "clone PROJECT_ID",
 		Short: "克隆指定离线实验",
-		Long:  "基于源离线实验配置创建副本，仅修改新实验名称。\n\n默认需要确认，非交互提交请加 --yes。使用 --dry-run 仅预览配置。",
+		Long:  "基于源离线实验配置创建副本，仅修改新实验名称。\n\n默认需要确认，--yes 仅跳过普通提示。使用 --dry-run 仅预览配置。",
 		Example: `# 预览克隆配置
 ml model-build exp clone PROJECT_ID --name NAME --dry-run
 
@@ -174,7 +174,7 @@ ml model-build exp clone PROJECT_ID --name NAME`,
 	name := cmd.Flags().String("name", "", "克隆后的新实验名称")
 	_ = cmd.MarkFlagRequired("name")
 	dry := cmd.Flags().Bool("dry-run", false, "仅预览克隆配置，不实际提交")
-	cmd.Flags().BoolP("yes", "y", false, "跳过克隆确认（非交互运行时须指定）")
+	cmd.Flags().BoolP("yes", "y", false, "跳过普通确认，不能跳过环境要求的人工确认")
 	outputFlag(cmd)
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
 		selected := strings.TrimSpace(*name)
@@ -208,6 +208,7 @@ ml model-build exp clone PROJECT_ID --name NAME`,
 		id := localstate.NewID()
 		body := map[string]any{"version": "1.0", "meta": map[string]string{"uuid": id}, "data": data}
 		if *dry {
+			api.Preview()
 			return showOfflineResult(cmd, format, map[string]any{"dryRun": true, "request": body})
 		}
 		if yes, _ := cmd.Flags().GetBool("yes"); !yes {
@@ -215,7 +216,7 @@ ml model-build exp clone PROJECT_ID --name NAME`,
 				labelOrID(detail.Text("projectName"), "-"), selected, labelOrID(detail.Text("configName"), "-"),
 				api.BusinessID(), labelOrID(detail.Text("teamId"), "-"))
 		}
-		approved, err := approve(cmd, "确认克隆？")
+		approved, err := approvePlan(cmd, api, "确认克隆？", platform.Plan{Target: args[0], Impact: "克隆为 " + selected})
 		if !approved || err != nil {
 			if err == nil && agentMode(cmd) {
 				return agentResult(cmd, map[string]string{"status": "cancelled"})

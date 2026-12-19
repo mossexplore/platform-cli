@@ -16,6 +16,9 @@ import (
 const mepCommand = "mep config get"
 
 type Session struct {
+	Channel    string
+	Prompt     func(context.Context, Challenge) (string, error)
+	Prepare    bool
 	Paths      localstate.Paths
 	Config     localstate.Config
 	CLIVersion string
@@ -23,12 +26,13 @@ type Session struct {
 	Diagnostic io.Writer
 }
 
-func (s Session) QueryMEP(ctx context.Context, key, audit string) (json.RawMessage, error) {
+func (s Session) QueryMEP(ctx context.Context, key, audit string) (data json.RawMessage, runErr error) {
 	api, err := s.Authorize(ctx, mepCommand, audit)
 	if err != nil {
 		return nil, err
 	}
 	defer api.Close()
+	defer func() { runErr = api.Finish(ctx, runErr) }()
 	defer api.RecordActivity()
 	return api.JSON(ctx, http.MethodPost, "/ai/backend/mep/config/queryConfig", nil, map[string]string{"key": key})
 }
@@ -40,18 +44,26 @@ func (s Session) requireAccess(ctx context.Context, metadata *invocation, profil
 		return err
 	}
 	defer client.CloseIdleConnections()
-	base := strings.TrimRight(s.Config.Access.URL, "/")
-	if !strings.HasSuffix(base, "/cli-permission") {
-		base += "/cli-permission"
-	}
-	body := map[string]string{
+	base := strings.TrimSuffix(accessBase(s), "/api/v1/access/")
+	headers := metadata.headers(businessID)
+	headers.Set("X-CLI-Protocol-Version", "2")
+	body := map[string]any{"execution_channel": metadata.channel,
 		"environment": profile.Name, "platform_origin": profile.Origin(),
 		"username": username, "command": "ml " + command,
 		"full_command": audit,
 	}
+	if p := metadata.approvals[command]; p != nil {
+		if p.decision != "approved" {
+			return scopeChanged
+		}
+		if !time.Now().Before(p.Deadline) {
+			return Expired
+		}
+		body["confirmation_id"], body["policy_revision"], body["grant_revision"] = p.ID, p.revision, p.grant
+	}
 	requestStart := time.Now()
 	status, payload, err := requestJSON(ctx, client, http.MethodPost, base+"/api/v1/access/check",
-		body, metadata.headers(businessID), "权限服务")
+		body, headers, "权限服务")
 	if s.Diagnostic != nil {
 		fmt.Fprintf(s.Diagnostic, "请求耗时：%d ms\n", time.Since(requestStart).Milliseconds())
 		if status != 0 {
@@ -61,21 +73,17 @@ func (s Session) requireAccess(ctx context.Context, metadata *invocation, profil
 	if err != nil {
 		return err
 	}
-	var result struct {
-		Ticket      *KBTicket       `json:"kb_ticket"`
-		Reason      string          `json:"reason"`
-		Allowed     *bool           `json:"allowed"`
-		Username    string          `json:"username"`
-		Environment string          `json:"environment"`
-		Policy      json.RawMessage `json:"command_policy"`
-	}
+	var result accessResponse
 	validJSON := json.Unmarshal(payload, &result) == nil
-	if validJSON && status == http.StatusOK && result.Username == username && result.Environment == profile.Name {
+	if validJSON && result.Allowed != nil && !*result.Allowed && status == http.StatusOK && result.Username == username && result.Environment == profile.Name {
 		s.Paths.RememberPolicy(s.Config.Access, profile, result.Policy)
 	}
 	denied := validJSON && status == http.StatusOK && result.Allowed != nil && !*result.Allowed
 	if err := metadata.checkAccessVersion(payload, base, denied); err != nil {
 		return err
+	}
+	if status == 410 {
+		return Expired
 	}
 	if status == 403 || status == 401 {
 		return fmt.Errorf("权限检查失败，HTTP %d：%w", status, ErrPermissionDenied)
@@ -90,11 +98,15 @@ func (s Session) requireAccess(ctx context.Context, metadata *invocation, profil
 		if result.Reason == "ENVIRONMENT_MISMATCH" {
 			return errors.New("当前 api_endpoint 与权限管理系统登记的平台地址不一致，业务请求已停止")
 		}
-		return ErrPermissionDenied
+		return denial(result.Reason)
 	}
 	if result.Username != username || result.Environment != profile.Name {
 		return errors.New("权限服务返回的账号或环境与当前登录不一致")
 	}
+	if err := metadata.accept(result, profile, command, businessID); err != nil {
+		return err
+	}
+	s.Paths.RememberPolicy(s.Config.Access, profile, result.Policy)
 	metadata.ticket = result.Ticket
 	return nil
 }
@@ -102,6 +114,8 @@ func (s Session) requireAccess(ctx context.Context, metadata *invocation, profil
 const DefaultMEPKey = "mep_service_access_type"
 
 type invocation struct {
+	channel                   string
+	approvals                 map[string]*approval
 	version, id, installation string
 	stderr                    io.Writer
 	warned                    bool

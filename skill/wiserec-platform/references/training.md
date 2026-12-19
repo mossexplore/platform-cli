@@ -60,7 +60,7 @@ ml train history logs show JOB_ID --page 1 --page-size 1000 --agent
 
 ### 写操作与配置
 - `ml train start TASK_ID --agent` 返回 `jobId` 仅表示已受理，之后用 `history list` 确认状态。
-- `cancel` / `delete` / `clone` 经用户授权后加 `--yes`；`cancel` 无运行实例时退出 `1`，有部分失败须核对逐项结果。
+- `cancel` / `delete` / `clone` 经用户授权后可加 `--yes` 跳过普通提示。受控操作仍须用户本人确认，批量取消先核对完整实例清单，部分完成后不得整批重试。`cancel` 无运行实例时退出 `1`，有部分失败须核对逐项结果。
 - `ml train config update TASK_ID --customize-config VALUE --agent` **无内置确认**直接生效，按原样传字符串（含双引号见 [session.md](session.md)），更新后用 `config export`（父目录须已存在）核对；禁止传入改码程序。
 
 ## 样本任务

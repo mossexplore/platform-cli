@@ -1,6 +1,6 @@
 
- 按指定名称和版本克隆算法仓（默认需确认，非交互请加 --yes）。仅 wiserec 管理台
- 可用。
+ 按指定名称和版本克隆算法仓（默认需确认，--yes 仅跳过普通提示）。仅 wiserec 管
+ 理台可用。
 
  Usage: ml algorithm clone [OPTIONS] SOURCE_ID
 
@@ -10,7 +10,7 @@
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
 │ *  --name             TEXT  克隆后的新算法仓名称 [required]                  │
 │ *  --version          TEXT  克隆后的新算法仓版本 [required]                  │
-│    --yes      -y            跳过克隆确认（非交互运行时须指定）               │
+│    --yes      -y            跳过普通确认，不能跳过环境要求的人工确认         │
 │    --agent                  输出适合 Agent 的紧凑 JSON                       │
 │    --help     -h            显示当前命令的帮助信息                           │
 ╰──────────────────────────────────────────────────────────────────────────────╯
@@ -19,5 +19,5 @@
    # 交互确认后克隆算法仓
    ml algorithm clone SOURCE_ID --name NEW_NAME --version NEW_VERSION
 
-   # 非交互跳过确认直接克隆
+   # 已获授权后跳过普通克隆提示
    ml algorithm clone SOURCE_ID --name NEW_NAME --version NEW_VERSION --yes

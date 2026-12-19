@@ -48,8 +48,8 @@ func newComponentPackageImport(options Options, load loadConfig) *cobra.Command 
 	flags.StringVar(&settings.description, "description", "", "组件包描述，省略时留空")
 	setOptionHelp(cmd, "type", "组件包类型，非交互或 JSON 模式时必填", componentTypes.allFilters().inputs()...)
 	flags.BoolVar(&settings.dryRun, "dry-run", false, "仅查重并核对云眼软件包信息，预览结果而不实际提交")
-	flags.BoolVar(&settings.yes, "yes", false, "跳过提交确认（非交互或 --agent 提交时必填）")
-	cmd.Long = "从云眼软件包列表选择并导入新组件包，提交前自动查重并核对包信息。\n\n交互终端不带参数运行将进入向导流程；非交互终端或 JSON / --agent 模式下须通过选项提供完整信息，提交时须指定 --yes（可先用 --dry-run 预览）。"
+	flags.BoolVar(&settings.yes, "yes", false, "跳过普通确认，不能跳过环境要求的人工确认")
+	cmd.Long = "从云眼软件包列表选择并导入新组件包，提交前自动查重并核对包信息。\n\n交互终端不带参数运行将进入向导流程；非交互终端或 JSON / --agent 模式下须通过选项提供完整信息，可用 --dry-run 预览，--yes 仅跳过普通提示。"
 	cmd.Example = "# 在交互终端中引导选择软件包并导入\nml component-pkg import\n\n" +
 		"# 先预览导入参数，不实际提交\nml component-pkg import --name NAME --version COMPONENT_VERSION --type java --service-id SERVICE_ID --module-name MODULE_NAME --domain DOMAIN --file-version FILE_VERSION --sha256 SHA256 --dry-run"
 	outputFlag(cmd)
@@ -66,11 +66,12 @@ func newComponentPackageImport(options Options, load loadConfig) *cobra.Command 
 }
 
 func (settings componentImport) run(cmd *cobra.Command, api *platform.API, format string, input *bufio.Reader, terminal bool) error {
-	if !settings.dryRun && !settings.yes && (agentMode(cmd) || !terminal) {
+	if !api.Controlled() && !settings.dryRun && !settings.yes && (agentMode(cmd) || !terminal) {
 		return usageError{errors.New("非交互提交必须指定 --yes，可先使用 --dry-run 预览")}
 	}
 	pkg, err := settings.prepare(cmd, api, input)
 	if errors.Is(err, errComponentSelectionCancelled) {
+		api.NoTarget()
 		fmt.Fprintln(cmd.ErrOrStderr(), "已取消导入")
 		return nil
 	}
@@ -110,6 +111,9 @@ func (settings componentImport) run(cmd *cobra.Command, api *platform.API, forma
 			"sha256": pkg.Text("sha256"), "teamId": "", "wiseEyeEnvType": source,
 		},
 	}
+	if settings.dryRun {
+		api.Preview()
+	}
 	if settings.dryRun && format == "json" {
 		return agentResult(cmd, map[string]any{"dryRun": true, "request": body})
 	}
@@ -132,7 +136,7 @@ func (settings componentImport) run(cmd *cobra.Command, api *platform.API, forma
 	if settings.dryRun {
 		return nil
 	}
-	approved, err := approve(cmd, "确认导入组件包？")
+	approved, err := approvePlan(cmd, api, "确认导入组件包？", platform.Plan{Title: "导入组件包", Target: settings.name + " " + settings.version, Impact: fmt.Sprintf("来源 %s，%s %s，SHA256 %s，遇到同名同版本停止", source, pkg.Text("fileName"), pkg.Text("versionNum"), pkg.Text("sha256"))})
 	if err != nil || !approved {
 		if err == nil {
 			fmt.Fprintln(cmd.ErrOrStderr(), "已取消导入")

@@ -121,7 +121,7 @@ func TestExactNameFlagValidation(t *testing.T) {
 		if strings.HasSuffix(r.URL.Path, "/access/check") {
 			var req map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&req)
-			_ = json.NewEncoder(w).Encode(map[string]any{"allowed": true, "username": req["username"], "environment": req["environment"]})
+			_, _ = w.Write([]byte(allowResponse(req["username"], req["environment"], req["platform_origin"])))
 			return
 		}
 		t.Fatalf("business API should not be called on invalid --exact usage: %s", r.URL.Path)

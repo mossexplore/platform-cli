@@ -73,7 +73,7 @@ func TestKBReadUsesOneAdmission(t *testing.T) {
 					if mode != "legacy" {
 						ticket = `,"kb_ticket":{"ticket_id":"fixture","sig":"signed","action":"kb_search","username":"preview-user","environment":"preview","ak":"test","exp":1800000000}`
 					}
-					body = `{"allowed":true,"username":"preview-user","environment":"preview"` + ticket + "}"
+					body = strings.TrimSuffix(allowResponse("preview-user", "preview", "https://platform.test"), "}") + ticket + "}"
 				case "kb.test":
 					if mode == "redirect" {
 						status = "302 Found"

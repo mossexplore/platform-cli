@@ -56,7 +56,7 @@ func TestModelTrace(t *testing.T) {
 						fmt.Fprint(w, `{"allowed":false,"username":"preview-user","environment":"preview","reason":"COMMAND_DISABLED"}`)
 						return
 					}
-					fmt.Fprint(w, `{"allowed":true,"username":"preview-user","environment":"preview"}`)
+					fmt.Fprint(w, allowPreview(r))
 					return
 				}
 				calls = append(calls, r.URL.Path)

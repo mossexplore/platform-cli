@@ -17,6 +17,15 @@ var (
 )
 
 func formatHistoryCommand(path string, args []string) (command string, redacted bool, truncated bool) {
+	command, redacted = redactedCommand(path, args)
+	if text := []rune(command); len(text) > maxHistoryCommand {
+		const suffix = " …[已截断]"
+		return string(text[:maxHistoryCommand-len([]rune(suffix))]) + suffix, redacted, true
+	}
+	return command, redacted, false
+}
+func redactedCommand(path string, args []string) (string, bool) {
+	redacted := false
 	parts := []string{"ml"}
 	hideNext := false
 	for index, arg := range args {
@@ -52,10 +61,5 @@ func formatHistoryCommand(path string, args []string) (command string, redacted 
 			safe.WriteRune(r)
 		}
 	}
-	command = safe.String()
-	if text := []rune(command); len(text) > maxHistoryCommand {
-		const suffix = " …[已截断]"
-		return string(text[:maxHistoryCommand-len([]rune(suffix))]) + suffix, redacted, true
-	}
-	return command, redacted, false
+	return safe.String(), redacted
 }

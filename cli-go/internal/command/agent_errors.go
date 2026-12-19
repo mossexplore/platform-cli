@@ -18,10 +18,13 @@ func writeAgentError(cmd *cobra.Command, err error) {
 	if !ok || w.Written {
 		return
 	}
+	var policy *platform.ConfirmationError
 	var confirm *confirmationError
 	var match *matchError
 	detail := map[string]any{"message": err.Error(), "environment": w.Environment, "retryable": false}
 	switch {
+	case errors.As(err, &policy):
+		detail["code"] = policy.Code
 	case errors.As(err, &confirm):
 		detail["code"] = confirm.code
 	case errors.As(err, &match):

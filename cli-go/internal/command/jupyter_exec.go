@@ -20,7 +20,7 @@ func newJupyterExec(options Options, load loadConfig) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "exec COMMAND...",
 		Short:       "在远端 Jupyter 中非交互执行单条命令",
-		Long:        "在远端 Jupyter 中非交互执行单条命令。使用独立 Kernel，执行完成后自动释放，失败不自动重试。",
+		Long:        "在远端 Jupyter 中非交互执行单条命令。使用独立 Kernel，执行完成后自动释放，失败不自动重试。命中环境确认规则时，须在启动 Kernel 前人工确认。",
 		Annotations: map[string]string{"text_output": "true"},
 		Args: func(_ *cobra.Command, values []string) error {
 			if len(values) == 0 || values[0] == "" {
@@ -68,7 +68,7 @@ func newJupyterExec(options Options, load loadConfig) *cobra.Command {
 		err := run(cmd, args)
 		var usage usageError
 		var exit silentExit
-		if err == nil || !strings.EqualFold(*format, "json") || errors.As(err, &usage) || errors.As(err, &exit) || cmd.Context().Err() != nil {
+		if err == nil || isConfirmationError(err) || !strings.EqualFold(*format, "json") || errors.As(err, &usage) || errors.As(err, &exit) || cmd.Context().Err() != nil {
 			return err
 		}
 		if writeErr := output.JSON(cmd.OutOrStdout(), map[string]string{"status": "FAILED", "error": terminalControl.ReplaceAllString(err.Error(), "")}); writeErr != nil {
@@ -170,7 +170,11 @@ func newJupyterNotebook(options Options, load loadConfig) *cobra.Command {
 			return usageError{errors.New("timeout 或 startup-timeout 超出范围")}
 		}
 		settings := jupyter.ExecutionOptions{Kernel: *kernel, Directory: *cwd, Timeout: seconds(*timeout), Startup: seconds(*startup)}
-		result, err := client.RunNotebook(cmd.Context(), args[0], *download, settings, func(message string) {
+		body, err := jupyterInput(cmd, args)
+		if err != nil {
+			return err
+		}
+		result, err := client.RunNotebook(cmd.Context(), args[0], *download, body, settings, func(message string) {
 			fmt.Fprint(cmd.ErrOrStderr(), terminalControl.ReplaceAllString(message, ""))
 		})
 		if err != nil {

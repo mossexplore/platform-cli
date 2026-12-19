@@ -41,7 +41,7 @@ func newKBFiles(options Options, load loadConfig, cfg localstate.KnowledgeBase) 
 		if err != nil {
 			return err
 		}
-		session := platform.Session{Paths: paths, Config: config, CLIVersion: options.Version, Stderr: cmd.ErrOrStderr()}
+		session := businessSession(options, cmd, paths, config)
 		result, err := listKBFiles(cmd, session, accessAuditCommand(options.Args), *kb, *page, *size, *all)
 		if err != nil {
 			return err
@@ -121,7 +121,7 @@ func newKBFiles(options Options, load loadConfig, cfg localstate.KnowledgeBase) 
 		if err != nil {
 			return err
 		}
-		session := platform.Session{Paths: paths, Config: config, CLIVersion: options.Version, Stderr: cmd.ErrOrStderr()}
+		session := businessSession(options, cmd, paths, config)
 		query := url.Values{"kb": {*source}, "id": {args[0]}}
 		path, size, err := session.DownloadKBFile(cmd.Context(), accessAuditCommand(options.Args), query, *file)
 		if err != nil {
@@ -154,7 +154,9 @@ type kbFiles struct {
 	Items   []kbFile `json:"items"`
 }
 
-func listKBFiles(cmd *cobra.Command, session platform.Session, audit, kb string, page, size int, all bool) (kbFiles, error) {
+func listKBFiles(cmd *cobra.Command, session platform.Session, audit, kb string, page, size int, all bool) (_ kbFiles, runErr error) {
+	var pages platform.KBQuery
+	defer func() { runErr = pages.Finish(cmd.Context(), runErr) }()
 	result := kbFiles{Items: []kbFile{}}
 	seen := map[string]bool{}
 	for ; ; page++ {
@@ -162,7 +164,7 @@ func listKBFiles(cmd *cobra.Command, session platform.Session, audit, kb string,
 		var raw json.RawMessage
 		var err error
 		for attempt := 0; ; attempt++ {
-			raw, err = session.ReadKB(cmd.Context(), "kb file list", "files", audit, query)
+			raw, err = session.ReadKB(cmd.Context(), "kb file list", "files", audit, query, &pages)
 			if !all || attempt == 2 || !errors.Is(err, platform.ErrKBRateLimited) {
 				break
 			}

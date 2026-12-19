@@ -1,6 +1,7 @@
 
  在远端 Jupyter 中非交互执行单条命令。使用独立
- Kernel，执行完成后自动释放，失败不自动重试。
+ Kernel，执行完成后自动释放，失败不自动重试。命
+ 中环境确认规则时，须在启动 Kernel 前人工确认。
 
  Usage: ml jupyter exec [OPTIONS] COMMAND...
 

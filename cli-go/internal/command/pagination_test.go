@@ -42,7 +42,7 @@ func TestListPageSizeLimits(t *testing.T) {
 			var requests atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if strings.HasSuffix(r.URL.Path, "/access/check") {
-					fmt.Fprintln(w, `{"allowed":true,"username":"preview-user","environment":"preview"}`)
+					fmt.Fprintln(w, allowPreview(r))
 					return
 				}
 				requests.Add(1)
@@ -95,7 +95,7 @@ func TestListPageFooters(t *testing.T) {
 		t.Run(tc.args, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if strings.HasSuffix(r.URL.Path, "/access/check") {
-					fmt.Fprint(w, `{"allowed":true,"username":"preview-user","environment":"preview"}`)
+					fmt.Fprint(w, allowPreview(r))
 					return
 				}
 				fmt.Fprintf(w, `{"result":{"code":0,%s}}`, tc.result)
@@ -177,7 +177,7 @@ func TestListTotalsByPlatform(t *testing.T) {
 				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					assertBusinessHeader(t, r)
 					if strings.HasSuffix(r.URL.Path, "/access/check") {
-						fmt.Fprint(w, `{"allowed":true,"username":"preview-user","environment":"preview"}`)
+						fmt.Fprint(w, allowPreview(r))
 						return
 					}
 					if tc.rows == "wiseEyeSoftwarePackageInfoList" && r.URL.Path != cloudEyePrefix+"queryCloudEyePackages" {
@@ -279,7 +279,7 @@ func TestModelTotalScope(t *testing.T) {
 		t.Run(tc.manager, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if strings.HasSuffix(r.URL.Path, "/access/check") {
-					fmt.Fprint(w, `{"allowed":true,"username":"preview-user","environment":"preview"}`)
+					fmt.Fprint(w, allowPreview(r))
 					return
 				}
 				fmt.Fprintf(w, `{"result":{"code":0,"count":3,"total":99,"models":%s}}`, tc.rows)

@@ -41,7 +41,7 @@ func TestAllBusinessListRequests(t *testing.T) {
 						if body["command"] != command && body["command"] != "ml model-build experiment list" && body["command"] != "ml "+localstate.LegacyExperimentList {
 							t.Errorf("unexpected access command: %v", body["command"])
 						}
-						fmt.Fprint(w, `{"allowed":true,"username":"preview-user","environment":"preview"}`)
+						fmt.Fprint(w, allowPreview(r))
 					} else {
 						body = assertAccess(t, w, r, command)
 					}

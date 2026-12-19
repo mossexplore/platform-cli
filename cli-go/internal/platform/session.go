@@ -21,17 +21,18 @@ var (
 var ErrTargetChanged = errors.New("执行期间环境、账号或业务已变化，请重新核对后执行")
 
 type API struct {
-	session     Session
-	profile     localstate.Profile
-	credentials localstate.Credentials
-	businessID  string
-	tenant      string
-	command     string
-	audit       string
-	metadata    invocation
-	client      *http.Client
-	used        bool
-	confirmed   bool
+	preview, noTarget bool
+	session           Session
+	profile           localstate.Profile
+	credentials       localstate.Credentials
+	businessID        string
+	tenant            string
+	command           string
+	audit             string
+	metadata          invocation
+	client            *http.Client
+	used              bool
+	confirmed         bool
 }
 
 func (s Session) Authorize(ctx context.Context, command, audit string) (*API, error) {
@@ -57,16 +58,23 @@ func (s Session) Authorize(ctx context.Context, command, audit string) (*API, er
 	if audit == "" {
 		audit = "ml " + command
 	}
-	metadata := invocation{
+	metadata := invocation{channel: s.Channel, approvals: map[string]*approval{},
 		version: s.CLIVersion, id: localstate.NewID(), installation: s.Paths.InstallationID(), stderr: s.Stderr,
 	}
 	if err := s.requireAccess(ctx, &metadata, profile, credentials.Username, businessID, command, audit); err != nil {
 		return nil, err
 	}
-	return &API{
+	api := &API{
 		session: s, profile: profile, credentials: credentials, businessID: businessID, tenant: entry.TenantName(),
 		command: command, audit: audit, metadata: metadata, client: businessTransport(s.Config),
-	}, nil
+	}
+	if !s.Prepare {
+		if err := api.Confirm(ctx, Plan{}); err != nil {
+			api.Close()
+			return nil, api.Finish(ctx, err)
+		}
+	}
+	return api, nil
 }
 
 // ConfirmationContext uses the concrete environment, not its display alias.
@@ -94,7 +102,10 @@ func (a *API) RequireRelatedCommand(ctx context.Context, command string) error {
 	if err := a.checkTarget(command); err != nil {
 		return err
 	}
-	return a.session.requireAccess(ctx, &a.metadata, a.profile, a.credentials.Username, a.businessID, command, a.audit)
+	if err := a.recheck(ctx, command); err != nil {
+		return err
+	}
+	return a.confirm(ctx, command, Plan{})
 }
 
 func (a *API) endpoint(path string, query url.Values) (string, error) {
@@ -129,6 +140,9 @@ func setPlatformCookie(headers http.Header, cookie string) {
 }
 
 func (a *API) JSON(ctx context.Context, method, path string, query url.Values, body any) (json.RawMessage, error) {
+	if err := a.checkDeadline(); err != nil {
+		return nil, err
+	}
 	endpoint, err := a.endpoint(path, query)
 	if err != nil {
 		return nil, err
@@ -212,10 +226,19 @@ func (a *API) beginMutation(ctx context.Context) (func(), error) {
 	if err := a.checkTarget(); err != nil {
 		return nil, err
 	}
-	if a.used {
+	if a.preview {
+		return nil, scopeChanged
+	}
+	if p := a.metadata.approvals[a.command]; p != nil && !p.started {
+		return nil, scopeChanged
+	}
+	if a.used || a.Controlled() {
 		if err := a.session.requireAccess(ctx, &a.metadata, a.profile, a.credentials.Username, a.businessID, a.command, a.audit); err != nil {
 			return nil, err
 		}
+	}
+	if err := a.checkDeadline(); err != nil {
+		return nil, err
 	}
 	return a.LockTarget()
 }
@@ -228,6 +251,9 @@ func (a *API) Mutation(ctx context.Context, method, path string, query url.Value
 	defer unlock()
 	result, err := a.JSON(ctx, method, path, query, body)
 	if err != nil {
+		if a.Controlled() && !errors.Is(err, Expired) {
+			return nil, &ConfirmationError{"CONFIRM_RESULT_UNKNOWN", "操作结果未能确认，请先查询资源状态，勿重复提交"}
+		}
 		return nil, fmt.Errorf("操作结果未能确认：%w，请先查询资源状态", err)
 	}
 	return result, nil

@@ -22,9 +22,20 @@ type KBTicket struct {
 
 var ErrKBRateLimited = errors.New("知识库网关请求过于频繁，HTTP 429")
 
-func (s Session) ReadKB(ctx context.Context, command, path, audit string, q url.Values) (json.RawMessage, error) {
+// A paged query keeps the original invocation and confirmation, but each
+// subsequent gateway request needs a freshly issued ticket.
+type KBQuery struct{ api *API }
+
+func (q *KBQuery) Finish(ctx context.Context, err error) error {
+	if q.api == nil {
+		return err
+	}
+	defer q.api.Close()
+	return q.api.Finish(ctx, err)
+}
+func (s Session) ReadKB(ctx context.Context, command, path, audit string, q url.Values, pages *KBQuery) (json.RawMessage, error) {
 	var data json.RawMessage
-	err := s.withKBResponse(ctx, command, path, audit, q, func(api *API, resp *http.Response) error {
+	err := s.withKBResponse(ctx, command, path, audit, q, pages, func(api *API, resp *http.Response) error {
 		body, err := kbJSON(resp)
 		if err != nil {
 			return err
@@ -38,7 +49,7 @@ func (s Session) ReadKB(ctx context.Context, command, path, audit string, q url.
 func (s Session) DownloadKBFile(ctx context.Context, audit string, q url.Values, destination string) (string, int64, error) {
 	var path string
 	var size int64
-	err := s.withKBResponse(ctx, "kb file download", "file", audit, q, func(api *API, resp *http.Response) error {
+	err := s.withKBResponse(ctx, "kb file download", "file", audit, q, nil, func(api *API, resp *http.Response) error {
 		disposition := resp.Header.Get("Content-Disposition")
 		if resp.Header.Get("Content-Type") != "application/octet-stream" || resp.ContentLength < 0 || disposition == "" {
 			return errors.New("知识库未返回有效的文件下载响应")
@@ -53,7 +64,7 @@ func (s Session) DownloadKBFile(ctx context.Context, audit string, q url.Values,
 	return path, size, err
 }
 
-func (s Session) withKBResponse(ctx context.Context, command, path, audit string, q url.Values, use func(*API, *http.Response) error) error {
+func (s Session) withKBResponse(ctx context.Context, command, path, audit string, q url.Values, pages *KBQuery, use func(*API, *http.Response) error) (runErr error) {
 	action := strings.ReplaceAll(command, " ", "_")
 	cfg, e := s.Paths.KBSettings()
 	if e != nil {
@@ -62,11 +73,27 @@ func (s Session) withKBResponse(ctx context.Context, command, path, audit string
 	if !cfg.Enable {
 		return errors.New("知识库未启用")
 	}
-	api, e := s.Authorize(ctx, command, audit)
-	if e != nil {
-		return e
+	var api *API
+	if pages != nil && pages.api != nil {
+		api = pages.api
+		if api.command != command || api.audit != audit {
+			return scopeChanged
+		}
+		if err := api.recheck(ctx, command); err != nil {
+			return err
+		}
+	} else {
+		api, e = s.Authorize(ctx, command, audit)
+		if e != nil {
+			return e
+		}
+		if pages != nil {
+			pages.api = api
+		} else {
+			defer api.Close()
+			defer func() { runErr = api.Finish(ctx, runErr) }()
+		}
 	}
-	defer api.Close()
 	t := api.metadata.ticket
 	if t == nil || t.Action != action || t.Username != api.Username() || t.Environment != api.profile.Name || t.ID == "" || t.Sig == "" {
 		return errors.New("权限服务未返回有效知识库票据，请检查签票配置和服务版本")

@@ -36,7 +36,7 @@ func newMEP(options Options, load loadConfig) *cobra.Command {
 			if len(args) == 1 {
 				key = args[0]
 			}
-			session := platform.Session{Paths: paths, Config: cfg, CLIVersion: options.Version, Stderr: cmd.ErrOrStderr()}
+			session := businessSession(options, cmd, paths, cfg)
 			result, err := session.QueryMEP(cmd.Context(), key, accessAuditCommand(options.Args))
 			if err != nil {
 				return err

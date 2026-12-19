@@ -192,7 +192,7 @@ func TestMEPRequestBoundaries(t *testing.T) {
 	var serverOrigin string
 	var events []string
 	wantAudit := "ml mep config get test-key -o json"
-	var accessReply = `{"allowed":true,"username":"preview-user","environment":"preview"}`
+	var accessReply string
 	var accessID, accessRequestID string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
@@ -239,6 +239,7 @@ func TestMEPRequestBoundaries(t *testing.T) {
 	defer server.Close()
 	mu.Lock()
 	serverOrigin = server.URL
+	accessReply = allowResponse("preview-user", "preview", serverOrigin)
 	mu.Unlock()
 	paths = fixtureConfig(t, paths.Dir, server.URL+"/ui?local=fixture", server.URL, false, "mlops", "")
 	saveState(t, paths, server.URL)

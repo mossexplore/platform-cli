@@ -17,17 +17,12 @@ import (
 type loadConfig func() (localstate.Paths, localstate.Config, error)
 
 func accessAuditCommand(args []string) string {
-	var command strings.Builder
-	command.WriteString("ml")
-	for _, arg := range args {
-		command.WriteByte(' ')
-		command.WriteString(quoteCommandArg(arg))
-	}
-	return command.String()
+	text, _ := redactedCommand("", args)
+	return safeText(text)
 }
 
 func authorized(options Options, load loadConfig, run func(*cobra.Command, []string, *platform.API, string) error) func(*cobra.Command, []string) error {
-	return func(cmd *cobra.Command, args []string) error {
+	return func(cmd *cobra.Command, args []string) (runErr error) {
 		paths, cfg, err := load()
 		if err != nil {
 			return err
@@ -66,15 +61,17 @@ func authorized(options Options, load loadConfig, run func(*cobra.Command, []str
 		if settings := profile.Jupyter; strings.HasPrefix(path, "jupyter ") && settings.Mode != "webstudio" && settings.BusinessFile != "" {
 			paths.BusinessOverride = paths.ConfigRelative(settings.BusinessFile)
 		}
-		session := platform.Session{Paths: paths, Config: cfg, CLIVersion: options.Version, Stderr: cmd.ErrOrStderr()}
+		session := businessSession(options, cmd, paths, cfg)
 		if diagnose, _ := cmd.Flags().GetBool("diagnose"); path == "access status" && diagnose {
 			session.Diagnostic = cmd.ErrOrStderr()
 		}
-		api, err := session.Authorize(cmd.Context(), path, accessAuditCommand(options.Args))
+		audit, _ := redactedCommand(cmd.CommandPath(), options.Args)
+		api, err := session.Authorize(cmd.Context(), path, safeText(audit))
 		if err != nil {
 			return err
 		}
 		defer api.Close()
+		defer func() { runErr = api.Finish(cmd.Context(), runErr) }()
 		if agent != nil {
 			agent.Context = map[string]string{"environment": profile.Name, "businessId": api.BusinessID(), "tenant": api.Tenant()}
 		}
@@ -83,7 +80,7 @@ func authorized(options Options, load loadConfig, run func(*cobra.Command, []str
 				return err
 			}
 		}
-		runErr := run(cmd, args, api, format)
+		runErr = run(cmd, args, api, format)
 		if profile, username, origin, ok := api.RecordActivity(); ok && cfg.PingEnabled() {
 			keepalive.Touch(paths, profile, username, origin)
 		}

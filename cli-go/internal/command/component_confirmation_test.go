@@ -26,7 +26,11 @@ func TestComponentDSHGate(t *testing.T) {
 				}
 				if strings.HasSuffix(r.URL.Path, "/access/check") {
 					checks.Add(1)
-					fmt.Fprintf(w, `{"allowed":%t,"username":"alice","environment":%q}`, !revoked.Load(), env)
+					if revoked.Load() {
+						fmt.Fprint(w, `{"allowed":false}`)
+					} else {
+						fmt.Fprint(w, allowResponse("alice", env, "http://"+r.Host))
+					}
 					return
 				}
 				if r.URL.Path != componentPackagePrefix+"queryList" {

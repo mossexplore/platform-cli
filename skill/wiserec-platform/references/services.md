@@ -51,7 +51,7 @@ ml service host mock SERVICE_ID --pod-ip POD_IP --agent
 ml service host mock SERVICE_ID --pod-ip POD_IP --request-sample-file '.\sample.json' --transmission-tag 1 --agent
 ```
 
-- **真实调用且无内置确认**：无 `--dry-run` / `--yes`，执行前核对服务 ID、样例与用户意图；超时或断连不盲目重试。
+- **真实调用且无内置确认，环境另有确认要求时须等待用户批准**：无 `--dry-run` / `--yes`，执行前核对服务 ID、样例与用户意图；超时或断连不盲目重试。
 - **参数规则**：不传 `--request-sample-file` 时自动读取服务文档样例；自定义报文只通过 `--request-sample-file` 传本地 UTF-8 JSON 文件（勿构造 `--request-file`）。`--transmission-tag` 默认 `0`，仅支持 `0|1`。`host mock` 仅需 `--pod-ip`（不带端口），无匹配或多台匹配时停止。
 - **结果与退出码**：`--agent` 返回顶层 `nodeList`；当节点 `retCode` 为非零整数时，两个测试命令均在 stderr 输出“服务响应码异常”警告，仅有该警告时退出 `0`。两者在无节点、结果码缺失或非整数、报文无效时均退出 `1`。结合节点报文和 stderr 判断业务结果。
 

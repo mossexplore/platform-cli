@@ -34,7 +34,7 @@ func TestTrialExecution(t *testing.T) {
 				switch r.URL.Path {
 				case "/cli-permission/api/v1/access/check":
 					checks <- fmt.Sprint(readRequest(t, r)["command"])
-					fmt.Fprint(w, `{"allowed":true,"username":"preview-user","environment":"preview"}`)
+					fmt.Fprint(w, allowPreview(r))
 				case "/ai/backend/pipeline/job/list":
 					data := readRequest(t, r)["data"].(map[string]any)
 					if data["businessId"] != "business-real" || r.Method != "POST" {
@@ -106,7 +106,7 @@ func TestTrialExecutionValidationAndPermissions(t *testing.T) {
 			fmt.Fprint(w, `{"allowed":false,"reason":"detail-denied"}`)
 			return
 		}
-		fmt.Fprint(w, `{"allowed":true,"username":"preview-user","environment":"preview"}`)
+		fmt.Fprint(w, allowPreview(r))
 	}))
 	defer server.Close()
 	paths := fixtureConfig(t, t.TempDir(), server.URL, server.URL, false, "wiserec", "")

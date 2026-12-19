@@ -3,6 +3,7 @@ package platform
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -25,6 +26,29 @@ func (a *API) Upload(ctx context.Context, path string, query url.Values, metadat
 	info, err := file.Stat()
 	if err != nil || !info.Mode().IsRegular() || info.Size() > maxSize {
 		return nil, errors.New("上传文件无效或超过大小上限")
+	}
+	// Freeze a controlled upload before asking. Stream the private copy rather
+	// than re-opening a potentially replaced source path after approval.
+	if a.Controlled() {
+		frozen, err := os.CreateTemp("", "ml-upload-*")
+		if err != nil {
+			return nil, err
+		}
+		defer os.Remove(frozen.Name())
+		defer frozen.Close()
+		hash := sha256.New()
+		n, err := io.Copy(io.MultiWriter(frozen, hash), io.LimitReader(file, info.Size()+1))
+		if err != nil || n != info.Size() {
+			return nil, errors.New("上传文件读取失败或大小已变化")
+		}
+		if _, err = frozen.Seek(0, io.SeekStart); err != nil {
+			return nil, err
+		}
+		file = frozen
+		plan := Plan{Target: query.Get("target"), Impact: fmt.Sprintf("上传 %s，%d 字节，SHA256 %x", filepath.Base(filePath), n, hash.Sum(nil))}
+		if err = a.Confirm(ctx, plan); err != nil {
+			return nil, err
+		}
 	}
 	meta, err := json.Marshal(metadata)
 	if err != nil {

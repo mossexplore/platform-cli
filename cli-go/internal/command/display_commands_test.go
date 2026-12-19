@@ -140,7 +140,7 @@ func TestScheduledFeatureJobDisplay(t *testing.T) {
 			fmt.Fprint(w, `{"result":{"code":0,"taskInfo":{"taskId":"task","taskType":"train_fi"}}}`)
 		default:
 			if strings.HasSuffix(r.URL.Path, "/access/check") {
-				fmt.Fprint(w, `{"allowed":true,"username":"preview-user","environment":"preview"}`)
+				fmt.Fprint(w, allowPreview(r))
 				return
 			}
 			http.NotFound(w, r)

@@ -201,7 +201,7 @@ func assertAccess(t *testing.T, w http.ResponseWriter, r *http.Request, command 
 	if r.Header.Get("Cookie") != "" || r.Header.Get("csrftoken") != "" || body["command"] != command {
 		t.Errorf("unexpected permission request for %s", command)
 	}
-	fmt.Fprintln(w, `{"allowed":true,"username":"preview-user","environment":"preview"}`)
+	fmt.Fprintln(w, allowPreview(r))
 	return body
 }
 func readRequest(t *testing.T, r *http.Request) map[string]any {
@@ -369,7 +369,7 @@ func TestTrainPeriodicAndHistorySortFilter(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				assertBusinessHeader(t, r)
 				if strings.HasSuffix(r.URL.Path, "/access/check") {
-					fmt.Fprintln(w, `{"allowed":true,"username":"preview-user","environment":"preview"}`)
+					fmt.Fprintln(w, allowPreview(r))
 					return
 				}
 				if strings.HasSuffix(r.URL.Path, "/modelTrain/list") {

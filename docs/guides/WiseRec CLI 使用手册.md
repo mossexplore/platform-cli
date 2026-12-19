@@ -340,6 +340,13 @@ ml COMMAND [ARGS] --agent
 
 ### 3.3 说明
 
+**受控命令每次执行都需要人工确认。** 环境禁止的命令不能执行。命中需确认清单时，须同时具备当前环境的访问权限和本次执行渠道的授权。查询也可能需要确认。请核对标题、环境、租户、将执行的命令和影响范围。
+
+- DSH 及其启动的脚本使用当前会话的审批卡片，在 60 秒内选择「仅允许本次」。插件缺失、不兼容或确认失败时立即停止。
+- 普通终端须在提示出现后手动输入完整小写 `yes` 并回车。没有独立的 60 秒倒计时，审批从创建起 10 分钟内有效。其他输入会取消，无人值守、管道和重定向不能代替确认。
+- `--yes`、`-y` 仅跳过普通提示，`--agent` 仅改变输出。部署模型、导入组件包和克隆离线实验的 `--dry-run` 仍检查权限，安全预览不提交。实际提交时重新核对。
+- 批量取消训练只确认一次，逐个执行前复查授权。中途停止时先核对已处理的实例，结果未知时先查询状态，避免重复提交。渠道未授权请联系管理员，勿切换渠道绕过确认。
+
 不传命令时显示帮助。`ml tree` 无需登录；各级 `--help` 无需登录或联网。帮助先显示命令说明和 `Usage`，再按需展示 `Arguments`、`Options` 和子命令分组面板（根命令按业务域分组），高频或复杂命令底部附 `Examples` 示例，父命令底部附子命令帮助查询提示。必填项标有 `*` 和 `[required]`，默认值写在选项说明里，或标为 `[default: …]`。单独列出的可选值以「可选值：」开头。终端较窄时，内容会换行。带 `--output` 的命令可切换输出格式；业务命令在未指定 `--output` 时优先读取当前环境配置中的 `output_format`，未配置时默认 `table`。
 
 普通只读查询可直接执行，无需先查登录状态。使用 `--agent` 时，业务结果的 `context.environment`、`context.businessId` 和 `context.tenant` 分别表示本次请求的登录环境、当前业务和租户。跨租户命中的资源可能属于其他业务。服务记录中的 `env` 表示服务环境，不能作为切换登录环境的依据。若原结果不是对象或已有顶层 `context`，原结果放入 `data`。
@@ -717,7 +724,7 @@ ml model-build ct exec logs show JOB_ID NODE_JOB_ID [--page N] [--page-size N] [
 | `model-build exp trial exec list` 排序 | `--sort-field` 支持 `startPeriod`、`endPeriod`、`createTime`、`statusTime`，`--sort-order` 支持 `asc`、`desc`，默认沿用平台排序 |
 | `model-build exp trial exec detail` | 指定执行用 `JOB_ID`，子命令 `latest` 用 `TRIAL_ID`。默认保存并打开 HTML 报告。可选 `--output-dir DIR` 指定本地目录、`--mermaid` 输出流程图或 `--agent` 输出结构化详情，三者互斥 |
 | `model-build exp trial exec logs show` | 必填同一次执行的 `JOB_ID` 和 `NODE_JOB_ID`。`--page` 从 1 开始，默认最后一页。`--page-size` 每页 1 至 5000 行，默认 5000。`-o` 支持 text（默认）、json，与 `--agent` 互斥 |
-| `model-build exp clone` | 必填 `--name`；可选 `--dry-run` 预览、`--yes` / `-y` 跳过确认 |
+| `model-build exp clone` | 必填 `--name`；可选 `--dry-run` 预览、`--yes` / `-y` 跳过普通确认 |
 | `model-build ct list` | 可用 `--name`、`--type batch\|streaming`、`--creator`、`--updater` 筛选。`--page` 默认 1，`--page-size` 默认 10，可设为 1 至 100 |
 | `model-build ct exec list` | 持续训练 ID 与完整名称二选一。`--status` 可重复指定，支持 `INIT`、`RUNNING`、`WAIT`、`COMPLETED`、`FAILED`、`CANCELED`，默认查询全部状态。`--page` 从 1 开始，默认 1。`--page-size` 默认 10，范围 1 至 100 |
 | `model-build ct exec list` 排序 | `--sort-field` 支持 `startPeriod`（开始周期）、`endPeriod`（结束周期）、`createTime`（开始时间）、`statusTime`（结束时间）。`--sort-order` 支持 `asc`（升序）、`desc`（降序）。默认沿用平台排序 |
@@ -838,7 +845,7 @@ ml train config update TASK_ID --customize-config VALUE
 | `history logs show` | 必填执行记录的作业 ID `JOB_ID`。`--page` 从 1 开始，省略时查看最后一页。`--page-size` 每页 1 至 5000 行，默认 5000。`-o` / `--output` 支持 `text`（默认）和 `json`，与 `--agent` 互斥 |
 | `history logs download` | 必填 `TASK_ID`、`JOB_ID`；`--type` 默认 `log`，也可选 `plog`；`--role-job-id ROLE_JOB_ID` 仅用于 `jobType=dps-train` 的分布式训练，非交互下载和 JSON 模式必填；可选 `--directory DIR`、`--output` / `-o` |
 | `instance logs download` | 必填 `TASK_ID`、`JOB_ID`；可选 `--select SELECTION`、`--directory DIR`、`--output` / `-o` |
-| `cancel`、`delete` | 必填 `TASK_ID`；可选 `--yes` / `-y` 跳过确认 |
+| `cancel`、`delete` | 必填 `TASK_ID`；可选 `--yes` / `-y` 跳过普通确认 |
 | `clone` | 必填 `TASK_ID`、`--name NAME`；可选 `--customize-config VALUE`、`--yes` / `-y` |
 | `config update` | 必填 `TASK_ID`、`--customize-config VALUE`；参数按字符串原样传递 |
 
@@ -1649,7 +1656,7 @@ ml model deploy MODEL_ID --template DEPLOY_TEMPLATE_ID [OPTIONS]
 | `--description TEXT` | 服务文档描述，默认空字符串 |
 | `--request-file FILE`、`--response-file FILE` | UTF-8 输入和输出报文文件，路径相对于当前工作目录，文本原样读取；未指定时为空字符串 |
 | `--dry-run` | 查询、校验并预览，不提交部署 |
-| `--yes` | 跳过交互确认；非交互环境提交时必填 |
+| `--yes` | 跳过普通提交提示，不能跳过环境要求的人工确认 |
 | `--output table\|json` / `-o` | 默认沿用当前环境输出配置 |
 
 ### 24.3 说明
@@ -2269,13 +2276,13 @@ ml component-pkg import --name NAME --version COMPONENT_VERSION --type java|pyth
 
 ### 说明
 
-在 DSH 中使用 `ml component-pkg list`，请先启用支持查询确认的 Windows WiseRec 插件。WiseRec 和 MLOps 的所有环境均须逐次确认，包括翻页、使用 `-A` 或 `--agent`。核对卡片中的环境、当前租户和命令后点击「仅允许本次」。使用 `-A` 时标题会提示查询全部租户。拒绝、60 秒超时或插件不可用时不会查询列表。普通终端、外部脚本和云眼列表无需此确认。
+在 DSH 中使用 `ml component-pkg list`，请先启用支持查询确认的 Windows WiseRec 插件。WiseRec 和 MLOps 的所有环境均须逐次确认，包括翻页、使用 `-A` 或 `--agent`。核对卡片中的环境、当前租户和命令后点击「仅允许本次」。使用 `-A` 时标题会提示查询全部租户。拒绝、60 秒超时或插件不可用时不会查询列表。普通终端和云眼列表按环境策略执行。命中需人工确认清单时，普通终端须手动输入 `yes`，DSH 须使用支持动态确认的插件。
 
 先登录并选择业务。在终端无参数运行云眼列表时，可以按编号选择服务、模块、领域和来源，回车采用默认来源生产。带参数查询时，省略 `--source` 直接使用生产，缺少 `--domain` 时按候选选择领域。使用 `--no-input`、`--agent` 或以 JSON 查询时，缺少筛选条件会返回相应候选，以便继续填写。在 WiseRec 和 MLOps 中，补齐服务、模块和领域后，`--agent` 的 `total` 表示符合筛选条件的软件包总数。列表的时间按北京时间展示；组件包列表原样显示类型，例如 `java`、`python`、`mix`。状态显示废弃、启用、未启用或已导入，大小沿用平台返回值。
 
 在终端直接运行 `ml component-pkg import`，输入名称和版本后立即查重。若同名同版本已存在，按提示重新填写两项。查重通过后选择组件包类型，再从云眼列表按编号选取软件包。可用 `n` 和 `p` 翻页，`b` 返回修改筛选。CLI 自动填写选中记录的版本和 SHA256。
 
-脚本和 Agent 可显式传入全部必填项。导入的 `--service-id` 对应云眼列表的 `--wise-eye-service-id`。`--dry-run` 只预览，实际导入须确认或传 `--yes`，成功后返回组件包 ID。需要结构化输出时，选用 `--agent` 或 `-o json`。
+脚本和 Agent 可显式传入全部必填项。导入的 `--service-id` 对应云眼列表的 `--wise-eye-service-id`。`--dry-run` 只预览，实际导入可传 `--yes` 跳过普通提示，环境要求的人工确认仍须完成，成功后返回组件包 ID。需要结构化输出时，选用 `--agent` 或 `-o json`。
 
 参数错误、接口错误和需要重新输入的提示均以 `[错误]` 开头，写入标准错误。支持颜色的终端会显示红色，重定向或设置 `NO_COLOR` 时显示纯文本。
 

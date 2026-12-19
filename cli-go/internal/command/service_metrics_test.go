@@ -58,7 +58,7 @@ func TestServiceMetrics(t *testing.T) {
 					if req["command"] != "ml service list" && req["command"] != "ml service metrics" {
 						t.Errorf("unexpected access check %v", req)
 					}
-					fmt.Fprint(w, `{"allowed":true,"username":"preview-user","environment":"preview"}`)
+					fmt.Fprint(w, allowPreview(r))
 				case "/ai/backend/mep/services/queryList":
 					page := listCalls.Add(1)
 					if req["modelName"] != "ranking" || req["modelVersion"] != version ||

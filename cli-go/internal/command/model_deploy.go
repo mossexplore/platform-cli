@@ -20,9 +20,9 @@ func newDeployModel(options Options, load loadConfig) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "deploy MODEL_ID",
 		Short: "使用部署模板将模型部署为服务",
-		Long:  "使用指定部署模板将模型部署为在线服务。可先用 --dry-run 预览完整配置；非交互提交必须指定 --yes。",
+		Long:  "使用指定部署模板将模型部署为在线服务。可先用 --dry-run 预览完整配置；--yes 仅跳过普通提示。",
 		Example: "# 先预览完整部署配置，不实际提交\nml model deploy MODEL_ID --template TEMPLATE_ID --dry-run\n\n" +
-			"# 非交互确认并提交部署\nml model deploy MODEL_ID --template TEMPLATE_ID --yes",
+			"# 核对配置后跳过普通提示并提交部署\nml model deploy MODEL_ID --template TEMPLATE_ID --yes",
 		Args: positional(1),
 	}
 	template := cmd.Flags().String("template", "", "部署模板 ID")
@@ -51,14 +51,14 @@ func newDeployModel(options Options, load loadConfig) *cobra.Command {
 	setOptionHelp(cmd, "update-mode", "服务发布方式", "rolling 滚动更新", "in-place 原地更新")
 	setOptionHelp(cmd, "health-check-mode", "健康检查规则", "default 默认检查", "response-code 匹配响应码", "response-code-and-data 匹配响应码和数据")
 	dry := cmd.Flags().Bool("dry-run", false, "仅查询并预览完整部署配置，不提交部署")
-	yes := cmd.Flags().Bool("yes", false, "跳过提交确认（非交互提交时必填）")
+	yes := cmd.Flags().Bool("yes", false, "跳过普通确认，不能跳过环境要求的人工确认")
 	outputFlag(cmd)
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
 		id := strings.TrimSpace(*template)
 		if id == "" {
 			return usageError{errors.New("部署模板 ID 不能为空")}
 		}
-		if !*dry && !*yes {
+		if !api.Controlled() && !*dry && !*yes {
 			in, ok := cmd.InOrStdin().(*os.File)
 			if !ok || !term.IsTerminal(int(in.Fd())) {
 				return errors.New("非交互环境提交部署必须指定 --yes，可先使用 --dry-run 预览")
@@ -95,6 +95,9 @@ func newDeployModel(options Options, load loadConfig) *cobra.Command {
 		if err != nil {
 			return err
 		}
+		if *dry {
+			api.Preview()
+		}
 		if *dry && format == "json" {
 			return output.JSON(cmd.OutOrStdout(), body)
 		}
@@ -102,14 +105,28 @@ func newDeployModel(options Options, load loadConfig) *cobra.Command {
 		if format == "json" {
 			out = cmd.ErrOrStderr()
 		}
-		if err := renderDeployPreview(out, body); err != nil {
-			return err
+		if *dry || !api.Controlled() {
+			if err := renderDeployPreview(out, body); err != nil {
+				return err
+			}
 		}
 		if *dry {
 			_, err = fmt.Fprintln(cmd.ErrOrStderr(), "预览完成，未提交部署")
 			return err
 		}
-		approved, err := approve(cmd, "确认提交以上部署配置？")
+		plan := platform.Plan{Title: "部署模型", Target: args[0]}
+		if api.Controlled() {
+			data := body["data"].(map[string]any)
+			config, err := json.Marshal(map[string]any{"服务": data["serviceInfo"], "部署区域": data["serviceBlocks"], "扩展参数": data["extendConfiguration"]})
+			if err != nil {
+				return err
+			}
+			if historyJSON.Match(config) || historyURL.Match(config) {
+				return errors.New("部署配置包含敏感信息，无法安全展示，请核对配置")
+			}
+			plan.Impact = fmt.Sprintf("部署模板 %s，生效配置 %s，请求文档 %s，响应文档 %s", id, safeText(string(config)), digest([]byte(opts.RequestContent)), digest([]byte(opts.ResponseContent)))
+		}
+		approved, err := approvePlan(cmd, api, "确认提交以上部署配置？", plan)
 		if !approved || err != nil {
 			if err == nil && agentMode(cmd) {
 				return agentResult(cmd, map[string]string{"status": "cancelled"})

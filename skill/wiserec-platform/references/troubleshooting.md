@@ -6,6 +6,10 @@
 
 遇到权限拒绝后**不要重试**，按报错信息处理：
 
+- `CONTROLLED_COMMAND_DENIED`、`EXECUTION_CHANNEL_DENIED` 请管理员核对人员、环境和渠道。`CLI_PROTOCOL_UNSUPPORTED` 请核对权限服务和 CLI 是否配套。
+- `CONFIRM_CHANNEL_UNAVAILABLE`、`DSH_CONFIRM_PLUGIN_REQUIRED`、`CONFIRM_BUSY` 表示当前无法确认，停止并告知用户。不要创建模拟终端、代输 `yes` 或切换渠道。
+- 拒绝、取消、超时、过期、范围变化或回执失败时停止。遇到 `CONFIRM_RESULT_UNKNOWN` 或部分完成时，先查询实际结果，不得自动重发。
+
 - 提示「当前环境 `<环境名>` 禁止执行」或「已由管理员禁止执行」：直接告知用户环境名和完整命令路径。
 - 提示「服务端拒绝命令」或「当前账号或命令未获授权」且原因不明：在同一环境执行一次 `ml tree --all --agent`，检查目标命令的 `availability`：
   - `disabled`：告知用户该命令在此环境被禁用；

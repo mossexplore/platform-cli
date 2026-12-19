@@ -23,7 +23,7 @@ func TestServiceHostPodEventTableAndJSON(t *testing.T) {
 					if command != "ml service host list" && command != "ml service host pod-event" {
 						t.Errorf("unexpected admission command: %s", command)
 					}
-					fmt.Fprint(w, `{"allowed":true,"username":"preview-user","environment":"preview"}`)
+					fmt.Fprint(w, allowPreview(r))
 				case "queryServiceHostList":
 					hostCalls.Add(1)
 					fmt.Fprint(w, `{"result":{"code":0,"count":1,"data":[{"nodeName":"test-fb49d6d85-q2mxh","clusterName":"test-mirror-npu-arm"}]}}`)

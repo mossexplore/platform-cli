@@ -24,7 +24,7 @@ func TestOfflineExperimentListColumns(t *testing.T) {
 			if body["command"] != "ml "+localstate.ModelBuildExperimentList && body["command"] != "ml model-build experiment list" && body["command"] != "ml "+localstate.LegacyExperimentList {
 				t.Errorf("unexpected access command: %v", body["command"])
 			}
-			fmt.Fprint(w, `{"allowed":true,"username":"preview-user","environment":"preview"}`)
+			fmt.Fprint(w, allowPreview(r))
 		case offlinePrefix + "/project/list":
 			fmt.Fprint(w, `{"result":{"code":0,"count":37,"total":3,"data":[
 				{"projectId":"`+projectID+`","projectName":"ranking-project","hasContinuousTraining":true,"experimentCount":1,"modelIdentityName":"ranking"},
@@ -94,7 +94,7 @@ func TestModelBuildExperimentListRename(t *testing.T) {
 			body := readRequest(t, r)
 			switch body["command"] {
 			case "ml " + localstate.ModelBuildExperimentList, "ml model-build experiment list":
-				fmt.Fprint(w, `{"allowed":true,"username":"preview-user","environment":"preview"}`)
+				fmt.Fprint(w, allowPreview(r))
 			case "ml " + localstate.LegacyExperimentList:
 				legacyChecks.Add(1)
 				fmt.Fprint(w, `{"allowed":false,"reason":"COMMAND_DISABLED"}`)
@@ -171,7 +171,7 @@ func TestModelBuildExperimentClone(t *testing.T) {
 					default:
 						t.Errorf("unexpected access command: %v", body["command"])
 					}
-					fmt.Fprint(w, `{"allowed":true,"username":"preview-user","environment":"preview"}`)
+					fmt.Fprint(w, allowPreview(r))
 				case offlinePrefix + "/project/source":
 					detailCalls.Add(1)
 					if r.Method != http.MethodGet || r.URL.Query().Get("businessId") != "business-real" {
@@ -240,7 +240,7 @@ func TestExperimentShortPathPolicy(t *testing.T) {
 				}
 				switch readRequest(t, r)["command"] {
 				case "ml " + current:
-					fmt.Fprint(w, `{"allowed":true,"username":"preview-user","environment":"preview"}`)
+					fmt.Fprint(w, allowPreview(r))
 				case "ml " + old:
 					checks.Add(1)
 					fmt.Fprint(w, `{"allowed":false,"reason":"COMMAND_DISABLED"}`)
@@ -273,7 +273,7 @@ func TestOfflineTrialList(t *testing.T) {
 		assertBusinessHeader(t, r)
 		switch r.URL.Path {
 		case "/cli-permission/api/v1/access/check":
-			fmt.Fprint(w, `{"allowed":true,"username":"preview-user","environment":"preview"}`)
+			fmt.Fprint(w, allowPreview(r))
 		case offlinePrefix:
 			q := r.URL.Query()
 			if r.Method != "GET" || q.Get("businessId") != "business-real" || q.Get("projectId") != "p+1" || q.Get("pageIndex") != "1" || q.Get("pageSize") != "10" {

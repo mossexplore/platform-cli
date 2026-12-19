@@ -196,7 +196,7 @@ func TestAgentQueryWorkflow(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				assertBusinessHeader(t, r)
 				if strings.HasSuffix(r.URL.Path, "/access/check") {
-					fmt.Fprint(w, `{"allowed":true,"username":"preview-user","environment":"preview"}`)
+					fmt.Fprint(w, allowPreview(r))
 					return
 				}
 				if strings.HasSuffix(r.URL.Path, "/modelTrain/list") {
@@ -333,7 +333,7 @@ func TestAgentListCommandSchemas(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				assertBusinessHeader(t, r)
 				if strings.HasSuffix(r.URL.Path, "/access/check") {
-					fmt.Fprint(w, `{"allowed":true,"username":"preview-user","environment":"preview"}`)
+					fmt.Fprint(w, allowPreview(r))
 					return
 				}
 				result := map[string]any{"code": 0, "count": 0, "totalCount": 0, "total": 0}
@@ -463,7 +463,7 @@ func TestAgentTrainInstanceList(t *testing.T) {
 				assertBusinessHeader(t, r)
 				switch {
 				case strings.HasSuffix(r.URL.Path, "/access/check"):
-					fmt.Fprint(w, `{"allowed":true,"username":"preview-user","environment":"preview"}`)
+					fmt.Fprint(w, allowPreview(r))
 				case strings.HasSuffix(r.URL.Path, "/modelTrain/list"):
 					fmt.Fprintf(w, `{"result":{"code":0,"data":{"count":1,"taskInfos":[{"taskId":"task","taskName":"demo","taskType":%q,"businessId":"business-real"}]}}}`, tc.taskType)
 				case strings.HasSuffix(r.URL.Path, "/queryJobInstanceByTaskId"):
