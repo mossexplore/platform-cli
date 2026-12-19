@@ -51,6 +51,8 @@ class BulkRequest(BaseModel):
 
 def snapshot(grant):
     return None if grant is None else {'enabled': grant.enabled,
+        'allow_controlled_dsh': grant.allow_controlled_dsh,
+        'allow_controlled_terminal': grant.allow_controlled_terminal,
         'expires_at': grant.expires_at.replace(tzinfo=timezone.utc).isoformat() if grant.expires_at else None, 'note': grant.note}
 
 
@@ -111,7 +113,7 @@ def plan(db, body):
                 after = after or {'enabled': True, 'expires_at': None, 'note': ''}
                 after['enabled'] = True
             elif edit.operation == 'revoke' and after:
-                after['enabled'] = False
+                after.update(enabled=False, allow_controlled_dsh=False, allow_controlled_terminal=False)
             if after is not None:
                 if edit.expiry_mode != 'keep':
                     after['expires_at'] = dates[env.id] if edit.expiry_mode == 'set' else None
@@ -181,6 +183,8 @@ def save(request: Request, body: BulkRequest):
                 db.add(grant)
             after = change['after']
             grant.enabled, grant.expires_at, grant.note = after['enabled'], expiry(after['expires_at']), after['note']
+            if not grant.enabled:
+                grant.clear_channels()
             affected.add(key[0])
             db.add(Audit(actor=actor.username, action='grants.bulk_save', detail=json.dumps({
                 'batch_id': batch_id, 'before': change['before'], 'after': dict(after,

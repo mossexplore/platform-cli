@@ -1,5 +1,8 @@
 {% macro fields(csrf, tab, users, environments, available_environments, item=none, username='') %}
 <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="item_id" value="{{ item.id if item else 0 }}">
+{% if tab == 'grants' and item %}
+{% include 'grant_channels.html' %}
+{% else %}
 {% if tab == 'users' %}
 <label>平台账号 <span class="required">*</span><input name="username" required maxlength="128" value="{{ item.username if item else '' }}" {% if item %}readonly{% endif %} placeholder="填写当前平台登录账号"><small>与 CLI 登录账号一致，创建后不可修改。</small></label>
 <label>姓名<input name="display_name" maxlength="128" value="{{ item.display_name if item else '' }}" placeholder="便于识别的人员姓名"></label>
@@ -9,27 +12,20 @@
 <label>显示名称 <span class="required">*</span><input name="display_name" required maxlength="128" value="{{ item.display_name if item else '' }}" placeholder="例如 生产环境"></label>
 <label>平台地址 <span class="required">*</span><input name="platform_origin" type="url" required maxlength="512" value="{{ item.platform_origin if item else '' }}" placeholder="https://platform.example.com"><small>HTTP 或 HTTPS 源地址，不包含 /dashboard 等路径。</small></label>
 <input type="hidden" name="policy_revision" value="{{ item.command_policy_revision if item else 0 }}">
-<fieldset data-command-policy><legend>禁止命令</legend>
-{% set selected = item.forbidden_commands|map(attribute='command')|list if item else [] %}
-<label>命令列表<textarea name="forbidden_commands" data-command-input rows="7" maxlength="65000" spellcheck="false" placeholder="ml jupyter&#10;ml train history">{{ selected|join('\n') }}</textarea></label>
-<small>每行一条业务命令或分组，包含 ml 前缀；例如 ml jupyter 会禁止其下全部子命令。不要填写参数或通配符；空行忽略、重复项自动去重。最多 500 条，每条最多 128 字符。留空解除全部命令禁令。</small>
-<small>请按 CLI 实际命令路径填写；不校验命令是否存在。基础管理入口不可禁用，禁止分组路径不会自动禁止子命令。</small>
-<small data-command-count>已禁止 {{ selected|length }} 个命令</small>
-<small>对该环境全部账号生效，下一次业务鉴权检查；不限制终端或 Notebook 内部行为</small>
-</fieldset>
+{% if item %}<input type="hidden" name="edit_scope" value="basic">{% else %}{% include 'command_fields.html' %}{% endif %}
 <div class="state-field"><div><strong>默认开通环境</strong><p>审批时预选此环境，仅在环境启用时生效，不会自动授权。</p></div><label class="switch"><input type="checkbox" aria-label="默认开通环境" name="default_grant" value="true" {% if item and item.default_grant %}checked{% endif %}><span></span></label></div>
 {% else %}
-<label>平台账号 <span class="required">*</span><input name="username" required maxlength="128" value="{{ users[item.user_id] if item else username }}" {% if item or username %}readonly{% endif %} placeholder="填写已添加的人员账号"></label>
-{% if item %}<label>授权环境<input name="environment" required maxlength="64" value="{{ environments[item.environment_id] }}" readonly></label>
-{% else %}<fieldset class="environment-choices"><legend>授权环境 <span class="required">*</span><small>可同时选择多个环境</small></legend>{% for env in available_environments %}<label class="choice"><input type="checkbox" name="environments" value="{{ env.name }}"><span>{{ env.display_name }}<small>{{ env.name }}</small></span></label>{% else %}<p class="muted">暂无启用的环境，<a href="/cli-permission/admin?tab=environments">前往添加环境</a>。</p>{% endfor %}</fieldset><p class="field-hint">所选环境的已有授权将更新为本次配置，未选择的环境不变。</p>{% endif %}
-<label>到期时间<input name="expires_at" type="datetime-local" step="1" value="{{ (item.expires_at|beijing).replace(' ', 'T') if item and item.expires_at else '' }}"><small>北京时间（UTC+8），留空为长期有效。</small></label>
-<label>授权备注<textarea name="note" maxlength="1000" rows="3" placeholder="填写用途、申请来源或其他说明">{{ item.note if item else '' }}</textarea></label>
+<label>平台账号 <span class="required">*</span><input name="username" required maxlength="128" value="{{ username }}" {% if username %}readonly{% endif %} placeholder="填写已添加的人员账号"></label>
+<fieldset class="environment-choices"><legend>授权环境 <span class="required">*</span><small>可同时选择多个环境</small></legend>{% for env in available_environments %}<label class="choice"><input type="checkbox" name="environments" value="{{ env.name }}"><span>{{ env.display_name }}<small>{{ env.name }}</small></span></label>{% else %}<p class="muted">暂无启用的环境，<a href="/cli-permission/admin?tab=environments">前往添加环境</a>。</p>{% endfor %}</fieldset><p class="field-hint">所选环境的已有授权将更新为本次配置，未选择的环境不变。</p>
+<label>到期时间<input name="expires_at" type="datetime-local" step="1" value=""><small>北京时间（UTC+8），留空为长期有效。</small></label>
+<label>授权备注<textarea name="note" maxlength="1000" rows="3" placeholder="填写用途、申请来源或其他说明"></textarea></label>
 {% endif %}
 <div class="state-field"><div><strong>{{ '允许访问' if tab == 'grants' else '启用人员' if tab == 'users' else '启用环境' }}</strong><p>{{ '关闭后该授权立即撤销。' if tab == 'grants' else '停用后，该人员的所有环境授权不可用。' if tab == 'users' else '停用后，所有人员均无法通过此环境的授权检查。' }}</p></div><label class="switch"><input type="checkbox" aria-label="{{ '允许访问' if tab == 'grants' else '启用人员' if tab == 'users' else '启用环境' }}" name="enabled" value="true" {% if not item or item.enabled %}checked{% endif %}><span></span></label></div>
+{% endif %}
 {% endmacro %}
 {% macro editor(csrf, tab, users, environments, available_environments, item=none, dialog_id=none, username='') %}
 {% set dialog_id = dialog_id or ('edit-' ~ item.id if item else 'create') %}
-<dialog id="{{ dialog_id }}" class="drawer" aria-labelledby="{{ dialog_id }}-title">
+<dialog id="{{ dialog_id }}" class="drawer{% if tab == 'grants' and item %} channel-editor{% elif tab == 'environments' and not item %} policy-editor{% endif %}" aria-labelledby="{{ dialog_id }}-title">
 <form method="post" action="/cli-permission/admin/{{ tab }}{{ '/batch' if tab == 'grants' and not item else '' }}" class="editor-form" data-editor>
 <div class="drawer-heading"><div><p class="eyebrow">ACCESS MANAGEMENT</p><h2 id="{{ dialog_id }}-title">{{ '编辑' if item else '新增' }}{{ '人员' if tab == 'users' else '环境' if tab == 'environments' else '访问授权' }}</h2></div><button type="button" class="text-button" data-close>关闭</button></div>
 <div class="drawer-body"><div class="form-error" role="alert" hidden></div>{{ fields(csrf, tab, users, environments, available_environments, item, username) }}</div>

@@ -3,8 +3,23 @@
 <div class="drawer-body">
 <div class="call-detail-result"><span class="badge {{ 'positive' if item.allowed else 'danger' }}">{{ '通过' if item.allowed else '拒绝或异常' }}</span><p>{{ '授权检查通过，不代表业务执行成功。' if item.allowed else reason_labels.get(item.reason, '未知原因，请联系管理员') }}</p></div>
 <dl class="detail-list"><dt>调用时间</dt><dd>{{ item.created_at|beijing }}</dd><dt>用户名</dt><dd>{{ item.actor }}</dd><dt>环境</dt><dd>{{ item.environment }}</dd><dt>业务 ID</dt><dd class="mono">{{ item.business_id }}</dd><dt>命令名称</dt><dd class="mono">{{ item.command }}</dd></dl>
+{% set record = item.confirmation %}
+{% if record %}
+<h3 class="call-section-title">受控命令</h3>
+<dl class="detail-list">
+  <dt>确认编号</dt><dd class="mono">{{ record.confirmation_id }}</dd>
+  <dt>鉴权判定</dt><dd>{{ '批准后复查通过' if item.reason == 'CONFIRM_APPROVED' else '等待 DSH 确认' if record.channel == 'dsh' else '等待普通终端输入 yes' }}</dd>
+  <dt>执行渠道</dt><dd>{{ 'DSH' if record.channel == 'dsh' else '普通终端' }}</dd>
+  <dt>客户端确认</dt><dd>{{ '已过期' if record.decision == 'pending' and record.expires_at <= current_time else decisions[record.decision] }}{% if record.decided_at %} · {{ record.decided_at|beijing }}{% endif %}</dd>
+  <dt>确认截止</dt><dd>{{ record.expires_at|beijing }}</dd>
+  {% if record.decision == 'approved' %}
+  <dt>执行结果</dt><dd>{{ executions.get(record.execution_status, '已批准，未收到执行报告') }}{% if record.ended_at %} · {{ record.ended_at|beijing }}{% endif %}</dd>
+  {% if record.result_counts %}<dt>执行统计</dt><dd>成功 {{ record.result_counts.succeeded }}，失败 {{ record.result_counts.failed }}，跳过 {{ record.result_counts.skipped }}，未执行 {{ record.result_counts.not_executed }}</dd>{% endif %}
+  {% endif %}
+</dl>
+{% endif %}
 <div class="call-detail-section"><h3>完整命令</h3><button type="button" class="text-button" data-copy-call="call-command-{{ item.id }}" {% if not item.full_command %}disabled{% endif %}>复制命令</button></div>
-<pre id="call-command-{{ item.id }}" class="call-command" tabindex="0">{{ item.full_command or '未上报（旧客户端或历史记录）' }}</pre><p class="call-copy-status" aria-live="polite" data-copy-status></p>
+<pre id="call-command-{{ item.id }}" class="call-command" tabindex="0">{{ item.full_command or ('未保存命令参数' if item.protocol_version == '2' else '未上报（旧客户端或历史记录）') }}</pre><p class="call-copy-status" aria-live="polite" data-copy-status></p>
 <h3 class="call-section-title">版本判断</h3>
 <dl class="detail-list"><dt>CLI 版本</dt><dd>{{ item.cli_version }}</dd><dt>版本来源</dt><dd>{{ {'reported':'客户端上报','legacy_default':'旧客户端默认','historical_default':'历史默认推定'}.get(item.version_source, item.version_source) }}</dd><dt>检查入口</dt><dd>{{ '网关检查' if item.check_source=='gateway' else '客户端预检查' }}</dd><dt>最低要求</dt><dd>{{ item.version_info.get('minimum_version') or '不限' }}</dd><dt>推荐版本</dt><dd>{{ item.version_info.get('recommended_version') or '未设置' }}</dd><dt>升级提醒</dt><dd>{{ '是' if item.version_info.get('warning') else '否' }}</dd></dl>
 {% if item.version_info.get('checks') %}<ul class="call-policy-results">{% for decision in item.version_info.get('checks', []) %}<li><strong>策略 #{{ decision.policy_id }}</strong><span>{{ reason_labels.get(decision.reason, '通过') }}{{ '（临时例外）' if decision.exempt else '' }}</span></li>{% endfor %}</ul>{% else %}<p class="muted">未记录命中策略。</p>{% endif %}

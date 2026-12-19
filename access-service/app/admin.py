@@ -16,8 +16,9 @@ router = APIRouter()
 def snapshot(item):
     result = {column.name: str(getattr(item, column.name)) for column in item.__table__.columns}
     if isinstance(item, Environment):
-        from .command_policy import denied_commands
+        from .command_policy import denied_commands, confirmation_commands
         result['forbidden_commands'] = denied_commands(item)
+        result['confirmation_commands'] = confirmation_commands(item)
     return result
 
 
@@ -116,21 +117,33 @@ def save_environment(request: Request, csrf: str = Form(max_length=64), item_id:
                      display_name: str = Form(min_length=1, max_length=128),
                      platform_origin: str = Form(max_length=512), enabled: bool = Form(False),
                      default_grant: bool = Form(False), forbidden_commands: str = Form('', max_length=65000),
+                     confirmation_commands: str | None = Form(None, max_length=65000),
+                     edit_scope: str = Form('all'),
                      policy_revision: int | None = Form(None, ge=0)):
     with request.app.state.sessions() as db:
         admin = authorize_form(request, db, csrf)
         item = existing(db, Environment, item_id) if item_id else Environment(name=name.strip())
+        if edit_scope not in ('all', 'policy', 'basic') or (not item_id and edit_scope != 'all'):
+            raise HTTPException(400, '环境编辑范围无效')
         if item_id:
             db.refresh(item, with_for_update=True)
-            if policy_revision is not None and policy_revision != item.command_policy_revision:
+            if policy_revision != item.command_policy_revision and (
+                    policy_revision is not None or item.command_policy_revision or edit_scope == 'policy'):
                 raise HTTPException(409, '环境策略已被其他管理员修改，请刷新后重试')
         before = snapshot(item) if item_id else None
         if not item.name or (item_id and item.name != name):
             raise HTTPException(400, '环境标识不可为空，已建环境不可重命名')
-        item.display_name, item.platform_origin, item.enabled = display_name, origin(platform_origin), enabled
-        from .command_policy import save_policy, parse_commands
-        save_policy(item, parse_commands(forbidden_commands), admin.username)
-        item.default_grant = default_grant
+        if edit_scope != 'policy':
+            item.display_name, item.platform_origin, item.enabled = display_name, origin(platform_origin), enabled
+            item.default_grant = default_grant
+        if edit_scope != 'basic':
+            from .command_policy import save_policy, parse_commands
+            # An old form can update deny rules but has no field for confirmation rules.
+            if edit_scope == 'all' and item_id and confirmation_commands is None:
+                confirmed = [rule.command for rule in item.confirmation_commands]
+            else:
+                confirmed = parse_commands(confirmation_commands or '')
+            save_policy(item, parse_commands(forbidden_commands), confirmed, admin.username)
         db.add(item)
         return record(db, admin, 'environments.save', before, item)
 
@@ -140,7 +153,9 @@ def save_grant(request: Request, csrf: str = Form(max_length=64), item_id: int =
                username: str = Form(min_length=1, max_length=128),
                environment: str = Form(min_length=1, max_length=64),
                expires_at: str = Form('', max_length=32), note: str = Form('', max_length=1000),
-               enabled: bool = Form(False)):
+               enabled: bool = Form(False), grant_revision: int | None = Form(None, ge=0),
+               controlled: bool = Form(False), allow_controlled_dsh: bool = Form(False),
+               allow_controlled_terminal: bool = Form(False)):
     with request.app.state.sessions() as db:
         admin = authorize_form(request, db, csrf)
         user = db.scalar(select(User).where(User.username == username))
@@ -148,9 +163,24 @@ def save_grant(request: Request, csrf: str = Form(max_length=64), item_id: int =
         if not user or not env:
             raise HTTPException(400, '请先创建对应账号和环境')
         item = existing(db, Grant, item_id) if item_id else Grant(user_id=user.id, environment_id=env.id)
+        if item_id:
+            db.refresh(item, with_for_update=True)
+            if grant_revision is not None and item.grant_revision != grant_revision:
+                raise HTTPException(409, '人员授权已被修改，请刷新后重试')
+        if grant_revision is None and (controlled or allow_controlled_dsh or allow_controlled_terminal):
+            raise HTTPException(400, '请刷新授权页面再设置渠道')
         before = snapshot(item) if item_id else None
         if item.user_id != user.id or item.environment_id != env.id:
             raise HTTPException(400, '已有授权的账号和环境不可更改，请新增授权')
+        if grant_revision is not None:
+            if not item_id:
+                raise HTTPException(400, '请先添加基础授权')
+            if controlled and enabled and not (allow_controlled_dsh or allow_controlled_terminal):
+                raise HTTPException(400, '至少选择一个执行渠道。')
+            item.allow_controlled_dsh = controlled and allow_controlled_dsh
+            item.allow_controlled_terminal = controlled and allow_controlled_terminal
+        if not enabled:
+            item.clear_channels()
         item.enabled, item.expires_at, item.note = enabled, expiry(expires_at), note
         db.add(item)
         return record(db, admin, 'grants.save', before, item)
@@ -181,6 +211,8 @@ def save_grants(request: Request, csrf: str = Form(max_length=64),
             if item is None:
                 item = Grant(user_id=user.id, environment_id=env.id)
                 db.add(item)
+            if not enabled:
+                item.clear_channels()
             item.enabled, item.expires_at, item.note = enabled, expires, note
             db.flush()
             db.add(Audit(actor=admin.username, action='grants.batch_save',

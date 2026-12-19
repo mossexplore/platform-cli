@@ -1,0 +1,70 @@
+:is(.channel-editor,.policy-editor) .state-field .switch, :is(.channel-editor,.policy-editor) .switch input{margin:0}
+:is(.channel-editor,.policy-editor) .drawer-body .state-field{margin:0;padding:12px 14px}
+:is(.channel-editor,.policy-editor) .drawer-body .state-field p{line-height:1.55}
+:is(.channel-editor,.policy-editor) .duo{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+:is(.channel-editor,.policy-editor) .drawer-body .duo label, :is(.channel-editor,.policy-editor) .drawer-body label{margin-bottom:16px}
+:is(.channel-editor,.policy-editor) .drawer-body .feature{border:1px solid var(--border-dark);border-radius:9px;margin:16px 0;overflow:hidden}
+:is(.channel-editor,.policy-editor) .feature .state-field{border:0;background:white}
+:is(.channel-editor,.policy-editor) .feature .state-field strong, :is(.channel-editor,.policy-editor) .feature b{font-weight:600}
+:is(.channel-editor,.policy-editor) .feature .state-field p{color:var(--text-2)}
+:is(.channel-editor,.policy-editor) .feature .channels{padding:0 14px 14px}
+:is(.channel-editor,.policy-editor) .feature .rowtitle{display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--border);padding:12px 0 9px;font-size:13px;font-weight:500}
+:is(.channel-editor,.policy-editor) .drawer-body label.option{display:flex;align-items:center;gap:11px;border:1px solid var(--border-dark);border-radius:6px;padding:11px 12px;cursor:pointer;margin:0 0 8px}
+:is(.channel-editor,.policy-editor) .option:has(input:checked){border-color:var(--brand-border)!important;background:#f4f8ff}
+:is(.channel-editor,.policy-editor) .option input{width:16px;height:16px;accent-color:var(--brand);margin:0;flex-shrink:0}
+:is(.channel-editor,.policy-editor) .option strong{color:var(--text-1);font-weight:500}
+:is(.channel-editor,.policy-editor) .option small{margin:2px 0 0;color:var(--text-2);font-size:12px}
+:is(.channel-editor,.policy-editor) .option em{font-style:normal;font-size:11px;color:var(--brand);background:#e3edff;border-radius:4px;padding:2px 6px;margin-left:6px}
+:is(.channel-editor,.policy-editor) .option .orange{color:#ad5407;background:#fff0dc}
+:is(.channel-editor,.policy-editor) .notice{display:flex;gap:7px;line-height:1.6;color:var(--text-2);font-size:12px;margin-top:9px}
+:is(.channel-editor,.policy-editor) .notice svg{flex-shrink:0;margin:2px 0;color:var(--brand)}
+:is(.channel-editor,.policy-editor) .warn{color:#a54d06}
+:is(.channel-editor,.policy-editor) .err{color:var(--danger)}
+:is(.channel-editor,.policy-editor) .preview-list{margin:8px 0;padding:9px 12px;background:var(--fill);border-radius:6px;font:12px/1.8 monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+:is(.channel-editor,.policy-editor) .eyebrow{color:var(--brand)}
+:is(.channel-editor,.policy-editor) .drawer-body textarea{resize:vertical}
+:is(.channel-editor,.policy-editor) .drawer-body textarea.rules{font:13px/1.8 monospace;min-height:100px;margin-top:8px}
+:is(.channel-editor,.policy-editor) .rulehead{display:flex;align-items:center;justify-content:space-between;font-size:14px;color:var(--text-1);font-weight:600}
+:is(.channel-editor,.policy-editor) .rulehead i{font-style:normal;font-size:12px;color:var(--text-3);font-weight:400}
+:is(.channel-editor,.policy-editor) .rulehint{font-size:12px;line-height:1.65;color:var(--text-2);margin:5px 0 0}
+:is(.channel-editor,.policy-editor) .drawer-body .inset{background:#f2f6ff;padding:12px 14px;border-radius:6px;line-height:1.7;font-size:12px;color:#325586;margin:14px 0}
+:is(.channel-editor,.policy-editor) .drawer-footer .text-button{margin-right:auto}
+@media(max-width:420px){:is(.channel-editor,.policy-editor) .duo{grid-template-columns:1fr;gap:0}.channel-editor .option em{display:none}}
+.person-editor .permission-meta > span{width:54px;color:var(--text-3)}.drawer-heading .text-button:focus:not(:focus-visible){outline:none}
+.environment-detail{width:566px;margin:auto}
+.environment-detail .drawer-heading{align-items:center;padding:19px 24px}
+.environment-detail h2,.eh{display:flex;align-items:center;gap:9px}
+.environment-detail .code-chip{font-weight:400;letter-spacing:0}
+.environment-detail .drawer-heading button:focus{outline:none}
+.environment-detail .drawer-heading button:focus-visible{outline:2px solid var(--brand)}
+.envbody{overflow:auto;padding:20px 24px 22px}
+.eh{font-size:15px;font-weight:600}
+.eh svg{width:18px;height:18px}
+.eh span{font-weight:500;font-size:12px;padding:2px 8px;border-radius:5px}
+.ruleblock+ .ruleblock{margin-top:23px}
+.ruleblock p{margin:6px 0 11px;font-size:13px;color:var(--text-2);line-height:1.65}
+.ruleblock .environment-command-list{border-radius:6px;border:1px solid var(--border);background:#fafbfd}
+.ruleblock .environment-command-list li{padding:10px 14px;line-height:20px;display:flex;align-items:center;gap:12px}
+.ruleblock .environment-command-list li+li{border-color:var(--border)}
+.ruleblock code{overflow-wrap:anywhere}
+.ruleblock .index{user-select:none;font-size:12px;color:var(--text-3);min-width:19px;border-right:1px solid var(--border);font-variant-numeric:tabular-nums}
+.ruleblock .emptyrow{font-size:13px;color:var(--text-3)}
+.envfoot{display:flex;align-items:center;gap:7px;padding:14px 24px;background:#f7f9fc;font-size:12px;color:var(--text-2);border-top:1px solid var(--border)}
+.environment-detail-trigger{padding:0!important;border-radius:5px}
+.environment-detail-trigger:hover{background:var(--brand-light)}
+.environment-table .environment-name{white-space:nowrap}
+.management-page .environment-table th:nth-child(5){width:108px}
+.management-page .environment-table td:nth-child(5){text-align:center}
+.management-page .environment-table th:nth-child(2){width:105px;min-width:105px}
+.management-page .environment-table :is(th,td):nth-child(4){width:82px;min-width:82px;max-width:82px;white-space:nowrap}
+.management-page .environment-table :is(th,td){padding-inline:9px}
+.management-page .environment-table :is(th,td):nth-child(3){width:232px;min-width:232px}
+.management-page .environment-table th:nth-child(5){text-align:center}
+.person-editor .permission-meta .channel-summary{color:var(--brand)}
+.environment-detail h2{flex-wrap:wrap;overflow-wrap:anywhere}
+.environment-detail[open]{display:flex;flex-direction:column;max-width:calc(100vw - 32px)}
+.environment-detail :is(.envfoot,.drawer-heading){flex-shrink:0}
+.eh span{color:#cc3942;background:#ffedef}
+.ruleblock + .ruleblock .eh span{color:#c2640b;background:#fff3e6}
+.environment-table th:nth-child(5){white-space:nowrap}
+.channel-editor .duo label,.policy-editor .duo label{min-width:0}

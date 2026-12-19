@@ -34,7 +34,7 @@ def review_state(db, username, application_id, lock=False):
                  'enabled': user.enabled} if user else None,
         'grants': [{'id': g.id, 'environment_id': g.environment_id, 'enabled': g.enabled,
                     'expires_at': g.expires_at.isoformat() if g.expires_at else None,
-                    'note': g.note} for g in grants],
+                    'note': g.note, 'grant_revision': g.grant_revision} for g in grants],
         'duplicate': duplicate,
     }
     return state, user, grants
@@ -94,6 +94,7 @@ def approve(db, actor, application_id, username, display_name, selected, expires
                           expires_at=expires, note=f'权限申请 #{item.id}')
             db.add(grant)
         elif not active:
+            grant.clear_channels()
             grant.enabled, grant.expires_at = True, expires
         result.append({'environment': env['name'], 'alias': env['display_name'] or env['name'], 'environment_id': env['id'],
                        'expires_at': grant.expires_at.isoformat() if grant.expires_at else None,

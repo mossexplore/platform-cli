@@ -1,6 +1,9 @@
 {% from 'forms.html' import editor, fields %}
 {% from 'delete_dialog.html' import delete_dialog %}
 {% include 'configure_grants.html' %}
+{% for id, env in grant_environments.items() %}
+<template id="grant-commands-{{ id }}" data-count="{{ env.confirmation_commands|length }}">{{ env.confirmation_commands|map(attribute='command')|join('\n') }}</template>
+{% endfor %}
 {% for grant in grants %}{{ editor(csrf, 'grants', users, environments, available_environments, grant, 'grant-edit-' ~ grant.id) }}{% endfor %}
 {% include 'person_editor.html' %}
 {% for group in grant_groups %}{{ delete_dialog(csrf, 'users', group.user, group.grants|length) }}{% endfor %}

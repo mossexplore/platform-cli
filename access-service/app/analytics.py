@@ -7,7 +7,8 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy import case, func, select, text
 
 from .admin_auth import admin_session
-from .models import CallLog, Environment, User, now
+from .confirmations import DECISIONS
+from .models import CallLog, Confirmation, Environment, User, now
 from .security import BEIJING, display_time, expiry
 
 router = APIRouter()
@@ -15,6 +16,17 @@ GRAINS = {'hour': '小时', 'day': '天', 'week': '周'}
 TOP_OPTIONS = (10, 20, 30, 50)
 CHART_VIEWS = ('distribution', 'ranking', 'versions')
 CHART_TOP_OPTIONS = {'10': 10, '20': 20, '30': 30, '50': 50, 'all': None}
+
+
+def confirmation_counts(db, filters):
+    # Repeated checks and retries for the same confirmation count once.
+    ids = select(CallLog.confirmation_id).where(*filters, CallLog.confirmation_id.is_not(None))
+    state = case(((Confirmation.decision == 'pending') & (Confirmation.expires_at <= now()), 'expired'),
+                 else_=Confirmation.decision)
+    rows = db.execute(select(Confirmation.channel, state, func.count()).where(
+        Confirmation.confirmation_id.in_(ids)).group_by(Confirmation.channel, state)).all()
+    return [{'channel': channel, 'decision': decision, 'count': count_value(count)}
+            for channel, decision, count in rows]
 
 
 def count_value(value):
@@ -236,6 +248,7 @@ def analytics(request: Request, grain: str = Query('day', max_length=8),
         points = trend_rows(db, filters, start, stop, grain)
         command_ranking = top_rows(db, filters, CallLog.command, max(10, commands_top))
         commands = command_ranking[:commands_top]
+        confirmations = confirmation_counts(db, filters)
         chart_commands = [name for name, _ in commands[:5]]
         series = command_series(db, filters, grain, chart_commands)
         chart_points = []
@@ -274,7 +287,7 @@ def analytics(request: Request, grain: str = Query('day', max_length=8),
             'total': total, 'allowed': total - rejected, 'rejected': rejected,
             'rejection_rate': f'{rejected / total * 100:.1f}' if total else '0.0',
             'users': users, 'points': points,
-            'chart': {'points': chart_points, 'commands': [name or 'unknown' for name in chart_commands],
+            'decisions': DECISIONS, 'chart': {'confirmations': confirmations, 'points': chart_points, 'commands': [name or 'unknown' for name in chart_commands],
                       'distribution': chart_distribution, 'ranking': chart_ranking,
                       'versions': chart_versions, 'environments': chart_environments,
                       'environment_options': env_options, 'locked_environment': params['environment'],

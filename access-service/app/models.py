@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, create_engine
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, create_engine
 from sqlalchemy.dialects.mysql import LONGTEXT
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker, relationship
 
@@ -45,9 +45,13 @@ class Environment(Base):
     platform_origin: Mapped[str] = mapped_column(String(512))
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     command_policy_revision: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    __mapper_args__ = {'version_id_col': command_policy_revision, 'version_id_generator': False}
     forbidden_commands: Mapped[list["EnvironmentCommandDeny"]] = relationship(
         cascade="all, delete-orphan", lazy="selectin")
 
+    confirmation_commands: Mapped[list["EnvironmentCommandConfirm"]] = relationship(
+        cascade="all, delete-orphan", lazy="selectin", order_by="EnvironmentCommandConfirm.command")
+    risk_level: Mapped[str] = mapped_column(String(16), default='unknown', server_default='unknown')
     default_grant: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
 
     created_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, default=now)
@@ -63,7 +67,16 @@ class Grant(Base):
     environment_id: Mapped[int] = mapped_column(ForeignKey('environments.id'))
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    allow_controlled_dsh: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    allow_controlled_terminal: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    grant_revision: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    __mapper_args__ = {"version_id_col": grant_revision,
+                       "version_id_generator": lambda old: 0 if old is None else old + 1}
+
     note: Mapped[str] = mapped_column(String(1000), default='')
+
+    def clear_channels(self):
+        self.allow_controlled_dsh = self.allow_controlled_terminal = False
 
 
 class Audit(Base):
@@ -71,7 +84,7 @@ class Audit(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     actor: Mapped[str] = mapped_column(String(128))
     action: Mapped[str] = mapped_column(String(64))
-    detail: Mapped[str] = mapped_column(Text)
+    detail: Mapped[str] = mapped_column(Text().with_variant(LONGTEXT(charset="utf8mb4"), "mysql", "mariadb"))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
 
 
@@ -147,6 +160,9 @@ class CallLog(Base):
     installation_id: Mapped[str] = mapped_column(String(64), default='')
     invocation_id: Mapped[str] = mapped_column(String(64), default='')
     request_id: Mapped[str] = mapped_column(String(64), default='')
+    confirmation_id: Mapped[str | None] = mapped_column(String(40), index=True)
+    execution_channel: Mapped[str | None] = mapped_column(String(16))
+    grant_revision: Mapped[int | None] = mapped_column(Integer)
     check_source: Mapped[str] = mapped_column(String(16), default='client')
     version_decision: Mapped[str] = mapped_column(Text, default='{}')
 
@@ -159,3 +175,38 @@ class EnvironmentCommandDeny(Base):
     command: Mapped[str] = mapped_column(String(128))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
     created_by: Mapped[str] = mapped_column(String(128))
+
+
+class EnvironmentCommandConfirm(Base):
+    __tablename__ = 'environment_command_confirms'
+    __table_args__ = (UniqueConstraint('environment_id', 'command'),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    environment_id: Mapped[int] = mapped_column(ForeignKey('environments.id'))
+    command: Mapped[str] = mapped_column(String(128))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    created_by: Mapped[str] = mapped_column(String(128))
+
+
+class Confirmation(Base):
+    __tablename__ = 'cli_confirmations'
+    __table_args__ = (UniqueConstraint('installation_id', 'invocation_id', 'request_id'),)
+    confirmation_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    installation_id: Mapped[str] = mapped_column(String(64))
+    invocation_id: Mapped[str] = mapped_column(String(64), index=True)
+    request_id: Mapped[str] = mapped_column(String(64))
+    username: Mapped[str] = mapped_column(String(128))
+    environment: Mapped[str] = mapped_column(String(64))
+    platform_origin: Mapped[str] = mapped_column(String(512))
+    business_id: Mapped[str] = mapped_column(String(256))
+    command: Mapped[str] = mapped_column(String(128))
+    channel: Mapped[str] = mapped_column(String(16))
+    grant_id: Mapped[int] = mapped_column(Integer)
+    grant_revision: Mapped[int] = mapped_column(Integer)
+    policy_revision: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    expires_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+    execution_status: Mapped[str | None] = mapped_column(String(24), index=True)
+    result_counts: Mapped[dict | None] = mapped_column(JSON)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime)
+    decision: Mapped[str] = mapped_column(String(32), default='pending', index=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime)

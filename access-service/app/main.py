@@ -1,3 +1,6 @@
+import asyncio
+import logging
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from datetime import datetime
 from fastapi import FastAPI, Request
@@ -7,10 +10,12 @@ from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import select, func
+from sqlalchemy.orm.exc import StaleDataError
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from . import access, admin, admin_auth, call_logs, analytics, administrators, deletions, grant_selection, applications
 from . import version_admin, bulk_grants, access_batch
 from . import notification_api, notification_admin
+from .confirmations import expire_pending
 from .models import SchemaVersion, AccessApplication, database
 from .migrations import SCHEMA_VERSION
 from .pagination import PAGE_SIZE
@@ -20,8 +25,28 @@ from .settings import Settings
 from .build_info import application_version
 
 
+async def expire_confirmations(sessions):
+    while True:
+        await asyncio.sleep(60)
+        try:
+            await asyncio.to_thread(expire_pending, sessions)
+        except SQLAlchemyError:
+            logging.getLogger(__name__).warning('清理过期确认单失败，将在下一轮重试')
+
+
+@asynccontextmanager
+async def lifespan(app):
+    task = asyncio.create_task(expire_confirmations(app.state.sessions))
+    try:
+        yield
+    finally:
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
+
+
 def create_app(settings=None):
-    app = FastAPI(title='CLI 权限管理', docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(title='CLI 权限管理', lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.settings = settings or Settings.load()
     app.state.engine, app.state.sessions = database(app.state.settings.database_url)
     directory = Path(__file__).parent
@@ -84,6 +109,10 @@ def create_app(settings=None):
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc):
         return error_response(request, '请求字段缺失或格式错误，请检查后重试', 422)
+
+    @app.exception_handler(StaleDataError)
+    async def stale_edit(request: Request, exc):
+        return error_response(request, '记录已被其他管理员修改，请刷新后重试', 409)
 
     @app.exception_handler(IntegrityError)
     async def duplicate(request: Request, exc):

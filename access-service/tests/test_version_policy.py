@@ -82,7 +82,8 @@ def test_scope_strictest_future_and_protocol(system):
     policy(app, minimum_version='8.0.0', effective_at=now() + timedelta(days=1))
     assert not call(client, '1.0.3').json()['allowed']
     assert call(client, '1.0.3', business='another').json()['allowed']
-    assert call(client, '1.0.5', protocol='2').json()['reason'] == 'CLI_PROTOCOL_UNSUPPORTED'
+    assert call(client, '1.0.5', protocol='2').json()['allowed']
+    assert call(client, '1.0.5', protocol='3').json()['reason'] == 'CLI_PROTOCOL_UNSUPPORTED'
 
 
 def test_exception_is_scoped_expires_and_cannot_bypass_block_or_grants(system):

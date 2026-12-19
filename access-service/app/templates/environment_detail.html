@@ -1,21 +1,29 @@
 <dialog class="environment-detail" id="environment-details-{{ item.id }}" aria-labelledby="environment-details-title-{{ item.id }}" aria-describedby="environment-details-name-{{ item.id }}">
   <div class="drawer-heading">
     <div>
-      <h2 id="environment-details-title-{{ item.id }}">禁止命令</h2>
-      <p id="environment-details-name-{{ item.id }}">{{ item.display_name }}（{{ item.name }}）</p>
+      <h2 id="environment-details-title-{{ item.id }}">{{ item.display_name }} <span class="code-chip">{{ item.name }}</span><span class="badge {{ 'positive' if item.enabled else 'neutral' }}">{{ '已启用' if item.enabled else '已停用' }}</span></h2>
+      <p id="environment-details-name-{{ item.id }}">{{ item.platform_origin }}</p>
     </div>
     <button type="button" class="text-button" data-close autofocus>关闭</button>
   </div>
-  {% if item.forbidden_commands %}
-    <p class="environment-command-count">共 {{ item.forbidden_commands|length }} 条</p>
-    <div class="environment-command-scroll" role="region" aria-label="禁止命令列表" tabindex="0">
+  <div class="envbody" tabindex="0">
+    {% for rules in [item.forbidden_commands, item.confirmation_commands] %}
+    <section class="ruleblock">
+      <h3 class="eh">
+        <svg viewBox="0 0 24 24" stroke="{{ '#cc3942' if loop.first else '#c2640b' }}" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" fill="none" aria-hidden="true">
+          {% if loop.first %}<circle cx="12" cy="12" r="9.5"/><path d="M5.5 5.5l13 13"/>
+          {% else %}<path d="M12 2l8 3v6c0 5-5 9-8 11-3-2-8-6-8-11V5z"/><path d="m8.5 11.5 2.5 2.5 4.5-5"/>{% endif %}
+        </svg>
+        {{ '禁止命令' if loop.first else '需人工确认的命令' }}<span>{{ rules|length }} 条</span>
+      </h3>
+      <p>{{ '所有人员均无法通过任何渠道执行。' if loop.first else '授权后，DSH 逐次确认。普通终端须手动输入 yes，不能用 --yes 跳过。' }}</p>
       <ul class="environment-command-list" role="list">
-        {% for rule in item.forbidden_commands|sort(attribute='command') %}
-          <li><code>{{ rule.command }}</code></li>
-        {% endfor %}
+        {% for rule in rules|sort(attribute='command') %}
+          <li><span class="index">{{ loop.index }}</span><code>{{ rule.command }}</code></li>
+        {% else %}<li class="emptyrow">暂未配置</li>{% endfor %}
       </ul>
-    </div>
-  {% else %}
-    <p class="environment-command-empty">此环境暂无禁止命令。</p>
-  {% endif %}
+    </section>
+    {% endfor %}
+  </div>
+  <div class="envfoot">{% include 'info_icon.html' %}禁止规则优先。执行渠道可在「人员授权」中按环境设置。</div>
 </dialog>

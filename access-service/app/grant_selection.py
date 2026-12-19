@@ -30,15 +30,18 @@ def configure(request: Request, user_id: int, csrf: str = Form(max_length=64),
                 continue
             if item is not None and item.enabled == enabled:
                 continue
-            before = {'enabled': item.enabled, 'environment_id': env.id, 'user_id': user_id} if item else None
+            before = {'allow_controlled_dsh': item.allow_controlled_dsh,
+                      'allow_controlled_terminal': item.allow_controlled_terminal, 'enabled': item.enabled, 'environment_id': env.id, 'user_id': user_id} if item else None
             if item is None:
                 item = Grant(user_id=user_id, environment_id=env.id, enabled=True)
                 db.add(item)
             else:
                 item.enabled = enabled
+                item.clear_channels()
             user.updated_at, user.updated_by = now(), actor.username
             db.add(Audit(actor=actor.username, action='grants.selection_save', detail=json.dumps({
                 'before': before, 'after': {'username': user.username, 'name': env.name,
+                    'allow_controlled_dsh': False, 'allow_controlled_terminal': False,
                     'enabled': enabled, 'environment_id': env.id, 'user_id': user_id}}, ensure_ascii=False)))
         db.commit()
     return RedirectResponse('/cli-permission/admin?tab=users&saved=1', status_code=303)

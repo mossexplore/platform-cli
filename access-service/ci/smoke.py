@@ -22,6 +22,8 @@ def verify(client):
     token = re.search(r'name="csrf" value="([^"]+)"', page.text)[1]
     ci_id = re.search(r'name="item_id" value="(\d+)">(?:(?!name="item_id").)*name="name"[^>]*value="ci"', page.text, re.S)[1]
     saved = client.post('/admin/environments', data={'csrf': token, 'item_id': ci_id,
+        'edit_scope': 'basic', 'policy_revision': re.search(
+            rf'name="item_id" value="{ci_id}">.*?name="policy_revision" value="(\d+)"', page.text, re.S)[1],
         'name': 'ci', 'display_name': 'CI alias', 'platform_origin': 'https://platform.example.com',
         'enabled': 'true', 'default_grant': 'true'})
     assert saved.status_code == 200 and '默认开通' in saved.text

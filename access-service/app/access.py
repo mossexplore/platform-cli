@@ -1,18 +1,26 @@
 import json
 import secrets
 from . import kb_ticket
+from .confirmations import confirmation_check, report_confirmation
+from .command_policy import policy_snapshot, known_command, is_denied, confirmation_commands
 from fastapi import APIRouter, Header, Request, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select, or_
+from sqlalchemy.exc import IntegrityError
 from .models import Environment, User, Grant, CallLog, now
 from .security import origin
 from .version_policy import metadata, evaluate_version
 
 router = APIRouter()
+router.post('/api/v1/access/confirm-report')(report_confirmation)
 
 
 class Check(BaseModel):
+    execution_channel: str = Field(default='unknown', strict=True, max_length=16)
+    confirmation_id: str | None = Field(default=None, min_length=1, max_length=40)
+    grant_revision: int | None = Field(default=None, strict=True, ge=0)
+    policy_revision: int | None = Field(default=None, strict=True, ge=0)
     username: str = Field(strict=True, min_length=1, max_length=128, pattern=r'\S')
     environment: str = Field(min_length=1, max_length=64)
     platform_origin: str = Field(min_length=1, max_length=512)
@@ -64,24 +72,41 @@ def gateway_check(body: Check, request: Request,
 
 
 def recorded_check(body, request, businessid, source='client'):
+    try:
+        return check_once(body, request, businessid, source)
+    except IntegrityError:
+        # A concurrent initial request may have committed the same identity.
+        # Retry once in a fresh transaction and check the full scope again.
+        if (body.confirmation_id is not None or source != 'client'
+                or request.headers.get('x-cli-protocol-version') != '2'):
+            raise
+        return check_once(body, request, businessid, source)
+
+
+def check_once(body, request, businessid, source):
     body.command = ' '.join(body.command.split())
-    result = evaluate_access(body, request)
     info = metadata(request)
+    protocol2 = (source == 'client' and request.url.path.endswith('/access/check')
+                 and info['protocol'] == '2')
+    if protocol2:
+        info['protocol_valid'] = True
     with request.app.state.sessions() as db:
         decision = evaluate_version(db, body.environment, businessid, body.username, info)
-        if result['allowed']:
-            if not decision['allowed']:
-                result = {**decision, 'code': decision['reason'], 'request_id': info['request_id']}
-            elif decision['policy_ids']:
-                result['version_policy'] = decision
+        result = evaluate_access(db, body, request, businessid, source, decision, protocol2)
+        if protocol2:
+            result.update(protocol='2')
+            result.setdefault('require_confirm', False)
+        if result['allowed'] and decision['policy_ids']:
+            result['version_policy'] = decision
         # Client-reported identity is not platform-verified. Gateway records are
         # trusted only under the documented gateway authentication contract.
         # MySQL DATETIME has second precision and may round fractional seconds
         # into the next second, outside the dashboard's current time window.
-        audit = body.full_command
+        audit = '' if protocol2 else body.full_command
         if body.command in kb_ticket.ACTIONS:
             audit = kb_ticket.audit_command(audit)
-            if result['allowed'] and source == 'client':
+            if result['allowed'] and source == 'client' and (
+                    not result.get('require_confirm') or result.get('reason') == 'CONFIRM_APPROVED'):
                 ticket = kb_ticket.issue(request.app.state.settings, body.username, body.environment,
                                          kb_ticket.ACTIONS[body.command])
                 if ticket:
@@ -93,35 +118,41 @@ def recorded_check(body, request, businessid, source='client'):
             allowed=result['allowed'], reason=result.get('reason', 'ALLOWED'),
             cli_version=info['version'], version_source=info['source'], protocol_version=info['protocol'],
             installation_id=info['installation_id'], invocation_id=info['invocation_id'],
+            confirmation_id=result.get('confirmation_id'), grant_revision=result.get('grant_revision'),
+            execution_channel=body.execution_channel if protocol2 else None,
             request_id=info['request_id'], check_source=source,
             version_decision=json.dumps(decision, ensure_ascii=False)))
         db.commit()
     return result
 
 
-def evaluate_access(body, request):
-    with request.app.state.sessions() as db:
-        environment = db.scalar(select(Environment).where(Environment.name == body.environment))
-        if not environment or environment.name != body.environment or not environment.enabled:
-            return denied('ENVIRONMENT_DISABLED', '当前环境未启用权限访问')
-        expected_origin = environment.platform_origin
-        if origin(body.platform_origin) != expected_origin:
-            return denied('ENVIRONMENT_MISMATCH', '环境与平台地址不匹配')
-        user = db.scalar(select(User).where(User.username == body.username))
-        if not user or user.username != body.username or not user.enabled:
-            return denied('USER_DISABLED', '当前账号未获授权或已停用，请联系管理员')
-        grant = db.scalar(select(Grant).where(Grant.user_id == user.id, Grant.environment_id == environment.id))
-        if not grant or not grant.enabled:
-            return denied('NOT_GRANTED', '当前账号未获当前环境授权，请联系管理员')
-        if grant.expires_at and grant.expires_at <= now():
-            return denied('GRANT_EXPIRED', '当前环境的使用授权已过期，请联系管理员')
-        from .command_policy import policy_snapshot, known_command, is_denied
-        policy = policy_snapshot(environment)
-        if policy['deny'] and not known_command(body.command):
-            return denied('COMMAND_REQUIRED', '当前环境已配置禁止命令，请使用可上报完整命令路径的 CLI')
-        if is_denied(body.command, policy['deny']):
-            return {**denied('COMMAND_DISABLED', '当前环境已由管理员禁止执行该命令'),
-                    'username': body.username, 'environment': environment.name,
-                    'command': body.command, 'command_policy': policy}
-        return {'allowed': True, 'username': body.username, 'environment': environment.name,
-                'command_policy': policy}
+def evaluate_access(db, body, request, businessid, source, decision, protocol2):
+    environment = db.scalar(select(Environment).where(Environment.name == body.environment))
+    if not environment or environment.name != body.environment or not environment.enabled:
+        return denied('ENVIRONMENT_DISABLED', '当前环境未启用权限访问')
+    expected_origin = environment.platform_origin
+    if origin(body.platform_origin) != expected_origin:
+        return denied('ENVIRONMENT_MISMATCH', '环境与平台地址不匹配')
+    user = db.scalar(select(User).where(User.username == body.username))
+    if not user or user.username != body.username or not user.enabled:
+        return denied('USER_DISABLED', '当前账号未获授权或已停用，请联系管理员')
+    grant = db.scalar(select(Grant).where(Grant.user_id == user.id, Grant.environment_id == environment.id))
+    if not grant or not grant.enabled:
+        return denied('NOT_GRANTED', '当前账号未获当前环境授权，请联系管理员')
+    if grant.expires_at and grant.expires_at <= now():
+        return denied('GRANT_EXPIRED', '当前环境的使用授权已过期，请联系管理员')
+    policy = policy_snapshot(environment, extended=protocol2)
+    confirm = confirmation_commands(environment)
+    if (policy['deny'] or confirm) and not known_command(body.command):
+        return denied('COMMAND_REQUIRED', '当前环境已配置命令策略，请使用可上报完整命令路径的 CLI')
+    result = dict(username=body.username, environment=environment.name, command_policy=policy)
+    if is_denied(body.command, policy['deny']):
+        return {**result, **denied('COMMAND_DISABLED', '当前环境已由管理员禁止执行该命令'),
+                'command': body.command}
+    if not decision['allowed']:
+        return {**decision, 'code': decision['reason'], 'request_id': metadata(request)['request_id']}
+    if is_denied(body.command, confirm):
+        return {**result, **confirmation_check(db, body, request, businessid, policy, grant, protocol2, source)}
+    if body.confirmation_id is not None:
+        return denied('CONFIRM_SCOPE_CHANGED', '确认策略已变化，请重新核对')
+    return {**result, 'allowed': True}

@@ -17,6 +17,8 @@
 {% if group.grants %}<div class="permission-list">
 {% for item in group.grants %}
 <article class="permission-row"><div class="permission-row-heading"><span class="environment-symbol" aria-hidden="true">E</span><strong class="mono">{{ environments[item.environment_id] }}</strong><span class="badge {{ grant_states[item.id][0] }}">{{ grant_states[item.id][1] }}</span><button type="button" class="text-button" data-open="grant-edit-{{ item.id }}" aria-label="编辑 {{ group.user.username }} 的 {{ environments[item.environment_id] }} 授权">编辑授权</button></div>
+<div class="permission-meta"><span>受控命令</span>
+<p class="{{ 'channel-summary' if item.allow_controlled_dsh or item.allow_controlled_terminal else 'muted' }}">{% if item.allow_controlled_dsh and item.allow_controlled_terminal %}DSH 逐次确认，普通终端手动输入 yes{% elif item.allow_controlled_dsh %}仅 DSH · 需人工确认{% elif item.allow_controlled_terminal %}仅普通终端 · 手动输入 yes{% else %}未授权{% endif %}</p></div>
 <div class="permission-meta"><span>有效期</span><p>{% if item.expires_at %}{{ item.expires_at|beijing }} <small>UTC+8</small>{% else %}长期有效{% endif %}</p></div>
 {% if item.note %}<div class="permission-meta"><span>备注</span><p class="permission-note">{{ item.note }}</p></div>{% endif %}
 </article>

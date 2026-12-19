@@ -38,7 +38,7 @@ def people_page(request, db, admin, session, page, q, status, grant_status, save
     return request.app.state.templates.TemplateResponse(request=request, name=('people_fragment.html' if request.headers.get('X-Fragment') == 'people' else 'people.html'), context={
         'admin': admin, 'csrf': session.csrf, 'tab': 'users', 'page_title': '人员与授权',
         'people': people, 'grants': grants, 'grant_groups': grant_groups,
-        'users': users, 'environments': {key: env.name for key, env in env_objects.items()},
+        'grant_environments': env_objects, 'users': users, 'environments': {key: env.name for key, env in env_objects.items()},
         'grant_states': grant_states,
         'available_environments': db.scalars(select(Environment).where(Environment.enabled.is_(True)).order_by(Environment.name)).all(),
         'configurable_environments': db.scalars(select(Environment).where(Environment.enabled.is_(True)).order_by(Environment.name)).all(),

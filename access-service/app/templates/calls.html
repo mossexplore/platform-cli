@@ -1,5 +1,14 @@
 {% extends 'base.html' %}
 {% set reason_labels = {
+    'COMMAND_REQUIRED': '缺少有效命令路径',
+    'COMMAND_DISABLED': '环境禁止执行此命令',
+    'CONTROLLED_COMMAND_DENIED': '未获受控命令执行权限',
+    'EXECUTION_CHANNEL_DENIED': '渠道未知或未授权',
+    'CONFIRM_UPGRADE_REQUIRED': '需升级 CLI 以支持人工确认',
+    'CONFIRM_ID_REQUIRED': '缺少确认标识',
+    'CONFIRM_SCOPE_CHANGED': '确认范围已变更',
+    'USER_CONFIRMATION_EXPIRED': '审批已过期',
+    'CONFIRM_NOT_APPROVED': '未获批准或执行已结束',
     'ENVIRONMENT_DISABLED': '环境不存在或已停用',
     'ENVIRONMENT_MISMATCH': '环境与平台地址不匹配',
     'USER_DISABLED': '账号不存在或已停用',

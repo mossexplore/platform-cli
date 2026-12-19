@@ -1,12 +1,53 @@
 """显式数据库结构迁移；启动前执行，可重复运行。"""
-from sqlalchemy import inspect, select, text
+from sqlalchemy import UniqueConstraint, inspect, select, text
 from sqlalchemy.dialects.mysql import LONGTEXT
 from .models import Base, CallLog, SchemaVersion, AccessApplication, ApplicationAttempt
 
 from .version_models import VersionPolicy, VersionException
 from .notification_models import NotificationClient, NotificationTask
 
-SCHEMA_VERSION = 15
+SCHEMA_VERSION = 16
+
+
+def migrate_channel_policy(engine):
+    from .models import Confirmation, EnvironmentCommandConfirm
+    # Two 500-entry rule sets before and after an edit can exceed MySQL TEXT.
+    if engine.dialect.name in ('mysql', 'mariadb'):
+        columns = {c['name']: c['type'] for c in inspect(engine).get_columns('audit_logs')}
+        if not isinstance(columns['detail'], LONGTEXT):
+            with engine.begin() as connection:
+                connection.execute(text(
+                    'ALTER TABLE audit_logs MODIFY COLUMN detail LONGTEXT CHARACTER SET utf8mb4 NOT NULL'))
+    additions = {
+        'environments': {'risk_level': "VARCHAR(16) NOT NULL DEFAULT 'unknown'"},
+        'user_grants': {'allow_controlled_dsh': 'BOOLEAN NOT NULL DEFAULT 0',
+                        'allow_controlled_terminal': 'BOOLEAN NOT NULL DEFAULT 0',
+                        'grant_revision': 'INTEGER NOT NULL DEFAULT 0'},
+        'cli_call_logs': {'confirmation_id': 'VARCHAR(40) NULL',
+                          'execution_channel': 'VARCHAR(16) NULL', 'grant_revision': 'INTEGER NULL'},
+    }
+    for table, columns in additions.items():
+        existing = {c['name'] for c in inspect(engine).get_columns(table)}
+        for name, definition in columns.items():
+            if name not in existing:
+                with engine.begin() as connection:
+                    connection.execute(text(f'ALTER TABLE {table} ADD COLUMN {name} {definition}'))
+    with engine.begin() as connection:
+        for model in (EnvironmentCommandConfirm, Confirmation):
+            table = model.__table__
+            table.create(connection, checkfirst=True)
+            schema = inspect(connection)
+            if set(table.columns.keys()) - {c['name'] for c in schema.get_columns(table.name)}:
+                raise RuntimeError(f'{table.name} 结构不完整')
+            if schema.get_pk_constraint(table.name)['constrained_columns'] != list(table.primary_key.columns.keys()):
+                raise RuntimeError(f'{table.name} 主键不匹配')
+            unique_keys = {tuple(u['column_names']) for u in schema.get_unique_constraints(table.name)}
+            for constraint in table.constraints:
+                if isinstance(constraint, UniqueConstraint) and tuple(constraint.columns.keys()) not in unique_keys:
+                    raise RuntimeError(f'{table.name} 缺少唯一约束')
+        for index in Confirmation.__table__.indexes | CallLog.__table__.indexes:
+            if index.table is Confirmation.__table__ or 'confirmation_id' in index.columns:
+                index.create(connection, checkfirst=True)
 
 
 def migrate(engine, sessions):
@@ -104,6 +145,8 @@ def migrate(engine, sessions):
         if 'additional_environments' not in columns:
             with engine.begin() as connection:
                 connection.execute(text('ALTER TABLE cli_version_policies ADD COLUMN additional_environments JSON NULL'))
+    if version < 16:
+        migrate_channel_policy(engine)
     with sessions() as db:
         if db.get(NotificationClient, 1) is None:
             db.add(NotificationClient(id=1))

@@ -1,0 +1,18 @@
+<input type="hidden" name="grant_revision" value="{{ item.grant_revision }}">
+<div class="duo">
+  <label>平台账号 <span class="required">*</span><input name="username" required maxlength="128" value="{{ users[item.user_id] }}" readonly></label>
+  <label>授权环境<input name="environment" required maxlength="64" value="{{ environments[item.environment_id] }}" readonly></label>
+</div>
+<label>到期时间<input name="expires_at" type="datetime-local" step="1" value="{{ (item.expires_at|beijing).replace(' ', 'T') if item.expires_at else '' }}"><small>北京时间（UTC+8），留空为长期有效。</small></label>
+<div class="state-field"><div><strong>允许访问</strong><p>关闭后该授权立即撤销。</p></div><label class="switch"><input type="checkbox" aria-label="允许访问" name="enabled" value="true" {% if item.enabled %}checked{% endif %}><span></span></label></div>
+<div class="feature">
+  <div class="state-field"><div><strong>允许执行需人工确认的命令</strong><p></p></div><label class="switch"><input type="checkbox" aria-label="允许执行需人工确认的命令" name="controlled" value="true" {% if item.allow_controlled_dsh or item.allow_controlled_terminal %}checked{% endif %}><span></span></label></div>
+  <div class="channels" hidden>
+    <div class="rowtitle"><span>允许执行的渠道 <span class="required">*</span></span><button type="button" class="text-button" data-commands="grant-commands-{{ item.environment_id }}" aria-expanded="false">查看命令</button></div>
+    <div class="preview-list" hidden></div>
+    <label class="option"><input type="checkbox" name="allow_controlled_dsh" value="true" {% if item.allow_controlled_dsh %}checked{% endif %}><span><strong>DSH</strong><em>逐次确认</em><small>每次执行前都需要在 DSH 中人工确认。</small></span></label>
+    <label class="option"><input type="checkbox" name="allow_controlled_terminal" value="true" {% if item.allow_controlled_terminal %}checked{% endif %}><span><strong>普通终端</strong><em class="orange">手动输入 yes</em><small>每次须输入完整小写 yes，不能用 --yes 跳过。</small></span></label>
+    <div class="notice">{% include 'info_icon.html' %}<span aria-live="polite"></span></div>
+  </div>
+</div>
+<label>授权备注<textarea name="note" maxlength="1000" rows="2" placeholder="填写用途、申请来源或其他说明">{{ item.note }}</textarea></label>

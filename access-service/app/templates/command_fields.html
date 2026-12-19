@@ -1,0 +1,14 @@
+<div data-command-policy>
+{% for name, title, hint, rows in [
+  ('forbidden_commands','禁止命令','对本环境所有人员生效，任何渠道均不可执行。',3),
+  ('confirmation_commands','需人工确认的命令','仅已获得相应渠道授权的人员可以执行。',5)] %}
+  {% set selected = item[name]|map(attribute='command')|list if item else [] %}
+  <label><span class="rulehead">{{ title }}<i data-command-count>{{ selected|length }} 条</i></span>
+    <small class="rulehint">{{ hint }}</small>
+    <textarea class="rules" name="{{ name }}" data-command-input rows="{{ rows }}" maxlength="65000" spellcheck="false" placeholder="每行输入一条命令或分组">{{ selected|join('\n') }}</textarea>
+  </label>
+{% endfor %}
+  <p class="rulehint">每行一条，以 ml 开头，不填写参数或通配符。分组规则覆盖所有子命令，禁止规则优先。</p>
+  <div class="inset">在「人员授权」中逐人设置执行渠道。DSH 逐次确认。普通终端每次须手动输入完整小写 yes，不能用 --yes 跳过。</div>
+  <p data-policy-hint aria-live="polite"></p>
+</div>

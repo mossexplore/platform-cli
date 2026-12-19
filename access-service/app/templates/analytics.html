@@ -34,6 +34,13 @@
 <div class="analytics-grid">
   {% include 'analytics_rankings.html' %}
 </div>
+{% if chart.confirmations %}
+<section class="panel">
+  <div class="panel-title"><h2>人工确认</h2><span class="muted">同一确认编号仅统计一次，批准不代表业务执行成功</span></div>
+  <table><thead><tr><th>执行渠道</th><th>确认结果</th><th>事项数</th></tr></thead>
+  <tbody>{% for row in chart.confirmations %}<tr><td>{{ 'DSH' if row.channel == 'dsh' else '普通终端' }}</td><td>{{ decisions[row.decision] }}</td><td>{{ row.count }}</td></tr>{% endfor %}</tbody></table>
+</section>
+{% endif %}
 <details class="list-help analytics-help"><summary>统计口径与数据范围</summary><p>本页统计权限服务收到并写入数据库的在线授权检查；客户端预检查和网关检查分别计数，不合并为业务执行次数。授权通过不代表业务执行成功。帮助、登录、本地配置以及未触发检查的命令不在范围内。用户名由客户端上报；历史记录和旧客户端可能缺少完整命令等字段。</p></details>
 <script src="/cli-permission/static/chart-scale.js" defer></script>
 <script src="/cli-permission/static/analytics.js" defer></script>

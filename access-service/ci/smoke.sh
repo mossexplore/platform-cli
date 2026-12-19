@@ -46,6 +46,14 @@ with sessions() as db:
 with engine.begin() as connection:
     connection.execute(text('ALTER TABLE cli_call_logs MODIFY COLUMN full_command TEXT NULL'))
     connection.execute(text('ALTER TABLE cli_version_policies DROP COLUMN additional_environments'))
+    connection.execute(text('ALTER TABLE audit_logs MODIFY COLUMN detail TEXT NOT NULL'))
+    connection.execute(text('DROP TABLE environment_command_confirms'))
+    connection.execute(text('DROP TABLE cli_confirmations'))
+    connection.execute(text('ALTER TABLE environments DROP COLUMN risk_level'))
+    connection.execute(text('ALTER TABLE user_grants DROP COLUMN allow_controlled_dsh, '
+                            'DROP COLUMN allow_controlled_terminal, DROP COLUMN grant_revision'))
+    connection.execute(text('ALTER TABLE cli_call_logs DROP COLUMN confirmation_id, '
+                            'DROP COLUMN execution_channel, DROP COLUMN grant_revision'))
     connection.execute(text('UPDATE schema_versions SET version=13'))
 engine.dispose()
 PY
@@ -66,7 +74,12 @@ with sessions() as db:
     assert environment.default_grant is False
     assert environment.command_policy_revision == 0
     assert environment.forbidden_commands == []
-    assert db.scalar(select(Grant)) is not None
+    from sqlalchemy import inspect
+    from sqlalchemy.dialects.mysql import LONGTEXT
+    assert isinstance(next(c['type'] for c in inspect(engine).get_columns('audit_logs') if c['name'] == 'detail'), LONGTEXT)
+    assert environment.confirmation_commands == [] and environment.risk_level == 'unknown'
+    grant = db.scalar(select(Grant))
+    assert grant.grant_revision == 0 and not grant.allow_controlled_dsh and not grant.allow_controlled_terminal
     legacy = db.scalar(select(VersionPolicy))
     assert legacy.environments == ['ci']
     assert db.scalar(select(CallLog.full_command)) == 'ml jupyter exec -- print(1)'

@@ -25,10 +25,16 @@ def remove(request: Request, resource: str, item_id: int,
         before = {column.name: getattr(item, column.name) for column in model.__table__.columns}
         condition = Grant.user_id == item_id if resource == 'users' else Grant.environment_id == item_id
         if resource == 'environments':
-            from .command_policy import denied_commands
+            from .command_policy import denied_commands, confirmation_commands
             before['forbidden_commands'] = denied_commands(item)
+            before['confirmation_commands'] = confirmation_commands(item)
             affected = select(Grant.user_id).where(condition)
             db.execute(update(User).where(User.id.in_(affected)).values(updated_at=now(), updated_by=admin.username))
+        for grant in db.scalars(select(Grant).where(condition).with_for_update()):
+            if grant.allow_controlled_dsh or grant.allow_controlled_terminal:
+                db.add(Audit(actor=admin.username, action='grants.delete', detail=json.dumps({
+                    'before': {column.name: getattr(grant, column.name) for column in Grant.__table__.columns},
+                    'after': {}}, ensure_ascii=False, default=str)))
         removed = db.execute(delete(Grant).where(condition)).rowcount
         db.delete(item)
         db.add(Audit(actor=admin.username, action=resource+'.delete', detail=json.dumps(
