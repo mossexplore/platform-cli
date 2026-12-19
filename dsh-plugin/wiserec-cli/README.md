@@ -25,7 +25,7 @@ Bundle 的 DSH 安装门槛为 `>=0.3.0-rc.4`。完整包由宿主提供遥测�
 
 ## 插件配置
 
-包内的 [config.json](config.json) 提供默认值。Windows 上插件首次启用时会生成 `%LOCALAPPDATA%\WiseRec\dsh-plugins\wiserec-cli\config.json`，预填日志参数。升级保留已有文件。修改后完全退出 DSH（含系统托盘）再打开即可生效。
+安装包内的 `config.json` 提供运行默认值，不含构建选项。Windows 上插件首次启用时会生成 `%LOCALAPPDATA%\WiseRec\dsh-plugins\wiserec-cli\config.json`，预填日志参数。升级保留已有文件。修改后完全退出 DSH（含系统托盘）再打开即可生效。
 
 用户文件中填写的字段优先。缺失字段沿用原 Profile 的保活配置或包内默认值。`enabled` 启停本插件，`pollSeconds` 设置检查间隔（60–180 秒），`idleWindowMinutes` 设置会话空闲窗口（默认 120 分钟），`timeoutSeconds` 为 `0` 时按 CLI 调用预算计算。使用便携版时在用户配置文件加上绝对路径，例如 `"mlPath": "C:\\WiseRec\\ml.exe"`。空字符串启用安装目录自动定位。
 
@@ -61,13 +61,21 @@ DSH 会话列表的行尾图标显示该会话所绑定的 WiseRec 环境状态�
 
 ## 构建
 
-交付人员在仓库的 [config.json](config.json) 中配置打包范围。
+仓库仅维护 [config.example.json](config.example.json)。首次构建或从源码运行插件测试前，在 `dsh-plugin/wiserec-cli` 目录执行以下 PowerShell 命令，已有本地配置时保留原文件。
+
+```powershell
+if (-not (Test-Path -LiteralPath config.json)) {
+    Copy-Item -LiteralPath config.example.json -Destination config.json
+}
+```
+
+核对本地 `config.json` 后运行 `build.cmd`。该文件已被 Git 忽略，缺少时构建会停止。样例文件不会随包分发。安装现成 Bundle 的用户无需执行这一步。
 
 安装包使用 [INSTALL.md](INSTALL.md) 作为包内的 `README.md`，并在 `package.json` 的 `description` 中提供同样的简短介绍。
 
 | 字段 | 用途 |
 | --- | --- |
-| `build.includeTelemetry` | 仓库配置为 `false`，直接打包保活、会话标题和查询确认。需要遥测时设为 `true` 并填写网关地址。 |
+| `build.includeTelemetry` | 样例配置为 `false`，直接打包保活、会话标题和查询确认。需要遥测时设为 `true` 并填写网关地址。 |
 | `build.telemetryEndpoint` | 完整包必填。填写实际网关的完整 URL，包括 `/v1/traces`。网关地址写入 Bundle。 |
 | `build.telemetryContentEnvironments` | 默认 `[]`，仅上报元数据。填写获准上报脱敏正文的环境名，例如 `["sit"]`。显式填写 `["*"]` 可让所有已确认环境发送脱敏正文，包括生产环境。名单非空时网关 URL 须使用 HTTPS。 |
 

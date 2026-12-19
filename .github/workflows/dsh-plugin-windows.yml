@@ -45,6 +45,10 @@ jobs:
           go-version-file: cli-go/go.mod
           cache-dependency-path: cli-go/go.sum
 
+      - name: Prepare local plugin configuration from the example
+        shell: pwsh
+        working-directory: dsh-plugin/wiserec-cli
+        run: Copy-Item -LiteralPath config.example.json -Destination config.json
       - name: Test the plugin
         run: node --test dsh-plugin/wiserec-cli/tests/confirmation.test.mjs dsh-plugin/wiserec-cli/tests/plugin.test.mjs dsh-plugin/wiserec-cli/tests/telemetry.test.mjs
       - name: Verify both bundle variants and ZIP wrappers
@@ -64,17 +68,8 @@ jobs:
       - name: Build and verify the installable DSH bundle
         shell: pwsh
         run: |
-          $configPath = 'dsh-plugin/wiserec-cli/config.json'
-          $original = Get-Content -LiteralPath $configPath -Raw
-          $config = $original | ConvertFrom-Json
-          $config.build.includeTelemetry = $false
-          try {
-            $config | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $configPath -Encoding utf8NoBOM
-            $buildOutput = @(cmd.exe /d /c 'dsh-plugin\wiserec-cli\build.cmd < nul')
-            $buildStatus = $LASTEXITCODE
-          } finally {
-            Set-Content -LiteralPath $configPath -Value $original -NoNewline -Encoding utf8NoBOM
-          }
+          $buildOutput = @(cmd.exe /d /c 'dsh-plugin\wiserec-cli\build.cmd < nul')
+          $buildStatus = $LASTEXITCODE
           $buildOutput | Write-Host
           if ($buildStatus -ne 0) { exit $buildStatus }
           $output = (Resolve-Path dsh-plugin/wiserec-cli/dist).Path

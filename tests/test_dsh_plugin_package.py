@@ -20,9 +20,10 @@ class BundleTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         self.plugin = self.root / "source"
-        shutil.copytree(builder.PLUGIN, self.plugin, ignore=shutil.ignore_patterns("dist", "__pycache__"))
+        shutil.copytree(builder.PLUGIN, self.plugin, ignore=shutil.ignore_patterns("dist", "__pycache__", "config.json"))
         self.settings = self.plugin / "config.json"
-        self.base = json.loads(self.settings.read_text(encoding="utf-8"))
+        self.example = self.plugin / "config.example.json"
+        self.base = json.loads(self.example.read_text(encoding="utf-8"))
         reset = patch.object(builder, "PLUGIN", self.plugin)
         credentials = patch.dict("os.environ", {"DSH_TELEMETRY_INGEST_TOKEN": ""})
         reset.start()
@@ -39,6 +40,17 @@ class BundleTests(unittest.TestCase):
     def entries(self, data):
         with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as archive:
             return {entry.name.removeprefix("package/"): archive.extractfile(entry).read() for entry in archive}
+
+    def test_requires_local_copy_and_excludes_example_from_bundle(self):
+        with self.assertRaisesRegex(ValueError, "Copy config.example.json to config.json"):
+            self.build()
+        self.assertFalse(self.settings.exists())
+        self.assertFalse((self.root / "dist").exists())
+        shutil.copyfile(self.example, self.settings)
+        files = self.entries(self.build().read_bytes())
+        self.assertNotIn("config.example.json", files)
+        self.assertEqual(json.loads(files["config.json"]),
+                         {key: value for key, value in self.base.items() if key != "build"})
 
     def test_install_docs_are_short_and_consistent_across_packages(self):
         readme_path = self.plugin / "INSTALL.md"

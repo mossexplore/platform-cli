@@ -8,6 +8,14 @@ if errorlevel 1 (
     exit /b 1
 )
 
+if not exist "%~dp0config.json" (
+    echo Missing dsh-plugin\wiserec-cli\config.json.
+    echo Copy config.example.json to config.json in this folder, review the settings and run build.cmd again.
+    popd
+    pause
+    exit /b 1
+)
+
 echo Checking Python 3.11 or newer...
 set "wiserec_dsh_python="
 py -3 -c "import tomllib" >nul 2>&1

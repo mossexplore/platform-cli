@@ -314,28 +314,18 @@ curl -i http://127.0.0.1:8088/api/public/traces
 
 ### 6.1 构建期开关与网关地址
 
-构建人员在仓库的 `dsh-plugin/wiserec-cli/config.json` 中设置 `build.includeTelemetry` 和 `build.telemetryEndpoint`。以下为配置示例，与现有保活及日志字段一起填写。
-
-```json
-{
-  "build": {
-    "includeTelemetry": true,
-    "telemetryEndpoint": "https://telemetry.example.internal/v1/traces",
-    "telemetryContentEnvironments": []
-  }
-}
-```
+构建人员先在 `dsh-plugin/wiserec-cli` 目录将 `config.example.json` 复制为 `config.json`，再在本地副本中设置 `build.includeTelemetry` 和 `build.telemetryEndpoint`。样例默认关闭遥测，本地副本不提交。
 
 | 值 | 打包范围 |
 | --- | --- |
-| `true`（默认，字段缺失时同样适用） | 打包保活、可观测性模块及配套入口和宿主补丁。必填 `build.telemetryEndpoint`，使用包含 `/v1/traces` 路径的完整网关 URL。 |
-| `false` | 只打包保活模块及其入口和宿主补丁。跳过网关地址校验，构建配置如已填地址也不写入产物。包内不含可观测性代码、模块引用、采集配置、网关地址或 Token。 |
+| `true`（字段缺失时同样适用） | 打包保活、可观测性模块及配套入口和宿主补丁。必填 `build.telemetryEndpoint`，使用包含 `/v1/traces` 路径的完整网关 URL。 |
+| `false` | 打包保活、会话标题、组件包查询确认及其入口和宿主补丁。跳过网关地址校验，构建配置如已填地址也不写入产物。包内不含可观测性代码、模块引用、采集配置、网关地址或 Token。 |
 
 `scripts/build_dsh_plugin.py` 在组装前读取布尔开关，并据此选择入口、文件清单和宿主补丁。开关为非布尔值时构建报错。完整包要求地址是包含主机和 `/v1/traces` 路径的绝对 HTTP(S) URL，缺失或格式无效时构建报错。构建脚本把该地址直接写入包内生成的 `cordis.patch.yml` 遥测行中的 `config.endpoint`，运行时由 WiseRec 读取。用户无需从本机 `config.json`、环境变量或安装命令提供地址。网关启用写入 Token 时，由交付方在构建进程设置 `DSH_TELEMETRY_INGEST_TOKEN`，Langfuse 项目密钥由网关持有。
 
 `build.telemetryContentEnvironments` 默认是空数组。填入经允许的环境（如 `["sit"]`）后，对已核对会话及业务绑定的会话允许采集脱敏正文。显式使用 `["*"]` 时，所有已确认环境均可采集脱敏正文，包括生产环境。名单非空须使用 HTTPS。网关以 `GATEWAY_ALLOWED_ENVIRONMENTS` 控制 trace 转发，以 `GATEWAY_ALLOW_CONTENT_FOR_ENVIRONMENTS` 控制正文保留范围。网关按同一批次的 Trace ID 检查环境归属，再执行二次脱敏。
 
-直接安装的 `.tgz` Bundle 和 ZIP 内的 Bundle 使用同一规则。生成包内 `config.json` 时移除源文件的 `build` 段，避免仅保活包通过默认配置携带网关地址。产物元数据和构建日志记录实际的 `includeTelemetry` 值，同版本的两种产物输出到不同目录。更换网关地址或切换打包范围时，由构建人员修改仓库 `config.json`、重新出包并分发替换。
+直接安装的 `.tgz` Bundle 和 ZIP 内的 Bundle 使用同一规则。生成包内 `config.json` 时移除源文件的 `build` 段，避免仅保活包通过默认配置携带网关地址。产物元数据和构建日志记录实际的 `includeTelemetry` 值，同版本的两种产物输出到不同目录。更换网关地址或切换打包范围时，由构建人员修改本地 `config.json`、重新出包并分发替换。
 
 ### 6.2 安装、运行时停用与回退
 

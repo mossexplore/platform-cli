@@ -159,7 +159,11 @@ def build(output, revision=None, *, bundle_only=False, new_output_directory=Fals
     sync(ROOT, check=True)
     versions, _ = read_versions(ROOT)
     package = json.loads((PLUGIN / "package.json").read_text(encoding="utf-8"))
-    settings = json.loads((PLUGIN / "config.json").read_text(encoding="utf-8-sig"))
+    config_path = PLUGIN / "config.json"
+    if not config_path.is_file():
+        raise ValueError("Missing dsh-plugin/wiserec-cli/config.json. Copy config.example.json to config.json "
+                         "in that directory and review the settings before building.")
+    settings = json.loads(config_path.read_text(encoding="utf-8-sig"))
     files, include_telemetry = plugin_files(package, settings, os.getenv("DSH_TELEMETRY_INGEST_TOKEN", ""))
     stem = f"dsh-wiserec-cli-{versions['dsh_plugin']}"
     bundle_name = f"{stem}.tgz"
