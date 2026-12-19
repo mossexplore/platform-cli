@@ -3,17 +3,17 @@ package localstate
 import "testing"
 
 func TestWikiSettings(t *testing.T) {
-	w := WikiSettings{Prefixes: []string{"https://wiki.test/domains", "https://wiki.test/domains/"}}
+	w := WikiSettings{LoginTimeoutSeconds: 300, Prefixes: []string{"https://wiki.test/domains", "https://wiki.test/domains/"}}
 	if err := w.validate(); err != nil || len(w.Prefixes) != 1 {
 		t.Fatal(w, err)
 	}
 	for _, raw := range []string{"", "http://wiki.test/", "https://user@wiki.test/", "https://wiki.test/?x", "https://wiki.test/#x"} {
-		bad := WikiSettings{Prefixes: []string{raw}}
+		bad := WikiSettings{LoginTimeoutSeconds: 300, Prefixes: []string{raw}}
 		if bad.validate() == nil {
 			t.Fatal(raw)
 		}
 	}
-	bad := WikiSettings{InstallURL: "file:///install"}
+	bad := WikiSettings{LoginTimeoutSeconds: 300, InstallURL: "file:///install"}
 	if bad.validate() == nil {
 		t.Fatal("invalid install URL")
 	}
@@ -44,6 +44,18 @@ func TestWikiInstallValidation(t *testing.T) {
 		edit(g)
 		if err := g.validate(); err == nil {
 			t.Fatal(g)
+		}
+	}
+}
+
+func TestWikiLoginTimeout(t *testing.T) {
+	for _, tc := range []struct {
+		value string
+		want  int
+	}{{"", 300}, {`"login_timeout":25`, 25}, {`"login_timeout":0`, 0}, {`"login_timeout":-1`, 0}, {`"login_timeout":99999999999`, 0}} {
+		cfg, err := decodeConfig([]byte(`{"current":"dev","profiles":[{"name":"dev","api_endpoint":"https://platform.test"}],"access_control":{"url":"https://permission.test"},"wiki":{` + tc.value + `}}`))
+		if (err == nil) != (tc.want != 0) || cfg.Wiki.LoginTimeoutSeconds != tc.want {
+			t.Fatalf("%s: %d %v", tc.value, cfg.Wiki.LoginTimeoutSeconds, err)
 		}
 	}
 }

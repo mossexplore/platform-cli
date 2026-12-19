@@ -39,6 +39,7 @@ var guideScenarios = EnumSpec{
 }
 
 type wikiGuide struct {
+	InstallNotice      string                       `json:"install_notice,omitempty"`
 	Status             string                       `json:"status"`
 	Scenario           string                       `json:"scenario"`
 	Shell              string                       `json:"shell"`
@@ -74,6 +75,9 @@ func buildWikiGuide(r wikiResult, cfg localstate.WikiSettings, reinstall bool) w
 		g.Scenario = "upgrade"
 	default:
 		g.Scenario = "current"
+	}
+	if g.Scenario == "first_install" || g.Scenario == "reinstall" {
+		g.InstallNotice = "安装wiki-cli需要大概2分钟，请耐心等待"
 	}
 	for _, s := range cfg.Install.Steps {
 		if g.Scenario == "current" && !(s.Condition == "after_install" && r.Status == "not_authenticated") {
@@ -140,6 +144,9 @@ func writeWikiGuide(cmd *cobra.Command, format string, g wikiGuide) error {
 	}
 	if len(g.Steps) > 0 {
 		fmt.Fprintln(&b, "请在 CMD 中依次执行以下命令。")
+		if g.InstallNotice != "" {
+			fmt.Fprintln(&b, g.InstallNotice)
+		}
 		render(g.Steps)
 	}
 	if len(g.Optional) > 0 {

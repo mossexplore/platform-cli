@@ -39,6 +39,7 @@
     }
   ],
   "wiki": {
+    "login_timeout": 300,
     "url_prefixes": ["https://wiki.abcdef.com/domains/"],
     "cli_install_url": "https://tools.example.com/wiki-cli/install",
     "cli_install": {

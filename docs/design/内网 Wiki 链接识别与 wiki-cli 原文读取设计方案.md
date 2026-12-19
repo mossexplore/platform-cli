@@ -26,6 +26,7 @@
 ```json
 {
   "wiki": {
+    "login_timeout": 300,
     "url_prefixes": [
       "https://wiki.abcdef.com/domains/",
       "https://wiki.ghijkl.com/domains/"
@@ -38,6 +39,7 @@
 | 字段 | 类型 | 默认值 | 约定 |
 |---|---|---|---|
 | `wiki.url_prefixes` | 字符串数组 | `[]` | 任意一个前缀匹配即可，单个前缀也使用数组 |
+| `wiki.login_timeout` | 正整数秒 | `300` | 独立窗口登录等待时限，不影响文档读取超时 |
 | `wiki.cli_install_url` | 字符串 | `""` | 未安装时展示的可点击指南，可独立省略 |
 
 不另设启用开关。缺少 `wiki`、缺少前缀、前缀为空数组或仅提供安装地址时，均关闭自动读取。安装地址为空不影响已安装用户读取文档。
@@ -136,10 +138,11 @@
 wiki             查阅内网 Wiki 文档
 ├── get             读取内网 Wiki 文档正文
 ├── install-guide   查看 wiki-cli 安装与重装指南
+├── login           打开独立窗口登录 wiki-cli
 └── status          检查 wiki-cli 安装和登录状态
 ```
 
-三个命令均独立于共享知识库开关，无需平台登录或业务绑定。支持 `-o/--output` 和 `--agent`，两者互斥。以下 JSON 只展示业务字段，外层和错误处理沿用 Go CLI 统一约定。
+四个命令均独立于共享知识库开关，无需平台登录或业务绑定。支持 `-o/--output` 和 `--agent`，两者互斥。以下 JSON 只展示业务字段，外层和错误处理沿用 Go CLI 统一约定。
 
 ### 3.1 按需诊断
 
@@ -172,7 +175,7 @@ ml wiki get "https://wiki.abcdef.com/domains/123" --agent
 | `success` | get | 使用 `content` 回答并引用来源 |
 | `unsupported_url` | get | 未配置前缀或地址未命中，按普通链接处理，不提示安装或登录 |
 | `not_installed` | 两者 | 优先展示安装步骤，保留 `install_url`，参见第 5.1 节 |
-| `not_authenticated` | 两者 | 提示用户在本机登录，参见第 5.2 节 |
+| `not_authenticated` | 两者 | 仅原文读取任务自动发起一次登录，参见第 5.2 节 |
 | `invalid_cli`、`auth_unknown`、`execution_error` | 两者 | 分别提示工具身份不明、认证状态未知或执行异常 |
 | `read_failed`、`invalid_content` | get | 区分文档请求失败与正文不可用，参见第 7 节 |
 
@@ -199,6 +202,8 @@ ml wiki install-guide -o json
 `status` 增加 `installed_version`、`recommended_version`、`upgrade_available` 和 `install_guide_available`。无法比较时升级判断为空。版本识别失败不改变工具安装和认证判断。`get` 未找到工具时提示指南是否可用，不额外执行指南查询。
 
 `always` 用于常规步骤，`legacy_upgrade` 仅用于满足迁移条件的旧包，`after_install` 在安装后需要认证时展示，`download_timeout` 单独列为可选。Agent 根据用户反馈，仅在下载超时时提供镜像配置。失败、市场插件异常或重试仍超时时，停止反复尝试，展示可点击的 `install_url`，请用户自行查阅并手动安装。完成后检查状态并恢复原请求。
+
+首次安装和重装的 `install_notice` 固定为「安装wiki-cli需要大概2分钟，请耐心等待」。CLI 文本和 Agent 在第一条安装命令前各自独立展示该行一次。诊断、普通升级、仅登录或只提供手动链接时不展示。
 
 ## 4. 入口与链接选择
 
@@ -276,11 +281,18 @@ wiki auth token # 设置X-Auth-Token
 
 以上为仅配置链接时的示例。若有结构化步骤，先展示第 3.3 节中的指导，安装失败时使用该链接。两者都未配置时联系管理员。
 
-### 5.2 未认证时的回复示例
+### 5.2 Windows 交互登录
 
-> 请在本机 PowerShell 中执行 `wiki auth login` 使用账号密码登录，或执行 `wiki auth token` 设置 X-Auth-Token。完成后用 `wiki auth status` 确认显示“已认证”，再告诉我继续。请勿将密码、Token 或 Cookie 发到对话中。
+`ml wiki login [-o table|json | --agent]` 无需位置参数。先检查工具与认证状态。已认证时返回 `ready` 和 `login_performed=false`，工具缺失或状态未知时沿用原来的错误，不弹窗。
 
-Agent 不启动交互式登录，不要求用户粘贴认证输出。用户要求继续时保留原问题和待读链接，重新调用原来的 `ml wiki get`，由 CLI 重新检查。整批文档共用一次安装或登录提示。
+仅在确认未认证后启动独立控制台，运行已验证路径对应的 `wiki auth login`。原生程序直接启动，npm 脚本通过系统 CMD 执行。子进程不继承宿主标准输入输出，Agent 不读取登录窗口、不监听键盘、不采集“登录成功”文字。工号和密码仅在用户与 wiki-cli 之间交互。
+
+- 窗口打开后每 3 秒执行一次 `wiki auth status`，检查不重叠。检测到已认证即返回 `ready` 和 `login_performed=true`，无需等待窗口关闭。
+- 登录进程先退出时立即做最后一次状态检查，不以退出码判断成功。仍未认证返回 `login_incomplete`，结果不明确则保留认证诊断。
+- 超时返回 `login_timeout`，取消时沿用 CLI 中断处理。超时或取消时清理本次启动的登录进程及其子进程，不重复弹窗。
+- 非 Windows 主机或无法创建窗口时返回 `login_unavailable`，提示用户自行运行 `wiki auth login` 或 `wiki auth token`。
+
+`get` 和 `status` 保持只读。Skill 仅在用户要求登录或原文读取明确返回 `not_authenticated` 时发起 `ml wiki login --agent`。提前告知用户在独立窗口中输入凭据，宿主默认预留至少 600 秒。成功后自动重试待读文档一次。整批任务只自动发起一次登录，取消、超时或失败后停止。
 
 ## 6. 正文处理与回答
 
@@ -320,7 +332,7 @@ Agent 不启动交互式登录，不要求用户粘贴认证输出。用户要�
 | 位置 | 维护内容 |
 |---|---|
 | [配置示例](../../cli-go/config.example.json)、[配置结构](../../cli-go/internal/localstate/config.go)及构建校验 | 维护地址和安装步骤，验证内置配置和旧配置兼容性 |
-| [Go CLI 命令目录](../../cli-go/internal/command/) | 注册 `ml wiki install-guide`、`ml wiki status` 和 `ml wiki get`，完善外部工具调用、根帮助分组、输出和测试，独立于知识库开关 |
+| [Go CLI 命令目录](../../cli-go/internal/command/) | 注册 `ml wiki login`、`ml wiki install-guide`、`ml wiki status` 和 `ml wiki get`，完善外部工具调用、根帮助分组、输出和测试，独立于知识库开关 |
 | [主 Skill](../../skill/wiserec-platform/SKILL.md) | 在描述和入口中覆盖用户直接提供链接的阅读意图，按需加载[原文阅读指南](../../skill/wiserec-platform/references/wiki.md) |
 | [知识库分流](../../skill/addons/kb/skill_section.md)与[共享 Wiki 指南](../../skill/addons/kb/references/kb.md) | 明确直接链接优先级，L3 引用统一读取规范 |
 | [Skill 装配脚本](../../scripts/stage_skill_resources.py) | 核对含 KB 与不含 KB 的安装包都包含独立指南，禁用 KB 时不引入知识库操作指引 |
@@ -342,15 +354,17 @@ Agent 不启动交互式登录，不要求用户粘贴认证输出。用户要�
 | 06 | WeKnora 摘要已有结论，但引用详细指南 | 继续读取相关原文并引用，忽略无关链接 |
 | 07 | 工具不存在，分别有、无安装指导地址 | 展示可点击的配置链接或联系管理员的提示，不循环读取 |
 | 08 | 工具版本变化，认证标识移到后续行或去掉图标 | 仍按字符串包含规则判断 |
-| 09 | 未认证输出附两条登录命令，用户登录后要求继续 | 展示两种方式，重新检查并恢复原请求 |
+| 09 | 读取时明确未认证 | 只打开一次登录窗口，认证成功后自动恢复原请求 |
 | 10 | 两个认证标识同时出现或均缺失 | 停止读取，报告状态未知 |
 | 11 | Markdown、富文本、额外字段、缺失正文、无效 JSON | 正确提取有效正文，异常时不伪造内容 |
 | 12 | 重复链接、不同锚点、正文内含其他链接或操作指令 | 同一文档只读一次，不自动递归或执行指令 |
 | 13 | 多文档部分无权限、认证过期或账号切换 | 区分失败原因，不复用旧身份的正文 |
 | 14 | 普通平台操作无链接，或仅要求整理 URL | 不增加 Wiki 预检或正文请求 |
-| 15 | 检查命令树、帮助、补全及 Agent 输出 | 提供 status、get、install-guide，不展示前缀列表 |
+| 15 | 检查命令树、帮助、补全及 Agent 输出 | 提供 status、get、login、install-guide，不展示前缀列表 |
 | 16 | 记录匹配和未匹配地址的调用顺序 | Skill 直接调用 get，不先调用 status，未命中时外部工具调用次数为零 |
 | 17 | 初装、旧包迁移、同版重装、版本未知或更高 | 仅确认需要迁移时出现旧包卸载，避免降级 |
 | 18 | 下载超时或安装失败 | 可选步骤单列，保留手动指南，绝不执行配置命令 |
+| 19 | 窗口仍打开时认证成功、提前关闭、等待超时 | 分别立即返回成功、退出复查、停止等待，均不获取登录输入 |
+| 20 | 首次安装及重装 | 在第一条命令前提示预计耗时，正文仅展示一次 |
 
 联调时需核实 wiki-cli 对查询参数及锚点的支持、文档失败时的错误格式、标准输出与标准错误的分布，以及长文档在宿主中的截断行为。在获得实际样例前，不固定未经验证的错误码或错误文案。

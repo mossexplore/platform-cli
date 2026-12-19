@@ -5,12 +5,14 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"time"
 )
 
 type WikiSettings struct {
-	Install    *WikiInstall `json:"cli_install"`
-	Prefixes   []string     `json:"url_prefixes"`
-	InstallURL string       `json:"cli_install_url"`
+	LoginTimeoutSeconds int          `json:"login_timeout"`
+	Install             *WikiInstall `json:"cli_install"`
+	Prefixes            []string     `json:"url_prefixes"`
+	InstallURL          string       `json:"cli_install_url"`
 }
 
 func (p Paths) WikiSettings() (WikiSettings, error) {
@@ -34,6 +36,9 @@ func wikiURL(raw string) (*url.URL, error) {
 }
 
 func (w *WikiSettings) validate() error {
+	if w.LoginTimeoutSeconds <= 0 || int64(w.LoginTimeoutSeconds) > int64((1<<63-1)/time.Second) {
+		return errors.New("wiki.login_timeout 须为有效的正整数秒数")
+	}
 	var prefixes []string
 	seen := map[string]bool{}
 	for i, raw := range w.Prefixes {

@@ -22,7 +22,10 @@ var wikiStatuses = EnumSpec{
 	{Code: "success", Label: "读取成功"},
 	{Code: "unsupported_url", Label: "不支持此文档地址"},
 	{Code: "not_installed", Label: "未找到 wiki-cli，请安装或检查 PATH"},
-	{Code: "not_authenticated", Label: "未认证，请在本机执行 wiki auth login 或 wiki auth token"},
+	{Code: "not_authenticated", Label: "未认证，请执行 ml wiki login"},
+	{Code: "login_unavailable", Label: "无法打开独立登录窗口，请在本机执行 wiki auth login"},
+	{Code: "login_incomplete", Label: "登录窗口已退出，尚未完成认证"},
+	{Code: "login_timeout", Label: "等待登录超时，请执行 ml wiki status 确认状态"},
 	{Code: "invalid_cli", Label: "无法识别 wiki-cli，请检查同名程序"},
 	{Code: "auth_unknown", Label: "无法确认登录状态，请检查 wiki auth status"},
 	{Code: "execution_error", Label: "wiki-cli 执行失败或超时"},
@@ -37,16 +40,22 @@ func newWiki(paths func() (localstate.Paths, error)) *cobra.Command {
 		Long:        "读取内网 Wiki 文档正文。\n\n需要本机安装并登录 wiki-cli，当前 Wiki 账号须有文档访问权限。命令会自动检查安装和登录状态。",
 		Example:     "# 阅读文档正文\nml wiki get URL\n\n# 获取文档的结构化结果\nml wiki get URL -o json",
 		Annotations: map[string]string{"text_output": "true"}}
+	login := &cobra.Command{Use: "login", Short: "打开独立窗口登录 wiki-cli", Args: positional(0),
+		Long: "打开独立窗口登录 wiki-cli。\n\n已认证时直接返回。未认证时请在 Windows 登录窗口中输入工号和密码。每 3 秒检查一次认证状态，默认最多等待 300 秒。无法弹窗时请在本机执行 wiki auth login。"}
 	guide := wikiGuideCommand()
 	reinstall := guide.Flags().Bool("reinstall", false, "展示重新安装步骤，不执行安装或卸载")
-	for _, leaf := range []*cobra.Command{status, get, guide} {
+	for _, leaf := range []*cobra.Command{status, get, guide, login} {
 		outputFlag(leaf)
 		leaf.RunE = func(cmd *cobra.Command, args []string) error {
 			format, _ := cmd.Flags().GetString("output")
 			if format == "" && !cmd.Flags().Changed("output") {
 				format = "table"
 			}
-			if format != "json" && ((cmd == status && format != "table") || (cmd != status && format != "text")) {
+			expected := "table"
+			if cmd == guide || cmd == get {
+				expected = "text"
+			}
+			if format != "json" && format != expected {
 				return usageError{errors.New("输出格式无效")}
 			}
 			p, err := paths()
@@ -68,7 +77,7 @@ func newWiki(paths func() (localstate.Paths, error)) *cobra.Command {
 					return writeWiki(cmd, format, wikiResult{Status: "unsupported_url"})
 				}
 			}
-			result := readWiki(cmd.Context(), target, cfg.InstallURL)
+			result := readWiki(cmd.Context(), target, cfg, cmd == login)
 			if cmd.Context().Err() != nil {
 				return cmd.Context().Err()
 			}
@@ -84,6 +93,7 @@ func newWiki(paths func() (localstate.Paths, error)) *cobra.Command {
 }
 
 type wikiResult struct {
+	LoginPerformed     *bool             `json:"login_performed,omitempty"`
 	InstalledVersion   string            `json:"installed_version,omitempty"`
 	RecommendedVersion string            `json:"recommended_version,omitempty"`
 	UpgradeAvailable   *bool             `json:"upgrade_available"`
@@ -157,6 +167,7 @@ func wikiRun(ctx context.Context, path string, timeout time.Duration, args ...st
 	child, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	c := exec.CommandContext(child, path, args...)
+	hideWikiProbe(c)
 	c.WaitDelay = time.Second
 	var stdout, stderr bytes.Buffer
 	c.Stdout = &stdout
@@ -194,13 +205,16 @@ func wikiAuth(ctx context.Context, path string, r *wikiResult) {
 	}
 }
 
-func readWiki(ctx context.Context, target, installURL string) wikiResult {
+func readWiki(ctx context.Context, target string, cfg localstate.WikiSettings, login bool) wikiResult {
 	r := wikiResult{Status: "execution_error"}
+	if login {
+		r.LoginPerformed = new(bool)
+	}
 	path, err := exec.LookPath("wiki")
 	installed := err == nil
 	if errors.Is(err, exec.ErrNotFound) {
 		r.Status = "not_installed"
-		r.InstallURL = installURL
+		r.InstallURL = cfg.InstallURL
 		r.Installed = &installed
 		return r
 	}
@@ -221,6 +235,9 @@ func readWiki(ctx context.Context, target, installURL string) wikiResult {
 	}
 	r.Installed = &installed
 	wikiAuth(ctx, path, &r)
+	if login && r.Status == "not_authenticated" && ctx.Err() == nil {
+		runWikiLogin(ctx, path, time.Duration(cfg.LoginTimeoutSeconds)*time.Second, &r, startWikiConsole)
+	}
 	if target == "" || r.Status != "ready" {
 		return r
 	}

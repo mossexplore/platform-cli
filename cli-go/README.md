@@ -69,6 +69,8 @@ notepad .\config.json
 
 内网 Wiki 文档读取独立于共享知识库。打包前将 `config.example.json` 中 `wiki.url_prefixes` 换为企业允许的 HTTPS 文档目录前缀数组，`wiki.cli_install_url` 换为可直接访问的 HTTPS 安装指南或留空。不要使用带凭据的地址。省略 `wiki` 或使用空数组时不自动读取链接。`ml wiki status` 仍可检查本机工具。修改地址后需重新打包。
 
+`ml wiki login` 在 Windows 独立控制台运行 wiki-cli 登录，默认每 3 秒检查一次认证状态。打包配置 `wiki.login_timeout` 使用正整数秒，默认 300 秒，与浏览器登录超时的毫秒单位不同。未认证且无法打开窗口时请在本机执行 `wiki auth login`。
+
 `wiki.cli_install` 可选。按[内网 Wiki 设计方案](../docs/design/内网%20Wiki%20链接识别与%20wiki-cli%20原文读取设计方案.md)配置 CMD 步骤。打包前替换示例中的 npm、pip、市场地址及 `PIP_CONFIG_KEY PIP_CONFIG_VALUE`，核实企业证书配置。示例沿用的 `strict-ssl=false` 会关闭证书校验，建议改用可信企业 CA。推荐安装目标 `version` 和包名迁移边界 `before_version` 独立维护。`ml wiki install-guide` 只展示命令，安装失败时由用户打开 `cli_install_url` 手动处理。
 
 在打包用的 `config.json` 顶层用 `default_visible_environments` 配置允许所有人查看的环境标识，例如 `["dev"]`。标识须取自 `profiles[].name`。缺省或为空时，`ml env list` 只在实时查询确认授权后列出环境。

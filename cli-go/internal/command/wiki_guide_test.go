@@ -34,6 +34,22 @@ func TestWikiInstallGuide(t *testing.T) {
 		if code != 0 || json.Unmarshal([]byte(out), &g) != nil || g.Scenario != scenario || g.InstallURL == "" || g.Verify != "ml wiki status" || !strings.Contains(g.Fields["scenario"], scenario+"=") || strings.Contains(out, "private_cookie") {
 			t.Fatal(code, out, stderr)
 		}
+		if scenario == "first_install" || scenario == "reinstall" {
+			if g.InstallNotice != "安装wiki-cli需要大概2分钟，请耐心等待" {
+				t.Fatal(g.InstallNotice)
+			}
+			textArgs := []string{"wiki", "install-guide"}
+			if reinstall {
+				textArgs = append(textArgs, "--reinstall")
+			}
+			exit, text, _ := run(t, paths, textArgs...)
+			line := "\n" + g.InstallNotice + "\n"
+			if exit != 0 || strings.Count(text, line) != 1 || strings.Index(text, line) >= strings.Index(text, "npm install") {
+				t.Fatal(text)
+			}
+		} else if g.InstallNotice != "" {
+			t.Fatal(scenario, g.InstallNotice)
+		}
 		var got []string
 		for _, s := range g.Steps {
 			got = append(got, s.ID)

@@ -155,6 +155,7 @@ func decodeConfig(data []byte) (Config, error) {
 	cfg.Auth.TTLSeconds = 1800
 	cfg.Auth.PingMinutes = 10
 	cfg.Browser.LoginTimeoutMS = 300000
+	cfg.Wiki.LoginTimeoutSeconds = 300
 	cfg.Access.TimeoutSecs = 15
 	cfg.Access.CASource = "env"
 	if err := json.Unmarshal(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")), &cfg); err != nil {

@@ -20,6 +20,7 @@ ml                                              WiseRec 平台命令行工具
 ├── wiki                                        查阅内网 Wiki 文档
 │   ├── get                                     读取内网 Wiki 文档正文
 │   ├── install-guide                           查看 wiki-cli 安装与重装指南
+│   ├── login                                   打开独立窗口登录 wiki-cli
 │   └── status                                  检查 wiki-cli 安装和登录状态
 ├── context                                     查看当前运行模式及生效配置路径
 ├── login                                       打开 Edge 登录并刷新当前环境的本地认证信息
@@ -2172,19 +2173,22 @@ ml quality wide-featureset label-assemble feature list --set-id SET_ID --definit
 
 ```text
 ml wiki status [-o table|json | --agent]
+ml wiki login [-o table|json | --agent]
 ml wiki install-guide [--reinstall] [-o text|json | --agent]
 ml wiki get URL [-o text|json | --agent]
 ```
 
 ### 参数与选项
 
-`status` 无需位置参数，默认显示状态表格。`install-guide` 默认以纯文本展示适用的安装步骤，加 `--reinstall` 查看重装步骤。`get` 的 `URL` 为必填的内网 Wiki 文档 HTTPS 地址，默认输出标题、来源和正文。用引号包住完整链接。`-o` 或 `--output` 选择输出格式，不能与紧凑 JSON 选项 `--agent` 同用。
+`status` 和 `login` 无需位置参数，默认显示状态表格。`install-guide` 默认以纯文本展示适用的安装步骤，加 `--reinstall` 查看重装步骤。`get` 的 `URL` 为必填的内网 Wiki 文档 HTTPS 地址，默认输出标题、来源和正文。用引号包住完整链接。`-o` 或 `--output` 选择输出格式，不能与紧凑 JSON 选项 `--agent` 同用。
 
 ### 说明
 
-三条命令均无需登录平台或绑定业务。直接运行 `get` 即可自动检查 wiki-cli 安装和登录状态，当前 Wiki 账号须有文档访问权限。仅需排查工具时运行 `status`。若找不到工具，请检查 PATH 或按提示的安装指南操作。未认证时在本机运行 `wiki auth login` 或 `wiki auth token`，完成后重试。
+四条命令均无需登录平台或绑定业务。直接运行 `get` 即可自动检查 wiki-cli 安装和登录状态，当前 Wiki 账号须有文档访问权限。仅需排查工具时运行 `status`。若找不到工具，请检查 PATH 或按提示的安装指南操作。未认证时执行 `ml wiki login`，只在独立的 Windows 登录窗口中填写工号和密码。已认证时直接返回。无法打开窗口时可在本机手动执行 `wiki auth login` 或 `wiki auth token`。
 
-`install-guide` 只展示指南。请在 Windows CMD 中逐条复制完整命令，只有下载超时时才按需配置镜像。若命令关闭证书校验，请先确认企业要求。安装失败或市场插件异常时，请打开末尾的手动安装指南自行处理。没有链接时请联系管理员。完成后运行 `ml wiki status` 确认安装和认证状态。
+登录期间每 3 秒检查一次认证状态，默认最多等待 300 秒。关闭窗口后会立即复查。成功后可继续读取文档。若用户取消或超时，可用 `ml wiki status` 核实。仅查询状态或读取文档不会自行弹窗。
+
+`install-guide` 只展示指南。首次安装或重装前会提示预计耗时。请在 Windows CMD 中逐条复制完整命令，只有下载超时时才按需配置镜像。若命令关闭证书校验，请先确认企业要求。安装失败或市场插件异常时，请打开末尾的手动安装指南自行处理。没有链接时请联系管理员。完成后运行 `ml wiki status` 确认安装和认证状态。
 
 不支持的地址不会调用 wiki-cli。读取成功时 JSON 中的 `content` 是原文，来源地址省略查询串和锚点。状态未就绪或读取失败时命令返回非零退出码，可查看 JSON 的 `status` 了解原因。
 
@@ -2192,6 +2196,7 @@ ml wiki get URL [-o text|json | --agent]
 
 ```powershell
 ml wiki status
+ml wiki login
 ml wiki install-guide
 ml wiki install-guide --reinstall
 ml wiki get "URL"
