@@ -20,7 +20,7 @@
 
 ## 交互登录
 
-1. 用户要求登录，或读取原文明确返回 `not_authenticated` 时，告知用户只在 Windows 独立登录窗口中填写工号和密码，然后运行 `ml wiki login --agent`。为宿主调用预留至少 600 秒。整批任务最多自动发起一次，不因状态未知、网络错误或无权访问而登录。
+1. 用户要求登录，或读取原文明确返回 `not_authenticated` 时，告知用户独立 CMD 窗口会先显示并自动执行 `wiki auth login`，无需手动按回车，只在窗口提示后填写工号和密码，然后运行 `ml wiki login --agent`。为宿主调用预留至少 600 秒。整批任务最多自动发起一次，不因状态未知、网络错误或无权访问而登录。
 2. 不接管窗口，不截屏，不收集输入、凭据或认证输出。由 CLI 等待认证结果，禁止自行调用交互式 `wiki auth login` 或读取凭据文件。
 3. `ready` 时自动重试原 `ml wiki get` 一次，无需用户回复“继续”。若仍未认证则停止。仅登录请求返回成功即可。
 4. `login_incomplete`、`login_timeout`、中断或状态未知时停止，不再次弹窗。`login_unavailable` 时请用户在本机自行执行 `wiki auth login` 或 `wiki auth token`。手动处理后用 `ml wiki status --agent` 核实。

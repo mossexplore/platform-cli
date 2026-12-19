@@ -20,23 +20,23 @@ func wikiLoginCommand(path string) (string, string, error) {
 		return "", "", errors.New("无效的 wiki-cli 路径")
 	}
 	switch strings.ToLower(filepath.Ext(path)) {
-	case ".exe", ".com":
-		return path, windows.ComposeCommandLine([]string{path, "auth", "login"}), nil
-	case ".cmd", ".bat":
-		// npm shims need cmd.exe. Disable AutoRun and delayed expansion, and
-		// reject percent expansion even inside the quoted executable path.
-		if strings.Contains(path, "%") {
-			return "", "", errors.New("不支持含变量的脚本路径")
-		}
-		system, err := windows.GetSystemDirectory()
-		if err != nil {
-			return "", "", err
-		}
-		shell := filepath.Join(system, "cmd.exe")
-		return shell, windows.EscapeArg(shell) + ` /d /v:off /s /c ""` + path + `" auth login"`, nil
+	case ".exe", ".com", ".cmd", ".bat":
 	default:
 		return "", "", errors.New("不支持的 wiki-cli 类型")
 	}
+	// CMD expands percent variables even inside quotes. Disable AutoRun and
+	// delayed expansion, and run only the absolute path checked by the probe.
+	if strings.Contains(path, "%") {
+		return "", "", errors.New("不支持含变量的登录路径")
+	}
+	system, err := windows.GetSystemDirectory()
+	if err != nil {
+		return "", "", err
+	}
+	shell := filepath.Join(system, "cmd.exe")
+	// Echo to the new console, never to stdin: a synthetic Enter could
+	// otherwise submit an empty answer to the first interactive prompt.
+	return shell, windows.EscapeArg(shell) + ` /d /v:off /s /c "echo wiki auth login&"` + path + `" auth login"`, nil
 }
 
 func startWikiConsole(path string) (wikiConsole, error) {

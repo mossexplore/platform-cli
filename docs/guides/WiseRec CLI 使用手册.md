@@ -2184,7 +2184,7 @@ ml wiki get URL [-o text|json | --agent]
 
 ### 说明
 
-四条命令均无需登录平台或绑定业务。直接运行 `get` 即可自动检查 wiki-cli 安装和登录状态，当前 Wiki 账号须有文档访问权限。仅需排查工具时运行 `status`。若找不到工具，请检查 PATH 或按提示的安装指南操作。未认证时执行 `ml wiki login`，只在独立的 Windows 登录窗口中填写工号和密码。已认证时直接返回。无法打开窗口时可在本机手动执行 `wiki auth login` 或 `wiki auth token`。
+四条命令均无需登录平台或绑定业务。直接运行 `get` 即可自动检查 wiki-cli 安装和登录状态，当前 Wiki 账号须有文档访问权限。仅需排查工具时运行 `status`。若找不到工具，请检查 PATH 或按提示的安装指南操作。未认证时执行 `ml wiki login`。独立的 Windows CMD 窗口会先显示 `wiki auth login` 并自动执行，无需按回车。请等到窗口提示后再输入工号和密码。已认证时直接返回。无法打开窗口时可在本机手动执行 `wiki auth login` 或 `wiki auth token`。
 
 登录期间每 3 秒检查一次认证状态，默认最多等待 300 秒。关闭窗口后会立即复查。成功后可继续读取文档。若用户取消或超时，可用 `ml wiki status` 核实。仅查询状态或读取文档不会自行弹窗。
 
