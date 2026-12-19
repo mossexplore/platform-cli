@@ -26,3 +26,24 @@ func TestWikiSettings(t *testing.T) {
 		t.Fatal("disabled")
 	}
 }
+
+func TestWikiInstallValidation(t *testing.T) {
+	valid := WikiInstallStep{ID: "install", Title: "安装", Condition: "always", Commands: []string{"install {version}"}}
+	for _, edit := range []func(*WikiInstall){
+		func(g *WikiInstall) { g.Shell = "other" },
+		func(g *WikiInstall) { g.Version = "1.2" },
+		func(g *WikiInstall) { g.Steps = append(g.Steps, valid) },
+		func(g *WikiInstall) { g.Steps[0].Commands = []string{"first\nsecond"} },
+		func(g *WikiInstall) { g.Steps[0].Condition = "unexpected" },
+		func(g *WikiInstall) { g.Steps[0].BeforeVersion = "1.1.4" },
+		func(g *WikiInstall) {
+			g.Steps = append(g.Steps, WikiInstallStep{ID: "old", Title: "旧包", Condition: "legacy_upgrade", Commands: []string{"remove"}})
+		},
+	} {
+		g := &WikiInstall{Version: "1.2.3", Shell: "cmd", Steps: []WikiInstallStep{valid}}
+		edit(g)
+		if err := g.validate(); err == nil {
+			t.Fatal(g)
+		}
+	}
+}

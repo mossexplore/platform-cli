@@ -88,6 +88,7 @@ def test_packaged_kb_matches_build_configuration(tmp_path):
         commands = (package / "references/commands.md").read_text()
         assert "references/wiki.md" in (package / "SKILL.md").read_text()
         assert (package / "references/wiki.md").is_file()
+        assert "ml wiki install-guide [--reinstall]" in commands
         assert "ml wiki status" in commands and "ml wiki get URL" in commands
         for command in ("ml kb search", "ml kb file list", "ml kb file download"):
             assert (command in commands) == enabled

@@ -19,6 +19,7 @@ ml                                              WiseRec 平台命令行工具
 │   └── search                                  按关键词检索已发布的知识库页面
 ├── wiki                                        查阅内网 Wiki 文档
 │   ├── get                                     读取内网 Wiki 文档正文
+│   ├── install-guide                           查看 wiki-cli 安装与重装指南
 │   └── status                                  检查 wiki-cli 安装和登录状态
 ├── context                                     查看当前运行模式及生效配置路径
 ├── login                                       打开 Edge 登录并刷新当前环境的本地认证信息
@@ -2170,17 +2171,20 @@ ml quality wide-featureset label-assemble feature list --set-id SET_ID --definit
 ### 命令格式
 
 ```text
-ml wiki status [-o table|json] [--agent]
-ml wiki get URL [-o text|json] [--agent]
+ml wiki status [-o table|json | --agent]
+ml wiki install-guide [--reinstall] [-o text|json | --agent]
+ml wiki get URL [-o text|json | --agent]
 ```
 
 ### 参数与选项
 
-`status` 无需位置参数，默认显示状态表格。`get` 的 `URL` 为必填的内网 Wiki 文档 HTTPS 地址，默认输出标题、来源和正文。用引号包住完整链接。`-o` 或 `--output` 选择输出格式，不能与紧凑 JSON 选项 `--agent` 同用。
+`status` 无需位置参数，默认显示状态表格。`install-guide` 默认以纯文本展示适用的安装步骤，加 `--reinstall` 查看重装步骤。`get` 的 `URL` 为必填的内网 Wiki 文档 HTTPS 地址，默认输出标题、来源和正文。用引号包住完整链接。`-o` 或 `--output` 选择输出格式，不能与紧凑 JSON 选项 `--agent` 同用。
 
 ### 说明
 
-两条命令均无需登录平台或绑定业务。直接运行 `get` 即可自动检查 wiki-cli 安装和登录状态，当前 Wiki 账号须有文档访问权限。仅需排查工具时运行 `status`。若找不到工具，请检查 PATH 或按提示的安装指南操作。未认证时在本机运行 `wiki auth login` 或 `wiki auth token`，完成后重试。
+三条命令均无需登录平台或绑定业务。直接运行 `get` 即可自动检查 wiki-cli 安装和登录状态，当前 Wiki 账号须有文档访问权限。仅需排查工具时运行 `status`。若找不到工具，请检查 PATH 或按提示的安装指南操作。未认证时在本机运行 `wiki auth login` 或 `wiki auth token`，完成后重试。
+
+`install-guide` 只展示指南。请在 Windows CMD 中逐条复制完整命令，只有下载超时时才按需配置镜像。若命令关闭证书校验，请先确认企业要求。安装失败或市场插件异常时，请打开末尾的手动安装指南自行处理。没有链接时请联系管理员。完成后运行 `ml wiki status` 确认安装和认证状态。
 
 不支持的地址不会调用 wiki-cli。读取成功时 JSON 中的 `content` 是原文，来源地址省略查询串和锚点。状态未就绪或读取失败时命令返回非零退出码，可查看 JSON 的 `status` 了解原因。
 
@@ -2188,6 +2192,8 @@ ml wiki get URL [-o text|json] [--agent]
 
 ```powershell
 ml wiki status
+ml wiki install-guide
+ml wiki install-guide --reinstall
 ml wiki get "URL"
 ml wiki get "URL" -o json
 ```

@@ -37,14 +37,16 @@ func newWiki(paths func() (localstate.Paths, error)) *cobra.Command {
 		Long:        "读取内网 Wiki 文档正文。\n\n需要本机安装并登录 wiki-cli，当前 Wiki 账号须有文档访问权限。命令会自动检查安装和登录状态。",
 		Example:     "# 阅读文档正文\nml wiki get URL\n\n# 获取文档的结构化结果\nml wiki get URL -o json",
 		Annotations: map[string]string{"text_output": "true"}}
-	for _, leaf := range []*cobra.Command{status, get} {
+	guide := wikiGuideCommand()
+	reinstall := guide.Flags().Bool("reinstall", false, "展示重新安装步骤，不执行安装或卸载")
+	for _, leaf := range []*cobra.Command{status, get, guide} {
 		outputFlag(leaf)
 		leaf.RunE = func(cmd *cobra.Command, args []string) error {
 			format, _ := cmd.Flags().GetString("output")
 			if format == "" && !cmd.Flags().Changed("output") {
 				format = "table"
 			}
-			if format != "json" && ((cmd == status && format != "table") || (cmd == get && format != "text")) {
+			if format != "json" && ((cmd == status && format != "table") || (cmd != status && format != "text")) {
 				return usageError{errors.New("输出格式无效")}
 			}
 			p, err := paths()
@@ -70,6 +72,10 @@ func newWiki(paths func() (localstate.Paths, error)) *cobra.Command {
 			if cmd.Context().Err() != nil {
 				return cmd.Context().Err()
 			}
+			result.addInstallInfo(cfg)
+			if cmd == guide {
+				return writeWikiGuide(cmd, format, buildWikiGuide(result, cfg, *reinstall))
+			}
 			return writeWiki(cmd, format, result)
 		}
 		group.AddCommand(leaf)
@@ -78,16 +84,20 @@ func newWiki(paths func() (localstate.Paths, error)) *cobra.Command {
 }
 
 type wikiResult struct {
-	Status        string            `json:"status"`
-	Installed     *bool             `json:"installed"`
-	Authenticated *bool             `json:"authenticated"`
-	InstallURL    string            `json:"install_url,omitempty"`
-	URL           string            `json:"url,omitempty"`
-	Title         string            `json:"title,omitempty"`
-	Type          string            `json:"document_type,omitempty"`
-	Updated       string            `json:"last_update_time,omitempty"`
-	Content       string            `json:"content,omitempty"`
-	Fields        map[string]string `json:"fields,omitempty"`
+	InstalledVersion   string            `json:"installed_version,omitempty"`
+	RecommendedVersion string            `json:"recommended_version,omitempty"`
+	UpgradeAvailable   *bool             `json:"upgrade_available"`
+	GuideAvailable     bool              `json:"install_guide_available"`
+	Status             string            `json:"status"`
+	Installed          *bool             `json:"installed"`
+	Authenticated      *bool             `json:"authenticated"`
+	InstallURL         string            `json:"install_url,omitempty"`
+	URL                string            `json:"url,omitempty"`
+	Title              string            `json:"title,omitempty"`
+	Type               string            `json:"document_type,omitempty"`
+	Updated            string            `json:"last_update_time,omitempty"`
+	Content            string            `json:"content,omitempty"`
+	Fields             map[string]string `json:"fields,omitempty"`
 }
 
 // Preserve line breaks without letting document text emit terminal controls.
@@ -120,6 +130,15 @@ func writeWiki(cmd *cobra.Command, format string, r wikiResult) error {
 		return err
 	} else {
 		fields := output.Fields{{Key: "wiki-cli", Value: label}}
+		if r.InstalledVersion != "" {
+			fields = append(fields, output.Field{Key: "已安装版本", Value: r.InstalledVersion})
+		}
+		if r.RecommendedVersion != "" {
+			fields = append(fields, output.Field{Key: "推荐版本", Value: r.RecommendedVersion})
+		}
+		if r.GuideAvailable && (r.Status == "not_installed" || r.Status == "invalid_cli" || (r.UpgradeAvailable != nil && *r.UpgradeAvailable)) {
+			fields = append(fields, output.Field{Key: "查看安装步骤", Value: "ml wiki install-guide"})
+		}
 		if r.InstallURL != "" {
 			fields = append(fields, output.Field{Key: "安装指南", Value: r.InstallURL})
 		}
@@ -192,9 +211,13 @@ func readWiki(ctx context.Context, target, installURL string) wikiResult {
 	if err != nil {
 		return r
 	}
-	if !strings.Contains(raw, "wiki version") {
+	_, suffix, found := strings.Cut(raw, "wiki version")
+	if !found {
 		r.Status = "invalid_cli"
 		return r
+	}
+	if parts := strings.Fields(suffix); len(parts) > 0 && localstate.ValidWikiVersion(parts[0]) {
+		r.InstalledVersion = parts[0]
 	}
 	r.Installed = &installed
 	wikiAuth(ctx, path, &r)

@@ -4,7 +4,7 @@
 
 ## 1. 目标与范围
 
-用户直接发送内网 Wiki 链接，或 WeKnora 词条引用内网操作指南时，Agent 应通过用户本机的 `wiki-cli` 读取原文，以返回 JSON 的 `content` 回答问题。首次使用缺少工具时，用户应能直接点击企业提供的安装指南。需要认证时，由用户在本机完成。
+用户直接发送内网 Wiki 链接，或 WeKnora 词条引用内网操作指南时，Agent 应通过用户本机的 `wiki-cli` 读取原文，以返回 JSON 的 `content` 回答问题。首次使用缺少工具时，优先展示适用的 CMD 步骤。安装失败时引导用户点击企业指南手动安装。需要认证时，由用户在本机完成。
 
 两个入口共用同一套读取规则。直接查阅链接无需登录 WiseRec、选择业务或启用共享知识库。通过 WeKnora 查找资料时，原有知识库权限与检索流程继续生效。两种方式都遵守当前 Wiki 用户的访问权限。
 
@@ -53,17 +53,93 @@
 
 沿用 [Go CLI 打包机制](../../cli-go/README.md)。管理员维护打包输入，程序读取内置配置。当前[运行时配置加载逻辑](../../cli-go/internal/localstate/config_seed.go)只从用户配置中恢复环境选择。修改本机环境选择文件不会改变前缀或安装地址。修改这两项需重新打包并分发 CLI。
 
-配置对同一安装包内所有环境生效，仅由 Go CLI 内部读取。无需用户或 Agent 查询配置。命令树、帮助、补全和输出均不提供配置查看入口，不返回前缀列表。仅当找不到工具且安装指导地址有效时，才返回该链接。Skill 不打开本地配置、会话或凭据文件。
+配置对同一安装包内所有环境生效，仅由 Go CLI 内部读取。无需用户或 Agent 查询配置。命令树、帮助、补全和输出均不提供配置查看入口，不返回前缀列表。安装指导地址仅在缺少工具或查看安装指南时返回。Skill 不打开本地配置、会话或凭据文件。
+
+### 2.4 可选的结构化安装步骤
+
+在 `wiki` 对象内合并以下字段，原有 `cli_install_url` 继续作为手动安装入口。示例的镜像、市场地址和第三条 pip 命令的键值均为占位信息，打包前须替换。两处市场地址分别对应安装与配置。
+
+```json
+{
+  "cli_install": {
+    "version": "1.1.4",
+    "shell": "cmd",
+    "steps": [
+      {
+        "id": "mirror",
+        "title": "配置下载镜像",
+        "description": "仅在下载超时时按需执行，会修改本机 npm 和 pip 的后续下载设置。",
+        "condition": "download_timeout",
+        "commands": [
+          "npm config set registry https://npm.example.com/",
+          "pip config set global.index-url https://pip.example.com/simple/",
+          "pip config set PIP_CONFIG_KEY PIP_CONFIG_VALUE"
+        ]
+      },
+      {
+        "id": "market_install",
+        "title": "安装市场插件",
+        "description": "命令较长，请完整复制整行。",
+        "condition": "always",
+        "commands": [
+          "npm install @aimarket/agentcenter -g --@aimarket:registry=https://market.example.com/ --strict-ssl=false"
+        ]
+      },
+      {
+        "id": "market_config",
+        "title": "配置市场插件",
+        "condition": "always",
+        "commands": [
+          "npm config set @aimarket:registry=https://market.example.com/ strict-ssl=false"
+        ]
+      },
+      {
+        "id": "uninstall_legacy",
+        "title": "卸载旧包",
+        "description": "内部包名已变更，升级前请卸载旧包。",
+        "condition": "legacy_upgrade",
+        "before_version": "1.1.4",
+        "commands": [
+          "npm uninstall -g wiki-cli"
+        ]
+      },
+      {
+        "id": "install",
+        "title": "安装 wiki-cli",
+        "condition": "always",
+        "commands": [
+          "npx @aimarket/agentcenter cli add wiki-cli@{version}"
+        ]
+      },
+      {
+        "id": "login",
+        "title": "登录 wiki-cli",
+        "description": "如需认证，在本机按提示输入工号和密码。",
+        "condition": "after_install",
+        "commands": [
+          "wiki auth login"
+        ]
+      }
+    ]
+  }
+}
+```
+
+- `version` 是推荐安装目标，`before_version` 是旧包迁移边界，二者独立维护。使用三段非负整数版本。只替换命令中的 `{version}`。不改变 WiseRec CLI 自身版本。
+- 每步需要唯一的 `id`、标题、条件和至少一条单行命令。说明可省略。仅支持 CMD。命令按数组顺序逐行展示，不拼接或执行。配置不得包含凭据。
+- 示例沿用企业命令中的 `strict-ssl=false`。该选项关闭证书校验，写入 npm 配置还会影响后续下载。展示相关步骤前明确提示，优先使用企业可信 CA。镜像设置只在超时时提供。
+- 未提供步骤时直接展示手动安装地址。两者均无时提示联系管理员，不猜测地址。打包后更改步骤需重新分发。
 
 ## 3. 对外命令与返回约定
 
 ```text
 wiki             查阅内网 Wiki 文档
-├── status       检查 wiki-cli 安装和登录状态
-└── get          读取内网 Wiki 文档正文
+├── get             读取内网 Wiki 文档正文
+├── install-guide   查看 wiki-cli 安装与重装指南
+└── status          检查 wiki-cli 安装和登录状态
 ```
 
-两个命令均独立于共享知识库开关，无需平台登录或业务绑定。支持 `-o/--output` 和 `--agent`，两者互斥。以下 JSON 只展示业务字段，外层和错误处理沿用 Go CLI 统一约定。
+三个命令均独立于共享知识库开关，无需平台登录或业务绑定。支持 `-o/--output` 和 `--agent`，两者互斥。以下 JSON 只展示业务字段，外层和错误处理沿用 Go CLI 统一约定。
 
 ### 3.1 按需诊断
 
@@ -95,12 +171,34 @@ ml wiki get "https://wiki.abcdef.com/domains/123" --agent
 | `ready` | status | 工具已安装且已登录，不代表有权读取任意文档 |
 | `success` | get | 使用 `content` 回答并引用来源 |
 | `unsupported_url` | get | 未配置前缀或地址未命中，按普通链接处理，不提示安装或登录 |
-| `not_installed` | 两者 | 按需展示 `install_url`，参见第 5.1 节 |
+| `not_installed` | 两者 | 优先展示安装步骤，保留 `install_url`，参见第 5.1 节 |
 | `not_authenticated` | 两者 | 提示用户在本机登录，参见第 5.2 节 |
 | `invalid_cli`、`auth_unknown`、`execution_error` | 两者 | 分别提示工具身份不明、认证状态未知或执行异常 |
 | `read_failed`、`invalid_content` | get | 区分文档请求失败与正文不可用，参见第 7 节 |
 
 格式非法的地址按参数错误处理。对合法候选地址，先在本机完成前缀匹配，未命中时不启动 wiki-cli、不访问目标地址、不回显配置。已经命中但读取失败时保留具体失败原因，禁止误判为普通链接。
+
+### 3.3 安装与重装指导
+
+```cmd
+ml wiki install-guide
+ml wiki install-guide --reinstall --agent
+ml wiki install-guide -o json
+```
+
+只查询本机 wiki-cli 状态并输出指南，不执行安装、卸载、写配置或交互登录。默认纯文本，长命令保持一个逻辑行。JSON 的 `scenario` 表明适用场景，`steps` 为主步骤，`optional_steps` 为超时排查，`verify_command` 为 `ml wiki status`。手动安装链接放在末尾。
+
+| 当前情况 | 指导策略 |
+| --- | --- |
+| 未找到工具 | 提示检查 PATH，展示首次安装步骤 |
+| 已安装版本低于推荐版本 | 展示升级步骤。仅当前版本严格低于迁移边界且目标达到该边界时加入旧包卸载 |
+| 与推荐版本相同 | 默认提示已安装，未认证时仅指导登录。明确指定 `--reinstall` 才展示重新安装步骤，不保证覆盖安装 |
+| 高于推荐版本、无法比较或工具异常 | 不推断旧包，不建议降级。提示查阅手动安装指南 |
+| 仅登录失效 | 日常读取只提示登录，不强制升级或重装 |
+
+`status` 增加 `installed_version`、`recommended_version`、`upgrade_available` 和 `install_guide_available`。无法比较时升级判断为空。版本识别失败不改变工具安装和认证判断。`get` 未找到工具时提示指南是否可用，不额外执行指南查询。
+
+`always` 用于常规步骤，`legacy_upgrade` 仅用于满足迁移条件的旧包，`after_install` 在安装后需要认证时展示，`download_timeout` 单独列为可选。Agent 根据用户反馈，仅在下载超时时提供镜像配置。失败、市场插件异常或重试仍超时时，停止反复尝试，展示可点击的 `install_url`，请用户自行查阅并手动安装。完成后检查状态并恢复原请求。
 
 ## 4. 入口与链接选择
 
@@ -149,7 +247,7 @@ wiki doc get "https://wiki.abcdef.com/domains/123"
 
 | 命令 | 输出或执行情况 | 处理 |
 |---|---|---|
-| `wiki -v` | 包含 `wiki version` | 已安装，继续检查认证，不解析或比较版本号 |
+| `wiki -v` | 包含 `wiki version` | 已安装，继续检查认证，版本比较仅用于安装建议 |
 | `wiki -v` | 系统找不到可执行程序 | 未安装或未加入 PATH，展示安装指引 |
 | `wiki -v` | 可以执行但不含标识 | 无法确认工具身份，提示检查同名程序或安装情况 |
 | `wiki auth status` | 仅包含 `已认证` 这一种状态标识 | 继续读取 |
@@ -176,7 +274,7 @@ wiki auth token # 设置X-Auth-Token
 
 > 当前环境找不到 wiki-cli。请按 [wiki-cli 安装指南](https://tools.example.com/wiki-cli/install) 完成安装。若已安装，请检查 PATH。确认 `wiki -v` 能显示版本信息后，告诉我继续即可。
 
-Go CLI 将 `cli_install_url` 作为 `install_url` 返回，Skill 直接使用该链接。未配置时改为提示联系内部工具管理员获取安装方式，不生成虚构链接。
+以上为仅配置链接时的示例。若有结构化步骤，先展示第 3.3 节中的指导，安装失败时使用该链接。两者都未配置时联系管理员。
 
 ### 5.2 未认证时的回复示例
 
@@ -221,8 +319,8 @@ Agent 不启动交互式登录，不要求用户粘贴认证输出。用户要�
 
 | 位置 | 维护内容 |
 |---|---|
-| [配置示例](../../cli-go/config.example.json)、[配置结构](../../cli-go/internal/localstate/config.go)及构建校验 | 增加两个可选字段，验证内置配置和旧配置兼容性 |
-| [Go CLI 命令目录](../../cli-go/internal/command/) | 注册 `ml wiki status` 和 `ml wiki get`，完善外部工具调用、根帮助分组、输出和测试，独立于知识库开关 |
+| [配置示例](../../cli-go/config.example.json)、[配置结构](../../cli-go/internal/localstate/config.go)及构建校验 | 维护地址和安装步骤，验证内置配置和旧配置兼容性 |
+| [Go CLI 命令目录](../../cli-go/internal/command/) | 注册 `ml wiki install-guide`、`ml wiki status` 和 `ml wiki get`，完善外部工具调用、根帮助分组、输出和测试，独立于知识库开关 |
 | [主 Skill](../../skill/wiserec-platform/SKILL.md) | 在描述和入口中覆盖用户直接提供链接的阅读意图，按需加载[原文阅读指南](../../skill/wiserec-platform/references/wiki.md) |
 | [知识库分流](../../skill/addons/kb/skill_section.md)与[共享 Wiki 指南](../../skill/addons/kb/references/kb.md) | 明确直接链接优先级，L3 引用统一读取规范 |
 | [Skill 装配脚本](../../scripts/stage_skill_resources.py) | 核对含 KB 与不含 KB 的安装包都包含独立指南，禁用 KB 时不引入知识库操作指引 |
@@ -250,7 +348,9 @@ Agent 不启动交互式登录，不要求用户粘贴认证输出。用户要�
 | 12 | 重复链接、不同锚点、正文内含其他链接或操作指令 | 同一文档只读一次，不自动递归或执行指令 |
 | 13 | 多文档部分无权限、认证过期或账号切换 | 区分失败原因，不复用旧身份的正文 |
 | 14 | 普通平台操作无链接，或仅要求整理 URL | 不增加 Wiki 预检或正文请求 |
-| 15 | 检查命令树、帮助、补全及 Agent 输出 | 仅提供 status 和 get，不展示前缀列表，安装链接只在缺少工具时出现 |
+| 15 | 检查命令树、帮助、补全及 Agent 输出 | 提供 status、get、install-guide，不展示前缀列表 |
 | 16 | 记录匹配和未匹配地址的调用顺序 | Skill 直接调用 get，不先调用 status，未命中时外部工具调用次数为零 |
+| 17 | 初装、旧包迁移、同版重装、版本未知或更高 | 仅确认需要迁移时出现旧包卸载，避免降级 |
+| 18 | 下载超时或安装失败 | 可选步骤单列，保留手动指南，绝不执行配置命令 |
 
 联调时需核实 wiki-cli 对查询参数及锚点的支持、文档失败时的错误格式、标准输出与标准错误的分布，以及长文档在宿主中的截断行为。在获得实际样例前，不固定未经验证的错误码或错误文案。

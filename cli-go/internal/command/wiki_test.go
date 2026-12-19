@@ -22,13 +22,10 @@ func TestWikiCommands(t *testing.T) {
 	if _, out, _ := run(t, p, "wiki", "--help"); strings.Contains(out, "config") || !strings.Contains(out, "status") || !strings.Contains(out, "get") {
 		t.Fatal(out)
 	}
-	bin := t.TempDir()
+	bin := wikiStub(t)
 	exe := filepath.Join(bin, "wiki")
 	if runtime.GOOS == "windows" {
 		exe += ".exe"
-	}
-	if b, err := exec.Command("go", "build", "-o", exe, "testdata/wiki.go").CombinedOutput(); err != nil {
-		t.Fatal(string(b), err)
 	}
 	calls := filepath.Join(bin, "calls")
 	t.Setenv("WIKI_CALLS", calls)
@@ -96,4 +93,17 @@ func TestWikiCommands(t *testing.T) {
 			t.Fatal(args)
 		}
 	}
+}
+
+func wikiStub(t *testing.T) string {
+	t.Helper()
+	bin := t.TempDir()
+	exe := filepath.Join(bin, "wiki")
+	if runtime.GOOS == "windows" {
+		exe += ".exe"
+	}
+	if b, err := exec.Command("go", "build", "-o", exe, "testdata/wiki.go").CombinedOutput(); err != nil {
+		t.Fatal(string(b), err)
+	}
+	return bin
 }

@@ -119,6 +119,9 @@ def go_cli_tree(contract_path=CONTRACT):
         business.params.append(click.Argument(["tenant_id"]))
     wiki = click.Group("wiki")
     root.add_command(wiki)
+    wiki.add_command(click.Command("install-guide", params=[
+        click.Option(["--reinstall"], is_flag=True), click.Option(["--output", "-o"]),
+    ]))
     wiki.add_command(click.Command("status", params=[click.Option(["--output", "-o"])]))
     wiki.add_command(click.Command("get", params=[click.Argument(["url"]), click.Option(["--output", "-o"])]))
     kb = click.Group('kb')

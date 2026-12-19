@@ -40,7 +40,68 @@
   ],
   "wiki": {
     "url_prefixes": ["https://wiki.abcdef.com/domains/"],
-    "cli_install_url": "https://tools.example.com/wiki-cli/install"
+    "cli_install_url": "https://tools.example.com/wiki-cli/install",
+    "cli_install": {
+      "version": "1.1.4",
+      "shell": "cmd",
+      "steps": [
+        {
+          "id": "mirror",
+          "title": "配置下载镜像",
+          "description": "仅在下载超时时按需执行，会修改本机 npm 和 pip 的后续下载设置。",
+          "condition": "download_timeout",
+          "commands": [
+            "npm config set registry https://npm.example.com/",
+            "pip config set global.index-url https://pip.example.com/simple/",
+            "pip config set PIP_CONFIG_KEY PIP_CONFIG_VALUE"
+          ]
+        },
+        {
+          "id": "market_install",
+          "title": "安装市场插件",
+          "description": "命令较长，请完整复制整行。",
+          "condition": "always",
+          "commands": [
+            "npm install @aimarket/agentcenter -g --@aimarket:registry=https://market.example.com/ --strict-ssl=false"
+          ]
+        },
+        {
+          "id": "market_config",
+          "title": "配置市场插件",
+          "condition": "always",
+          "commands": [
+            "npm config set @aimarket:registry=https://market.example.com/ strict-ssl=false"
+          ]
+        },
+        {
+          "id": "uninstall_legacy",
+          "title": "卸载旧包",
+          "description": "内部包名已变更，升级前请卸载旧包。",
+          "condition": "legacy_upgrade",
+          "before_version": "1.1.4",
+          "commands": [
+            "npm uninstall -g wiki-cli"
+          ]
+        },
+        {
+          "id": "install",
+          "title": "安装 wiki-cli",
+          "condition": "always",
+          "commands": [
+            "npx @aimarket/agentcenter cli add wiki-cli@{version}"
+          ]
+        },
+        {
+          "id": "login",
+          "title": "登录 wiki-cli",
+          "description": "如需认证，在本机按提示输入工号和密码。",
+          "condition": "after_install",
+          "commands": [
+            "wiki auth login"
+          ]
+        }
+      ]
+    }
   },
   "knowledge_base": {
     "enable": true,

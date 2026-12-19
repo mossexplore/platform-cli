@@ -8,8 +8,9 @@ import (
 )
 
 type WikiSettings struct {
-	Prefixes   []string `json:"url_prefixes"`
-	InstallURL string   `json:"cli_install_url"`
+	Install    *WikiInstall `json:"cli_install"`
+	Prefixes   []string     `json:"url_prefixes"`
+	InstallURL string       `json:"cli_install_url"`
 }
 
 func (p Paths) WikiSettings() (WikiSettings, error) {
@@ -53,6 +54,9 @@ func (w *WikiSettings) validate() error {
 		}
 	}
 	w.Prefixes = prefixes
+	if w.Install != nil {
+		return w.Install.validate()
+	}
 	return nil
 }
 
