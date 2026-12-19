@@ -19,7 +19,7 @@ ml                                              WiseRec 平台命令行工具
 │   └── search                                  按关键词检索已发布的知识库页面
 ├── wiki                                        查阅内网 Wiki 文档
 │   ├── get                                     读取内网 Wiki 文档正文
-│   ├── install-guide                           查看 wiki-cli 安装与重装指南
+│   ├── install                                 安装或重新安装 wiki-cli
 │   ├── login                                   打开独立窗口登录 wiki-cli
 │   ├── logout                                  清除本机 wiki-cli 登录凭据
 │   └── status                                  检查 wiki-cli 安装和登录状态
@@ -2176,13 +2176,13 @@ ml quality wide-featureset label-assemble feature list --set-id SET_ID --definit
 ml wiki status [-o table|json | --agent]
 ml wiki login [-o table|json | --agent]
 ml wiki logout [-o table|json | --agent]
-ml wiki install-guide [--reinstall] [-o text|json | --agent]
+ml wiki install [--reinstall] [--yes] [-o table|json | --agent]
 ml wiki get URL [-o text|json | --agent]
 ```
 
 ### 参数与选项
 
-`status`、`login` 和 `logout` 无需位置参数，默认显示状态表格。`install-guide` 默认以纯文本展示适用的安装步骤，加 `--reinstall` 查看重装步骤。`get` 的 `URL` 为必填的内网 Wiki 文档 HTTPS 地址，默认输出标题、来源和正文。用引号包住完整链接。`-o` 或 `--output` 选择输出格式，不能与紧凑 JSON 选项 `--agent` 同用。
+`status`、`login` 和 `logout` 无需位置参数，默认显示状态表格。`install` 默认显示结果表格，`--reinstall` 允许重新执行同版安装，`--yes` 跳过安装确认。使用 JSON 或 Agent 模式实际安装前须先确认并加 `--yes`。`get` 的 `URL` 为必填的内网 Wiki 文档 HTTPS 地址，默认输出标题、来源和正文。用引号包住完整链接。`-o` 或 `--output` 选择输出格式，不能与紧凑 JSON 选项 `--agent` 同用。
 
 ### 说明
 
@@ -2192,7 +2192,9 @@ ml wiki get URL [-o text|json | --agent]
 
 `ml wiki logout` 清除本机 wiki-cli 保存的登录凭据，不影响 WiseRec 平台登录。退出成功时显示“已清除”，JSON 中的 `status` 为 `logged_out`。下次读取内网 Wiki 需重新认证。若未确认清除，请用 `ml wiki status` 检查登录状态。
 
-`install-guide` 只展示指南。首次安装或重装前会提示预计耗时。请在 Windows CMD 中逐条复制完整命令，只有下载超时时才按需配置镜像。若命令关闭证书校验，请先确认企业要求。安装失败或市场插件异常时，请打开末尾的手动安装指南自行处理。没有链接时请联系管理员。完成后运行 `ml wiki status` 确认安装和认证状态。
+在 Windows 上安装前请确保 Node.js、npm 和 npx 可用。确认后，独立窗口会全局安装市场插件，设置 npm 的 `@aimarket` 源，安装 wiki-cli 并验证结果。升级遇到包名变更时会先卸载旧包。已满足要求时跳过安装，不自动降级。重装会重新执行安装命令，不会强制卸载当前包。
+
+安装默认最多等待 600 秒。任一步骤失败即停止，已完成的更改会保留。请按提示打开手动安装指南，未提供链接时联系管理员。手动安装后运行 `ml wiki status` 复查。安装与登录分开进行。
 
 不支持的地址不会调用 wiki-cli。读取成功时 JSON 中的 `content` 是原文，来源地址省略查询串和锚点。状态未就绪或读取失败时命令返回非零退出码，可查看 JSON 的 `status` 了解原因。
 
@@ -2200,9 +2202,9 @@ ml wiki get URL [-o text|json | --agent]
 
 ```powershell
 ml wiki status
+ml wiki install
+ml wiki install --reinstall
 ml wiki login
-ml wiki install-guide
-ml wiki install-guide --reinstall
 ml wiki get "URL"
 ml wiki get "URL" -o json
 ml wiki logout

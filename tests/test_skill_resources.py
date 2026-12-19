@@ -92,7 +92,9 @@ def test_packaged_kb_matches_build_configuration(tmp_path):
         wiki = (package / "references/wiki.md").read_text()
         assert "ml wiki login --agent" in wiki and "ml wiki logout --agent" in wiki
         assert "安装wiki-cli需要大概2分钟，请耐心等待" in wiki
-        assert "ml wiki install-guide [--reinstall]" in commands
+        assert "ml wiki install [--reinstall] [--yes]" in commands
+        assert "ml wiki install --yes --agent" in wiki
+        assert "install-guide" not in wiki + commands
         assert "ml wiki status" in commands and "ml wiki get URL" in commands
         for command in ("ml kb search", "ml kb file list", "ml kb file download"):
             assert (command in commands) == enabled

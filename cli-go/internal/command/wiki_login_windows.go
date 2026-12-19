@@ -44,6 +44,10 @@ func startWikiConsole(path string) (wikiConsole, error) {
 	if err != nil {
 		return wikiConsole{}, err
 	}
+	return startWikiProcess(app, line, windows.CREATE_NEW_CONSOLE)
+}
+
+func startWikiProcess(app, line string, flags uint32) (wikiConsole, error) {
 	exe, err := windows.UTF16PtrFromString(app)
 	if err != nil {
 		return wikiConsole{}, err
@@ -62,7 +66,7 @@ func startWikiConsole(path string) (wikiConsole, error) {
 	var si windows.StartupInfo
 	si.Cb = uint32(unsafe.Sizeof(si))
 	var pi windows.ProcessInformation
-	err = windows.CreateProcess(exe, args, nil, nil, false, windows.CREATE_NEW_CONSOLE|windows.CREATE_SUSPENDED, nil, nil, &si, &pi)
+	err = windows.CreateProcess(exe, args, nil, nil, false, flags|windows.CREATE_SUSPENDED, nil, nil, &si, &pi)
 	if err != nil {
 		windows.CloseHandle(job)
 		return wikiConsole{}, err
@@ -77,13 +81,16 @@ func startWikiConsole(path string) (wikiConsole, error) {
 		windows.CloseHandle(job)
 		return wikiConsole{}, err
 	}
+	exitCode := ^uint32(0)
 	exited := make(chan struct{})
 	go func() {
-		windows.WaitForSingleObject(pi.Process, windows.INFINITE)
+		if _, err := windows.WaitForSingleObject(pi.Process, windows.INFINITE); err == nil {
+			_ = windows.GetExitCodeProcess(pi.Process, &exitCode)
+		}
 		windows.CloseHandle(pi.Process)
 		close(exited)
 	}()
-	return wikiConsole{exited: exited, close: func(abort bool) {
+	return wikiConsole{exitCode: &exitCode, exited: exited, close: func(abort bool) {
 		if abort {
 			windows.TerminateJobObject(job, 1)
 		}

@@ -119,7 +119,8 @@ def go_cli_tree(contract_path=CONTRACT):
         business.params.append(click.Argument(["tenant_id"]))
     wiki = click.Group("wiki")
     root.add_command(wiki)
-    wiki.add_command(click.Command("install-guide", params=[
+    wiki.add_command(click.Command("install", params=[
+        click.Option(["--yes"], is_flag=True),
         click.Option(["--reinstall"], is_flag=True), click.Option(["--output", "-o"]),
     ]))
     for name in ("login", "logout", "status"):

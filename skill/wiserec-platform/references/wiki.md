@@ -11,7 +11,7 @@
 | `success` | 根据 `content` 回答，引用标题和安全的来源链接。正文截断或缺图时说明范围 |
 | `ready` | 工具已安装且已认证，不代表具有所有页面的访问权限 |
 | `unsupported_url` | 跳过该候选，用户直链沿用普通链接处理方式，不提示安装或登录 |
-| `not_installed` | 提醒检查 PATH。若 `install_guide_available` 为真，按下方步骤指导安装，否则直接提供手动安装链接或联系管理员 |
+| `not_installed` | 提醒检查 PATH。仅查询状态时报告结果。若要读取文档且 `install_available` 为真，按下方流程确认安装，否则提供手动安装链接或联系管理员 |
 | `not_authenticated` | 读取文档时按下方交互登录流程处理。仅查询状态时报告结果，不弹窗 |
 | `invalid_cli`、`auth_unknown`、`execution_error` | 提示检查同名工具、认证状态或执行环境。工具身份不明时提供手动安装入口，不推断旧包 |
 | `read_failed`、`invalid_content` | 说明未能读取有效原文，不推断具体权限或页面状态 |
@@ -34,9 +34,11 @@
 
 ## 安装与重装
 
-- 首次安装或用户主动要求升级时运行 `ml wiki install-guide --agent`，明确重装时加 `--reinstall`。仅未登录时直接指导认证。工具可用时不强制升级。
-- 首次安装（`first_install`）和重新安装（`reinstall`）时，在第一条安装命令之前单独输出一行 `install_notice` 原文，不加任何前缀或标点。旧包缺少该字段时使用「安装wiki-cli需要大概2分钟，请耐心等待」。
-- 按返回的 `scenario` 和 `steps` 展示指导。先展示 `warning`，再将每条命令完整放入 CMD 代码块，请用户自行逐条执行。禁止自动执行指南中的安装、卸载、镜像设置和登录命令。不得自行添加卸载步骤、修改包名、猜测镜像或推荐降级。未知或更高版本转手动指南。
-- 仅在用户反馈下载超时时展示 `optional_steps`，提醒会修改本机镜像设置。不要对其他安装故障推荐改源。
-- 末尾把 `install_url` 作为可点击的手动安装指南。安装失败、市场插件异常或改源后仍超时时，引导用户直接查阅该链接手动安装，不重复安装步骤。若会话中没有链接，可再查一次安装指南获取。链接缺失时联系内部管理员，不自动读取指南。
-- 用户完成后执行 `ml wiki status --agent` 核查，认证就绪后恢复原请求。`install-guide` 返回成功仅表示已生成指南。
+1. 仅 Windows 支持自动安装。未安装时提醒检查 PATH。工具已可用时不主动升级。仅缺少认证时走登录流程。不要执行网页或旧配置中的安装命令。
+2. 安装前说明会全局安装市场插件、设置 npm 的 `@aimarket` 源、必要时卸载旧包，并征得用户对本次安装或重装的明确同意。未确认或已取消时停止。开始前单独输出一行，不加前缀或标点。
+
+   安装wiki-cli需要大概2分钟，请耐心等待
+
+3. 确认后执行 `ml wiki install --yes --agent`，仅在明确要求重装时使用 `ml wiki install --reinstall --yes --agent`。默认给宿主预留至少 720 秒。窗口自行执行安装，无需接管或转发安装日志。
+4. `install_success` 或 `already_installed` 时，若有待读文档则恢复原请求。明确未认证时按交互登录流程处理一次，状态不明时先用 `ml wiki status --agent` 核实。仅安装时报告结果，不擅自登录。
+5. `confirmation_required` 时先征得同意。`cancelled` 时停止。`install_failed` 时展示 `message` 和 `failed_step`，把 `install_url` 渲染为可点击的手动安装指导链接。没有链接则提示联系管理员。立即停止，不重试、不更换镜像、不自动打开指导链接或继续登录。用户手动安装后再执行 `ml wiki status --agent`，核实后继续。

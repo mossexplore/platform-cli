@@ -6,8 +6,9 @@ import (
 )
 
 type wikiConsole struct {
-	exited <-chan struct{}
-	close  func(abort bool)
+	exitCode *uint32
+	exited   <-chan struct{}
+	close    func(abort bool)
 }
 
 func runWikiLogin(ctx context.Context, path string, timeout time.Duration, r *wikiResult, start func(string) (wikiConsole, error)) {

@@ -71,7 +71,7 @@ notepad .\config.json
 
 `ml wiki login` 在 Windows 独立控制台运行 wiki-cli 登录，默认每 3 秒检查一次认证状态。打包配置 `wiki.login_timeout` 使用正整数秒，默认 300 秒，与浏览器登录超时的毫秒单位不同。未认证且无法打开窗口时请在本机执行 `wiki auth login`。
 
-`wiki.cli_install` 可选。按[内网 Wiki 设计方案](../docs/design/内网%20Wiki%20链接识别与%20wiki-cli%20原文读取设计方案.md)配置 CMD 步骤。打包前替换示例中的 npm、pip、市场地址及 `PIP_CONFIG_KEY PIP_CONFIG_VALUE`，核实企业证书配置。示例沿用的 `strict-ssl=false` 会关闭证书校验，建议改用可信企业 CA。推荐安装目标 `version` 和包名迁移边界 `before_version` 独立维护。`ml wiki install-guide` 只展示命令，安装失败时由用户打开 `cli_install_url` 手动处理。
+`wiki.cli_install` 可选。打包前将 `market_registry` 换为企业 npm 市场的 HTTPS 地址，设置 `version`、`legacy_before_version` 和 `timeout`（默认 600 秒）。旧配置中的 `steps` 不会执行。缺少市场地址时只提供手动安装入口。Windows 下 `ml wiki install` 确认后全局安装市场插件并持久设置 npm 的 `@aimarket` 作用域源。失败时由用户打开 `cli_install_url` 手动处理。详见[内网 Wiki 设计方案](../docs/design/内网%20Wiki%20链接识别与%20wiki-cli%20原文读取设计方案.md)。
 
 在打包用的 `config.json` 顶层用 `default_visible_environments` 配置允许所有人查看的环境标识，例如 `["dev"]`。标识须取自 `profiles[].name`。缺省或为空时，`ml env list` 只在实时查询确认授权后列出环境。
 

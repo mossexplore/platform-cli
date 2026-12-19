@@ -13,6 +13,11 @@ import (
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
+	if len(os.Args) == 4 && os.Args[1] == command.WikiInstallWorkerArg && os.Args[2] == "--yes" {
+		code := command.WikiInstallWorker(ctx, os.Args[3])
+		stop()
+		os.Exit(code)
+	}
 	if len(os.Args) == 4 && os.Args[1] == keepalive.WorkerArg {
 		paths, err := localstate.DefaultPaths()
 		if err == nil {

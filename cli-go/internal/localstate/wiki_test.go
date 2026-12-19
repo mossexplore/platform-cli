@@ -28,21 +28,25 @@ func TestWikiSettings(t *testing.T) {
 }
 
 func TestWikiInstallValidation(t *testing.T) {
-	valid := WikiInstallStep{ID: "install", Title: "安装", Condition: "always", Commands: []string{"install {version}"}}
-	for _, edit := range []func(*WikiInstall){
-		func(g *WikiInstall) { g.Shell = "other" },
-		func(g *WikiInstall) { g.Version = "1.2" },
-		func(g *WikiInstall) { g.Steps = append(g.Steps, valid) },
-		func(g *WikiInstall) { g.Steps[0].Commands = []string{"first\nsecond"} },
-		func(g *WikiInstall) { g.Steps[0].Condition = "unexpected" },
-		func(g *WikiInstall) { g.Steps[0].BeforeVersion = "1.1.4" },
-		func(g *WikiInstall) {
-			g.Steps = append(g.Steps, WikiInstallStep{ID: "old", Title: "旧包", Condition: "legacy_upgrade", Commands: []string{"remove"}})
-		},
+	valid := WikiInstall{Version: "1.1.4", MarketRegistry: "https://market.test:8443/npm/", LegacyBeforeVersion: "1.1.4"}
+	if err := valid.validate(); err != nil || valid.TimeoutSeconds != 600 {
+		t.Fatal(err)
+	}
+	for _, u := range []string{"http://market.test", "https://user@market.test", "https://market.test/?x", "https://market.test/%TEMP%", "https://market.test/a&whoami", "https://market.test/..", "https://market.test/dir|echo", "https://market.test/!var!", "https://market.test/dir\ncommand"} {
+		g := valid
+		g.MarketRegistry = u
+		if g.validate() == nil {
+			t.Fatal(u)
+		}
+	}
+	for _, change := range []func(*WikiInstall){
+		func(g *WikiInstall) { g.Version = "1.2.3 & echo" },
+		func(g *WikiInstall) { g.LegacyBeforeVersion = "old" },
+		func(g *WikiInstall) { g.TimeoutSeconds = -1 },
 	} {
-		g := &WikiInstall{Version: "1.2.3", Shell: "cmd", Steps: []WikiInstallStep{valid}}
-		edit(g)
-		if err := g.validate(); err == nil {
+		g := valid
+		change(&g)
+		if g.validate() == nil {
 			t.Fatal(g)
 		}
 	}

@@ -46,9 +46,8 @@ func newWiki(paths func() (localstate.Paths, error)) *cobra.Command {
 		Long: "打开独立窗口登录 wiki-cli。\n\n已认证时直接返回。未认证时请在 Windows 登录窗口中输入工号和密码。每 3 秒检查一次认证状态，默认最多等待 300 秒。无法弹窗时请在本机执行 wiki auth login。"}
 	logout := &cobra.Command{Use: "logout", Short: "清除本机 wiki-cli 登录凭据", Args: positional(0),
 		Long: "清除本机 wiki-cli 登录凭据。\n\n退出后再次读取内网 Wiki 需要重新认证。此操作不影响 WiseRec 平台登录状态。"}
-	guide := wikiGuideCommand()
-	reinstall := guide.Flags().Bool("reinstall", false, "展示重新安装步骤，不执行安装或卸载")
-	for _, leaf := range []*cobra.Command{status, get, guide, login, logout} {
+	group.AddCommand(newWikiInstall(paths))
+	for _, leaf := range []*cobra.Command{status, get, login, logout} {
 		outputFlag(leaf)
 		leaf.RunE = func(cmd *cobra.Command, args []string) error {
 			format, _ := cmd.Flags().GetString("output")
@@ -56,7 +55,7 @@ func newWiki(paths func() (localstate.Paths, error)) *cobra.Command {
 				format = "table"
 			}
 			expected := "table"
-			if cmd == guide || cmd == get {
+			if cmd == get {
 				expected = "text"
 			}
 			if format != "json" && format != expected {
@@ -86,9 +85,6 @@ func newWiki(paths func() (localstate.Paths, error)) *cobra.Command {
 				return cmd.Context().Err()
 			}
 			result.addInstallInfo(cfg)
-			if cmd == guide {
-				return writeWikiGuide(cmd, format, buildWikiGuide(result, cfg, *reinstall))
-			}
 			return writeWiki(cmd, format, result)
 		}
 		group.AddCommand(leaf)
@@ -101,7 +97,7 @@ type wikiResult struct {
 	InstalledVersion   string            `json:"installed_version,omitempty"`
 	RecommendedVersion string            `json:"recommended_version,omitempty"`
 	UpgradeAvailable   *bool             `json:"upgrade_available"`
-	GuideAvailable     bool              `json:"install_guide_available"`
+	InstallAvailable   bool              `json:"install_available"`
 	Status             string            `json:"status"`
 	Installed          *bool             `json:"installed"`
 	Authenticated      *bool             `json:"authenticated"`
@@ -150,8 +146,8 @@ func writeWiki(cmd *cobra.Command, format string, r wikiResult) error {
 		if r.RecommendedVersion != "" {
 			fields = append(fields, output.Field{Key: "推荐版本", Value: r.RecommendedVersion})
 		}
-		if r.GuideAvailable && (r.Status == "not_installed" || r.Status == "invalid_cli" || (r.UpgradeAvailable != nil && *r.UpgradeAvailable)) {
-			fields = append(fields, output.Field{Key: "查看安装步骤", Value: "ml wiki install-guide"})
+		if r.InstallAvailable && (r.Status == "not_installed" || (r.UpgradeAvailable != nil && *r.UpgradeAvailable)) {
+			fields = append(fields, output.Field{Key: "安装命令", Value: "ml wiki install"})
 		}
 		if r.InstallURL != "" {
 			fields = append(fields, output.Field{Key: "安装指南", Value: r.InstallURL})
@@ -238,6 +234,10 @@ func runWiki(ctx context.Context, action, target string, cfg localstate.WikiSett
 		r.InstalledVersion = parts[0]
 	}
 	r.Installed = &installed
+	if action == "install" {
+		r.Status = "installed"
+		return r
+	}
 	// Logout must also remove stored credentials after authentication has expired.
 	if action == "logout" {
 		raw, err := wikiRun(ctx, path, 10*time.Second, "auth", "logout")

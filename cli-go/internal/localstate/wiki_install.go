@@ -2,26 +2,21 @@ package localstate
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
-	"unicode"
+	"time"
 )
 
 type WikiInstall struct {
-	Version string            `json:"version"`
-	Shell   string            `json:"shell"`
-	Steps   []WikiInstallStep `json:"steps"`
+	Version             string `json:"version"`
+	TimeoutSeconds      int    `json:"timeout"`
+	MarketRegistry      string `json:"market_registry"`
+	LegacyBeforeVersion string `json:"legacy_before_version"`
 }
 
-type WikiInstallStep struct {
-	ID            string   `json:"id"`
-	Title         string   `json:"title"`
-	Description   string   `json:"description,omitempty"`
-	Condition     string   `json:"condition"`
-	BeforeVersion string   `json:"before_version,omitempty"`
-	Commands      []string `json:"commands"`
-}
+func (g *WikiInstall) Enabled() bool { return g != nil && g.MarketRegistry != "" }
 
 // Only stable three-part releases may trigger a legacy uninstall.
 func wikiVersion(raw string) []uint64 {
@@ -50,49 +45,26 @@ func CompareWikiVersions(a, b string) (int, bool) {
 	return slices.Compare(left, right), true
 }
 
+// Only a literal HTTPS registry may enter the CMD command line. In
+// particular, reject shell expansion, credentials, queries and fragments.
+var registryPattern = regexp.MustCompile(`^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?$`)
+
 func (g *WikiInstall) validate() error {
-	if len(g.Steps) == 0 {
+	// Older packages provided display-only steps. Never execute those strings.
+	if !g.Enabled() {
 		return nil
 	}
-	if g.Shell != "cmd" || !ValidWikiVersion(g.Version) {
-		return fmt.Errorf("wiki.cli_install 需要 cmd 和三段数字版本号")
+	if !ValidWikiVersion(g.Version) || (g.LegacyBeforeVersion != "" && !ValidWikiVersion(g.LegacyBeforeVersion)) {
+		return fmt.Errorf("wiki.cli_install 的 version 和可选的 legacy_before_version 必须为三段数字版本号")
 	}
-	seen := map[string]bool{}
-	regular := false
-	for i, s := range g.Steps {
-		invalid := func(field string) error { return fmt.Errorf("wiki.cli_install.steps[%d].%s 无效", i, field) }
-		if strings.TrimSpace(s.ID) == "" || seen[s.ID] || strings.IndexFunc(s.ID, unicode.IsControl) >= 0 {
-			return invalid("id")
-		}
-		seen[s.ID] = true
-		if strings.TrimSpace(s.Title) == "" || strings.IndexFunc(s.Title+s.Description, unicode.IsControl) >= 0 {
-			return invalid("title/description")
-		}
-		switch s.Condition {
-		case "always":
-			regular = true
-		case "download_timeout", "after_install":
-		case "legacy_upgrade":
-			if !ValidWikiVersion(s.BeforeVersion) {
-				return invalid("before_version")
-			}
-		default:
-			return invalid("condition")
-		}
-		if s.Condition != "legacy_upgrade" && s.BeforeVersion != "" {
-			return invalid("before_version")
-		}
-		if len(s.Commands) == 0 {
-			return invalid("commands")
-		}
-		for _, c := range s.Commands {
-			if strings.TrimSpace(c) == "" || strings.IndexFunc(c, unicode.IsControl) >= 0 {
-				return invalid("commands")
-			}
-		}
+	if _, err := wikiURL(g.MarketRegistry); err != nil || !registryPattern.MatchString(g.MarketRegistry) {
+		return fmt.Errorf("wiki.cli_install.market_registry 必须是无凭据、参数或特殊字符的 HTTPS 地址")
 	}
-	if !regular {
-		return fmt.Errorf("wiki.cli_install.steps 缺少常规安装步骤")
+	if g.TimeoutSeconds == 0 {
+		g.TimeoutSeconds = 600
+	}
+	if g.TimeoutSeconds < 0 || int64(g.TimeoutSeconds) > int64((1<<63-1)/time.Second)-10 {
+		return fmt.Errorf("wiki.cli_install.timeout 超出有效范围")
 	}
 	return nil
 }

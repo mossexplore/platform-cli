@@ -180,7 +180,7 @@
 | `ml wiki login` | 在 Windows 独立窗口登录 wiki-cli | | 已认证时不弹窗，凭据由 wiki-cli 管理 |
 | `ml wiki logout` | 退出本机 wiki-cli | | 清除 Wiki 登录凭据，下次读取需重新认证，不影响平台登录 |
 | `ml wiki status` | 检查 wiki-cli 安装和登录状态 | | 只读，无需平台登录 |
-| `ml wiki install-guide [--reinstall]` | 查看安装、升级或重装步骤和手动指南 | | 仅展示，不执行安装命令 |
+| `ml wiki install [--reinstall] [--yes]` | 在 Windows 安装、升级或重装 wiki-cli | 是 | 全局安装市场插件、设置 npm 作用域源，跨越迁移边界时卸载旧包 |
 | `ml wiki get URL` | 按当前 Wiki 账号权限读取文档正文 | | 只读，自动检查工具和认证 |
 
 <!-- KB_START -->
