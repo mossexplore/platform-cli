@@ -22,31 +22,75 @@ function commandParts(query, explicit, output) {
   return parts
 }
 
+const clean = value => typeof value === 'string' && !/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u.test(value)
+const required = value => clean(value) && value.trim().length > 0
+const dynamicKeys = new Set([
+  'protocol', 'session_id', 'invocation_id', 'confirmation_id', 'environment', 'risk_level',
+  'platform_type', 'tenant', 'business_id', 'username', 'command', 'summary', 'target',
+  'impact', 'items', 'display_command', 'timeout_ms',
+])
+
+function dynamicRequest(request) {
+  const { session_id: sessionId, invocation_id: invocationId, confirmation_id: confirmationId,
+    environment, risk_level: risk, platform_type: platform, tenant, business_id: businessId,
+    username, command, summary, target, impact, items, display_command: display, timeout_ms: budget } = request
+  if (Object.keys(request).some(key => !dynamicKeys.has(key)) ||
+      !validId(invocationId) || !validId(confirmationId) ||
+      ![sessionId, environment, username, businessId, summary, command, display].every(required) ||
+      ![tenant, target, impact].every(clean) || !Array.isArray(items) || !items.every(required) ||
+      !['wiserec', 'mlops'].includes(platform) || !['unknown', 'production', 'non_production'].includes(risk) ||
+      !/^ml(?: [a-z][a-z0-9_-]*)+$/.test(command) || !display.startsWith('ml ') ||
+      !Number.isSafeInteger(budget) || budget < 1 || budget > 60000) return null
+  // The display may describe the parent invocation of a related command.
+  // Never parse it for execution or rebuild it from the canonical path.
+  return { sessionId, confirmationId, invocationId, budget,
+    query: { environment, tenant, businessId, risk, summary, target, impact, items,
+      command: display.split(/ (?=--?[a-zA-Z])/u) } }
+}
+
+function legacyRequest(request) {
+  const { sessionId, confirmationId, protocol, environment, platform, username, tenant,
+    businessId, allBusiness, name, version, type, page, size, explicit = [], output = '' } = request
+  if (protocol !== 'dsh-confirm-v1' || !validId(confirmationId) ||
+      ![sessionId, environment, username, businessId].every(v => clean(v) && v.length > 0) ||
+      ![tenant, name, version].every(clean) || !['wiserec', 'mlops'].includes(platform) ||
+      !['java', 'python', 'mix'].includes(type) || typeof allBusiness !== 'boolean' ||
+      !Array.isArray(explicit) || !explicit.every(flag => ['type', 'page', 'page-size'].includes(flag)) ||
+      typeof output !== 'string' || !['', 'agent', 'table', 'json'].includes(output.toLowerCase()) ||
+      !Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(size) || size < 1 || size > 200) {
+    return null
+  }
+  const query = { environment, platform, username, tenant, businessId, allBusiness, name, version, type, page, size }
+  query.command = commandParts(query, explicit, output.toLowerCase())
+  return { sessionId, confirmationId, query, budget: 60000 }
+}
+
 export function startConfirmation(ctx, path, timeout = 60000, environmentColors = {}) {
   const pending = new Map()
   const sockets = new Set()
   const running = id => Array.from(ctx.agents.list()).find(a => a.session?.header?.id === id && a.status === 'running')
   function accept(socket, request) {
-    const { sessionId, confirmationId, protocol, environment, platform, username, tenant,
-      businessId, allBusiness, name, version, type, page, size, explicit = [], output = '' } = request
-    const clean = value => typeof value === 'string' && !/[\p{Cc}\p{Cf}]/u.test(value)
-    if (protocol !== 'dsh-confirm-v1' || !validId(confirmationId) ||
-        ![sessionId, environment, username, businessId].every(v => clean(v) && v.length > 0) ||
-        ![tenant, name, version].every(clean) || !['wiserec', 'mlops'].includes(platform) ||
-        !['java', 'python', 'mix'].includes(type) || typeof allBusiness !== 'boolean' ||
-        !Array.isArray(explicit) || !explicit.every(flag => ['type', 'page', 'page-size'].includes(flag)) ||
-        typeof output !== 'string' || !['', 'agent', 'table', 'json'].includes(output.toLowerCase()) ||
-        !Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(size) || size < 1 || size > 200) {
-      return socket.destroy()
-    }
-    const query = { environment, platform, username, tenant, businessId, allBusiness, name, version, type, page, size }
-    query.command = commandParts(query, explicit, output.toLowerCase())
+    if (!request || request.protocol !== 'dsh-confirm-v1') return socket.destroy()
+    // Reject mixed envelopes rather than accepting them as fixed queries.
+    const dynamic = Object.keys(request).some(key => key.includes('_'))
+    const parsed = dynamic ? dynamicRequest(request) : legacyRequest(request)
+    if (!parsed) return socket.destroy()
+    const { sessionId, confirmationId, invocationId, budget, query } = parsed
+    const { protocol, environment } = request
     query.tone = Object.hasOwn(environmentColors, environment) ? environmentColors[environment] : 'neutral'
-    const answer = decision => socket.end(JSON.stringify({ protocol, sessionId, confirmationId, decision }) + '\n')
+    const answer = decision => {
+      const frame = dynamic
+        ? { protocol, invocation_id: invocationId, confirmation_id: confirmationId, decision,
+            reason: ['approved', 'rejected'].includes(decision) ? 'user_' + decision : decision }
+        : { protocol, sessionId, confirmationId, decision }
+      socket.end(JSON.stringify(frame) + '\n')
+    }
     const agent = running(sessionId)
     if (!agent) return answer('session_not_running')
-    if (pending.has(sessionId) || pending.size >= 16) return answer('busy')
-    const expiresAt = Date.now() + timeout
+    if (pending.has(sessionId) || pending.size >= 16 ||
+        Array.from(pending.values()).some(item => item.confirmationId === confirmationId)) return answer('busy')
+    const lifetime = Math.min(timeout, budget)
+    const expiresAt = Date.now() + lifetime
     const nonce = randomBytes(32).toString('hex')
     function finish(decision) {
       if (pending.get(sessionId)?.finish !== finish) return
@@ -54,8 +98,10 @@ export function startConfirmation(ctx, path, timeout = 60000, environmentColors 
       pending.delete(sessionId)
       if (decision && !socket.destroyed) answer(decision)
     }
-    const timer = setTimeout(() => finish('timeout'), timeout)
-    pending.set(sessionId, { agent, confirmationId, query, expiresAt, nonce, finish })
+    const timer = setTimeout(() => finish('timeout'), lifetime)
+    const caution = query.risk === 'production' || /^(?:prod|product|production)(?:$|[-_.])/i.test(environment)
+      || ['danger', 'warning'].includes(query.tone)
+    pending.set(sessionId, { agent, confirmationId, query, expiresAt, nonce, finish, socket, caution })
     socket.once('end', () => finish())
     socket.once('close', () => finish())
   }
@@ -85,27 +131,38 @@ export function startConfirmation(ctx, path, timeout = 60000, environmentColors 
     for (const item of pending.values()) item.finish('unavailable')
   })
 
+  function active(sessionId, item) {
+    if (Date.now() >= item.expiresAt) item.finish('timeout')
+    else if (item.socket.destroyed || item.socket.readableEnded || running(sessionId) !== item.agent) item.finish('cancelled')
+    else return true
+    return false
+  }
+
   // Exact DSH owner routes only. No separate HTTP listener.
   function route(suffix, method, fetch) {
     return ctx.connection.fetch.register({ path: base + suffix, methods: [method], requestBody: 'buffered', fetch })
   }
   const disposers = [
-    route('', 'GET', async () => reply([...pending.keys()])),
+    route('', 'GET', async () => {
+      const sessions = []
+      for (const [sessionId, item] of pending) {
+        if (active(sessionId, item)) sessions.push({ sessionId, count: 1, risk: item.query.risk ?? 'unknown' })
+      }
+      return reply(sessions)
+    }),
     route('/detail', 'GET', async req => {
       const sessionId = new URL(req.url).searchParams.get('sessionId')
       const item = pending.get(sessionId)
       if (!item) return reply(null)
-      if (running(sessionId) !== item.agent || Date.now() >= item.expiresAt) {
-        item.finish(Date.now() >= item.expiresAt ? 'timeout' : 'cancelled')
-        return reply(null)
-      }
+      if (!active(sessionId, item)) return reply(null)
+      item.readyAt ??= Date.now() + (item.caution ? 500 : 0)
       const { confirmationId, nonce, query, expiresAt } = item
       return reply({ sessionId, confirmationId, nonce, query, expiresAt })
     }),
     route('/decide', 'POST', async req => {
       if (req.headers.get('content-type') !== 'application/json') return reply(false, 415)
       const raw = await req.text()
-      if (raw.length > 4096) return reply(false, 413)
+      if (Buffer.byteLength(raw) > 4096) return reply(false, 413)
       let body
       try { body = JSON.parse(raw) } catch { return reply(false, 400) }
       const { sessionId, confirmationId, nonce, decision } = body ?? {}
@@ -113,10 +170,8 @@ export function startConfirmation(ctx, path, timeout = 60000, environmentColors 
       if (!item || item.confirmationId !== confirmationId || !['approved', 'rejected'].includes(decision) ||
           typeof nonce !== 'string' || !/^[0-9a-f]{64}$/.test(nonce) ||
           !timingSafeEqual(Buffer.from(nonce), Buffer.from(item.nonce))) return reply(false, 403)
-      if (Date.now() >= item.expiresAt || running(sessionId) !== item.agent) {
-        item.finish(Date.now() >= item.expiresAt ? 'timeout' : 'cancelled')
-        return reply(false, 409)
-      }
+      if (!active(sessionId, item)) return reply(false, 409)
+      if (decision === 'approved' && (item.readyAt === undefined || Date.now() < item.readyAt)) return reply(false, 409)
       item.finish(decision)
       return reply(true)
     }),

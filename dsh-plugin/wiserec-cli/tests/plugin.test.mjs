@@ -337,7 +337,7 @@ test('renders session badge colors and Beijing times through the DSH client modu
       assert.equal(badge.props['aria-label'], label)
     }
     assert.equal(Mark({ sessionId: 'unknown', t }), null)
-    assert.equal(Mark({ sessionId: 'pending', t }).props.title, '组件包查询等待确认')
+    assert.equal(Mark({ sessionId: 'pending', t }).props.title, 'CLI 命令等待确认')
     assert.equal(typeof slots.get('conversation.input.dock'), 'function')
     assert.deepEqual(Detail({ sessionId: 'session-a', t }).children.map(item => item.children[0]), [
       'WiseRec 保活正常', '环境 dev', '最近检查 2026-11-22 14:30:00', '环境上次续期成功 2026-11-22 14:29:00',
@@ -690,53 +690,67 @@ test('refreshes idle DSH agents after context failure without logging private er
   ])
 })
 
-test('confirmation dock uses the native card, responsive groups and a single decision', async t => {
-  const item = {
-    sessionId: 'active', confirmationId: 'id', nonce: 'secret', expiresAt: Date.now() + 60000,
-    query: { environment: 'qa', tone: 'success', tenant: '推荐平台', allBusiness: true,
-      command: ['ml component-pkg list', '--name ' + 'x'.repeat(100), '-A'] },
-  }
-  const decisions = []
-  let module, Dock
-  runInNewContext(await readFile(new URL('../client.js', import.meta.url), 'utf8'), {
-    window: { __ModuleLoader__: { load(definition) { module = definition } } },
-    AbortController, AbortSignal, setTimeout, clearTimeout,
-    async fetch(path, options) {
-      if (path.endsWith('/decide')) decisions.push(JSON.parse(options.body))
-      return Response.json(path.endsWith('/confirmations') ? ['active'] : {})
-    },
+for (const dynamic of [true, false]) {
+  test('native card, responsive groups and a single decision, dynamic=' + dynamic, async t => {
+    const item = {
+      sessionId: 'active', confirmationId: 'id', nonce: 'secret', expiresAt: Date.now() + 60000,
+      query: { environment: 'qa', tone: 'success', tenant: '推荐平台', allBusiness: true,
+        command: ['ml component-pkg list', '--name ' + 'x'.repeat(100), '-A'] },
+    }
+    if (dynamic) Object.assign(item.query, {
+      summary: '允许取消训练任务吗？', target: 'task-1', impact: '影响两个实例',
+      items: ['run-1', 'run-2'], command: ['ml train cancel ' + 'x'.repeat(100), '--yes'],
+    })
+    const decisions = []
+    let module, Dock
+    runInNewContext(await readFile(new URL('../client.js', import.meta.url), 'utf8'), {
+      window: { __ModuleLoader__: { load(definition) { module = definition } } },
+      AbortController, AbortSignal, setTimeout, clearTimeout,
+      async fetch(path, options) {
+        if (path.endsWith('/decide')) decisions.push(JSON.parse(options.body))
+        return Response.json(path.endsWith('/confirmations') ? [{ sessionId: 'active', risk: 'unknown' }] : {})
+      },
+    })
+    // Supply the loaded detail and simulate native element widths without a browser.
+    const react = {
+      Fragment: 'fragment', createElement: (tag, props, ...children) => ({ tag, props, children }),
+      useSyncExternalStore: (_, snapshot) => snapshot(), useEffect() {}, useMemo: fn => fn(),
+      useRef: current => ({ current }),
+      useState: initial => [initial === null ? item : typeof initial === 'function' ? initial() : initial, () => {}],
+    }
+    module.factory(id => id === 'react' ? react : { Tag: 'tag' }).apply({
+      effect(fn) { const stop = fn(); if (stop) t.after(stop) },
+      locale: { register() {} },
+      slots: { inject: (_, fn) => fn(), register({ name }, view) { if (name === 'conversation.input.dock') Dock = view } },
+    })
+    await setImmediate()
+    const render = node => node.tag(node.props)
+    const props = { sessionId: 'active', renderFactorySlot: (name, input) => ({ name, input }) }
+    assert.equal(Dock({ ...props, sessionId: 'other' }), null)
+    const { name, input } = render(render(Dock(props))).children[0]
+    assert.equal(name, 'conversation.approval.card')
+    assert.equal(input.allowLabel, '仅允许本次')
+    assert.equal(input.remember, undefined)
+    const heading = render(input.title)
+    const content = node => typeof node === 'string' ? node : Array.isArray(node)
+      ? node.map(content).join('') : node?.children ? content(node.children) : ''
+    if (dynamic) assert.equal(content(heading.children[0]), item.query.summary)
+    else assert.match(heading.children[0], /全部租户/)
+    const tags = heading.children[2].children[0]
+    const pair = tags(240, [80, 8, 100])
+    assert.equal(pair.tag, 'nobr')
+    assert.equal(pair.children[0].props.tone, 'success')
+    assert.equal(pair.children[2].children[0], '推荐平台租户')
+    assert.equal(tags(150, [80, 8, 100]).children[2].tag, 'br')
+    assert.equal(tags(150, [80, 8, 200]).children[3].tag, 'bdi')
+    const description = render(input.description)
+    if (dynamic) {
+      assert.equal(content(description.children.slice(1)), '操作对象：task-1影响范围：影响两个实例run-1run-2')
+      assert.equal(description.children[0].props.parts.join(' '), item.query.command.join(' '))
+    }
+    const command = (dynamic ? render(description.children[0]) : description).children[0]
+    assert.equal(command(300, [900, 160, 700, 20]).children[1].tag, 'br')
+    await Promise.all([input.onAllow(), input.onReject()])
+    assert.deepEqual(decisions, [{ sessionId: 'active', confirmationId: 'id', nonce: 'secret', decision: 'approved' }])
   })
-  // Supply the loaded detail and simulate native element widths without a browser.
-  const react = {
-    Fragment: 'fragment', createElement: (tag, props, ...children) => ({ tag, props, children }),
-    useSyncExternalStore: (_, snapshot) => snapshot(), useEffect() {}, useMemo: fn => fn(),
-    useRef: current => ({ current }),
-    useState: initial => [initial === null ? item : typeof initial === 'function' ? initial() : initial, () => {}],
-  }
-  module.factory(id => id === 'react' ? react : { Tag: 'tag' }).apply({
-    effect(fn) { const stop = fn(); if (stop) t.after(stop) },
-    locale: { register() {} },
-    slots: { inject: (_, fn) => fn(), register({ name }, view) { if (name === 'conversation.input.dock') Dock = view } },
-  })
-  await setImmediate()
-  const render = node => node.tag(node.props)
-  const props = { sessionId: 'active', renderFactorySlot: (name, input) => ({ name, input }) }
-  assert.equal(Dock({ ...props, sessionId: 'other' }), null)
-  const { name, input } = render(render(Dock(props))).children[0]
-  assert.equal(name, 'conversation.approval.card')
-  assert.equal(input.allowLabel, '仅允许本次')
-  assert.equal(input.remember, undefined)
-  const heading = render(input.title)
-  assert.match(heading.children[0], /全部租户/)
-  const tags = heading.children[2].children[0]
-  const pair = tags(240, [80, 8, 100])
-  assert.equal(pair.tag, 'nobr')
-  assert.equal(pair.children[0].props.tone, 'success')
-  assert.equal(pair.children[2].children[0], '推荐平台租户')
-  assert.equal(tags(150, [80, 8, 100]).children[2].tag, 'br')
-  assert.equal(tags(150, [80, 8, 200]).children[3].tag, 'bdi')
-  const command = render(input.description).children[0]
-  assert.equal(command(300, [900, 160, 700, 20]).children[1].tag, 'br')
-  await Promise.all([input.onAllow(), input.onReject()])
-  assert.deepEqual(decisions, [{ sessionId: 'active', confirmationId: 'id', nonce: 'secret', decision: 'approved' }])
-})
+}

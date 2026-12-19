@@ -198,11 +198,12 @@ func newPingTick(options Options) *cobra.Command {
 		encoder := json.NewEncoder(cmd.OutOrStdout())
 		if *capabilities {
 			return encoder.Encode(struct {
-				Protocol    string `json:"protocol"`
-				Version     string `json:"cli_version"`
-				BudgetMS    int64  `json:"budget_ms"`
-				ConfirmPipe string `json:"confirm_pipe,omitempty"`
-			}{keepalive.HostProtocol, options.Version, keepalive.HostBudgetMS(paths), confirmationPipe()})
+				Protocol        string `json:"protocol"`
+				Version         string `json:"cli_version"`
+				BudgetMS        int64  `json:"budget_ms"`
+				ConfirmPipe     string `json:"confirm_pipe,omitempty"`
+				ConfirmProtocol string `json:"confirm_protocol"`
+			}{keepalive.HostProtocol, options.Version, keepalive.HostBudgetMS(paths), confirmationPipe(), confirmationProtocol})
 		}
 		request, err := keepalive.DecodeHostRequest(cmd.InOrStdin())
 		if err != nil {

@@ -214,8 +214,15 @@ func dynamicCard(ctx context.Context, session string, q platform.Challenge) (str
 		return "host_unavailable", pluginRequired
 	}
 	defer conn.Close()
+	return exchangeDynamic(ctx, conn, session, q)
+}
+
+func exchangeDynamic(ctx context.Context, conn io.ReadWriter, session string, q platform.Challenge) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "cancelled", err
+	}
 	limit := min(60*time.Second, time.Until(q.Deadline))
-	if limit <= 0 {
+	if limit < time.Millisecond {
 		return "cancelled", platform.Expired
 	}
 	frame := map[string]any{"protocol": confirmationProtocol, "session_id": session, "invocation_id": q.Invocation, "confirmation_id": q.ID,
@@ -225,7 +232,8 @@ func dynamicCard(ctx context.Context, session string, q platform.Challenge) (str
 	if err != nil || len(data) >= 16384 {
 		return "preparation_failed", &confirmationError{"CONFIRM_REQUEST_INVALID", "确认内容过长，请缩小操作范围"}
 	}
-	timer := time.NewTimer(limit)
+	// The plugin owns the 60 s user deadline. Leave time for its timeout response.
+	timer := time.NewTimer(min(limit+5*time.Second, time.Until(q.Deadline)))
 	defer timer.Stop()
 	response := make(chan string, 1)
 	go func() {

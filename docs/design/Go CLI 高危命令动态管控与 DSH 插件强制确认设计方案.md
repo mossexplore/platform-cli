@@ -2,9 +2,9 @@
 
 > **第三阶段已接入 Go CLI 动态鉴权和普通终端确认。** 权限系统结构 16 提供环境双清单、人员分渠道授权和审批回执。Go CLI 的业务检查要求协议 2，旧服务缺少协议标识时停止。环境列表、保活与业务平台请求沿用原协议。部署时先升级全部权限服务实例，再分发 CLI。源码变更不代表正式发布或生产部署。
 
-> **下一阶段接入 DSH 通用卡片。** 当前插件仅支持固定的组件包列表确认。未命中动态清单时保留该固定流程，命中动态清单时使用 5.2 的通用消息，旧插件无法批准，禁止回退普通终端。在通用插件完成联调前，保持需要 DSH 执行的命令不加入新清单。终端试点应单独选择测试环境，确认拒绝和撤权路径后再推广。
+> **第四阶段已接入 DSH 通用卡片。** 动态命令使用 5.2 的消息，展示 CLI 提供的脱敏摘要和影响范围。组件包列表命中动态规则时只展示一张卡片，未命中时保留原固定流程。旧插件无法批准动态命令，禁止回退普通终端。Windows 真机宿主和管道隔离验收通过后再逐环境启用。
 
-### 当前查询确认流程
+### 固定组件包查询的兼容流程
 
 1. 同时更新 CLI 和 [WiseRec 插件](../../dsh-plugin/wiserec-cli/README.md)。插件从 `ml auth ping tick --capabilities` 获取当前用户的管道路径。仅安装插件不能约束旧 CLI。
 2. CLI 完成原有授权和参数校验，生成实际查询范围。DSH 中通过 Windows Named Pipe 核对服务 PID 与祖先关系，发送 `dsh-confirm-v1` 请求。每次生成独立 `confirmationId`，携带 `sessionId` 和结构化查询字段，不发送凭据或原始命令行。
@@ -167,7 +167,7 @@ CLI 在本次进程内保存不可变的操作计划，包含确认编号、账�
   "reason": "CONFIRM_REQUIRED",
   "execution_channel": "dsh",
   "grant_revision": 3,
-  "confirmation_id": "c_7b9e4c12",
+  "confirmation_id": "c_7b9e4c12e21936b0",
   "expires_at": "2026-12-19T11:10:00Z",
   "username": "zhangsan",
   "environment": "product",
@@ -214,8 +214,8 @@ CLI 在本次进程内保存不可变的操作计划，包含确认编号、账�
 ```json
 {
   "event": "decision",
-  "confirmation_id": "c_7b9e4c12",
-  "invocation_id": "i_83b4",
+  "confirmation_id": "c_7b9e4c12e21936b0",
+  "invocation_id": "929498f2-2188-43d8-b9f7-772fea0272bf",
   "username": "zhangsan",
   "environment": "product",
   "command": "ml train cancel",
@@ -378,7 +378,7 @@ Go 端通过当前令牌 SID 定位管道 `\\.\pipe\wiserec-dsh-confirm-<UserSID
 
 ### 5.1 宿主及生命周期
 
-保留纯 ESM、离线单包、现有保活和会话标题功能。在 `index.js` 挂载 `confirmation.js`，更新 `package.json` 文件清单、宿主依赖、打包脚本和测试。复用 `runner.js` 中的 `ml auth ping tick --capabilities`，增加独立确认协议和管道路径字段，不改变原保活协议。缺少能力仅停用确认服务并明确提示。
+保留纯 ESM、离线单包、现有保活和会话标题功能。在 `index.js` 挂载 `confirmation.js`，更新 `package.json` 文件清单、宿主依赖、打包脚本和测试。复用 `runner.js` 中的 `ml auth ping tick --capabilities`，读取独立的 `confirm_protocol` 和 Windows `confirm_pipe` 字段，不改变原保活协议。仅提供管道路径的旧构建继续按消息格式校验。缺少管道或明确声明不兼容协议时停用确认服务，保活不受影响。
 
 Windows 下使用 `node:net` 监听，每个用户 SID 一期只支持一个确认服务宿主，同一宿主支持多会话。第二个宿主、同名冲突或热重载未完成时明确报不可用，不能借用其他宿主。卸载和重启关闭连接、撤销待确认项，禁止恢复旧决定。不得调用 PowerShell、WMIC 等外部进程查询进程树。
 
@@ -391,8 +391,8 @@ Windows 下使用 `node:net` 监听，每个用户 SID 一期只支持一个确�
 ```json
 {
   "protocol": "dsh-confirm-v1",
-  "invocation_id": "i_83b4",
-  "confirmation_id": "c_7b9e4c12",
+  "invocation_id": "929498f2-2188-43d8-b9f7-772fea0272bf",
+  "confirmation_id": "c_7b9e4c12e21936b0",
   "session_id": "session-example",
   "environment": "product",
   "risk_level": "production",
@@ -413,7 +413,7 @@ Windows 下使用 `node:net` 监听，每个用户 SID 一期只支持一个确�
 响应示例：
 
 ```json
-{"protocol":"dsh-confirm-v1","invocation_id":"i_83b4","confirmation_id":"c_7b9e4c12","decision":"approved","reason":"user_approved"}
+{"protocol":"dsh-confirm-v1","invocation_id":"929498f2-2188-43d8-b9f7-772fea0272bf","confirmation_id":"c_7b9e4c12e21936b0","decision":"approved","reason":"user_approved"}
 ```
 
 只接受当前连接中协议和两个编号均匹配的明确批准。`rejected / timeout / cancelled / error`、断开、畸形消息和未知值均停止。限制连接建立和首包读取时间、未完成连接数及消息大小，超限立即断开。展示字段拒绝控制字符和误导性方向控制符。关键内容放不下时拒绝并提示缩小范围，禁止截断后批准。
@@ -449,7 +449,7 @@ Windows 下使用 `node:net` 监听，每个用户 SID 一期只支持一个确�
 
 - 标题说明本次动作。使用 `-A` 时改为“允许查询全部租户的组件包列表吗？”，标签仍标明当前租户，缺少租户名时使用业务 ID。卡片不单列账号、管理台、分页或筛选条件。
 - 在插件 `config.json` 的 `environmentColors` 中按实际环境名精确映射原生标签色。支持 `danger`、`warning`、`success`、`info`、`neutral`，未匹配时用灰色，租户固定蓝色。支持用户配置覆盖，重启 DSH 生效。颜色不决定是否需要审批。
-- `dsh-confirm-v1` 新增可选字段 `explicit`（显式指定的类型、页码、每页数量选项名）和 `output`（`agent`、`table` 或 `json`）。现有插件按校验后的查询值重建规范命令，保留跨租户标志，按 PowerShell 规则引用筛选值。参数顺序和别名可能与输入不同。旧 CLI 缺少新字段时只展示可还原的参数。展示字符串不可用于触发执行。接入动态策略后由 CLI 统一生成 4.3 的确认摘要，DSH 插件直接展示同一摘要，避免两端独立重建产生差异。
+- `dsh-confirm-v1` 新增可选字段 `explicit`（显式指定的类型、页码、每页数量选项名）和 `output`（`agent`、`table` 或 `json`）。现有插件按校验后的查询值重建规范命令，保留跨租户标志，按 PowerShell 规则引用筛选值。参数顺序和别名可能与输入不同。旧 CLI 缺少新字段时只展示可还原的参数。展示字符串不可用于触发执行。命中动态策略时由 CLI 统一生成 4.3 的确认摘要，DSH 插件直接展示同一摘要，避免两端独立重建产生差异。
 - 正文回车不触发批准。生产环境及警示色环境首次展示后 500 ms 内不接受批准，拒绝始终可用。提交立即锁定，不记住选择。鼠标移动、聚焦和重新布局均不延长 60 秒后端时限。
 
 | 可用空间 | 展示规则 |
@@ -463,7 +463,7 @@ Windows 下使用 `node:net` 监听，每个用户 SID 一期只支持一个确�
 
 用 `ResizeObserver` 跟踪正文实际可用宽度，按原生标签和命令的实测宽度重排，不按字符数裁剪。验收覆盖深浅主题、缩放窗口、跨租户、超长租户名、连续长参数、复制和超时。目标 DSH 0.3.0-rc.4 的标题和说明声明为字符串，实际组件可渲染 React 子节点。升级宿主时复核这一兼容点、原生标签及正文滚动区标记。
 
-未来接入写操作时仍须显示影响范围、对象和可复制的完整 ID，不能仅展示命令。所有外部值按文本处理，禁止执行富文本或脚本。
+动态写操作按 CLI 提供的内容显示影响范围、对象和可复制的完整 ID，不能仅展示命令。所有外部值按文本处理，禁止执行富文本或脚本。
 
 ### 5.4 数据最小化
 

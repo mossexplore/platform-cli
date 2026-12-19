@@ -93,7 +93,9 @@ export async function confirmationPipe(mlPath, signal) {
   const stdout = await execute(binary, ['auth', 'ping', 'tick', '--capabilities'], { timeout: 6000, signal })
   const capability = parseResponse(stdout)
   const path = capability.confirm_pipe
-  if (capability.protocol !== protocol || typeof path !== 'string' ||
+  if (capability.protocol !== protocol ||
+      (capability.confirm_protocol !== undefined && capability.confirm_protocol !== 'dsh-confirm-v1') ||
+      typeof path !== 'string' ||
       !/^\\\\\.\\pipe\\wiserec-dsh-confirm-S-1-(?:\d+-)*\d+$/.test(path)) throw new Error('incompatible_cli')
   return path
 }

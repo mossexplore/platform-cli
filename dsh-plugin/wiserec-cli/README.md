@@ -15,15 +15,16 @@
 
 Bundle 的 DSH 安装门槛为 `>=0.3.0-rc.4`。完整包由宿主提供遥测库，安装无需另外下载 npm 包、设置网关地址或填写凭据。Windows Desktop 离线加载与真实平台长时保活需按宿主版本执行实机验收。Web Profile 支持范围以单独验收为准。
 
-## 组件包查询确认
+## DSH 命令确认
 
-请同时更新 Go CLI 和插件。旧的 ml.exe 不会发起确认，仅安装插件无法拦截旧 CLI。Windows 下运行 `ml auth ping tick --capabilities` 应包含 `confirm_pipe`。使用便携版时，将插件的 `mlPath` 指向 DSH 实际使用的新版 ml.exe。完全退出托盘并重启 DSH，避免同时运行两个监听同一管道的宿主。
+先升级权限服务，再更新 Go CLI 和插件。在 Windows 上运行 `ml auth ping tick --capabilities`，核对 `confirm_protocol` 为 `dsh-confirm-v1` 且存在 `confirm_pipe`。便携版请将 `mlPath` 指向 DSH 实际使用的 ml.exe。完全退出桌面端和托盘后重启，同一用户只运行一个监听宿主。旧版 CLI 若只提供管道路径，插件仍兼容原请求。缺少确认通道时保活可独立运行。
 
-在已绑定业务的 DSH 会话中运行 `ml component-pkg list --agent`。所有环境、WiseRec 和 MLOps 都要在输入框上方核对环境、当前租户和命令，选择「仅允许本次」后才请求列表。用 `-A` 时特别核对「全部租户」。拒绝、60 秒超时、会话停止、插件不可用或宿主进程校验失败均不会查询列表。侧栏圆点提示待确认。普通终端、外部脚本、云眼列表和导入流程不新增确认。
+- 命中环境的需人工确认清单时，先检查当前人员的 DSH 授权。无权限时直接拒绝。有权限时，核对原生卡片上的环境、租户、脱敏命令及操作范围，在 60 秒内选择「仅允许本次」。完整权限模式、`--yes` 和 `--agent` 都不能代替批准。批准后 CLI 还会向权限服务复查。
+- 在测试环境中用 `ml component-pkg list --agent` 验证。所有环境的 WiseRec 和 MLOps 组件包列表查询均须确认。未命中动态清单时继续使用原查询卡片，命中时只显示动态卡片。使用 `-A` 时核对标题中的「全部租户」。缺少租户名时显示业务 ID。
+- 每个会话同时只允许一张卡片，宿主最多同时等待 16 张。侧栏标注待确认的会话。生产环境及警示色环境展示后 500 毫秒内不能批准，仍可立即拒绝。标签和长命令随窗口折行。确认信息超过 16 KiB 时缩小操作范围后重新核对。
+- 拒绝、超时、会话停止、插件不可用或校验失败时停止，不自动重试或切换渠道。独立终端需要单独授权，受控命令必须手动输入完整小写 `yes`，没有倒计时。
 
-卡片使用 DSH 原生审批组件，标签和命令随窗口宽度换行。命令按实际查询参数整理，短选项和参数顺序可能与输入不同。请同步更新 Go CLI，以显示输出模式和显式传入的默认参数。租户名称缺失时显示业务 ID。
-
-可在插件构建配置或下方 Windows 用户配置中设置 `environmentColors`，例如 `{"environmentColors":{"线上":"warning","联调":"success"}}`。键与当前环境名称精确匹配，值可用 `danger`（红）、`warning`（橙）、`success`（绿）、`info`（蓝）、`neutral`（灰）。用户配置整项覆盖包内映射，完全退出并重启 DSH 后生效。未匹配环境使用灰色，租户固定蓝色。所有环境都要确认。
+可在插件构建配置或下方 Windows 用户配置中设置 `environmentColors`，例如 `{"environmentColors":{"线上":"warning","联调":"success"}}`。键与当前环境名称精确匹配，值可用 `danger`（红）、`warning`（橙）、`success`（绿）、`info`（蓝）、`neutral`（灰）。用户配置整项覆盖包内映射，完全退出并重启 DSH 后生效。未匹配环境使用灰色，租户固定蓝色。颜色不改变权限策略。
 
 确认只对当前调用生效。插件通过当前用户的命名管道与 CLI 通信，CLI 校验服务进程位于自己的存活祖先链。若宿主将工具执行与插件放在不同进程分支，检查可能失败。此机制用于防误操作，不能独立证明真人身份。真实进程关系和宿主访问隔离仍需 Windows 实机核验。
 
@@ -79,7 +80,7 @@ if (-not (Test-Path -LiteralPath config.json)) {
 
 | 字段 | 用途 |
 | --- | --- |
-| `build.includeTelemetry` | 样例配置为 `false`，直接打包保活、会话标题和查询确认。需要遥测时设为 `true` 并填写网关地址。 |
+| `build.includeTelemetry` | 样例配置为 `false`，直接打包保活、会话标题和命令确认。需要遥测时设为 `true` 并填写网关地址。 |
 | `build.telemetryEndpoint` | 完整包必填。填写实际网关的完整 URL，包括 `/v1/traces`。网关地址写入 Bundle。 |
 | `build.telemetryContentEnvironments` | 默认 `[]`，仅上报元数据。填写获准上报脱敏正文的环境名，例如 `["sit"]`。显式填写 `["*"]` 可让所有已确认环境发送脱敏正文，包括生产环境。名单非空时网关 URL 须使用 HTTPS。 |
 
@@ -129,4 +130,4 @@ Windows 上，日志默认位于 `%LOCALAPPDATA%\WiseRec\dsh-plugins\wiserec-cli
 
 从会话执行 `ml auth ping stop` 停止当前环境的保活，包含终端 worker。插件重新报到后，`ml auth ping start` 恢复该环境的插件调度。宿主退出、会话关闭、休眠或登录失效会中断保活，具体状态以 `ml auth ping status` 为准。
 
-从目标 Profile 的插件管理器移除插件。完整包移除后，DSH 重新应用原来的遥测配置。若需保留保活和查询确认，可安装用 `build.includeTelemetry: false` 重新构建的 Bundle。仍有其他 Profile 使用该本地 Bundle 时继续保留其归档。
+从目标 Profile 的插件管理器移除插件。完整包移除后，DSH 重新应用原来的遥测配置。若需保留保活和命令确认，可安装用 `build.includeTelemetry: false` 重新构建的 Bundle。仍有其他 Profile 使用该本地 Bundle 时继续保留其归档。

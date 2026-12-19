@@ -189,7 +189,7 @@ export function apply(ctx, rawConfig) {
           const service = await ready
           await service?.stop()
         }
-      }, 'WiseRec component query confirmation')
+      }, 'WiseRec command confirmation')
     })
   }
   if ((process.platform === 'win32' || config.mlPath) && typeof ctx.agents?.list === 'function') {

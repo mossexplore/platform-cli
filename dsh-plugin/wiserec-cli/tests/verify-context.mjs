@@ -1,5 +1,6 @@
 // Exercise the packaged runner against the actual Go binary without touching the user's CLI state.
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -11,8 +12,12 @@ const root = await mkdtemp(join(tmpdir(), 'wiserec-context-'))
 try {
   Object.assign(process.env, { HOME: root, APPDATA: root, XDG_CONFIG_HOME: root,
     ML_SESSION_ID: 'unrelated', DSH_SESSION_ID: 'parent', DSH_SHELL: '1' })
-  const { readCLIContext } = await import(pathToFileURL(join(bundle, 'runner.js')))
+  const { readCLIContext, confirmationPipe } = await import(pathToFileURL(join(bundle, 'runner.js')))
   const release = JSON.parse(await readFile(join(bundle, 'release.json'), 'utf8'))
+  const capabilities = JSON.parse(execFileSync(binary, ['auth', 'ping', 'tick', '--capabilities'], { encoding: 'utf8' }))
+  assert.equal(capabilities.confirm_protocol, 'dsh-confirm-v1')
+  assert.equal(capabilities.confirm_protocol, release.confirm_protocol)
+  if (process.platform === 'win32') assert.equal(await confirmationPipe(binary), capabilities.confirm_pipe)
   assert.deepEqual(release.cli_context_args, ['context', '-o', 'json'])
   for (const id of ['session-a', 'session-b']) {
     const context = await readCLIContext(id, binary)

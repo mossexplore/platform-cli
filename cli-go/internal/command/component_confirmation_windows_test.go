@@ -1,7 +1,7 @@
 package command
 
 import (
-	"crypto/rand"
+	"io"
 	"os"
 	"strings"
 	"testing"
@@ -17,15 +17,5 @@ func TestWindowsPluginPipe(t *testing.T) {
 	if !strings.HasPrefix(path, `\\.\pipe\wiserec-test-`) {
 		t.Fatal("expected test pipe")
 	}
-	conn, err := connectConfirmationPipe(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Close()
-	if err := exchangeConfirmation(conn, componentConfirmation{
-		Protocol: confirmationProtocol, ID: rand.Text(), Session: "A", Environment: "custom",
-		Platform: "mlops", Username: "alice", BusinessID: "biz", Type: "mix", Page: 2, Size: 50, All: true,
-	}); err != nil {
-		t.Fatal(err)
-	}
+	checkPluginPipe(t, func() (io.ReadWriteCloser, error) { return connectConfirmationPipe(path) })
 }

@@ -444,7 +444,7 @@ ml auth ping tick --json
 
 `ping stop` 停止当前环境的共享保活。交互终端用 `ping start` 恢复后台保活。在 Harness 中，先启动插件并等待当前会话登记，再用 `ping start` 恢复调度。插件未登记时请检查宿主是否已安装并启用插件。
 
-`ping tick --json` 是宿主插件接口，由插件提供真实会话身份。用户排查安装时可直接运行 `ping tick --capabilities`，查看 CLI 是否支持插件调度协议。
+`ping tick --json` 是宿主插件接口，由插件提供真实会话身份。用户排查安装时可直接运行 `ping tick --capabilities`，查看插件调度协议。Windows 上还可核对 `confirm_protocol` 和 `confirm_pipe`，分别表示确认协议和当前用户的确认通道。
 
 ### 4.4 示例
 

@@ -27,22 +27,27 @@ window.__ModuleLoader__.load({
     const base = '/api/wiserec-cli/confirmations'
     function registerConfirmation(ctx) {
       const subscribers = new Set()
-      let ids = new Set()
+      let ids = new Map()
       function subscribe(fn) {
         subscribers.add(fn)
         return () => subscribers.delete(fn)
       }
       function usePending(sessionId) {
-        return useSyncExternalStore(subscribe, () => ids.has(sessionId))
+        return useSyncExternalStore(subscribe, () => ids.get(sessionId))
       }
       ctx.effect(() => {
         const controller = new AbortController()
         let timer
         async function refresh() {
-          let next = new Set()
+          const next = new Map()
           try {
             const response = await fetch(base, { cache: 'no-store', signal: AbortSignal.any([controller.signal, AbortSignal.timeout(3000)]) })
-            if (response.ok) next = new Set(await response.json())
+            if (response.ok) {
+              for (const entry of await response.json()) {
+                if (typeof entry === 'string') next.set(entry, 'unknown')
+                else next.set(entry.sessionId, entry.risk)
+              }
+            }
           } catch { /* hide stale cards */ }
           if (controller.signal.aborted) return
           ids = next
@@ -111,8 +116,8 @@ window.__ModuleLoader__.load({
       function Heading({ query }) {
         const { Tag } = require('@deepseek-ai/dsh-client-ui-primitives/client')
         const labels = [query.environment + '环境', (query.tenant || query.businessId) + '租户']
-        const title = query.allBusiness ? '允许查询全部租户的组件包列表吗？' : '允许查询组件包列表吗？'
-        return h(Fragment, null, title, ' ', h(Fitted, null, (width, sizes) => {
+        const title = query.summary || (query.allBusiness ? '允许查询全部租户的组件包列表吗？' : '允许查询组件包列表吗？')
+        return h(Fragment, null, query.summary ? wrapToken(title) : title, ' ', h(Fitted, null, (width, sizes) => {
           const tags = labels.map((text, i) => sizes && sizes[i * 2] > width
             ? h('bdi', { key: i }, wrapToken(text))
             : h(Tag, { key: i, tone: i ? 'info' : query.tone }, text))
@@ -136,20 +141,33 @@ window.__ModuleLoader__.load({
         })
       }
 
+      function Scope({ query }) {
+        const { target, impact, items } = query
+        return h(Fragment, null,
+          h(Command, { parts: query.command }),
+          target && h('div', null, '操作对象：', h('code', null, wrapToken(target))),
+          impact && h('div', null, '影响范围：', wrapToken(impact)),
+          items.length > 0 && h('ol', null, items.map((text, i) =>
+            h('li', { key: i }, h('code', null, wrapToken(text))))))
+      }
+
       function Decision({ item, renderFactorySlot }) {
         const q = item.query
         const title = useMemo(() => h(Heading, { query: q }), [q])
-        const description = useMemo(() => h(Command, { parts: q.command }), [q])
+        const description = useMemo(() => q.target || q.impact || q.items?.length
+          ? h(Scope, { query: q }) : h(Command, { parts: q.command }), [q])
         const submitted = useRef(false)
+        const mounted = useRef(true)
         const [readyAt] = useState(() => Date.now() + (/^(?:prod|product|production)(?:$|[-_.])/i.test(q.environment)
-          || ['danger', 'warning'].includes(q.tone) ? 500 : 0))
+          || q.risk === 'production' || ['danger', 'warning'].includes(q.tone) ? 500 : 0))
         const [now, tick] = useState(Date.now)
         const [failed, fail] = useState(false)
         useEffect(() => {
+          mounted.current = true
           const clock = setInterval(() => tick(Date.now()), 500)
-          return () => clearInterval(clock)
+          return () => { mounted.current = false; clearInterval(clock) }
         }, [])
-        const canAnswer = () => !submitted.current && Date.now() < item.expiresAt
+        const canAnswer = () => mounted.current && !submitted.current && Date.now() < item.expiresAt
         async function decide(decision) {
           if (!canAnswer()) return
           // Native card releases its pending latch on a rejected callback.
@@ -233,7 +251,7 @@ window.__ModuleLoader__.load({
         const status = useStatus(sessionId)
         const pending = usePending(sessionId)
         if (pending) return createElement('span', {
-          title: '组件包查询等待确认', role: 'img', 'aria-label': '组件包查询等待确认', style: { color: '#d28719' },
+          title: 'CLI 命令等待确认', role: 'img', 'aria-label': 'CLI 命令等待确认', style: { color: '#d28719' },
         }, '●')
         if (!colors.has(status?.state)) return null
         const label = t(status.state)
@@ -244,6 +262,9 @@ window.__ModuleLoader__.load({
       }
       function Detail({ sessionId, t }) {
         const status = useStatus(sessionId)
+        const pending = usePending(sessionId)
+        if (pending) return createElement('strong', null,
+          pending === 'production' ? '生产环境 CLI 命令等待确认' : 'CLI 命令等待确认')
         if (!colors.has(status?.state)) return null
         const checkedAt = Number.isFinite(status.checkedAt)
           ? new Date(status.checkedAt + 8 * 60 * 60 * 1000).toISOString().slice(0, 19).replace('T', ' ')

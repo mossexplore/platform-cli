@@ -3,12 +3,16 @@ package command
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -232,3 +236,61 @@ func TestControlledBusinessBoundary(t *testing.T) {
 }
 
 const trainFixtureList = "/ai/backend/mtp/traintask/queryList"
+
+func TestDynamicCardResponse(t *testing.T) {
+	for _, change := range []string{"", "confirmation_id", "invocation_id", "protocol", "decision"} {
+		t.Run("mismatch_"+change, func(t *testing.T) {
+			q := platform.Challenge{ID: "test-confirmation", Invocation: "test-invocation", Deadline: time.Now().Add(time.Minute)}
+			reply := map[string]string{"confirmation_id": q.ID, "invocation_id": q.Invocation, "protocol": confirmationProtocol, "decision": "approved"}
+			if change != "" {
+				reply[change] = "unknown"
+			}
+			var wire bytes.Buffer
+			if err := json.NewEncoder(&wire).Encode(reply); err != nil {
+				t.Fatal(err)
+			}
+			decision, err := exchangeDynamic(context.Background(), &wire, "A", q)
+			if (err == nil) != (change == "") || (decision == "approved") != (change == "") {
+				t.Fatal(decision, err)
+			}
+		})
+	}
+}
+
+// Exercise the same wire exchange locally without claiming Windows PID validation.
+func TestUnixPluginPipe(t *testing.T) {
+	path := os.Getenv("WISEREC_TEST_PIPE")
+	if runtime.GOOS == "windows" || !strings.HasPrefix(path, "/tmp/wiserec-test-") {
+		t.Skip("run via confirmation.test.mjs")
+	}
+	checkPluginPipe(t, func() (io.ReadWriteCloser, error) { return net.DialTimeout("unix", path, time.Second) })
+}
+
+func checkPluginPipe(t *testing.T, connect func() (io.ReadWriteCloser, error)) {
+	t.Helper()
+	conn, err := connect()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if err := exchangeConfirmation(conn, componentConfirmation{
+		Protocol: confirmationProtocol, ID: rand.Text(), Session: "A", Environment: "custom",
+		Platform: "mlops", Username: "alice", BusinessID: "biz", Type: "mix", Page: 2, Size: 50, All: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	dynamic, err := connect()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dynamic.Close()
+	decision, err := exchangeDynamic(context.Background(), dynamic, "A", platform.Challenge{
+		Invocation: rand.Text(), ID: rand.Text(), Command: "ml train cancel", Environment: "custom", Platform: "mlops", Risk: "non_production",
+		Username: "alice", BusinessID: "biz", Tenant: "tenant", Deadline: time.Now().Add(time.Minute),
+		Plan: platform.Plan{Title: "允许取消训练任务吗？", Display: "ml train cancel task --yes", Target: "task", Impact: "取消两个实例", Items: []string{"run1", "run2"}},
+	})
+	if err != nil || decision != "approved" {
+		t.Fatal(decision, err)
+	}
+}
