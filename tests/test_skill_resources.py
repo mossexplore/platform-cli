@@ -88,9 +88,9 @@ def test_packaged_kb_matches_build_configuration(tmp_path):
         commands = (package / "references/commands.md").read_text()
         assert "references/wiki.md" in (package / "SKILL.md").read_text()
         assert (package / "references/wiki.md").is_file()
-        assert "ml wiki login" in commands
+        assert "ml wiki login" in commands and "ml wiki logout" in commands
         wiki = (package / "references/wiki.md").read_text()
-        assert "ml wiki login --agent" in wiki
+        assert "ml wiki login --agent" in wiki and "ml wiki logout --agent" in wiki
         assert "安装wiki-cli需要大概2分钟，请耐心等待" in wiki
         assert "ml wiki install-guide [--reinstall]" in commands
         assert "ml wiki status" in commands and "ml wiki get URL" in commands

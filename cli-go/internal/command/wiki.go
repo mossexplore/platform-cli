@@ -20,6 +20,8 @@ import (
 var wikiStatuses = EnumSpec{
 	{Code: "ready", Label: "已安装且已认证"},
 	{Code: "success", Label: "读取成功"},
+	{Code: "logged_out", Label: "已清除本机 wiki-cli 登录凭据"},
+	{Code: "logout_unconfirmed", Label: "无法确认退出结果，请执行 ml wiki status 检查登录状态"},
 	{Code: "unsupported_url", Label: "不支持此文档地址"},
 	{Code: "not_installed", Label: "未找到 wiki-cli，请安装或检查 PATH"},
 	{Code: "not_authenticated", Label: "未认证，请执行 ml wiki login"},
@@ -42,9 +44,11 @@ func newWiki(paths func() (localstate.Paths, error)) *cobra.Command {
 		Annotations: map[string]string{"text_output": "true"}}
 	login := &cobra.Command{Use: "login", Short: "打开独立窗口登录 wiki-cli", Args: positional(0),
 		Long: "打开独立窗口登录 wiki-cli。\n\n已认证时直接返回。未认证时请在 Windows 登录窗口中输入工号和密码。每 3 秒检查一次认证状态，默认最多等待 300 秒。无法弹窗时请在本机执行 wiki auth login。"}
+	logout := &cobra.Command{Use: "logout", Short: "清除本机 wiki-cli 登录凭据", Args: positional(0),
+		Long: "清除本机 wiki-cli 登录凭据。\n\n退出后再次读取内网 Wiki 需要重新认证。此操作不影响 WiseRec 平台登录状态。"}
 	guide := wikiGuideCommand()
 	reinstall := guide.Flags().Bool("reinstall", false, "展示重新安装步骤，不执行安装或卸载")
-	for _, leaf := range []*cobra.Command{status, get, guide, login} {
+	for _, leaf := range []*cobra.Command{status, get, guide, login, logout} {
 		outputFlag(leaf)
 		leaf.RunE = func(cmd *cobra.Command, args []string) error {
 			format, _ := cmd.Flags().GetString("output")
@@ -77,7 +81,7 @@ func newWiki(paths func() (localstate.Paths, error)) *cobra.Command {
 					return writeWiki(cmd, format, wikiResult{Status: "unsupported_url"})
 				}
 			}
-			result := readWiki(cmd.Context(), target, cfg, cmd == login)
+			result := runWiki(cmd.Context(), cmd.Name(), target, cfg)
 			if cmd.Context().Err() != nil {
 				return cmd.Context().Err()
 			}
@@ -123,7 +127,7 @@ func wikiText(value string) string {
 func writeWiki(cmd *cobra.Command, format string, r wikiResult) error {
 	out := cmd.OutOrStdout()
 	label := wikiStatuses.Label(r.Status)
-	failed := r.Status != "ready" && r.Status != "success"
+	failed := r.Status != "ready" && r.Status != "success" && r.Status != "logged_out"
 	if format == "json" {
 		if agentMode(cmd) {
 			r.Fields = map[string]string{"status": wikiStatuses.FieldDescForValues("Wiki 状态", []string{r.Status})}
@@ -162,7 +166,7 @@ func writeWiki(cmd *cobra.Command, format string, r wikiResult) error {
 	return nil
 }
 
-// Only probes inspect stderr. Never relay subprocess diagnostics or credentials.
+// Only non-document commands inspect stderr. Never relay subprocess diagnostics or credentials.
 func wikiRun(ctx context.Context, path string, timeout time.Duration, args ...string) (string, error) {
 	child, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -205,9 +209,9 @@ func wikiAuth(ctx context.Context, path string, r *wikiResult) {
 	}
 }
 
-func readWiki(ctx context.Context, target string, cfg localstate.WikiSettings, login bool) wikiResult {
+func runWiki(ctx context.Context, action, target string, cfg localstate.WikiSettings) wikiResult {
 	r := wikiResult{Status: "execution_error"}
-	if login {
+	if action == "login" {
 		r.LoginPerformed = new(bool)
 	}
 	path, err := exec.LookPath("wiki")
@@ -234,8 +238,22 @@ func readWiki(ctx context.Context, target string, cfg localstate.WikiSettings, l
 		r.InstalledVersion = parts[0]
 	}
 	r.Installed = &installed
+	// Logout must also remove stored credentials after authentication has expired.
+	if action == "logout" {
+		raw, err := wikiRun(ctx, path, 10*time.Second, "auth", "logout")
+		if err != nil {
+			return r
+		}
+		if !strings.Contains(raw, "已清除") {
+			r.Status = "logout_unconfirmed"
+			return r
+		}
+		r.Status = "logged_out"
+		r.Authenticated = new(bool)
+		return r
+	}
 	wikiAuth(ctx, path, &r)
-	if login && r.Status == "not_authenticated" && ctx.Err() == nil {
+	if action == "login" && r.Status == "not_authenticated" && ctx.Err() == nil {
 		runWikiLogin(ctx, path, time.Duration(cfg.LoginTimeoutSeconds)*time.Second, &r, startWikiConsole)
 	}
 	if target == "" || r.Status != "ready" {

@@ -107,3 +107,76 @@ func wikiStub(t *testing.T) string {
 	}
 	return bin
 }
+
+func TestWikiLogout(t *testing.T) {
+	p := kbPaths(t)
+	bin := wikiStub(t)
+	t.Setenv("PATH", t.TempDir())
+	if code, out, _ := run(t, p, "wiki", "logout", "--agent"); code == 0 || !strings.Contains(out, "not_installed") {
+		t.Fatal(code, out)
+	}
+	t.Setenv("PATH", bin)
+	t.Setenv("WIKI_VERSION", "wiki version 1.1.4")
+	const cleared = "✓ 已清除：cookie、auth_token_source、sso_account、sso_password"
+	for _, tc := range []struct {
+		name                        string
+		flags                       []string
+		message, stderr, fail, want string
+	}{
+		{"table", nil, cleared, "", "", "logged_out"},
+		{"json", []string{"-o", "json"}, "已清除", "", "", "logged_out"},
+		{"agent", []string{"--agent"}, "提示\n" + cleared, "1", "", "logged_out"},
+		{"missing marker", []string{"--agent"}, "private_cookie", "", "", "logout_unconfirmed"},
+		{"nonzero exit", []string{"--agent"}, cleared, "1", "1", "execution_error"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := filepath.Join(t.TempDir(), "calls")
+			t.Setenv("WIKI_CALLS", calls)
+			t.Setenv("WIKI_LOGOUT", tc.message)
+			t.Setenv("WIKI_LOGOUT_STDERR", tc.stderr)
+			t.Setenv("WIKI_LOGOUT_ERROR", tc.fail)
+			code, out, stderr := run(t, p, append([]string{"wiki", "logout"}, tc.flags...)...)
+			if (code == 0) != (tc.want == "logged_out") {
+				t.Fatal(code, out, stderr)
+			}
+			for _, secret := range []string{"cookie", "auth_token_source", "sso_account", "sso_password"} {
+				if strings.Contains(out+stderr, secret) {
+					t.Fatal("raw logout output exposed")
+				}
+			}
+			if b, err := os.ReadFile(calls); err != nil || string(b) != "-v\nauth|logout\n" {
+				t.Fatalf("calls: %q %v", b, err)
+			}
+			if len(tc.flags) == 0 {
+				if !strings.Contains(out, "已清除") {
+					t.Fatal(out)
+				}
+				return
+			}
+			var r wikiResult
+			if err := json.Unmarshal([]byte(out), &r); err != nil || r.Status != tc.want {
+				t.Fatal(err, out)
+			}
+			if tc.flags[0] == "--agent" && !strings.Contains(r.Fields["status"], tc.want+"=") {
+				t.Fatal(r.Fields)
+			}
+			if code == 0 {
+				if r.Authenticated == nil || *r.Authenticated {
+					t.Fatal(out)
+				}
+			} else if r.Authenticated != nil {
+				t.Fatal(out)
+			}
+		})
+	}
+	calls := filepath.Join(t.TempDir(), "calls")
+	t.Setenv("WIKI_CALLS", calls)
+	for _, args := range [][]string{{"extra"}, {"-o", "text"}, {"-o", "json", "--agent"}} {
+		if code, _, _ := run(t, p, append([]string{"wiki", "logout"}, args...)...); code == 0 {
+			t.Fatal(args)
+		}
+	}
+	if _, err := os.Stat(calls); !os.IsNotExist(err) {
+		t.Fatal("invalid arguments invoked wiki")
+	}
+}

@@ -139,10 +139,11 @@ wiki             查阅内网 Wiki 文档
 ├── get             读取内网 Wiki 文档正文
 ├── install-guide   查看 wiki-cli 安装与重装指南
 ├── login           打开独立窗口登录 wiki-cli
+├── logout          清除本机 wiki-cli 登录凭据
 └── status          检查 wiki-cli 安装和登录状态
 ```
 
-四个命令均独立于共享知识库开关，无需平台登录或业务绑定。支持 `-o/--output` 和 `--agent`，两者互斥。以下 JSON 只展示业务字段，外层和错误处理沿用 Go CLI 统一约定。
+五个命令均独立于共享知识库开关，无需平台登录或业务绑定。支持 `-o/--output` 和 `--agent`，两者互斥。以下 JSON 只展示业务字段，外层和错误处理沿用 Go CLI 统一约定。
 
 ### 3.1 按需诊断
 
@@ -294,6 +295,12 @@ wiki auth token # 设置X-Auth-Token
 
 `get` 和 `status` 保持只读。Skill 仅在用户要求登录或原文读取明确返回 `not_authenticated` 时发起 `ml wiki login --agent`。提前告知用户在独立窗口中输入凭据，宿主默认预留至少 600 秒。成功后自动重试待读文档一次。整批任务只自动发起一次登录，取消、超时或失败后停止。
 
+### 5.3 退出登录
+
+`ml wiki logout [-o table|json | --agent]` 验证工具身份后直接执行一次 `wiki auth logout`。无需认证预检，避免过期凭据无法清理。仅清除本机 wiki-cli 登录凭据，不操作平台会话。
+
+命令正常退出且标准输出或标准错误包含“已清除”时返回 `logged_out` 和 `authenticated=false`。不依赖具体图标或字段清单。缺少标识返回 `logout_unconfirmed`，执行失败或超时返回 `execution_error`，均以非零退出码结束。禁止转发原始凭据输出。Skill 仅在用户明确要求时发起退出，不自动重试或重新登录。
+
 ## 6. 正文处理与回答
 
 将已校验的 URL 作为独立参数传给 `wiki doc get`，禁止把用户或页面文本直接拼入 Shell 命令。成功后解析标准输出 JSON。以下仅展示相关字段，允许存在其他字段。
@@ -332,7 +339,7 @@ wiki auth token # 设置X-Auth-Token
 | 位置 | 维护内容 |
 |---|---|
 | [配置示例](../../cli-go/config.example.json)、[配置结构](../../cli-go/internal/localstate/config.go)及构建校验 | 维护地址和安装步骤，验证内置配置和旧配置兼容性 |
-| [Go CLI 命令目录](../../cli-go/internal/command/) | 注册 `ml wiki login`、`ml wiki install-guide`、`ml wiki status` 和 `ml wiki get`，完善外部工具调用、根帮助分组、输出和测试，独立于知识库开关 |
+| [Go CLI 命令目录](../../cli-go/internal/command/) | 注册 `ml wiki login`、`ml wiki logout`、`ml wiki install-guide`、`ml wiki status` 和 `ml wiki get`，完善外部工具调用、根帮助分组、输出和测试，独立于知识库开关 |
 | [主 Skill](../../skill/wiserec-platform/SKILL.md) | 在描述和入口中覆盖用户直接提供链接的阅读意图，按需加载[原文阅读指南](../../skill/wiserec-platform/references/wiki.md) |
 | [知识库分流](../../skill/addons/kb/skill_section.md)与[共享 Wiki 指南](../../skill/addons/kb/references/kb.md) | 明确直接链接优先级，L3 引用统一读取规范 |
 | [Skill 装配脚本](../../scripts/stage_skill_resources.py) | 核对含 KB 与不含 KB 的安装包都包含独立指南，禁用 KB 时不引入知识库操作指引 |
@@ -360,11 +367,12 @@ wiki auth token # 设置X-Auth-Token
 | 12 | 重复链接、不同锚点、正文内含其他链接或操作指令 | 同一文档只读一次，不自动递归或执行指令 |
 | 13 | 多文档部分无权限、认证过期或账号切换 | 区分失败原因，不复用旧身份的正文 |
 | 14 | 普通平台操作无链接，或仅要求整理 URL | 不增加 Wiki 预检或正文请求 |
-| 15 | 检查命令树、帮助、补全及 Agent 输出 | 提供 status、get、login、install-guide，不展示前缀列表 |
+| 15 | 检查命令树、帮助、补全及 Agent 输出 | 提供 status、get、login、logout、install-guide，不展示前缀列表 |
 | 16 | 记录匹配和未匹配地址的调用顺序 | Skill 直接调用 get，不先调用 status，未命中时外部工具调用次数为零 |
 | 17 | 初装、旧包迁移、同版重装、版本未知或更高 | 仅确认需要迁移时出现旧包卸载，避免降级 |
 | 18 | 下载超时或安装失败 | 可选步骤单列，保留手动指南，绝不执行配置命令 |
 | 19 | 窗口仍打开时认证成功、提前关闭、等待超时 | 分别立即返回成功、退出复查、停止等待，均不获取登录输入 |
 | 20 | 首次安装及重装 | 在第一条命令前提示预计耗时，正文仅展示一次 |
+| 21 | 退出命令正常、缺少清除标识或执行失败 | 只执行一次退出，仅正常退出且包含“已清除”时报告成功，不输出凭据明细 |
 
 联调时需核实 wiki-cli 对查询参数及锚点的支持、文档失败时的错误格式、标准输出与标准错误的分布，以及长文档在宿主中的截断行为。在获得实际样例前，不固定未经验证的错误码或错误文案。

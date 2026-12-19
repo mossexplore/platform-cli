@@ -18,6 +18,17 @@ func main() {
 	case "-v":
 		fmt.Fprintln(os.Stderr, os.Getenv("WIKI_VERSION"))
 	case "auth":
+		if os.Args[2] == "logout" {
+			stream := os.Stdout
+			if os.Getenv("WIKI_LOGOUT_STDERR") == "1" {
+				stream = os.Stderr
+			}
+			fmt.Fprintln(stream, os.Getenv("WIKI_LOGOUT"))
+			if os.Getenv("WIKI_LOGOUT_ERROR") == "1" {
+				os.Exit(1)
+			}
+			return
+		}
 		fmt.Fprintln(os.Stderr, "private_cookie", os.Getenv("WIKI_AUTH"))
 		if os.Getenv("WIKI_AUTH") == "未认证" {
 			os.Exit(1)

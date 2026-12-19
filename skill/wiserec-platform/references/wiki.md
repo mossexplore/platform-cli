@@ -25,6 +25,13 @@
 3. `ready` 时自动重试原 `ml wiki get` 一次，无需用户回复“继续”。若仍未认证则停止。仅登录请求返回成功即可。
 4. `login_incomplete`、`login_timeout`、中断或状态未知时停止，不再次弹窗。`login_unavailable` 时请用户在本机自行执行 `wiki auth login` 或 `wiki auth token`。手动处理后用 `ml wiki status --agent` 核实。
 
+## 退出 Wiki
+
+仅在用户明确要求退出 wiki-cli 或清除 Wiki 登录凭据时执行一次 `ml wiki logout --agent`。无需预先登录。不要用 `ml logout` 替代，也不要在排障、切换平台环境或阅读结束时自动退出。
+
+- `logged_out` 表示已清除本机 Wiki 登录凭据。停止复用先前的认证状态和文档正文，不自动重新登录。
+- `logout_unconfirmed`、执行失败或超时时不宣称清理成功，不自动重试。可用 `ml wiki status --agent` 核对当前认证状态，未认证本身不能证明已清除所有凭据。
+
 ## 安装与重装
 
 - 首次安装或用户主动要求升级时运行 `ml wiki install-guide --agent`，明确重装时加 `--reinstall`。仅未登录时直接指导认证。工具可用时不强制升级。

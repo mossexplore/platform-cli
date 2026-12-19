@@ -17,7 +17,7 @@ func TestPythonCommandContract(t *testing.T) {
 	}
 	// Commands available only in Go or with a distinct Go contract.
 	expected := map[string]bool{
-		"wiki login": true, "wiki install-guide": true, "wiki get": true, "wiki status": true,
+		"wiki logout": true, "wiki login": true, "wiki install-guide": true, "wiki get": true, "wiki status": true,
 		"env connect":                     true,
 		"model-build exp trial exec list": true, "model-build exp trial exec detail": true,
 		"model-build exp trial exec detail latest": true, "model-build exp trial exec logs show": true,
