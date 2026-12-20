@@ -16,7 +16,7 @@ const pluginValidators = {
     ['warning', 'danger', 'success', 'info', 'neutral'].includes(tone)),
   enabled: value => typeof value === 'boolean',
   mlPath: value => typeof value === 'string' && (value === '' || isAbsolute(value)),
-  pollSeconds: value => integer(value, 60, 180),
+  pollSeconds: value => integer(value, 60, 600),
   idleWindowMinutes: value => integer(value, 1, maxMinutes),
   timeoutSeconds: value => integer(value, 0, 300),
 }

@@ -15,6 +15,11 @@ import (
 	"github.com/spf13/cobra"
 )
 
+var consoleNames = EnumSpec{
+	{"wiserec", "搜推广工程平台", ""},
+	{"mlops", "WiseMLOps平台", ""},
+}
+
 func newEnv(options Options, load loadConfig) *cobra.Command {
 	env := &cobra.Command{Use: "env", Short: "查看与切换运行环境"}
 	list := &cobra.Command{Use: "list", Short: "列出默认可见和已授权的运行环境", Args: positional(0)}
@@ -54,10 +59,7 @@ func newEnv(options Options, load loadConfig) *cobra.Command {
 				marker = "*"
 				currentRow = len(rows)
 			}
-			platformName := "搜推广工程平台"
-			if profile.PlatformType == "mlops" {
-				platformName = "WiseMLOps平台"
-			}
+			platformName := consoleNames.Label(profile.PlatformType)
 			row := make(output.Fields, len(headers))
 			for i, value := range []string{marker, profile.Name, labelOrID(profile.Alias, profile.Name), platformName, profile.PublicEndpoint(), state} {
 				row[i] = output.Field{Key: headers[i], Value: value}
@@ -139,12 +141,12 @@ func newEnv(options Options, load loadConfig) *cobra.Command {
 		fmt.Fprintln(cmd.ErrOrStderr(), "[成功] 当前环境已切换为: "+profile.Name)
 		finish := func() error {
 			if agentMode(cmd) {
-				business, tenant, loginStatus := contextBusiness(paths, cfg)
+				info := contextBusiness(paths, cfg)
 				return agentResult(cmd, map[string]string{
 					"environment": profile.Name,
-					"loginStatus": loginStatus,
-					"businessId":  business,
-					"tenant":      tenant,
+					"loginStatus": info.login,
+					"businessId":  info.business,
+					"tenant":      info.tenant,
 				})
 			}
 			return nil

@@ -4,23 +4,57 @@ window.__ModuleLoader__.load({
     const { createElement, useSyncExternalStore, useEffect, useState, useRef, useLayoutEffect, useMemo, Fragment } = require('react')
     const namespace = 'wiserec.keepalive'
     const colors = new Map([
-      ['healthy', '#459a62'], ['expired', '#ce5058'], ['uncertain', '#b88016'],
+      ['signed-in', '#4285d4'], ['healthy', '#459a62'], ['expired', '#ce5058'], ['uncertain', '#b88016'],
       ['paused', '#858a96'], ['unchecked', '#858a96'],
       ['login-required', '#858a96'], ['business-required', '#858a96'],
     ])
     const dictionaries = {
       zh: {
+        'signed-in': 'WiseRec 已登录，尚未确认保活状态',
         healthy: 'WiseRec 保活正常', expired: 'WiseRec 登录已过期', uncertain: 'WiseRec 保活待确认',
         paused: 'WiseRec 保活已暂停', unchecked: 'WiseRec 保活未检查',
         'login-required': 'WiseRec 等待登录', 'business-required': 'WiseRec 等待选择业务',
-        environment: '环境 {value}', checked: '最近检查 {value}', confirmed: '环境上次续期成功 {value}',
+        environment: '当前环境', platform: '管理台', tenant: '当前租户', team: '当前团队',
+        tenantLevel: '未选择（租户级）', notSelected: '未选择', unbound: '未绑定环境',
+        login: '登录状态', valid: '已登录', missing: '未登录', expiredLogin: '已过期', invalid: '登录失效',
+        remaining: '剩余有效期', expiredAt: '过期时间', checked: '最近检查', confirmed: '上次保活',
+        nextAt: '下次预计保活', retryAt: '下次预计重试', estimate: '（约 {value}后）', soon: '即将检查',
+        justNow: '刚刚', ago: '{value}前', minute: '{value} 分钟', hour: '{value} 小时', short: '不到 1 分钟',
+        pending: '受控命令等待确认，请进入会话核对', productionPending: '生产环境受控命令等待确认，请进入会话核对',
+        stopped: '已手动停止', disabled: '保活已关闭', retry: '等待重试', in_flight: '正在检查',
+        bind: '请先连接环境', signin: '请在当前会话中登录', relogin: '请在当前会话中重新登录',
+        choose: '请使用 ml business use 选择业务', resume: '会话恢复活动后将自动检查',
       },
       en: {
+        'signed-in': 'WiseRec signed in, keepalive not yet verified',
         healthy: 'WiseRec keepalive active', expired: 'WiseRec login expired', uncertain: 'WiseRec keepalive unconfirmed',
         paused: 'WiseRec keepalive paused', unchecked: 'WiseRec keepalive unchecked',
         'login-required': 'WiseRec login required', 'business-required': 'WiseRec business selection required',
-        environment: 'Environment {value}', checked: 'Last checked {value}', confirmed: 'Environment last renewed {value}',
+        environment: 'Environment', platform: 'Console', tenant: 'Tenant', team: 'Team',
+        tenantLevel: 'None (tenant level)', notSelected: 'Not selected', unbound: 'No environment',
+        login: 'Login', valid: 'Signed in', missing: 'Signed out', expiredLogin: 'Expired', invalid: 'Session invalid',
+        remaining: 'Time left', expiredAt: 'Expired at', checked: 'Last check', confirmed: 'Last renewal',
+        nextAt: 'Next renewal', retryAt: 'Next retry', estimate: '(in ~{value})', soon: 'Checking soon',
+        justNow: 'Just now', ago: '{value} ago', minute: '{value} min', hour: '{value} hr', short: 'Under 1 min',
+        pending: 'Open session to review a controlled command', productionPending: 'Open session to review a production command',
+        stopped: 'Stopped manually', disabled: 'Keepalive off', retry: 'Retry pending', in_flight: 'Checking',
+        bind: 'Connect an environment first', signin: 'Sign in to this session', relogin: 'Sign in again',
+        choose: 'Select a business with ml business use', resume: 'Checks resume on activity',
       },
+    }
+
+    function beijing(ms) {
+      return new Date(ms + 8 * 60 * 60 * 1000).toISOString().slice(0, 19).replace('T', ' ')
+    }
+    function duration(ms, t) {
+      const minutes = Math.floor(ms / 60000)
+      if (!minutes) return t('short')
+      const hours = Math.floor(minutes / 60)
+      return [hours && t('hour', { value: hours }), minutes % 60 && t('minute', { value: minutes % 60 })]
+        .filter(Boolean).join(' ')
+    }
+    function ago(ms, t) {
+      return ms < 60000 ? t('justNow') : t('ago', { value: duration(ms, t) })
     }
 
     const h = createElement
@@ -234,8 +268,16 @@ window.__ModuleLoader__.load({
             // An unavailable host must not leave old results visible.
           }
           if (controller.signal.aborted) return
+          timer = setTimeout(refresh, 2000)
+          let changed = entries.size !== snapshot.size
+          for (const [id, value] of snapshot) {
+            const old = entries.get(id)
+            if (old && Object.keys(old).length === Object.keys(value).length &&
+                Object.keys(value).every(key => old[key] === value[key])) snapshot.set(id, old)
+            else changed = true
+          }
+          if (!changed) return
           entries = snapshot
-          timer = setTimeout(refresh, 10_000)
           for (const listener of listeners) listener()
         }
         void refresh()
@@ -262,18 +304,62 @@ window.__ModuleLoader__.load({
       function Detail({ sessionId, t }) {
         const status = useStatus(sessionId)
         const pending = usePending(sessionId)
-        if (pending) return createElement('strong', null,
-          pending === 'production' ? '生产环境 CLI 命令等待确认' : 'CLI 命令等待确认')
-        if (!colors.has(status?.state)) return null
-        const checkedAt = Number.isFinite(status.checkedAt)
-          ? new Date(status.checkedAt + 8 * 60 * 60 * 1000).toISOString().slice(0, 19).replace('T', ' ')
-          : undefined
-        return createElement('div', null,
-          createElement('strong', null, t(status.state)),
-          status.env && createElement('div', null, t('environment', { value: status.env })),
-          checkedAt && createElement('div', null, t('checked', { value: checkedAt })),
-          status.lastConfirmed && createElement('div', null, t('confirmed', { value: status.lastConfirmed })),
-        )
+        const [now, setNow] = useState(Date.now)
+        useEffect(() => {
+          const timer = setInterval(() => setNow(Date.now()), 15_000)
+          return () => clearInterval(timer)
+        }, [sessionId])
+        const reminder = pending && h('strong', { style: { color: '#ffc473' } },
+          t(pending === 'production' ? 'productionPending' : 'pending'))
+        if (!colors.has(status?.state)) return reminder || null
+        const secondary = 'var(--dsw-alias-hovercard-label-secondary, #bcc1cb)'
+        const line = '1px solid color-mix(in srgb, currentColor 15%, transparent)'
+        const group = (...rows) => h('div', { style: {
+          display: 'grid', gridTemplateColumns: '6.2em minmax(0, 1fr)', gap: '3px 10px',
+          paddingTop: 6, borderTop: line,
+        } }, ...rows)
+        const row = (key, value) => h(Fragment, null,
+          h('span', { style: { color: secondary } }, t(key)),
+          h('span', { style: { minWidth: 0, overflowWrap: 'anywhere' } }, value || '—'))
+        const { state, reason, env, alias, expiresAt, nextAt, checkedAt } = status
+        const tone = { danger: '#ffa29b', warning: '#ffc473', info: '#98caff', success: '#81dfaf' }[status.tone] || secondary
+        const environment = env && h('span', null, h('span', { style: {
+          color: tone, background: 'color-mix(in srgb, currentColor 13%, transparent)',
+          borderRadius: 4, padding: '1px 5px', fontWeight: 500,
+        } }, alias || env), alias && alias !== env && h('span', { style: { color: secondary } }, ' ', env))
+        const expired = state === 'expired' || expiresAt <= now
+        const valid = !expired && state !== 'login-required' && (status.login === 'valid' ||
+          ['signed-in', 'healthy', 'business-required'].includes(state))
+        const login = expired ? t(reason === 'expired' ? 'invalid' : 'expiredLogin')
+          : valid ? t('valid') : state === 'login-required' || status.login === 'missing' ? t('missing') : '—'
+        const badge = expired ? (reason === 'expired' ? 'invalid' : 'expired') : reason || (status.retry ? 'retry' : state)
+        const next = valid && Number.isFinite(nextAt) && nextAt > now - 30_000 &&
+          (state === 'healthy' || status.retry)
+        const nextTime = next && beijing(nextAt)
+        const help = expired ? 'relogin' : reason === 'unbound' ? 'bind' : state === 'business-required'
+          ? 'choose' : state === 'login-required' ? 'signin' : reason === 'paused' ? 'resume' : undefined
+        return h('div', { style: {
+          display: 'grid', gap: 6, minWidth: 0, paddingTop: 7, borderTop: line,
+          fontSize: 12, lineHeight: '18px', fontVariantNumeric: 'tabular-nums',
+          color: 'var(--dsw-alias-hovercard-label-primary, #fff)',
+        } }, reminder,
+        h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' } },
+          h('strong', { style: { fontSize: 13 } }, 'WiseRec CLI'),
+          h('span', null, h('span', { style: { color: colors.get(expired ? 'expired' : state) } }, '● '), t(badge).replace(/^WiseRec /, ''))),
+        group(row('environment', environment || (reason === 'unbound' ? t('unbound') : '—')),
+          row('platform', status.platform),
+          row('tenant', valid && (state === 'business-required' ? t('notSelected') : status.tenant)),
+          row('team', valid && state !== 'business-required' &&
+            (status.team === '未选择（租户级）' ? t('tenantLevel') : status.team))),
+        group(row('login', login),
+          valid && expiresAt > now && row('remaining', duration(expiresAt - now, t)),
+          expired && expiresAt <= now && row('expiredAt', beijing(expiresAt))),
+        group(row('checked', Number.isFinite(checkedAt) ? ago(now - checkedAt, t) : '—'),
+          status.lastConfirmed && row('confirmed', status.lastConfirmed),
+          next && row(status.retry ? 'retryAt' : 'nextAt', nextAt <= now ? t('soon') :
+            h('span', null, nextTime.slice(nextTime.slice(0, 10) === beijing(now).slice(0, 10) ? 11 : 0),
+              h('span', { style: { color: secondary } }, ' ', t('estimate', { value: duration(Math.max(60_000, nextAt - now), t) }))))),
+        help && h('div', { style: { color: secondary } }, t(help)))
       }
       for (const [name, Component] of [
         ['sidebar.session.row.trailing', Mark], ['sidebar.session.row.hover', Detail],

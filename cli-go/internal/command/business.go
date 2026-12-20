@@ -218,7 +218,7 @@ func businessSelectionNames(entry localstate.BusinessEntry) (department, tenant,
 			}
 			tenant = item.Name
 			for _, scope := range item.Teams {
-				if sel.TeamID == scope.ID {
+				if sel.TeamID != "" && (sel.TeamID == scope.ID || sel.TeamID == scope.Key) && sel.BusinessID == scope.BusinessID {
 					team = scope.Name
 				}
 			}

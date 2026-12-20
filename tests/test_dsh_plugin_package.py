@@ -41,6 +41,21 @@ class BundleTests(unittest.TestCase):
         with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as archive:
             return {entry.name.removeprefix("package/"): archive.extractfile(entry).read() for entry in archive}
 
+    def test_example_describes_all_settings(self):
+        def paths(settings, prefix=""):
+            for key, value in settings.items():
+                path = prefix + key
+                yield path
+                if isinstance(value, dict):
+                    yield from paths(value, path + ".")
+
+        settings = self.base.copy()
+        descriptions = settings.pop("_descriptions")
+        self.assertEqual(set(descriptions), set(paths(settings)))
+        for key, description in descriptions.items():
+            self.assertIsInstance(description, str, key)
+            self.assertTrue(description.strip(), key)
+
     def test_requires_local_copy_and_excludes_example_from_bundle(self):
         with self.assertRaisesRegex(ValueError, "Copy config.example.json to config.json"):
             self.build()
@@ -50,7 +65,7 @@ class BundleTests(unittest.TestCase):
         files = self.entries(self.build().read_bytes())
         self.assertNotIn("config.example.json", files)
         self.assertEqual(json.loads(files["config.json"]),
-                         {key: value for key, value in self.base.items() if key != "build"})
+                         {key: value for key, value in self.base.items() if key not in {"build", "_descriptions"}})
 
     def test_install_docs_and_summary_are_consistent_across_packages(self):
         readme_path = self.plugin / "INSTALL.md"
@@ -95,6 +110,7 @@ class BundleTests(unittest.TestCase):
         self.assertTrue(metadata["includeTelemetry"])
         self.assertTrue(set(builder.TELEMETRY_FILES) <= files.keys())
         self.assertIn("session-title.js", files)
+        self.assertIn("session-monitor.js", files)
         self.assertEqual(manifest["exports"]["./telemetry"], "./telemetry/index.js")
         self.assertNotIn("dependencies", manifest)
         self.assertFalse(any("node_modules" in filename for filename in files))
@@ -127,6 +143,7 @@ class BundleTests(unittest.TestCase):
         self.assertNotEqual(full.parent, keepalive.parent)
         files = self.entries(keepalive.read_bytes())
         self.assertIn("session-title.js", files)
+        self.assertIn("session-monitor.js", files)
         self.assertFalse(json.loads(files["release.json"])["includeTelemetry"])
         self.assertFalse(any(filename.startswith("telemetry/") for filename in files))
         self.assertNotIn("./telemetry", json.loads(files["package.json"])["exports"])

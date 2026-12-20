@@ -154,6 +154,7 @@ func TestContextReportsTenantNameForTeamWithoutInheritingAnotherSession(t *testi
 		}
 		return creds
 	}
+	var expectedExpiry string
 	assertContext := func(paths localstate.Paths, login, tenant, business string) {
 		t.Helper()
 		code, out, stderr := run(t, paths, "context", "-o", "json")
@@ -165,13 +166,24 @@ func TestContextReportsTenantNameForTeamWithoutInheritingAnotherSession(t *testi
 		if code != 0 || stderr != "" || json.Unmarshal([]byte(out), &fields) != nil {
 			t.Fatalf("context command failed: code=%d out=%s stderr=%s", code, out, stderr)
 		}
-		if fields["会话 ID"] != paths.Session.ID || fields["登录状态"] != login ||
+		wantTeam := ""
+		if business == "team-business" && login == "有效" {
+			wantTeam = "实验团队"
+		}
+		if business == "tenant" && login == "有效" {
+			wantTeam = "未选择（租户级）"
+		}
+		if fields["环境名称"] != "开发环境" || fields["管理台"] != "搜推广工程平台" ||
+			fields["当前团队"] != wantTeam || fields["登录到期时间"] != expectedExpiry ||
+			fields["会话 ID"] != paths.Session.ID || fields["登录状态"] != login ||
 			fields["当前租户"] != tenant || fields["当前业务"] != business {
 			t.Fatalf("unexpected context fields: %v", fields)
 		}
 	}
 
-	creds := saveLogin(time.Now().Add(time.Hour))
+	expiry := time.Date(2099, 1, 2, 19, 4, 5, 0, time.UTC)
+	expectedExpiry = "2099-01-03 03:04:05"
+	creds := saveLogin(expiry)
 	for _, paths := range []localstate.Paths{sess, other} {
 		if _, err := paths.UseEnvironment("dev"); err != nil {
 			t.Fatal(err)
@@ -187,7 +199,12 @@ func TestContextReportsTenantNameForTeamWithoutInheritingAnotherSession(t *testi
 	}
 	assertContext(sess, "有效", "推荐平台", "team-business")
 	assertContext(other, "有效", "", "未绑定")
-	saveLogin(time.Now().Add(-time.Hour))
+	if _, err := other.SelectBusiness(cfg.Profile(), creds, "dept", "tenant", ""); err != nil {
+		t.Fatal(err)
+	}
+	assertContext(other, "有效", "推荐平台", "tenant")
+	expectedExpiry = "2020-01-02 08:00:00"
+	saveLogin(time.Date(2020, 1, 2, 0, 0, 0, 0, time.UTC))
 	assertContext(sess, "已过期", "", "team-business")
 }
 

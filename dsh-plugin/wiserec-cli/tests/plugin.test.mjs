@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import { mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setImmediate, setTimeout as delay } from 'node:timers/promises'
@@ -10,6 +11,7 @@ import { loadPluginConfiguration } from '../config.js'
 import { apply, startScheduler } from '../index.js'
 import { cleanupKeepaliveLogs, createKeepaliveLog } from '../logging.js'
 import { hostEnvironment } from '../runner.js'
+import { watchArchives } from '../session-monitor.js'
 import { createSessionStatus } from '../session-status.js'
 import { startSessionTitles } from '../session-title.js'
 
@@ -27,6 +29,35 @@ function host(agents = []) {
 
 const config = { idleWindowMinutes: 1, pollSeconds: 60 }
 const agent = (id) => ({ session: { header: { id } }, status: 'idle' })
+
+test('default ten-minute polls follow each session start time', async t => {
+  const load = profile => loadPluginConfiguration(profile, { directory: null })
+  const defaults = load({}).config
+  assert.equal(defaults.pollSeconds, 600)
+  assert.deepEqual(load({ pollSeconds: 600 }).issues, [])
+  assert.equal(load({ pollSeconds: 120 }).config.pollSeconds, 120)
+  assert.equal(load({ pollSeconds: 601 }).issues[0].field, 'pollSeconds')
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] })
+  const { ctx, emit } = host([agent('A')])
+  const ticks = []
+  const stop = startScheduler(ctx, defaults, async (action, hostID, id) => {
+    if (action === 'tick') ticks.push(id)
+    return { state: 'confirmed' }
+  })
+  t.after(stop)
+  await setImmediate()
+  t.mock.timers.tick(60_000)
+  emit('agent/created', agent('B'))
+  await setImmediate()
+  t.mock.timers.tick(539_999)
+  assert.deepEqual(ticks, ['A', 'B'])
+  t.mock.timers.tick(1)
+  await setImmediate()
+  assert.deepEqual(ticks, ['A', 'B', 'A'])
+  t.mock.timers.tick(60_000)
+  await setImmediate()
+  assert.deepEqual(ticks, ['A', 'B', 'A', 'B'])
+})
 
 async function waitForTitle(check) {
   const deadline = Date.now() + 3000
@@ -286,7 +317,11 @@ test('projects per-session badge status and discards stale, paused and replaced 
 test('renders session badge colors and Beijing times through the DSH client module', async () => {
   const checkedAt = Date.parse('2026-11-22T06:30:00Z')
   const state = {
-    'session-a': { state: 'healthy', env: 'dev', checkedAt, lastConfirmed: '2026-11-22 14:29:00' },
+    'session-a': { state: 'healthy', env: 'product', alias: '生产环境', tone: 'warning',
+      platform: '搜推广工程平台', tenant: '应用搜索(agsearch)', team: '未选择（租户级）',
+      checkedAt, lastConfirmed: '2026-11-22 14:29:00', expiresAt: checkedAt + 454 * 60000,
+      nextAt: checkedAt + 600000 },
+    pending: { state: 'healthy', env: 'uat', platform: 'WiseMLOps平台', team: '搜索推荐团队' },
     'session-b': { state: 'expired', env: 'uat' },
     'session-c': { state: 'uncertain' },
     'session-d': { state: 'paused' },
@@ -311,6 +346,7 @@ test('renders session badge colors and Beijing times through the DSH client modu
     return {
       createElement: (tag, props, ...children) => ({ tag, props, children }),
       useSyncExternalStore: (_subscribe, getSnapshot) => getSnapshot(),
+      useEffect() {}, useState: () => [checkedAt + 120000], Fragment: 'fragment',
     }
   })
   client.apply({
@@ -339,9 +375,17 @@ test('renders session badge colors and Beijing times through the DSH client modu
     assert.equal(Mark({ sessionId: 'unknown', t }), null)
     assert.equal(Mark({ sessionId: 'pending', t }).props.title, 'CLI 命令等待确认')
     assert.equal(typeof slots.get('conversation.input.dock'), 'function')
-    assert.deepEqual(Detail({ sessionId: 'session-a', t }).children.map(item => item.children[0]), [
-      'WiseRec 保活正常', '环境 dev', '最近检查 2026-11-22 14:30:00', '环境上次续期成功 2026-11-22 14:29:00',
-    ])
+    const text = node => typeof node === 'string' ? node : node?.children?.map(text).join('') ?? ''
+    const detail = id => text(Detail({ sessionId: id, t }))
+    const normal = detail('session-a')
+    for (const field of ['WiseRec CLI', '保活正常', '生产环境 product', '管理台搜推广工程平台',
+      '当前租户应用搜索(agsearch)', '当前团队未选择（租户级）', '登录状态已登录', '剩余有效期7 小时 32 分钟',
+      '最近检查2 分钟前', '上次保活2026-11-22 14:29:00', '下次预计保活14:40:00 （约 8 分钟后）']) {
+      assert.ok(normal.includes(field), normal)
+    }
+    assert.match(detail('pending'), /受控命令等待确认.*WiseMLOps平台.*搜索推荐团队/)
+    assert.match(detail('session-b'), /已过期.*重新登录/)
+    assert.doesNotMatch(detail('session-d'), /下次预计/)
   } finally {
     for (const dispose of disposers.reverse()) dispose?.()
   }
@@ -649,7 +693,7 @@ test('uses configured retention, capacity and cleanup interval in a test log dir
   }
 })
 
-test('refreshes idle DSH agents after context failure without logging private errors or repeating warnings', async t => {
+test('refreshes running and idle DSH agents after context failure without logging private errors or repeating warnings', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'wiserec-retry-'))
   t.after(() => rm(directory, { recursive: true, force: true }))
   const { ctx, emit } = host()
@@ -673,9 +717,8 @@ test('refreshes idle DSH agents after context failure without logging private er
   t.after(stop)
   a.status = 'running'
   emit('agent/created', a)
-  await setImmediate()
-  assert.equal(attempts, 0)
-  for (let i = 1; i <= 4; i++) {
+  await waitForTitle(() => attempts === 1)
+  for (let i = 2; i <= 4; i++) {
     a.status = 'idle'
     emit('agent/status', a, 'idle')
     await waitForTitle(() => attempts === i)
@@ -753,3 +796,204 @@ for (const withScope of [true, false]) {
     assert.deepEqual(decisions, [{ sessionId: 'active', confirmationId: 'id', nonce: 'secret', decision: 'approved' }])
   })
 }
+
+test('archive snapshot and restore exclude only the archived session from both queues', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  const a = agent('a')
+  const b = agent('b')
+  const { ctx, emit } = host([a, b])
+  const registry = { archivedSessionIds: ['a'] }
+  ctx.get = name => name === 'workspaceRegistry' ? registry : undefined
+  const archives = watchArchives(ctx)
+  const statuses = createSessionStatus(600_000)
+  const route = statuses.register({ connection: { fetch: { register: r => r } } })
+  const calls = []
+  const reads = []
+  const stop = startScheduler(ctx, config, async (action, _, id) => {
+    calls.push([action, id])
+    return { state: 'confirmed', env: 'sit' }
+  }, Date.now, undefined, statuses.update, archives)
+  const titles = startSessionTitles(ctx, config, '', async id => {
+    reads.push(id)
+    return { '会话 ID': id, '当前环境': 'sit', '登录状态': '有效', '当前业务': 'biz' }
+  }, undefined, statuses, archives)
+  t.after(async () => { archives.stop(); await titles(); await stop() })
+  await setImmediate()
+  assert.deepEqual(reads, ['b'])
+  assert.deepEqual(calls, [['tick', 'b']])
+  registry.archivedSessionIds = []
+  t.mock.timers.tick(2000)
+  await setImmediate()
+  assert.deepEqual(reads, ['b', 'a'])
+  registry.archivedSessionIds = ['a']
+  emit('workspace/session-archived', a)
+  emit('agent/status', a, 'idle')
+  await setImmediate()
+  assert.deepEqual(calls, [['tick', 'b'], ['tick', 'a'], ['release', 'a']])
+  assert.deepEqual(reads, ['b', 'a'])
+  assert.deepEqual(Object.keys(await route.fetch().json()), ['b'])
+})
+
+test('archive cancels pending context and drops late results', async t => {
+  const a = agent('a')
+  const { ctx, emit } = host([a])
+  ctx.workspaceRegistry = { archivedSessionIds: [] }
+  const archives = watchArchives(ctx)
+  const statuses = createSessionStatus(600_000)
+  const route = statuses.register({ connection: { fetch: { register: r => r } } })
+  let finish, signal
+  const stop = startSessionTitles(ctx, config, '', async (_, __, current) => {
+    signal = current
+    return new Promise(resolve => { finish = resolve })
+  }, undefined, statuses, archives)
+  t.after(async () => { archives.stop(); await stop() })
+  ctx.workspaceRegistry.archivedSessionIds.push('a')
+  emit('workspace/session-archived', a)
+  assert.equal(signal.aborted, true)
+  finish({ '会话 ID': 'a', '当前环境': 'sit', '登录状态': '有效', '当前业务': 'x' })
+  await setImmediate()
+  assert.deepEqual(await route.fetch().json(), {})
+})
+
+test('CLI file replacements update a running title, linked history and local badges without a tick', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'wiserec-watch-'))
+  const sessions = join(directory, 'sessions')
+  await mkdir(sessions)
+  const file = id => join(sessions, createHash('sha256').update('dsh\0' + id).digest('hex').slice(0, 32) + '.json')
+  for (const id of ['live', 'history', 'hidden']) await writeFile(file(id), '{}')
+  const a = agent('live')
+  a.status = 'running'
+  const { ctx } = host([a])
+  ctx.workspaceRegistry = { archivedSessionIds: ['hidden'] }
+  ctx.sessionPersistence = { list: async () => ['history', 'hidden', 'unused'].map(id => ({ id })) }
+  const titles = []
+  ctx.sessionTitle = {
+    get: () => titles.at(-1),
+    rename(session, title) {
+      assert.equal(session, a.session)
+      const value = { source: { kind: 'user' }, title, eventSeq: titles.length, updatedAt: titles.length }
+      titles.push(value)
+      return value
+    },
+  }
+  const archives = watchArchives(ctx)
+  const statuses = createSessionStatus(600_000)
+  const route = statuses.register({ connection: { fetch: { register: r => r } } })
+  let login = '未登录', tenant = '搜索'
+  const reads = []
+  const stop = startSessionTitles(ctx, config, join(directory, 'titles'), async id => {
+    reads.push(id)
+    return { '会话 ID': id, '当前环境': 'sit', '登录状态': login, '当前租户': tenant,
+      '当前业务': 'biz', '状态目录': directory }
+  }, undefined, statuses, archives)
+  t.after(async () => { archives.stop(); await stop(); await rm(directory, { recursive: true, force: true }) })
+  await waitForTitle(() => reads.includes('history'))
+  assert.deepEqual(reads, ['live', 'history'])
+  // Directory creation notifications can be coalesced on macOS.
+  await delay(800)
+  const initial = reads.length
+  login = '有效'
+  await writeFile(join(directory, 'credentials.json'), '{}')
+  await waitForTitle(() => titles.length === 1 && reads.length >= initial + 2)
+  assert.equal(titles[0].title, 'sit环境 · 搜索')
+  const snapshot = await route.fetch().json()
+  assert.equal(snapshot.live.state, 'signed-in')
+  assert.equal(snapshot.history.state, 'signed-in')
+  assert.equal(snapshot.live.lastConfirmed, undefined)
+  tenant = '推荐'
+  const count = reads.length
+  await writeFile(join(sessions, 'tmp'), '{}')
+  await rename(join(sessions, 'tmp'), file('live'))
+  await writeFile(file('hidden'), '{}')
+  await waitForTitle(() => titles.length === 2)
+  assert.deepEqual(reads.slice(count), ['live'])
+  assert.equal(titles[1].title, 'sit环境 · 推荐')
+  assert.equal(a.status, 'running')
+  login = '未登录'
+  await writeFile(join(directory, 'credentials.json'), '{}')
+  await waitForTitle(() => reads.length >= count + 3)
+  assert.equal((await route.fetch().json()).history.state, 'login-required')
+  assert.equal(titles.length, 2)
+})
+
+test('first CLI binding is detected even if the state directory did not exist at startup', async t => {
+  const temp = await mkdtemp(join(tmpdir(), 'wiserec-first-'))
+  const directory = join(temp, 'new-state')
+  const a = agent('first')
+  a.status = 'running'
+  const { ctx } = host([a])
+  const statuses = createSessionStatus(600_000)
+  const route = statuses.register({ connection: { fetch: { register: r => r } } })
+  let env = '未绑定'
+  let reads = 0
+  const stop = startSessionTitles(ctx, config, temp, async id => {
+    reads++
+    return { '会话 ID': id, '当前环境': env, '登录状态': '未登录', '状态目录': directory }
+  }, undefined, statuses)
+  t.after(async () => { await stop(); await rm(temp, { recursive: true, force: true }) })
+  await setImmediate()
+  assert.equal((await route.fetch().json()).first.state, 'unchecked')
+  await delay(100)
+  env = 'dev'
+  await mkdir(join(directory, 'sessions'), { recursive: true })
+  await waitForTitle(() => reads > 1)
+  assert.equal((await route.fetch().json()).first.env, 'dev')
+})
+
+test('local refresh preserves a real tick but never carries it across an environment switch', async () => {
+  let now = 100
+  const statuses = createSessionStatus(600_000, () => now)
+  const route = statuses.register({ connection: { fetch: { register: r => r } } })
+  statuses.update('a', { state: 'confirmed', env: 'sit', lastConfirmed: '2026-12-01 10:10:10' })
+  now += 100
+  const valid = { '当前环境': 'sit', '登录状态': '有效', '当前业务': 'one' }
+  statuses.context('a', valid)
+  assert.equal((await route.fetch().json()).a.checkedAt, 100)
+  statuses.context('a', { ...valid, '当前环境': 'dev' })
+  assert.deepEqual((await route.fetch().json()).a, { state: 'signed-in', env: 'dev', checkedAt: 200, login: 'valid' })
+  statuses.context('a', { ...valid, '登录状态': '已过期' })
+  assert.equal((await route.fetch().json()).a.state, 'expired')
+})
+
+test('hover combines scoped details and poll slots, with no credentials or stale tenant data', async () => {
+  let now = Date.parse('2026-12-20T15:50:00Z')
+  const poll = 600000
+  const statuses = createSessionStatus(poll, () => now, { product: 'warning' })
+  const route = statuses.register({ connection: { fetch: { register: r => r } } })
+  const get = async () => (await route.fetch().json()).a
+  const context = { '当前环境': 'product', '环境名称': '生产环境', '管理台': '搜推广工程平台',
+    '当前租户': '应用搜索(agsearch)', '当前团队': '未选择（租户级）', '当前业务': 'hidden-id',
+    '登录状态': '有效', '登录到期时间': '2026-12-21 01:00:00', '配置路径': 'hidden-path' }
+  statuses.context('a', context)
+  statuses.update('a', { state: 'confirmed', env: 'product', lastConfirmed: '2026-12-20 23:50:00',
+    nextAttempt: '2026-12-21 00:00:01', requestID: 'hidden-request' }, now + poll)
+  const card = await get()
+  assert.equal(card.nextAt, now + 2 * poll)
+  assert.equal(card.expiresAt, now + 7 * poll)
+  assert.equal(card.tone, 'warning')
+  assert.equal(card.team, '未选择（租户级）')
+  assert.doesNotMatch(JSON.stringify(card), /hidden/)
+  statuses.context('a', { ...context, '当前团队': '推荐组' })
+  assert.equal((await get()).team, '推荐组')
+  assert.equal((await get()).lastConfirmed, card.lastConfirmed)
+  statuses.update('a', { state: 'retrying', env: 'product', nextAttempt: '2026-12-20 23:51:00' }, now + poll)
+  assert.equal((await get()).nextAt, now + poll)
+  assert.equal((await get()).retry, true)
+  for (const state of ['disabled', 'stopped', 'paused']) {
+    statuses.update('a', { state, env: 'product' })
+    assert.equal((await get()).reason, state)
+    assert.equal((await get()).nextAt, undefined)
+  }
+  statuses.update('a', { state: 'not_due', env: 'product', nextAttempt: '2026-12-21 01:01:00' }, now + poll)
+  assert.equal((await get()).nextAt, undefined)
+  statuses.update('a', { state: 'expired', env: 'product' })
+  statuses.context('a', context)
+  assert.equal((await get()).state, 'expired')
+  assert.equal((await get()).tenant, undefined)
+  statuses.context('a', { ...context, '登录状态': '未登录', '登录到期时间': '-' })
+  assert.equal((await get()).team, undefined)
+  statuses.context('a', { ...context, '当前环境': 'dev', '环境名称': '开发环境', '当前业务': '未绑定' })
+  assert.equal((await get()).tenant, undefined)
+  assert.equal((await get()).state, 'business-required')
+  assert.equal((await get()).tone, undefined)
+})

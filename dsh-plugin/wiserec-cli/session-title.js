@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { failureReason } from './logging.js'
+import { watchContextFiles } from './session-monitor.js'
 import { readCLIContext } from './runner.js'
 
 function desiredTitle(context, id) {
@@ -33,40 +34,78 @@ async function saveOwnership(path, accepted, desired) {
   }
 }
 
-export function startSessionTitles(ctx, config, directory, readContext = readCLIContext, log = () => {}) {
-  const titles = ctx.sessionTitle
-  if (typeof titles?.get !== 'function' || typeof titles.rename !== 'function') {
-    log('title_service_unavailable')
-    return
-  }
-  const warnings = new WeakMap()
-  function warn(agent, id, event, reason) {
-    const previous = warnings.get(agent)
-    const now = Date.now()
-    if (previous?.id === id && previous.event === event && previous.reason === reason && now - previous.time < 300_000) return
-    warnings.set(agent, { id, event, reason, time: now })
-    log(event, { sessionID: id, reason })
-  }
+export function startSessionTitles(ctx, config, directory, readContext = readCLIContext, log = () => {}, statuses, archives) {
+  const service = name => ctx.get ? ctx.get(name) : ctx[name]
+  const records = new Map()
+  const urgent = new Set()
   const pending = new Set()
-  let active
+  const lifetime = new AbortController()
+  let active, scanning
+  let root
   let closed = false
+  const files = watchContextFiles(id => enqueue(records.get(id), true), () => {
+    // Credentials are shared. Probe one representative per environment first.
+    const seen = new Set()
+    for (const record of records.values()) {
+      if (!record.env || record.env === '未绑定' || seen.has(record.env)) continue
+      seen.add(record.env)
+      enqueue(record, true)
+    }
+  })
 
-  async function update(agent, session, id, signal) {
-    const key = createHash('sha256').update(id).digest('hex')
-    const path = join(directory, `${key}.json`)
-    const owned = await readOwnership(path)
-    if (signal.aborted) return
+  function warn(record, event, reason) {
+    const now = Date.now()
+    const previous = record.warning
+    if (previous?.event === event && previous.reason === reason && now - previous.time < 300_000) return
+    record.warning = { event, reason, time: now }
+    log(event, { sessionID: record.id, reason })
+  }
+
+  async function update(record, signal) {
+    const { id, agent } = record
+    const session = agent?.session
+    const stale = () => signal.aborted || archives?.has(id) || (agent &&
+      (agent.session !== session || session.header?.id !== id))
     let context
     try {
       context = await readContext(id, config.mlPath, signal)
     } catch (error) {
-      if (!signal.aborted) warn(agent, id, 'title_context_failed', failureReason(error?.message))
+      if (!stale()) warn(record, 'title_context_failed', failureReason(error?.message))
       return
     }
+    if (stale() || context['会话 ID'] !== id) return
+    if (context['状态目录']) {
+      const changed = root !== context['状态目录']
+      root = context['状态目录']
+      files.connect(root)
+      if (changed) scanHistory()
+    }
+    const env = context['当前环境']
+    const login = context['登录状态']
+    if (env && env !== '未绑定' && record.env === env && record.login !== login && !record.followUp) {
+      for (const peer of records.values()) {
+        if (peer !== record && peer.env === env && peer.login !== login) {
+          peer.followUp = true
+          enqueue(peer)
+        }
+      }
+    }
+    record.followUp = false
+    record.env = env
+    record.login = login
+    statuses?.context(id, context)
     const desired = desiredTitle(context, id)
-    if (!desired) return
+    if (!agent || !desired) return
+    const titles = service('sessionTitle')
+    if (!titles?.get || !titles.rename) {
+      warn(record, 'title_service_unavailable')
+      return
+    }
+    const key = createHash('sha256').update(id).digest('hex')
+    const path = join(directory, `${key}.json`)
+    const owned = await readOwnership(path)
     await mkdir(directory, { recursive: true, mode: 0o700 })
-    if (signal.aborted || agent.status === 'running' || agent.session !== session || session.header?.id !== id) return
+    if (stale()) return
 
     // The host records both plugin and manual renames as user titles. Only
     // replace a pinned title when its exact event belongs to this plugin.
@@ -80,65 +119,145 @@ export function startSessionTitles(ctx, config, directory, readContext = readCLI
     }
     const accepted = titles.rename(session, desired)
     await saveOwnership(path, accepted, desired)
-    warnings.delete(agent)
+    record.warning = undefined
     log('title_updated', { sessionID: id })
   }
 
   function drain() {
-    if (closed || active || pending.size === 0) return
-    const agent = pending.values().next().value
-    pending.delete(agent)
-    const session = agent.session
-    const id = session?.header?.id
-    if (typeof id !== 'string' || !id || agent.status === 'running') {
-      queueMicrotask(drain)
-      return
-    }
+    if (closed || active) return
+    const queue = urgent.size ? urgent : pending
+    const record = queue.values().next().value
+    if (!record) return
+    queue.delete(record)
     const controller = new AbortController()
-    const done = update(agent, session, id, controller.signal)
+    const done = update(record, controller.signal)
       .catch(() => {
-        if (!controller.signal.aborted) warn(agent, id, 'title_update_failed')
+        if (!controller.signal.aborted) warn(record, 'title_update_failed')
       })
       .finally(() => {
         active = undefined
         drain()
       })
-    active = { agent, session, controller, done }
+    active = { record, controller, done }
   }
 
-  function cancel(agent) {
-    pending.delete(agent)
-    if (active?.agent === agent) active.controller.abort()
-  }
-
-  function refresh(agent, status = agent.status) {
-    if (status === 'running') {
-      cancel(agent)
-      return
+  function enqueue(record, immediate = false) {
+    if (!record || closed || archives?.has(record.id)) return
+    if (immediate) {
+      pending.delete(record)
+      record.followUp = false
+      record.lastActivity = Date.now()
     }
-    if (active?.agent === agent && active.session !== agent.session) cancel(agent)
-    pending.add(agent)
+    if (!urgent.has(record)) (immediate ? urgent : pending).add(record)
     drain()
   }
 
-  function refreshLiveAgents() {
-    for (const agent of ctx.agents.list()) refresh(agent)
+  function remove(id) {
+    const record = records.get(id)
+    if (!record) return
+    records.delete(id)
+    files.forget(id)
+    pending.delete(record)
+    urgent.delete(record)
+    if (active?.record === record) active.controller.abort()
+    statuses?.update(id)
+  }
+
+  function track(id, agent) {
+    if (!id || typeof id !== 'string' || archives?.has(id) || closed) return
+    let record = records.get(id)
+    if (record && record.agent !== agent) {
+      remove(id)
+      record = undefined
+    }
+    if (!record) {
+      record = { id, agent, lastActivity: Date.now() }
+      records.set(id, record)
+      files.track(id)
+    }
+    return record
+  }
+
+  const byAgent = new WeakMap()
+  function refresh(agent, priority = true) {
+    const id = agent.session?.header?.id
+    const previous = byAgent.get(agent)
+    if (previous !== id && records.get(previous)?.agent === agent) remove(previous)
+    byAgent.set(agent, id)
+    const record = track(id, agent)
+    if (record && (priority || !statuses?.paused(id))) enqueue(record, priority)
+  }
+
+  // Inspect headers and CLI filenames only. Never materialize a past DSH
+  // session, start its keepalive or rename it just to display its badge.
+  function scanHistory() {
+    if (closed || scanning || !root || !statuses || !archives?.available) return
+    const scannedRoot = root
+    const persistence = service('sessionPersistence')
+    if (!persistence?.list) return
+    scanning = (async () => {
+      const headers = await persistence.list(lifetime.signal)
+      if (closed || scannedRoot !== root) return
+      const known = new Set(headers.map(h => h.id))
+      for (const record of records.values()) {
+        if (!record.agent && !known.has(record.id)) remove(record.id)
+      }
+      const ids = [...known].filter(id => !records.has(id) && !archives.has(id))
+      if (!ids.length || closed) return
+      const bound = await files.bound(ids)
+      if (scannedRoot !== root) return
+      for (const id of bound) if (!records.has(id)) enqueue(track(id))
+    })().catch(() => { /* retry on the next background scan */ })
+      .finally(() => {
+        scanning = undefined
+        if (scannedRoot !== root) scanHistory()
+      })
+  }
+
+  function refreshAll() {
+    const agents = [...ctx.agents.list()]
+    for (const agent of agents) if (agent.status === 'running') refresh(agent)
+    for (const agent of agents) if (agent.status !== 'running') refresh(agent, false)
+    for (const record of records.values()) {
+      if (!record.agent && Date.now() - record.lastActivity < config.idleWindowMinutes * 60_000) enqueue(record)
+    }
+    scanHistory()
   }
 
   const listeners = [
     ctx.on('agent/created', ({ agent }) => refresh(agent)),
-    ctx.on('agent/status', ({ agent, status }) => refresh(agent, status)),
-    ctx.on('agent/disposed', ({ agent }) => cancel(agent)),
+    ctx.on('agent/status', ({ agent, status }) => {
+      if ((status ?? agent.status) !== 'running' || !records.has(agent.session?.header?.id)) refresh(agent)
+    }),
+    ctx.on('agent/disposed', ({ agent }) => {
+      const id = byAgent.get(agent)
+      if (records.get(id)?.agent === agent) remove(id)
+      byAgent.delete(agent)
+    }),
   ]
-  log('title_started')
-  refreshLiveAgents()
-  const timer = setInterval(refreshLiveAgents, config.pollSeconds * 1000)
+  if (archives) listeners.push(archives.subscribe((id, hidden) => {
+    if (hidden) return remove(id)
+    const agent = ctx.agents.list().find(a => a.session?.header?.id === id)
+    if (agent) refresh(agent)
+    else enqueue(track(id), true)
+  }))
+  if (process.platform === 'win32' && process.env.APPDATA && !ctx.agents.list().length && statuses) {
+    // No live session can report the resolved state directory yet.
+    root = join(process.env.APPDATA, 'ml-go-preview')
+    files.connect(root)
+  }
+  if (service('sessionTitle')) log('title_started')
+  refreshAll()
+  const timer = setInterval(refreshAll, config.pollSeconds * 1000)
   timer.unref()
   return async () => {
     closed = true
     clearInterval(timer)
     for (const dispose of listeners) dispose()
+    lifetime.abort()
+    files.close()
     pending.clear()
+    urgent.clear()
     active?.controller.abort()
     await active?.done
   }

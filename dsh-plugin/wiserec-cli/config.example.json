@@ -6,7 +6,7 @@
   },
   "enabled": true,
   "mlPath": "",
-  "pollSeconds": 120,
+  "pollSeconds": 600,
   "idleWindowMinutes": 120,
   "timeoutSeconds": 0,
   "environmentColors": {
@@ -21,5 +21,27 @@
     "maxTotalKB": 10240,
     "retentionMinutes": 10080,
     "cleanupIntervalMinutes": 1440
+  },
+  "_descriptions": {
+    "build": "构建插件包时使用的选项。修改后需重新打包。",
+    "build.includeTelemetry": "是否在安装包中包含会话遥测模块。示例值 false 表示不包含，设为 true 时须填写网关地址。",
+    "build.telemetryEndpoint": "遥测网关的完整 HTTP 或 HTTPS 地址，路径须为 /v1/traces。未启用模块时可留空。",
+    "build.telemetryContentEnvironments": "允许发送脱敏正文的环境标识列表。空数组表示仅发送元数据。非空时须使用 HTTPS。单独填写 [\"*\"] 会覆盖所有已确认的环境，包括生产环境。",
+    "enabled": "是否启用会话保活、状态显示、标题刷新和命令确认。设为 false 后，需要 DSH 确认的命令将无法通过此插件获得批准。",
+    "mlPath": "本机 ml.exe 的绝对路径。留空时自动查找安装目录，使用便携版时请填写完整路径。",
+    "pollSeconds": "每个会话的保活检查间隔，也是会话标题的定期刷新间隔。可填 60 至 600 秒，默认 600 秒（10 分钟）。检查时由 CLI 决定是否续期。",
+    "idleWindowMinutes": "会话连续空闲多久后暂停保活，单位为分钟。默认 120 分钟，任务运行期间不暂停，会话恢复活动后继续检查。",
+    "timeoutSeconds": "保活调用的超时时间，单位为秒。0 表示使用 CLI 报告的调用预算加 5 秒。手动设置时不得低于该时长，最长 300 秒。",
+    "environmentColors": "按环境标识精确匹配确认卡片的标签颜色。可选 danger（红）、warning（橙）、success（绿）、info（蓝）、neutral（灰）。未匹配时显示灰色。以下四项可按实际环境替换。",
+    "environmentColors.product": "将 product 环境标为橙色，提醒用户仔细核对操作。",
+    "environmentColors.sit": "将 sit 环境标为绿色。",
+    "environmentColors.dev": "将 dev 环境标为灰色。",
+    "environmentColors.uat": "将 uat 环境标为蓝色。",
+    "logging": "本地保活日志的保存与清理规则。容量按 1 KB 等于 1024 字节计算，容量和时间均填写正整数。",
+    "logging.directoryName": "插件数据目录下的日志子目录名。可用英文字母、数字、连字符和下划线，最长 64 个字符。",
+    "logging.maxFileKB": "单个日志文件的轮转阈值，单位为 KB。达到阈值后换用新文件继续记录。",
+    "logging.maxTotalKB": "日志目录的容量软上限，单位为 KB。超限时优先清理最旧的已退出宿主日志，运行中的宿主日志会保留。",
+    "logging.retentionMinutes": "已退出宿主的日志保留时间，从文件最后修改时间算起。默认 10080 分钟（7 天）。",
+    "logging.cleanupIntervalMinutes": "自动清理日志的间隔。默认 1440 分钟（24 小时），最长 35791 分钟。插件启动时还会清理一次。"
   }
 }

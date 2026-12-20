@@ -32,7 +32,7 @@
 | `安装包中缺少 config.json` / 内置配置无效 | 核对已选程序的绝对路径和 `& $mlPath --version`，请用户用完整安装包重装 |
 | 认证过期或缺失 | 仅连接当前环境 `ml env connect --agent`，若 `error.refreshRequired=true` 则用 `ml login --agent`（预留 ≥ 600 秒） |
 | 当前会话未绑定环境 | 用户确认目标登录环境后执行 `ml env connect NAME --agent` |
-| DSH 自动标题未更新或遥测缺少业务 | 在目标会话执行 `ml context --agent`，核对会话模式、环境、登录状态和业务。脚本读取 JSON 统一使用 `ml context -o json`，不要照搬插件内部参数 |
+| DSH 自动标题未更新或遥测缺少业务 | 在目标会话执行 `ml context --agent`，核对会话模式、环境、管理台、登录状态、到期时间、业务、租户和团队。“未选择（租户级）”表示已选择租户且未指定团队。脚本读取 JSON 统一使用 `ml context -o json`，不要照搬插件内部参数 |
 | `ml env use` 报“本地状态正在使用” | 同会话运行 `ml context --agent`；仍在原环境时稍后重试 |
 | 未选业务或业务绑定失效 | `ml business list --agent` 查候选并按用户选择绑定 |
 | `selected.businessId 与业务目录不一致` | 运行 `ml business refresh --agent` 后用 `ml business show --agent` 核对 |
@@ -51,8 +51,9 @@
 ## 3. 自动保活与 Harness 插件状态
 
 - 交互终端使用 CLI 后台保活；DeepSeek Harness 使用宿主保活插件（同一环境有符合条件的 Harness 会话时插件优先，终端进程待命并在会话关闭或插件过期后接手）。
+- 插件默认每 10 分钟检查一次会话，连续 12 分钟未报到时登记过期。报到不代表平台已续期。
 - 用 `ml auth ping status --agent` 查看调度状态、插件报到时间与上次平台确认成功时间；`ml auth ping stop --agent` 停止当前环境保活，`ml auth ping start --agent` 恢复。
-- Harness 会话行标识：绿=正常，红=登录过期，黄=暂未确认，灰=待检查/暂停。
+- Harness 会话行标识：绿=保活正常，蓝=本地已登录但尚未确认保活，红=登录过期，黄=暂未确认，灰=待检查/暂停。
 - **Agent 不直接调用插件协议 `ml auth ping tick --json`**。
 - Edge 兼容说明：登录/刷新若见 `unknown IPAddressSpace value: Private` 或“还原页面”提示，以命令最终退出码与结果为准。
 

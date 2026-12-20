@@ -12,7 +12,9 @@ import (
 )
 
 const HostProtocol = "dsh-keepalive-v1"
-const hostLifetime = 10 * time.Minute
+
+// Allow two minutes of scheduling delay beyond the longest plugin poll interval.
+const hostLifetime = 12 * time.Minute
 const maximumHostInput = 4096
 
 type HostRequest struct {
@@ -188,6 +190,9 @@ func Tick(ctx context.Context, base localstate.Paths, request HostRequest, versi
 				acquired, _ := creds.Acquired()
 				if !entry.LastConfirmed.Before(acquired) {
 					result.LastConfirmed = displayTime(entry.LastConfirmed)
+					if result.State == "confirmed" {
+						result.NextAttempt = displayTime(entry.LastActivity.Add(time.Duration(cfg.Auth.PingMinutes) * time.Minute))
+					}
 				}
 			}
 		}

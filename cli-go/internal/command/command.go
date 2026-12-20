@@ -179,7 +179,8 @@ func newRoot(options Options) *cobra.Command {
 				sessionID = paths.Session.ID
 				sessionFile = paths.SessionFile()
 			}
-			currentBusiness, currentTenant, loginStatus := contextBusiness(paths, cfg)
+			info := contextBusiness(paths, cfg)
+			profile := cfg.Profile()
 			if paths.IsSessionIsolated() {
 				latest, _, err := paths.LoadSessionState()
 				if err != nil {
@@ -195,9 +196,13 @@ func newRoot(options Options) *cobra.Command {
 				{Key: "上下文模式", Value: paths.Session.Label()},
 				{Key: "会话 ID", Value: sessionID},
 				{Key: "当前环境", Value: currentEnv},
-				{Key: "当前业务", Value: currentBusiness},
-				{Key: "登录状态", Value: loginStatus},
-				{Key: "当前租户", Value: currentTenant},
+				{Key: "环境名称", Value: profile.Alias},
+				{Key: "管理台", Value: consoleNames.Label(profile.PlatformType)},
+				{Key: "当前业务", Value: info.business},
+				{Key: "登录状态", Value: info.login},
+				{Key: "登录到期时间", Value: pingTime(info.expiry)},
+				{Key: "当前租户", Value: info.tenant},
+				{Key: "当前团队", Value: info.team},
 				{Key: "CLI 版本", Value: options.Version},
 				{Key: "CLI 路径", Value: executable},
 				{Key: "配置路径", Value: paths.Config()},
@@ -328,31 +333,42 @@ func needsKBCommands(args []string) bool {
 	}
 }
 
-func contextBusiness(paths localstate.Paths, cfg localstate.Config) (business, tenant, login string) {
-	business, login = "未绑定", "未登录"
+type businessContext struct {
+	business, tenant, team, login string
+	expiry                        time.Time
+}
+
+func contextBusiness(paths localstate.Paths, cfg localstate.Config) businessContext {
+	info := businessContext{business: "未绑定", login: "未登录"}
 	profile, err := cfg.RequireProfile()
 	if err != nil {
-		return business, tenant, login
+		return info
 	}
 	creds, err := paths.CredentialsFor(profile)
 	if err != nil {
-		return business, tenant, login
+		return info
 	}
 	if expiry, err := creds.Expiry(); err == nil {
-		login = "已过期"
+		info.expiry = expiry
+		info.login = "已过期"
 		if time.Now().Before(expiry) {
-			login = "有效"
+			info.login = "有效"
 		}
 	}
 	entry, err := paths.SelectedBusinessEntry(creds)
-	id := entry.Selected.BusinessID
-	if err != nil || id == "" {
-		return business, tenant, login
+	if err != nil || entry.Selected.BusinessID == "" {
+		return info
 	}
-	if login == "有效" {
-		tenant = entry.TenantName()
+	info.business = entry.Selected.BusinessID
+	if info.login == "有效" {
+		_, info.tenant, info.team = businessSelectionNames(entry)
+		if entry.Selected.TeamID == "" {
+			info.team = "未选择（租户级）"
+		} else if info.team == "" {
+			info.team = "名称未知"
+		}
 	}
-	return id, tenant, login
+	return info
 }
 
 func maximumArgs(maximum int) cobra.PositionalArgs {

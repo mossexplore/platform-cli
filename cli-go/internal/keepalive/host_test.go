@@ -13,6 +13,13 @@ import (
 	"github.com/mossexplore/platform-cli/cli-go/internal/localstate"
 )
 
+func TestHostLifetimeCoversDefaultPoll(t *testing.T) {
+	host := hostRegistration{Seen: time.Now()}
+	if !host.active(host.Seen.Add(10*time.Minute+time.Second)) || host.active(host.Seen.Add(12*time.Minute)) {
+		t.Fatal("registration should tolerate a delayed 10-minute tick and expire after 12 minutes")
+	}
+}
+
 func hostPaths(f keepaliveFixture, id string) localstate.Paths {
 	return f.base.WithSession(localstate.SessionScope{Mode: localstate.SessionModeDSH, ID: id})
 }
@@ -43,13 +50,13 @@ func TestHostUsesExplicitSessionAndSharesTerminalThrottle(t *testing.T) {
 		t.Fatalf("unknown session returned an environment: %+v", result)
 	}
 	confirmed := mustTick(t, f, "host-a", "dsh-b", "tick", "confirmed")
-	if confirmed.Environment != "dev" || confirmed.RequestID == "" || confirmed.LastConfirmed == "" {
+	if confirmed.Environment != "dev" || confirmed.RequestID == "" || confirmed.LastConfirmed == "" || confirmed.NextAttempt == "" {
 		t.Fatalf("confirmed result missing environment, request ID or confirmation time: %+v", confirmed)
 	}
 	if business := <-businesses; business != "tenant-b" {
 		t.Fatalf("wanted selected Harness tenant, got %q", business)
 	}
-	if result := mustTick(t, f, "host-b", "dsh-b", "tick", "not_due"); result.LastConfirmed != confirmed.LastConfirmed {
+	if result := mustTick(t, f, "host-b", "dsh-b", "tick", "not_due"); result.LastConfirmed != confirmed.LastConfirmed || result.NextAttempt != confirmed.NextAttempt {
 		t.Fatalf("not-due result lost the last confirmation: %+v", result)
 	}
 	if entry := f.poll(t, false); entry.Success != 1 {

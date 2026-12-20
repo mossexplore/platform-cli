@@ -48,7 +48,7 @@ Windows 用户可用 `ml context` 核对重定向后的配置路径。MSI 修复
 
 - **普通只读查询直接执行业务命令**，首次和连续查询均不前置 `ml context`、`ml auth status`、`ml env list` 或登录。成功后从顶层 `context.environment`、`context.businessId`、`context.tenant` 读取本次登录环境、当前业务和租户。资源字段仅描述资源。用户明确指定租户或团队时先核对目标，必要时用 `ml business show --agent`。
 - **用户明确指定登录环境**时直接执行 `ml env connect NAME --agent`，仅要求登录当前环境时省略 NAME。仅切换不登录用 `ml env use NAME --agent`（精确标识）。主动重登或换号用 `ml login --agent`。可能打开 Edge 的命令预留至少 600 秒。连接成功且 `ready=true`、业务符合目标时直接继续，不重复预检。仅查询登录状态用 `ml context --agent`。
-- **写操作、长任务和跨租户（`-A`）** 仍须先用 `ml context --agent` 和 `ml auth status --agent` 核对环境、账号、业务、角色和有效期。保留生产环境确认规则。不得自动重放写操作。
+- **写操作、长任务和跨租户（`-A`）** 仍须先用 `ml context --agent` 和 `ml auth status --agent` 核对环境、管理台、账号、业务、租户、团队、角色和有效期。保留生产环境确认规则。不得自动重放写操作。
 - **失败时**先检查是否被拒或确认失败，排除后才按下表处理。仅在认证或绑定恢复、核对目标一致后重试原普通只读命令一次。再次失败或错误未分类时原样报告错误并停止，禁止循环登录。
 
 | 错误码或状态 | 处理 |

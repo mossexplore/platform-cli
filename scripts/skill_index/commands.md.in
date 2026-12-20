@@ -15,7 +15,7 @@
 | 命令 | 用途 | 确认 | 副作用 |
 | --- | --- | --- | --- |
 | `ml --version` | 查看实际调用的 CLI 版本 | {{confirm}} | |
-| `ml context` | 查看运行模式、环境、业务、租户及登录状态，无需登录 | {{confirm}} | |
+| `ml context` | 查看运行模式、环境、管理台、业务、租户、团队、登录状态及到期时间，无需登录 | {{confirm}} | |
 | `ml tree [COMMAND]... [-l N] [-s KEYWORD] [--all]` | 查看当前环境可用命令树，无需登录。默认前 2 层，支持子树、`-s` 搜索、`-l 0` 全展开与 `--all` | {{confirm}} | |
 | `ml env list` / `ml env show` | 列出默认可见和已授权的环境 / 查看当前环境 | {{confirm}} | |
 | `ml env connect [NAME]` | 连接当前或用户指定的登录环境，复用有效登录态，名称有歧义时返回候选 | {{confirm}} | 可切换环境、打开 Edge 并更新登录和业务状态 |

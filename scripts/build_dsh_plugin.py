@@ -46,7 +46,9 @@ def plugin_files(manifest, settings, token):
 
     sources = {"LICENSE": ROOT / "LICENSE", "README.md": PLUGIN / "INSTALL.md"}
     files = {name: sources.get(name, PLUGIN / name).read_bytes() for name in manifest["files"]}
-    files["config.json"] = json_bytes({key: value for key, value in settings.items() if key != "build"})
+    files["config.json"] = json_bytes({
+        key: value for key, value in settings.items() if key not in {"build", "_descriptions"}
+    })
     if include_telemetry:
         files.update({name: (PLUGIN / name).read_bytes() for name in TELEMETRY_FILES})
         manifest = {

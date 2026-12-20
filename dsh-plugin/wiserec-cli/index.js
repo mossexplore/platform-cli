@@ -6,6 +6,7 @@ import { startConfirmation } from './confirmation.js'
 import { confirmationPipe, createRunner } from './runner.js'
 import { createKeepaliveLog, failureReason } from './logging.js'
 import { createSessionStatus } from './session-status.js'
+import { watchArchives } from './session-monitor.js'
 import { startSessionTitles } from './session-title.js'
 
 export const name = 'wiserec-cli-keepalive'
@@ -21,13 +22,14 @@ const outcomes = new Map([
 ])
 const warningInterval = 5 * 60_000
 
-export function startScheduler(ctx, config, run = createRunner(config), clock = Date.now, log = () => {}, updateStatus = () => {}) {
+export function startScheduler(ctx, config, run = createRunner(config), clock = Date.now, log = () => {}, updateStatus = () => {}, archives) {
   const hostID = randomUUID()
   const sessions = new Map()
   const agentSessions = new WeakMap()
   const pendingRelease = new Set()
   const idleLimit = config.idleWindowMinutes * 60_000
   const interval = config.pollSeconds * 1000
+  let timer
   let inFlight
   let closed = false
 
@@ -44,7 +46,7 @@ export function startScheduler(ctx, config, run = createRunner(config), clock = 
 
   function refresh(agent, status) {
     const id = agent?.session?.header?.id
-    if (!id || typeof id !== 'string') return
+    if (!id || typeof id !== 'string' || archives?.has(id)) return
     const previousID = agentSessions.get(agent)
     if (previousID && previousID !== id && sessions.get(previousID)?.agent === agent) {
       removeSession(previousID)
@@ -85,7 +87,9 @@ export function startScheduler(ctx, config, run = createRunner(config), clock = 
 
   function cycle() {
     if (inFlight || closed) return
+    clearTimeout(timer)
     const now = clock()
+    let nextDue = Infinity
     let candidate
     for (const [id, record] of sessions) {
       if (!record.busy && now - record.activity >= idleLimit) {
@@ -94,6 +98,8 @@ export function startScheduler(ctx, config, run = createRunner(config), clock = 
         record.paused = true
         continue
       }
+      nextDue = Math.min(nextDue, record.lastTick + interval)
+      if (!record.busy) nextDue = Math.min(nextDue, record.activity + idleLimit)
       if (now - record.lastTick >= interval &&
           (!candidate || record.lastTick < candidate[1].lastTick)) {
         candidate = [id, record]
@@ -107,6 +113,10 @@ export function startScheduler(ctx, config, run = createRunner(config), clock = 
       const [id, record] = candidate
       record.lastTick = now
       invoke('tick', id, record)
+    } else if (Number.isFinite(nextDue)) {
+      // A session may start between other sessions' ticks.
+      timer = setTimeout(cycle, Math.max(1, nextDue - now))
+      timer.unref()
     }
   }
 
@@ -119,7 +129,7 @@ export function startScheduler(ctx, config, run = createRunner(config), clock = 
         const result = await run(action, hostID, id, controller.signal)
         if (!record || controller.signal.aborted) return
         if (result.state !== 'unknown_session') record.registered = true
-        updateStatus(id, result)
+        updateStatus(id, result, record.lastTick + interval)
         const event = outcomes.get(result.state)
         if (event && (result.state !== 'expired' || result.requestID)) {
           report(record, event, {
@@ -144,13 +154,20 @@ export function startScheduler(ctx, config, run = createRunner(config), clock = 
     ctx.on('agent/status', ({ agent, status }) => refresh(agent, status)),
     ctx.on('agent/disposed', ({ agent }) => dispose(agent)),
   ]
+  if (archives) listeners.push(archives.subscribe((id, hidden) => {
+    if (hidden) {
+      if (sessions.has(id)) removeSession(id)
+      queueMicrotask(cycle)
+    } else {
+      const agent = ctx.agents.list().find(a => a.session?.header?.id === id)
+      if (agent) refresh(agent)
+    }
+  }))
   for (const agent of ctx.agents.list()) refresh(agent)
-  const timer = setInterval(cycle, interval)
-  timer.unref()
   log('scheduler_started')
   return async () => {
     closed = true
-    clearInterval(timer)
+    clearTimeout(timer)
     for (const disposeListener of listeners) disposeListener()
     for (const id of sessions.keys()) removeSession(id)
     const active = inFlight
@@ -173,7 +190,7 @@ export function apply(ctx, rawConfig) {
   if (!config.enabled) return
   const log = createKeepaliveLog(ctx, logOptions)
   for (const issue of issues) log.record('config_invalid', issue)
-  const statuses = createSessionStatus(config.pollSeconds * 1000)
+  const statuses = createSessionStatus(config.pollSeconds * 1000, Date.now, config.environmentColors)
   ctx.inject(['connection'], routeCtx => statuses.register(routeCtx))
   if (process.platform === 'win32') {
     ctx.inject(['connection'], routeCtx => {
@@ -192,14 +209,6 @@ export function apply(ctx, rawConfig) {
       }, 'WiseRec command confirmation')
     })
   }
-  if ((process.platform === 'win32' || config.mlPath) && typeof ctx.agents?.list === 'function') {
-    const titleDirectory = logOptions.directory
-      ? join(logOptions.directory, '..', '.session-titles')
-      : join(homedir(), '.dsh', 'wiserec-cli', 'session-titles')
-    ctx.inject(['sessionTitle'], titleCtx => {
-      titleCtx.effect(() => startSessionTitles(titleCtx, config, titleDirectory, undefined, log.record), 'wiserec-cli session titles')
-    })
-  }
   ctx.effect(() => {
     if (process.platform !== 'win32' && !config.mlPath) {
       log.record('cli_failed', { reason: 'missing_cli' })
@@ -209,10 +218,16 @@ export function apply(ctx, rawConfig) {
       log.record('host_unavailable')
       return log.close
     }
-    const stop = startScheduler(ctx, config, createRunner(config), Date.now, log.record, statuses.update)
+    const archives = watchArchives(ctx)
+    const titleDirectory = logOptions.directory
+      ? join(logOptions.directory, '..', '.session-titles')
+      : join(homedir(), '.dsh', 'wiserec-cli', 'session-titles')
+    const stop = startScheduler(ctx, config, createRunner(config), Date.now, log.record, statuses.update, archives)
+    const stopTitles = startSessionTitles(ctx, config, titleDirectory, undefined, log.record, statuses, archives)
     return async () => {
       try {
-        await stop()
+        archives.stop()
+        await Promise.all([stopTitles(), stop()])
       } finally {
         await log.close()
       }
