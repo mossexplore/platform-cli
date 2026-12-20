@@ -8,11 +8,11 @@
 
 ## 连接与选择实例
 
-`webstudio list` 每页最多 100 条。
+`webstudio list` 每页最多 100 条。使用 `-A` 前按[查询范围与名称定位](../SKILL.md#查询范围与名称定位)核对范围和权限。跨租户命中后，登录或启动实例前先按记录的 `businessId` 核对或切换业务。
 
 ```powershell
 ml webstudio show --agent                  # 查看默认实例缓存（不代表实时状态）
-ml webstudio list --status online --agent  # 查在线实例，取 envId（支持 -A）
+ml webstudio list --status online --agent  # 查在线实例，取 envId
 ml webstudio login ENV_ID --agent          # 建立连接并设为默认实例（强制刷新加 --refresh）
 ml webstudio start ENV_ID --agent          # 启动实例（约 15 秒返回，需用户授权）
 ```

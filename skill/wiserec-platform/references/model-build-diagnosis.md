@@ -48,7 +48,7 @@ ml model-build ct exec detail JOB_ID --agent
 
 每次使用同一份详情的 `experimentJobId` 和所选节点的 `nodes[i].jobId`。直接查看时遵循用户分页参数或 CLI 默认值。诊断初查从每页 500 行的最后一页开始。
 
-```bash
+```powershell
 ml model-build exp trial exec logs show JOB_ID NODE_JOB_ID --page-size 500 --agent
 ml model-build ct exec logs show JOB_ID NODE_JOB_ID --page-size 500 --agent
 ```
@@ -56,7 +56,7 @@ ml model-build ct exec logs show JOB_ID NODE_JOB_ID --page-size 500 --agent
 - 读取 `logs[].log`、`pageIndex`、`totalPages`、`searchStartLine` 和 `searchEndLine`。先检查最末一次尝试的异常、退出和恢复信息。第一个 Pod 的统计不能说明其他 Pod 的情况。
 - 只有清理信息、堆栈不完整或需要追查首次异常时，在 `pageIndex > 1` 时请求前一页。前翻保持相同的 `--page-size`，按行范围从早到晚拼接跨页堆栈。比如总计 7543 行、当前第 16 页只有 43 行，下一次查第 15 页。
 
-```bash
+```powershell
 ml model-build exp trial exec logs show JOB_ID NODE_JOB_ID --page 15 --page-size 500 --agent
 ml model-build ct exec logs show JOB_ID NODE_JOB_ID --page 15 --page-size 500 --agent
 ```

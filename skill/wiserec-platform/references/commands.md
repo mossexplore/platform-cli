@@ -6,11 +6,9 @@
 
 - **权限拒绝或人工确认失败时立即停止整个任务**，原样展示 CLI 错误，仅遮蔽敏感值。不猜测、不重试、不追加查询或切换租户。此规则优先于表中所有后续操作。
 - **回复规范**：遵守 [主 Skill](../SKILL.md) 的回复规范。调用成功时直接回答，不回显命令、原始 JSON、终端输出或中间结果。只有 CLI 报错或权限拒绝时才用代码块展示脱敏后的错误原文。
-- **平台与跨租户**：WiseRec/MLOps 均支持 `train` 和 `feature-task`，`algorithm` 仅 WiseRec 支持；标有 `-A` 的列表支持 `--all-business`（需超管或超管只读权限；用户要求查全租户，或按名称定位资源确认当前租户无匹配且确认为超管角色时均可自动加 `-A` 兜底，命中其他租户须标出 `businessId` 并在后续操作前核对业务）。
-- **列表展示**：仅在用户要看列表时按 `columns` 的顺序和标题展示当页记录，优先取行内 `display[key]`，再取原字段。业务目录按 `childColumns` 分层展示。后续命令使用原字段，保留截断提示，无需再查表格。
-- **可查总数**：适用于 WiseRec 和 MLOps 各自支持的标记命令。只问数量且条件可由服务端完全筛选时，加 `--page-size 1 --agent` 读取顶层 `total`，0 有效，缺失时不能用 `returnedCount` 代替。兼问列表时沿用正常分页，一次取回列表与总数。
-- **列表分页**：普通浏览只查默认一页，省略 `--page` 和 `--page-size`。用户指定哪项就传哪项。多数列表默认第 1 页、每页 10 条，具体以命令默认值为准。下表的每页上限仅用于校验。分页回复区分本页条数与总数，翻页时沿用原查询条件和页长。
-- **名称精确查询**：标有 `--exact` 的列表使用 `--name NAME --exact` 按完整名称匹配。
+- **平台与跨租户**：WiseRec/MLOps 均支持 `train` 和 `feature-task`，`algorithm` 仅 WiseRec 支持。标有 `-A` 的列表支持 `--all-business`。遵守[查询范围与名称定位](../SKILL.md#查询范围与名称定位)，用户限定租户、团队或业务时禁止加 `-A`。明确查全租户或符合自动兜底条件时，先依次执行 `ml context --agent` 和 `ml auth status --agent`，核实目标及超管或超管只读权限。跨租户命中须标出记录的 `businessId`，后续单业务操作前核对所属业务。
+- **[列表与分页](lists.md)**：普通浏览只查默认一页，用 `columns` 和 `display` 展示，后续调用使用原字段。仅问总数且符合“可查总数”条件时加 `--page-size 1 --agent` 读取 `total`。
+- **[名称定位](lists.md#名称定位顺序)**：仅签名含 `--exact` 的列表支持精确查询。离线实验和持续训练列表用 `--name` 后核对完整名称，Trial 列表不传这两个选项。
 - **确认与副作用**：表中列出内置提示。同一条命令及其受控关联查询只需人工确认一次，按卡片核对操作范围。环境可额外要求人工确认，查询同样适用。普通终端须由用户手动输入小写 `yes`，不得代输或用 `--yes` 跳过。在 DSH 中等待用户确认卡片，不自动重试。“确认”列为“是”表示 CLI 内置确认（用户授权后传 `--yes`）。**只要有远端副作用，即使无内置确认也须先核对授权、执行后核验。**
 
 ## 会话、业务与本地记录
@@ -29,8 +27,9 @@
 | `ml auth ping start` / `stop` / `status` | 启动终端保活或恢复已登记的 Harness 插件；同一环境插件优先，终端待命；停止作用于当前环境，查看状态只读 | | 本地进程与会话登记 |
 | `ml auth ping tick --capabilities` / `ml auth ping tick --json` | 检查插件调度协议、确认协议及 Windows 确认通道或由宿主执行单次探活；结果含状态及已知的环境、续期时间和请求 ID，Agent 不调用 `--json` | | `--json` 可能续期当前会话 |
 | `ml access status [--diagnose]` | 检查 CLI 访问授权 | | 诊断信息写入 stderr，隐藏权限服务地址 |
-| `ml business list` / `ml business show` | 业务候选 / 当前业务 | | |
-| `ml business TENANT_ID` / `ml business use TENANT_ID` / `ml business use --tenant ID` | 直接选择租户；`use` 可加 `--team ID` 或 `--department ID` | | 本地配置 |
+| `ml business list` / `ml business show` | 业务目录与当前选择 / 当前选择的 ID。核对名称用 `ml context` 或对照目录 | | |
+| `ml business TENANT_ID` / `ml business use TENANT_ID` / `ml business use --tenant TENANT_ID` | 选择租户级业务，`businessId` 为租户 ID。按[业务选择与恢复](session.md#业务选择与恢复)消歧，核对切换返回的 ID | | 本地业务选择 |
+| `ml business use --tenant TENANT_ID --team TEAM_ID` | 选择可用团队，核对返回的 `businessId` 与目录中团队的业务 ID 一致。两种维度均可在 `use` 中加 `--department DEPARTMENT_ID` 指定部门 | | 本地业务选择 |
 | `ml business refresh` | 打开 Edge 刷新业务目录 | | 本地配置 |
 | `ml user info` | 当前账号 | | |
 | `ml history list [--limit COUNT]` | 查看本地调用记录。交互式表格默认查看全部匹配记录，非交互或 JSON 默认 20 条。设置 `ML_HISTORY=0` 可关闭自动记录 | | |
@@ -72,7 +71,7 @@
 | `ml train list [--name NAME] [--exact] [--status STATUS]... [--task-id TASK_ID] [--job-id JOB_ID] [--sort-field FIELD] [--sort-order ascend\|descend] [--page N] [--page-size N]` | WiseRec 和 MLOps 的训练任务列表，支持 `-A`，每页最多 200 条。可按任务 ID、作业 ID 或状态筛选。状态仅接受 `WAIT_FOR_QUOTA_QUEUE`、`QUEUE`、`INIT`、`RUNNING`。排序字段和状态映射见训练任务指引，可查总数 | | |
 | `ml train detail TASK_ID` | 查询训练任务详情（默认加 `--agent`；需原始完整字段时改用 `-o json`） | | |
 | `ml sample-task list [--source legacy\|new] [--name NAME] [--creator USER] [--updater USER] [--type TYPE] [--status all\|stopped\|started] [--sort desc] [--page N] [--page-size N]` | 样本任务列表，默认旧任务管理；`--source new` 查询新版并支持 `--sort desc`，可重复按来源传 `--type`，`--status` 仅旧版可用，输出的 `START`/`STOP` 对应筛选值 `started`/`stopped`，每页最多 50 条，可查总数（仅 `--source new`） | | |
-| `ml sample-task period list TASK_ID [--start-time TIME] [--end-time TIME] [--state STATE] [--page N] [--page-size N]` | 新旧任务共用，支持分页、北京时间范围及重复 `--state`，可用值见 `--help`，每页最多 100 条，可查总数 | | |
+| `ml sample-task period list TASK_ID [--start-time TIME] [--end-time TIME] [--state STATE] [--page N] [--page-size N]` | 新旧任务共用，支持分页、北京时间范围及重复 `--state`，可用值见[样本任务](training.md#样本任务)，每页最多 100 条，可查总数 | | |
 | `ml sample-task execution list TASK_ID [--include-history] [--page N] [--page-size N]` | 新旧样本任务共用执行记录查询，无需 `--source`，每页最多 200 条，可查总数 | | |
 | `ml data-task list [--name NAME] [--exact] [--category CATEGORY] [--create-user USER] [--update-user USER] [--sort-field FIELD] [--sort-order ORDER] [--page N] [--page-size N] [-A]` | 数据任务列表，默认查当前租户全部类型，支持 `-A`，每页最多 200 条，可查总数 | | |
 | `ml data-task detail TASK_ID [-o table\|json]` | 查询当前业务的数据任务详情和直接上下游依赖，`--agent` 的依赖在 `up` 和 `down` | | |

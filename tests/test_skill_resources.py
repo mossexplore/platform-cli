@@ -5,6 +5,9 @@ import re
 import runpy
 
 import click
+import pytest
+
+from skill_scenarios import CASES, replay
 
 SCRIPT = runpy.run_path(str(Path(__file__).resolve().parents[1] / "scripts/sync_skill_index.py"))
 SKILL_DIR = Path(__file__).resolve().parents[1] / "skill" / "wiserec-platform"
@@ -129,3 +132,156 @@ def test_skill_heading_links_resolve():
             headings = re.findall(r"^#+ (.+)$", source.read_text(encoding="utf-8"), re.M)
             anchors = {re.sub(r"[^\w -]", "", h.lower()).replace(" ", "-") for h in headings}
             assert fragment in anchors, f"{document.name}: {target}#{fragment}"
+
+
+@pytest.fixture(params=[False, True], ids=["without-kb", "with-kb"])
+def session_guides(tmp_path, request):
+    """Check the instructions shipped to agents in both installer configurations."""
+    root = SKILL_DIR.parents[1]
+    stage = runpy.run_path(str(root / "scripts/stage_skill_resources.py"))["stage_skill_resources"]
+    stage(root, tmp_path, "test", kb_enabled=request.param)
+    package = tmp_path / "skills/wiserec-platform"
+    return {p.stem: p.read_text(encoding="utf-8") for p in package.rglob("*.md")}
+
+
+def test_windows_discovery_only_returns_path(session_guides):
+    entry = session_guides["SKILL"]
+    assert "首次和连续查询均不前置 `ml context`、`ml auth status`" in entry
+    section = session_guides["session"].split("## 定位 CLI")[1].split("\n## ")[0]
+    script, = re.findall(r"```powershell\n(.*?)\n```", section, re.S)
+    assert script.index("Get-Command ml.exe") < script.index("HKCU:") < script.index("LOCALAPPDATA")
+    assert script.splitlines()[-1] == "$mlPath"
+    assert not re.search(r"&|Start-Process|Invoke-Expression|\bcontext\b|\bauth status\b|^\s*ml(?:\.exe)?\s", script, re.I | re.M)
+
+
+def test_business_selection_by_scope(session_guides):
+    entry, session = session_guides["SKILL"], session_guides["session"]
+    recovery = next(line for line in entry.splitlines() if "BUSINESS_NOT_BOUND" in line)
+    assert "ml business list --agent" in recovery and "session.md#业务选择与恢复" in recovery
+    rows = [line.split("|") for line in session.splitlines() if line.startswith("| ")]
+    for intent, command, expected in [
+        ("租户级", "ml business TENANT_ID", "`businessId` 等于租户 ID"),
+        ("指定团队", "ml business use --tenant TENANT_ID --team TEAM_ID", "等于该团队的 `businessId`"),
+    ]:
+        row, = [row for row in rows if intent in row[1]]
+        assert command + " --agent" in row[2] and expected in row[3]
+        assert command + " --agent" in entry and command in session_guides["commands"]
+    assert "status=available" in session and "--department DEPARTMENT_ID" in session
+    assert "原选择维度" in session and "不退回租户级" in session
+    assert "多个业务范围" in session and "等用户选择" in session
+    assert "HTTP 403" in session and "禁止换业务重试" in session
+    assert "不再调用任何工具" in entry.split("## 核心红线")[1].split("\n## ")[0]
+
+
+def test_business_ids_and_names_have_distinct_sources(session_guides):
+    session = session_guides["session"]
+    show = next(line for line in session.splitlines() if "ml business show --agent" in line)
+    assert all(f"`{key}`" in show for key in ("department_id", "tenant_id", "team_id", "businessId"))
+    assert "不返回名称" in show and "ml context --agent" in show
+    assert "直接核对返回" in session and "不一致时停止" in session
+
+
+def test_all_business_scope_and_preflight(session_guides):
+    entry = session_guides["SKILL"]
+    for doc in (entry, session_guides["commands"]):
+        rule, = [line for line in doc.splitlines() if "跨租户" in line and "ml auth status --agent" in line]
+        assert rule.index("ml context --agent") < rule.index("ml auth status --agent")
+        assert "禁止加 `-A`" in doc
+    scope = entry.split("## 查询范围与名称定位")[1].split("\n## ")[0]
+    assert "只查当前租户" in scope and "即使已知角色" in scope
+    assert "超级管理员（只读）" in scope and "角色未知或不符时不扩大范围" in scope
+    assert "用户未限定范围且确认当前业务无匹配" in scope
+    assert "普通浏览、统计或指定页" in scope and "不触发自动兜底" in scope
+    assert "items[].businessId" in scope and "context.businessId" in scope
+    for name in ("commands", "data", "deployment", "jupyter", "model-build", "services"):
+        assert "../SKILL.md#查询范围与名称定位" in session_guides[name]
+    assert "ml context --agent\nml auth status --agent\nml data-task list -A --agent" in session_guides["data"]
+
+
+def test_published_examples_use_powershell_and_supported_name_flags(session_guides):
+    tree = SCRIPT["go_cli_tree"]()
+    exact = {path for path, cmd in SCRIPT["leaves"](tree).items()
+             if any("--exact" in param.opts for param in cmd.params)}
+    rule = next(line for line in session_guides["SKILL"].splitlines() if "首次用 `--name" in line)
+    assert {(name, "list") for name in re.findall(r"`([a-z-]+)`", rule)} == exact
+    for name, text in session_guides.items():
+        blocks = re.findall(r"^[ \t]*```(\w*)\n(.*?)^[ \t]*```", text, re.M | re.S)
+        for language, block in blocks:
+            for example in re.findall(r"^[ \t]*(ml .+)$", block, re.M):
+                assert language == "powershell", (name, example)
+                tokens = example.split("#")[0].split()
+                assert not {"--help", "-h"} & set(tokens), (name, example)
+                if "list" in tokens and ("--name" in tokens or "--exact" in tokens):
+                    command = " ".join(t for t in tokens if t != "--agent")
+                    SCRIPT["resolve_example"](tree, command, ())
+    assert "ml service metrics MODEL_NAME --agent" in session_guides["services"]
+    assert "离线实验和持续训练列表不支持 `--exact`" in session_guides["SKILL"]
+    assert "Trial 列表也不支持 `--name`" in session_guides["SKILL"]
+
+
+def test_published_entry_routes_to_list_rules(session_guides):
+    entry = session_guides["SKILL"]
+    assert entry.index("## 核心红线") < entry.index("ml wiki get")
+    assert "references/lists.md" in entry
+    assert "lists.md#名称定位顺序" in session_guides["commands"]
+    rules = session_guides["lists"]
+    assert "display[key]" in rules and "保留 0 和 false" in rules
+    assert "returnedCount" in rules and "总数缺失或矛盾" in rules
+    assert "--page-size 1 --agent" in rules and "名称包含某词" in rules
+    assert rules.index("-A --name NAME --exact --agent") < rules.index("去掉 `--exact`")
+
+
+def test_published_call_sequences(session_guides):
+    """Replay commands from the staged guides against synthetic CLI responses."""
+    def example(prefix):
+        for doc in ("SKILL", "data", "deployment"):
+            for line in session_guides[doc].splitlines():
+                if line.startswith("ml " + prefix):
+                    return line.split("#")[0].split()
+        pytest.fail(f"missing example: {prefix}")
+
+    model = example("model list --agent")
+    directory = example("business list")
+    catalog = next(replay("team", [directory]))["stdout"]
+    tenant = catalog["items"][0]["tenants"][0]
+    team = tenant["teams"][0]
+    ids = {"TENANT_ID": tenant["id"], "TEAM_ID": team["id"]}
+    select = [ids.get(arg, arg) for arg in example("business use --tenant")]
+    assert team["businessId"] not in ids.values()
+    steps = re.findall(r"^ml .+$", session_guides["data"].split("# 仅在用户要求全租户列表")[1].split("```")[0], re.M)
+    cross = [line.split() for line in steps]
+    exact = ["demo" if arg == "MODEL_NAME" else arg for arg in example("model list --name")]
+    sequences = {
+        "ordinary": [model],
+        "team": [directory, select, ["ml", "train", "list", "--agent"]],
+        "mismatch": [directory, select],
+        "ambiguous": [directory],
+        "denied": [model],
+        "rejected": [["ml", "component-pkg", "list", "--agent"]],
+        "all": cross,
+        "unknown-role": cross[:2],
+        "local": [exact],
+        "fallback": [exact, *cross[:2], exact[:3] + ["-A"] + exact[3:]],
+    }
+    assert sequences.keys() == CASES.keys()
+    for case, calls in sequences.items():
+        results = list(replay(case, calls))
+        assert len(results) == len(calls)
+        assert bool(results[-1]["exit_code"]) == (case in {"denied", "rejected"})
+        with pytest.raises(ValueError, match="不应再调用工具"):
+            list(replay(case, calls + [["read", "troubleshooting.md"]]))
+    assert list(replay("team", sequences["team"]))[1]["stdout"]["businessId"] == team["businessId"]
+
+
+@pytest.mark.parametrize("case, calls", [
+    ("ordinary", ["ml context --agent", "ml model list --agent"]),
+    ("team", ["ml business list --agent", "ml business tenant-a --agent"]),
+    ("team", ["ml business list --agent", "ml business use --tenant tenant-a --team biz-a --agent"]),
+    ("denied", ["ml model list --agent", "ml login --agent"]),
+    ("rejected", ["ml component-pkg list --agent", "ml train list --agent"]),
+    ("all", ["ml auth status --agent", "ml data-task list -A --agent"]),
+    ("local", ["ml model list --name demo --exact --agent", "ml model list -A --name demo --exact --agent"]),
+])
+def test_reject_unsafe_tool_sequences(case, calls):
+    with pytest.raises(ValueError):
+        list(replay(case, (c.split() for c in calls)))

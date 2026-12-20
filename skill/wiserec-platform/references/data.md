@@ -3,7 +3,7 @@
 以下查询与操作默认使用 `--agent`（不与 `-o json` 同传）；仅在需要完整原始响应（如被截断的超长数据集描述）时改用 `-o json`。
 
 **高频最短链路**：
-- **数据集查文件/上传**：`ml dataset list --name NAME --exact --agent`（跨租户按每条 `businessId` 区分）→ `ml dataset files list DATASET_ID --dir / --agent` / `ml dataset files upload DATASET_ID LOCAL_FILE --dir / --agent`（返回 `accepted` 后用 `files list` 核验）
+- **数据集查文件/上传**：`ml dataset list --name NAME --exact --agent`（跨租户命中后先按记录的 `businessId` 核对或切换业务）→ `ml dataset files list DATASET_ID --dir / --agent` / `ml dataset files upload DATASET_ID LOCAL_FILE --dir / --agent`（返回 `accepted` 后用 `files list` 核验）
 - **特征任务查日志**：`ml feature-task list --name NAME --exact --agent` → `ml feature-task execution list TASK_ID --agent`（取 `jobId`）→ `ml feature-task execution logs search JOB_ID --agent`
 - **质量监控装配**：`ml quality wide-featureset list --agent`（取 `setId`）→ `feature-assemble list --set-id SET_ID --agent`（取 `definitionId`）→ `feature-assemble feature list --set-id SET_ID --definition-id DEFINITION_ID --agent`
 
@@ -12,13 +12,17 @@
 ```powershell
 ml data-task list --name NAME --exact --agent
 ml data-task list --category spark_jar --sort-field latestRunTime --sort-order descend --agent
-ml data-task list -A --agent
 ml data-task detail TASK_ID --agent
 ml data-task dependency up TASK_ID --agent
 ml data-task dependency down TASK_ID --agent
+
+# 仅在用户要求全租户列表时分步执行，确认目标、登录和超管或超管只读权限后才执行最后一条
+ml context --agent
+ml auth status --agent
+ml data-task list -A --agent
 ```
 
-- 登录并选定业务后查询。默认当前租户，第 1 页，每页 10 条，最大 200 条。`-A` 仅供超级管理员或超级管理员只读使用，按 `items[].businessId` 区分租户。
+- 登录并选定业务后查询。默认当前业务，第 1 页，每页 10 条，最大 200 条。使用 `-A` 前按[查询范围与名称定位](../SKILL.md#查询范围与名称定位)核对范围和权限，按 `items[].businessId` 区分业务。
 - `--category` 仅传一个代码，可选 `data_export`、`data_import`、`spark_jar`、`py_spark`、`spark_sql`，省略查全部。`--create-user` 与 `--update-user` 按账号筛选。
 - `--sort-field` 接受 `taskName`、`updateUser`、`updateTime`、`latestRunTime`、`createUser`、`createTime`。`--sort-order` 接受 `ascend`、`descend`。省略任一排序选项时，对应字段传 `null`，由服务端决定。
 - Agent 分页结果的 `items` 保留 `category` 和 `taskStatus` 原码，`fields` 提供映射。时间按北京时间展示。需要接口原始响应时选 `-o json`。

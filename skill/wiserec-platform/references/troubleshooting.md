@@ -34,8 +34,8 @@
 | 当前会话未绑定环境 | 用户确认目标登录环境后执行 `ml env connect NAME --agent` |
 | DSH 自动标题未更新或遥测缺少业务 | 在目标会话执行 `ml context --agent`，核对会话模式、环境、管理台、登录状态、到期时间、业务、租户和团队。“未选择（租户级）”表示已选择租户且未指定团队。脚本读取 JSON 统一使用 `ml context -o json`，不要照搬插件内部参数 |
 | `ml env use` 报“本地状态正在使用” | 同会话运行 `ml context --agent`；仍在原环境时稍后重试 |
-| 未选业务或业务绑定失效 | `ml business list --agent` 查候选并按用户选择绑定 |
-| `selected.businessId 与业务目录不一致` | 运行 `ml business refresh --agent` 后用 `ml business show --agent` 核对 |
+| 未选业务或业务绑定失效 | 按[业务选择与恢复](session.md#业务选择与恢复)查目录、确认选择维度并核对返回的 ID |
+| `selected.businessId 与业务目录不一致` | 用 `ml business refresh --agent` 刷新，再按[业务选择与恢复](session.md#业务选择与恢复)核对目录和原目标 |
 | `缺少有效的 DSH_SESSION_ID` / `ML_SESSION_ID 无效` | 停止并报告原始错误，不绕过或回退全局配置 |
 | 权限服务证书校验失败 | 运行 `ml access status --diagnose --agent` 核对 CA 来源（见第 4 节） |
 | `history clear` 报“非交互清理必须传入 --yes” | 先核对清理范围，获用户明确授权后再传 `--yes` |
@@ -45,6 +45,8 @@
 | 结果为空 | 核对环境、业务、筛选条件与分页，如实报告 |
 | 训练日志 / 算法仓 ZIP 下载失败 | 优先使用 `HTTPS_PROXY` / `ALL_PROXY`（按 `NO_PROXY` 绕过）或系统 HTTPS 代理；仅 PAC 环境可设 `HTTPS_PROXY` 后重试，不复述签名参数 |
 | “插件尚未登记” / “插件调度已过期” / “自动保活未能确认启动” | 运行 `ml auth ping status --agent` 核对（见第 3 节） |
+
+`[警告]` 和 `[错误]` 及其正文写入 stderr。支持配色的终端将整条警告显示为黄色加粗，整条错误显示为红色加粗，重定向或设置 `NO_COLOR` 时显示纯文本。
 
 通常退出码 `0` 正常、`1` 执行错误、`2` 用法错误（`jupyter exec` / `notebook run` 的特殊退出码见 [jupyter.md](jupyter.md)）。认证进度写 stderr；若旧版登录输出混入 stdout，先核对认证状态再重跑只读查询。
 

@@ -10,7 +10,7 @@
 
 ## 定位服务与主机
 
-`service list` 和 `service host list` 每页最多 200 条。各列表按 `columns` 渲染。服务列表跨租户时末列为业务编码。部署列表可从 `display` 读取组合后的镜像、资源规格和框架文案。状态优先使用 `display.status`，缺少时保留 `status` 原值。
+`service list` 和 `service host list` 每页最多 200 条。各列表按 `columns` 渲染。服务列表使用 `-A` 前按[查询范围与名称定位](../SKILL.md#查询范围与名称定位)核对范围和权限。跨租户时末列为业务编码，查主机前按记录的 `businessId` 核对或切换业务。部署列表可从 `display` 读取组合后的镜像、资源规格和框架文案。状态优先使用 `display.status`，缺少时保留 `status` 原值。
 
 ```powershell
 ml service list --agent
@@ -32,7 +32,6 @@ ml service deployment list SERVICE_ID --agent
 ## 查看最近 24 小时的服务监控
 
 ```powershell
-ml service metrics -h
 ml service metrics MODEL_NAME --agent
 ml service metrics MODEL_NAME MODEL_VERSION -o json
 ```

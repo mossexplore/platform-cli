@@ -79,7 +79,7 @@ ml sample-task execution list TASK_ID --include-history --agent
 - **`--type` 枚举**（可重复）：
   - 旧版：`feature_preprocess_realtime`、`feature_preprocess_offline`、`feature_assemble`、`label_assemble`、`feature_monitor`、`new_feature_assemble`、`spark_jar`
   - 新版：`FEATURE_ASSEMBLE`、`LABEL_ASSEMBLE`、`FEATURE_SYNC`、`FEATURE_IMPORT_OFFLINE`、`FEATURE_IMPORT_REALTIME`、`OFFLINE_FEATURE_SYNC`、`FEATURE_PREPROCESS_OFFLINE`、`FEATURE_QUALITY_MONITOR`、`OFFLINE_FEEDBACK`、`REAL_TIME_FEEDBACK`、`REALTIME_LABEL_CALC`、`SAMPLE_GENERATION_OFFLINE`、`SAMPLE_GENERATION_REALTIME`
-- **周期与执行记录**（新旧共用，无需 `--source`）：`period list` 默认每页 20 条，起止时间为北京时间，`--state` 可重复，可选：`INIT`、`CANCELED`、`QUEUE`、`APPLY_FOR_RESOURCE`、`WAIT_FOR_QUOTA_QUEUE`、`RUNNING`、`COMPLETED`、`FAILED`、`LACK_RESOURCE`、`TIMEOUT`、`QUEUE_TIMEOUT`、`QUOTA_WAIT_TIMEOUT`、`FORCE_STOP`。可用值也见 `--help`；`execution list` 默认每页 10 条，`--include-history` 包含历史实例。
+- **周期与执行记录**（新旧共用，无需 `--source`）：`period list` 默认每页 20 条，起止时间为北京时间，`--state` 可重复，可选：`INIT`、`CANCELED`、`QUEUE`、`APPLY_FOR_RESOURCE`、`WAIT_FOR_QUOTA_QUEUE`、`RUNNING`、`COMPLETED`、`FAILED`、`LACK_RESOURCE`、`TIMEOUT`、`QUEUE_TIMEOUT`、`QUOTA_WAIT_TIMEOUT`、`FORCE_STOP`。`execution list` 默认每页 10 条，`--include-history` 包含历史实例。
 
 ## 算法仓
 

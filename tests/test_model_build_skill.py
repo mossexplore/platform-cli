@@ -18,7 +18,7 @@ DIAGNOSIS = (SKILL / "references/model-build-diagnosis.md").read_text(encoding="
 @pytest.mark.parametrize("intent,actions", [
     ("查看执行详情", ("HTML", "--agent=false")),
     ("分析执行链路", ("--agent", "状态", "依赖")),
-    ("查看某任务日志", ("taskName", "model-build-execution.md")),
+    ("查看某任务日志", ("taskName", "#节点定位与日志查询")),
     ("分析节点日志", ("目标节点", "上游")),
     ("分析链路日志", ("异常分支", "上下游")),
     ("为什么失败了", ("根因",)),
@@ -26,7 +26,9 @@ DIAGNOSIS = (SKILL / "references/model-build-diagnosis.md").read_text(encoding="
     ("查看所有节点日志", ("逐节点", "覆盖范围")),
 ])
 def test_intent_has_distinct_guidance(intent, actions):
-    rows = [line.split("|") for line in ENTRY.splitlines() if line.startswith("| ")]
+    assert "references/model-build-execution.md#按意图选择查询方式" in ENTRY
+    guidance = EXECUTION.split("## 按意图选择查询方式")[1].split("\n## ")[0]
+    rows = [line.split("|") for line in guidance.splitlines() if line.startswith("| ")]
     matches = [row[2] for row in rows if intent in row[1]]
     assert len(matches) == 1
     assert all(action in matches[0] for action in actions)
@@ -107,7 +109,7 @@ def test_model_build_is_available_in_staged_skill(tmp_path, kb_enabled):
 
 def test_execution_time_guidance_separates_creation_from_runtime():
     rules = EXECUTION.split("## 执行时间口径")[1].split("\n##")[0]
-    assert "跑了多久" in ENTRY and "不得用这两个时间替代实际执行时间" in ENTRY
+    assert "跑了多久" in ENTRY and "禁止用流水线创建或结束时间替代实际执行时间" in ENTRY
     assert "最早的有效 `task[].beginTime`" in rules
     assert "最晚的有效 `task[].statusTime`" in rules
     for key in ("status", "createTime", "statusTime", "beginTime", "endTime", "elapsedTime"):
