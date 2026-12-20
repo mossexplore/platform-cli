@@ -15,6 +15,12 @@ const (
 	boldRed        = "\x1b[1;31m"
 )
 
+// BeginConsoleColor enables terminal styling for an interactive prompt.
+// Call the non-nil restore function before closing the console.
+func BeginConsoleColor(out *os.File) (bool, func()) {
+	return terminalColor(out)
+}
+
 func terminalColor(out io.Writer) (bool, func()) {
 	if file, ok := out.(*os.File); ok && os.Getenv("NO_COLOR") == "" {
 		return enableTerminalColor(file)

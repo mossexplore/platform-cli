@@ -25,6 +25,12 @@ func formatHistoryCommand(path string, args []string) (command string, redacted 
 	return command, redacted, false
 }
 func redactedCommand(path string, args []string) (string, bool) {
+	parts, redacted := redactedCommandParts(path, args)
+	return strings.Join(parts, " "), redacted
+}
+
+// Keep argument boundaries for display without parsing an already quoted command.
+func redactedCommandParts(path string, args []string) ([]string, bool) {
 	redacted := false
 	parts := []string{"ml"}
 	hideNext := false
@@ -53,13 +59,19 @@ func redactedCommand(path string, args []string) (string, bool) {
 			break
 		}
 	}
-	var safe strings.Builder
-	for _, r := range strings.Join(parts, " ") {
-		if unicode.IsControl(r) {
-			fmt.Fprintf(&safe, "\\x%02x", r)
-		} else {
-			safe.WriteRune(r)
+	for i, part := range parts {
+		if strings.IndexFunc(part, unicode.IsControl) < 0 {
+			continue
 		}
+		var safe strings.Builder
+		for _, r := range part {
+			if unicode.IsControl(r) {
+				fmt.Fprintf(&safe, "\\x%02x", r)
+			} else {
+				safe.WriteRune(r)
+			}
+		}
+		parts[i] = safe.String()
 	}
-	return safe.String(), redacted
+	return parts, redacted
 }

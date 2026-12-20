@@ -215,8 +215,8 @@ func TestControlledBusinessBoundary(t *testing.T) {
 					mu.Lock()
 					defer mu.Unlock()
 					prompts++
-					text := promptText(q)
-					if remaining, _ := ctx.Deadline(); time.Until(remaining) < 8*time.Minute || strings.Contains(text, "fixturesecret") || !strings.Contains(text, "等待审批") || !strings.Contains(text, "[preview环境]") {
+					text := (approvalCard{columns: 79}).render(q, strings.Fields(q.Display), "")
+					if remaining, _ := ctx.Deadline(); time.Until(remaining) < 8*time.Minute || strings.Contains(text, "fixturesecret") || !strings.Contains(text, "等待确认") || !strings.Contains(text, "[preview环境]") {
 						t.Errorf("invalid prompt %s", text)
 					}
 					if tc.name == "batch" && len(q.Items) != 2 {

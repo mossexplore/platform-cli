@@ -14,8 +14,10 @@ import (
 	"unicode"
 
 	"github.com/mossexplore/platform-cli/cli-go/internal/localstate"
+	"github.com/mossexplore/platform-cli/cli-go/internal/output"
 	"github.com/mossexplore/platform-cli/cli-go/internal/platform"
 	"github.com/spf13/cobra"
+	"golang.org/x/term"
 )
 
 var noConsole = &confirmationError{"CONFIRM_CHANNEL_UNAVAILABLE", "需要可交互的终端，无法通过管道或脚本批准本次操作"}
@@ -72,7 +74,8 @@ func businessSession(options Options, cmd *cobra.Command, paths localstate.Paths
 			}
 		}
 		q.Title = "允许" + q.Title + "吗？"
-		q.Display = displayCommand(options.Args)
+		parts := displayCommandParts(options.Args)
+		q.Display = strings.Join(parts, " ")
 		if q.Tenant == "" {
 			q.Tenant = q.BusinessID
 		}
@@ -116,7 +119,7 @@ func businessSession(options Options, cmd *cobra.Command, paths localstate.Paths
 			return "host_unavailable", noConsole
 		}
 		stdinData, _ := cmd.Flags().GetBool("stdin")
-		return terminalApproval(ctx, q, command == "jupyter files write" && stdinData)
+		return terminalApproval(ctx, q, parts, cfg.EnvironmentColors[q.Environment], command == "jupyter files write" && stdinData)
 	}
 	return s
 }
@@ -132,7 +135,7 @@ func safeText(s string) string {
 	}
 	return b.String()
 }
-func displayCommand(args []string) string {
+func displayCommandParts(args []string) []string {
 	// Inline program text is never part of a card or long-lived log.
 	args = append([]string(nil), args...)
 	for n, v := range args {
@@ -142,29 +145,35 @@ func displayCommand(args []string) string {
 			args[n] = "[脚本已隐藏 " + digest([]byte(v)) + "]"
 		}
 	}
-	text, _ := redactedCommand("", args)
-	return safeText(text)
-}
-func promptText(q platform.Challenge) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "等待审批\n%s [%s环境] [%s租户]\n将执行如下CLI命令：%s\n", safeText(q.Title), safeText(q.Environment), safeText(q.Tenant), q.Display)
-	if q.Target != "" || q.Impact != "" || len(q.Items) > 0 {
-		fmt.Fprintf(&b, "影响范围：%s %s\n", safeText(q.Target), safeText(q.Impact))
-		for _, item := range q.Items {
-			fmt.Fprintln(&b, "  "+safeText(item))
-		}
+	parts, _ := redactedCommandParts("", args)
+	for i := range parts {
+		parts[i] = safeText(parts[i])
 	}
-	b.WriteString("请输入完整小写 yes 确认执行，其他输入将取消：")
-	return b.String()
+	return parts
 }
-func terminalApproval(ctx context.Context, q platform.Challenge, stdinData bool) (string, error) {
+
+func terminalApproval(ctx context.Context, q platform.Challenge, parts []string, tone string, stdinData bool) (string, error) {
 	in, out, err := openConsole(stdinData)
 	if err != nil {
 		return "host_unavailable", noConsole
 	}
 
 	defer out.Close()
-	text := promptText(q)
+	width, height, err := term.GetSize(int(out.Fd()))
+	if err != nil || width <= 0 {
+		width = 80
+	}
+	color, restore := output.BeginConsoleColor(out)
+	if restore != nil {
+		defer restore()
+	}
+	// Leave the last column unused to avoid an automatic line break at the edge.
+	card := approvalCard{columns: min(96, width-1), color: color, inlineInput: color && height >= 3 && width >= 24}
+	text := card.render(q, parts, tone)
+	if card.inlineInput {
+		// Enter moves to the bottom border. Leave the next output on a fresh line.
+		defer io.WriteString(out, "\r\n")
+	}
 	// Flush after displaying the operation, immediately before accepting a response.
 	if _, err = io.WriteString(out, text); err != nil || flushConsole(in) != nil {
 		in.Close()

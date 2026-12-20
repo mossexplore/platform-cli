@@ -1,5 +1,11 @@
 {
   "current": "dev",
+  "environment_colors": {
+    "product": "warning",
+    "sit": "success",
+    "dev": "neutral",
+    "uat": "info"
+  },
   "default_visible_environments": ["dev"],
   "api": {
     "timeout": 30000,

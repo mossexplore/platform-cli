@@ -79,9 +79,10 @@ func (p Paths) ConfigRelative(filename string) string {
 }
 
 type Config struct {
-	Current                    string    `json:"current"`
-	Profiles                   []Profile `json:"profiles"`
-	DefaultVisibleEnvironments []string  `json:"default_visible_environments"`
+	EnvironmentColors          map[string]string `json:"environment_colors,omitempty"`
+	Current                    string            `json:"current"`
+	Profiles                   []Profile         `json:"profiles"`
+	DefaultVisibleEnvironments []string          `json:"default_visible_environments"`
 	API                        struct {
 		TimeoutMS int   `json:"timeout"`
 		VerifyTLS *bool `json:"verify_ssl"`
