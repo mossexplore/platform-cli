@@ -3,8 +3,9 @@
 本表列出全部命令、常用选项与副作用。**业务与查询命令直接按签名加 `--agent` 调用，不要预先执行 `--help`**（查看 Trial 或持续训练链路图用 `--agent=false` 打开 HTML，分析链路和查日志用 `--agent`。宿主协议 `auth ping tick` 与禁止的交互终端除外；`jupyter exec` 须把 `--agent` 放在 `--` 之前；严禁 `--agent` 与 `-o`/`--output` 同传；仅需原始全量字段时改用 `-o json`）。遇到用法错误（退出码 2 且 stderr 含 `[用法]`/`[选项]`）时按提示直接修正；`jupyter exec` 的退出码 2 也可能表示 `LOST`，不可当参数错重跑。
 
 - **权限拒绝或人工确认失败时立即停止整个任务**，原样展示 CLI 错误，仅遮蔽敏感值。不猜测、不重试、不追加查询或切换租户。此规则优先于表中所有后续操作。
+- **回复规范**：遵守 [主 Skill](../SKILL.md) 的回复规范。调用成功时直接回答，不回显命令、原始 JSON、终端输出或中间结果。只有 CLI 报错或权限拒绝时才用代码块展示脱敏后的错误原文。
 - **平台与跨租户**：WiseRec/MLOps 均支持 `train` 和 `feature-task`，`algorithm` 仅 WiseRec 支持；标有 `-A` 的列表支持 `--all-business`（需超管或超管只读权限；用户要求查全租户，或按名称定位资源确认当前租户无匹配且确认为超管角色时均可自动加 `-A` 兜底，命中其他租户须标出 `businessId` 并在后续操作前核对业务）。
-- **列表展示**：按 `columns` 的顺序和标题展示当页记录，优先取行内 `display[key]`，再取原字段。业务目录按 `childColumns` 分层展示。后续命令使用原字段，保留截断提示，无需再查表格。
+- **列表展示**：仅在用户要看列表时按 `columns` 的顺序和标题展示当页记录，优先取行内 `display[key]`，再取原字段。业务目录按 `childColumns` 分层展示。后续命令使用原字段，保留截断提示，无需再查表格。
 - **可查总数**：适用于 WiseRec 和 MLOps 各自支持的标记命令。只问数量且条件可由服务端完全筛选时，加 `--page-size 1 --agent` 读取顶层 `total`，0 有效，缺失时不能用 `returnedCount` 代替。兼问列表时沿用正常分页，一次取回列表与总数。
 - **列表分页**：普通浏览只查默认一页，省略 `--page` 和 `--page-size`。用户指定哪项就传哪项。多数列表默认第 1 页、每页 10 条，具体以命令默认值为准。下表的每页上限仅用于校验。分页回复区分本页条数与总数，翻页时沿用原查询条件和页长。
 - **名称精确查询**：标有 `--exact` 的列表使用 `--name NAME --exact` 按完整名称匹配。
@@ -133,7 +134,7 @@
 | `ml feature-task execution list TASK_ID [--include-history] [--page N] [--page-size N]` | 分页查询执行记录，Agent 的 `fields.status` 提供状态映射，每页最多 200 条，可查总数 | {{confirm}} | |
 | `ml feature-task execution logs search JOB_ID [--start-line 1] [--end-line 2000] [--keyword KEY] [--scope A\|B\|C] [--scope-lines N]` | 日志搜索（加 `--agent` 返回紧凑 JSON，默认原样文本） | {{confirm}} | |
 | `ml featureset wide list [--name NAME] [--page N] [--page-size N]` / `ml featureset model list [--name NAME] [--page N] [--page-size N]` | 宽表 / 模型特征集，每页最多 200 条，可查总数 | {{confirm}} | |
-| `ml featureset wide config SET_ID` / `ml featureset model config SET_ID` | 特征集配置，Agent 在 data 下返回原文 | {{confirm}} | |
+| `ml featureset wide config SET_ID` / `ml featureset model config SET_ID` | 特征集配置，从 `--agent` 响应的 `data` 中提取用户所需的配置项 | {{confirm}} | |
 | `ml featureset wide export SET_ID [--lang zh_cn\|en_us] [--file PATH]` / `ml featureset model export SET_ID [--lang zh_cn\|en_us] [--file PATH]` | 导出特征 CSV，重名自动编号 | {{confirm}} | 本地文件 |
 
 ## 质量监控报告

@@ -28,7 +28,7 @@ ml data-task dependency down TASK_ID --agent
 
 ## 数据集
 
-按 `columns` 展示数据集和文件列表。若 `_truncated` 标记描述已截断，向用户说明，只有需要完整描述时才改查 `-o json`。
+用户要看数据集或文件列表时按 `columns` 展示。若 `_truncated` 标记描述已截断，向用户说明，只有需要完整描述时才改查 `-o json`。
 
 ```powershell
 ml dataset list --name DATASET_NAME --exact --agent
@@ -69,7 +69,7 @@ ml featureset wide export SET_ID --lang zh_cn --file 'D:\data\wide.csv' --agent
 
 - 宽表（`wide`）与模型（`model`）特征集列表每页最多 200 条。
 - 宽表（`wide`）与模型（`model`）特征集 ID 不互换，且与 `ml quality wide-featureset` 为不同入口。
-- `config` 固定输出 JSON（`--agent` 在 `data` 中完整保留嵌套、空集合与 null，不加 `-o`）。
+- 从 `config` 的 JSON 结果中提取用户需要的配置项，不回显整个响应（`--agent` 在 `data` 中完整保留嵌套、空集合与 null，不加 `-o`）。
 - `export` 支持 `--lang zh_cn|en_us`（默认 `zh_cn`），省略 `--file` 时保存到当前目录并自动命名，重名自动编号，按返回的实际路径读取导出文件。
 
 ## 质量监控报告

@@ -47,13 +47,13 @@ ml train history logs show JOB_ID --page 1 --page-size 1000 --agent
 
 - 命令只读，不触发归档，不保存文件。多个 Pod 时按第一个 Pod 的统计分页。任务详情查询失败时报告 `code` 和 `des`，不自动改为下载。
 - 默认查看最后一页，`--page-size` 默认 5000，可设为 1 至 5000 行。`--page` 从 1 开始。共 7543 行时默认读取第 5001 至 7543 行。翻页时保持每页行数一致。
-- `--agent` 返回 `totalLineNum`、`fileSize`（字节）、`pageIndex`、`totalPages`、行范围和 `logs` 数组。空日志时 `logs` 为 `[]`。需要完整统计及查询响应时改用 `-o json`。默认文本先用表格展示总行数、文件大小、页码及总页数、查询起止行，再原样打印首条日志正文。总行数为 0 时，起止行显示为 `-`。
+- `--agent` 返回 `totalLineNum`、`fileSize`（字节）、`pageIndex`、`totalPages`、行范围和 `logs` 数组。空日志时 `logs` 为 `[]`。需要完整统计及查询响应时改用 `-o json`。CLI 默认文本模式先用表格展示总行数、文件大小、页码及总页数、查询起止行，再原样打印首条日志正文。总行数为 0 时，起止行显示为 `-`。
 
 ### 训练日志统一下载
 
 - WiseRec 和 MLOps 均需先登录并选择业务。保存目录须已存在。省略作业 ID 时优先选最新执行实例，其次选最新历史记录，选定后锁定作业。下载前先核对任务/作业类型（`train list` 的 `taskType`、`train instance list` / `train history list` 的 `jobType`）：类型为 `dps-train`（分布式多角色）时，**用户未指定具体角色默认直接加 `--all` 下载全部角色**；用户明确指定具体角色（如 `worker`/`server` 或 `roleJobId`）时再传可重复的 `--role-job-id`（优先从 `history list` 或 `instance list` 返回的 `roleJobInfo` 取 `roleJobId`）。非 `dps-train`（单机）不传 `--all` 或 `--role-job-id`。
 - `--agent` 的标准输出是单个 JSON 结果，标准错误展示作业、角色、下载结果表和进度。选择多个候选角色时，从角色表读取完整的 roleJobId，再按用户选择传参。
-- 历史普通日志和 plog 各只查一轮，直接报告结果。执行实例由 CLI 默认每 30 秒复查仍在归档的目标，等待上限 120 秒，到期做最后一次检查。每次复查开始时，stderr 单独打印复查次数、已等待秒数和本轮目标。Agent 调用一次命令并等待其结束，不使用 `Start-Sleep` 或循环重跑。工具超时需覆盖等待、接口查询和文件传输。可用 `--poll-interval`、`--wait-timeout` 调整，或用 `--no-wait` 只查一轮。
+- 历史普通日志和 plog 各只查一轮。下载时只汇总保存路径和各目标状态，不回显进度表或复查记录。CLI 报错时按主 Skill 展示脱敏错误原文。执行实例由 CLI 默认每 30 秒复查仍在归档的目标，等待上限 120 秒，到期做最后一次检查。每次复查开始时，stderr 单独打印复查次数、已等待秒数和本轮目标。Agent 调用一次命令并等待其结束，不使用 `Start-Sleep` 或循环重跑。工具超时需覆盖等待、接口查询和文件传输。可用 `--poll-interval`、`--wait-timeout` 调整，或用 `--no-wait` 只查一轮。
 - 执行实例首次请求作业归档，`archiving` 表示仍在处理中，此时向用户报告状态。归档失败时报告作业 ID 和失败原因，询问是否重新下载**该作业的全部日志**。仅在用户针对整个作业明确同意后执行一次 `ml train logs download TASK_ID JOB_ID --retry --directory DIR --agent`，由服务端决定是否重新归档。禁止自动重跑、逐角色重试或在重试失败后沿用上次确认。
 - `succeeded` 表示已保存全部文件；`not_ready` 表示单轮检查后历史日志暂不可用，`wait_timeout` 表示执行实例到期仍在归档，报告已保存和仍在归档的角色即可。遇到 `partial` 或 `failed` 时检查逐项结果及错误阶段，报告已保存路径，不展示签名链接。
 - 旧入口仍支持原参数。脚本显式调用 `instance logs download` 时使用 `--select`；旧 `history logs download` 的普通日志未就绪时会提交手动归档。新流程使用统一入口。
