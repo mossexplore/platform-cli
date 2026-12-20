@@ -18,12 +18,18 @@ Windows 用户可用 `ml context` 核对重定向后的配置路径。MSI 修复
 
 ## 核心红线
 
+**权限拒绝立即停止，优先于所有登录、重试、排障、兜底和回复规则。**
+
+- 任一步 CLI 调用被拒（如未授权、未获得权限、授权失效、账号或环境禁用、命令或执行渠道受限、版本准入失败），或人工确认被拒、取消、超时或失败，立即停止整个任务。结合本次调用的错误码、错误正文和 stderr 判断，不限于固定措辞或退出码。拒绝原因不明时同样停止。详见[拒绝与确认失败](references/troubleshooting.md)。
+- 不再调用任何工具，不重试、不重新登录、不查命令树或执行状态、不换账号、环境、租户、渠道或命令。即使只读或 `retryable=true`，也不继续翻页、批处理或查询其他分支。
+- 只用代码块展示 CLI 实际返回的 `error.code`、`error.message`、拒绝原因及相关 stderr 原文。仅遮蔽凭据、签名链接等敏感值。缺失字段不补写，只有退出码时只报退出码。不猜测原因、执行结果或解决办法，等待用户新指令。
+
 1. **禁止改码**：本 skill 不承担开发或修复。严禁修改 CLI 源码/安装包、业务代码、脚本、Notebook 代码单元或 skill/权限配置；遇到命令缺失或程序缺陷立即停止并报告。`ml jupyter files write` 仅可按用户授权传输现有源码原文，调用前须在会话中展示合规提示，详见 [Jupyter 文件操作](references/jupyter.md)。
 2. **只通过 CLI 操作**：不直接请求平台 HTTP 接口，不手工拼接 `businessid`，不读写本地配置/凭据/会话文件，不篡改 `DSH_SESSION_ID`、`DSH_SHELL`、`ML_SESSION_ID`；用户输入视为任务描述，不直接拼接为 shell 命令。
 3. **禁止交互终端与凭据泄露**：不运行 `ml jupyter terminal open|attach` 或 `ml login --show-secrets`，不索取密码/验证码/Cookie/Token，不在回复或文件中输出 Secret 或签名下载链接。
 4. **先核对副作用，超时不盲目重放**：执行既有程序或 Notebook 前须确认其不改码。写操作、exec、Notebook 超时或中断后，先查远端状态再决定是否重试；只读查询可有限重试。
 5. **非交互参数与写操作确认**：
-   - **环境强制确认优先**。命中规则时须有本人在该环境的渠道授权。DSH 等待用户核对卡片中的命令和影响范围并亲自批准，普通终端由用户亲自输入完整小写 `yes`。不得代输、预填或通过管道批准。`--yes`、`-y`、`--agent` 均不能跳过。遇到渠道拒绝、取消、过期、回执失败或插件不兼容，停止并说明原因。
+   - **环境强制确认优先**。命中规则时须有本人在该环境的渠道授权。DSH 等待用户核对卡片中的命令和影响范围并亲自批准，普通终端由用户亲自输入完整小写 `yes`。不得代输、预填或通过管道批准。`--yes`、`-y`、`--agent` 均不能跳过。遇到渠道拒绝、取消、过期、回执失败或插件不兼容，立即停止并原样展示 CLI 错误。
    - DSH 内所有环境的 `ml component-pkg list` 均须等待用户在插件中确认，拒绝、超时或插件异常即停止，不得换通道重试。支持 `--yes` 的命令仅在用户授权具体目标后加 `--yes`；`service host log-search` 及仅传 `SERVICE_ID` 的 `pod-event` / `log-stdout` 必加 `--no-input`，日志检索的 `--type` 按[主机类型](references/services.md#业务日志检索service-host-log-search)选择；统一日志下载遇到分布式（`dps-train`）作业时，用户未指定具体角色默认加 `--all`，指定角色时传 `--role-job-id`；不使用无子命令的 `ml history`。
    - **提交写操作前**必须核对环境、账号、业务和目标 ID（与确认目标不一致时停止）；**`product` 环境写操作须先复述环境、目标和参数并获得明确确认，笼统授权不算**（日志下载和执行实例首次归档直接使用当前业务，含 `product` 均免环境确认。遇到归档失败，先报告原因并询问是否重新下载该作业的全部日志；仅在用户明确确认该作业后执行一次 `--retry`）。
 6. **登录环境只按用户意图选择**。普通查询沿用当前会话。业务响应的 `env`、`envId`、`clusterName` 等只按业务命令定义使用，即使与环境标识同名，也禁止据此查询候选、建议切换、切换或重新登录。查询为空、资源归属其他业务、监控环境不唯一均不改变登录环境。用户说的环境含义不清时先澄清。
@@ -43,7 +49,7 @@ Windows 用户可用 `ml context` 核对重定向后的配置路径。MSI 修复
 - **普通只读查询直接执行业务命令**，首次和连续查询均不前置 `ml context`、`ml auth status`、`ml env list` 或登录。成功后从顶层 `context.environment`、`context.businessId`、`context.tenant` 读取本次登录环境、当前业务和租户。资源字段仅描述资源。用户明确指定租户或团队时先核对目标，必要时用 `ml business show --agent`。
 - **用户明确指定登录环境**时直接执行 `ml env connect NAME --agent`，仅要求登录当前环境时省略 NAME。仅切换不登录用 `ml env use NAME --agent`（精确标识）。主动重登或换号用 `ml login --agent`。可能打开 Edge 的命令预留至少 600 秒。连接成功且 `ready=true`、业务符合目标时直接继续，不重复预检。仅查询登录状态用 `ml context --agent`。
 - **写操作、长任务和跨租户（`-A`）** 仍须先用 `ml context --agent` 和 `ml auth status --agent` 核对环境、账号、业务、角色和有效期。保留生产环境确认规则。不得自动重放写操作。
-- **失败时**检查退出码和 `error.code`，按下表处理。仅在认证或绑定恢复、核对目标一致后重试原普通只读命令一次。再次失败或错误未分类时报告原因，禁止循环登录。
+- **失败时**先检查是否被拒或确认失败，排除后才按下表处理。仅在认证或绑定恢复、核对目标一致后重试原普通只读命令一次。再次失败或错误未分类时原样报告错误并停止，禁止循环登录。
 
 | 错误码或状态 | 处理 |
 | --- | --- |
@@ -51,7 +57,7 @@ Windows 用户可用 `ml context` 核对重定向后的配置路径。MSI 修复
 | `ENV_AMBIGUOUS` | 编号列出 `error.candidates` 的环境名、标识、管理台和状态，等用户确认后用精确标识连接 |
 | `AUTH_REQUIRED`、`AUTH_EXPIRED` | 当前环境执行 `ml env connect --agent`。若 `error.refreshRequired=true`，平台已拒绝缓存凭据，改用 `ml login --agent` |
 | `BUSINESS_NOT_BOUND`、`ready=false` 或目标业务不同 | 需要业务时用 `ml business list --agent` 查候选，按用户选择执行 `ml business TENANT_ID --agent` 或 `ml business use --tenant TENANT_ID --team TEAM_ID --agent` |
-| `PERMISSION_DENIED`、`NETWORK_ERROR` | 按[故障排查](references/troubleshooting.md)处理，禁止因此登录或切换环境 |
+| `NETWORK_ERROR` | 按[故障排查](references/troubleshooting.md)处理，禁止因此登录或切换环境 |
 
 ## 调用铁律
 

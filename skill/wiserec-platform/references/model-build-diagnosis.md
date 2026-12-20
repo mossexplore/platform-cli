@@ -73,7 +73,7 @@ ml model-build ct exec logs show JOB_ID NODE_JOB_ID --page 15 --page-size 500 --
 | `FileNotFoundException`、`Partition not found` | 上游实际输出路径、分区、业务日期和跨周期偏移 |
 | `OutOfMemoryError`、`OOMKilled` | 发生异常的进程、资源限制、数据量与退出记录 |
 | `No space left on device` | 失败写入路径、临时目录和可用空间 |
-| `Permission denied`、`AccessDenied` | 作业执行身份和目标资源权限，区分 CLI 查询权限 |
+| 已成功读取的作业日志中出现 `Permission denied`、`AccessDenied` | 作业执行身份和目标资源权限，区分 CLI 查询权限 |
 | `Invalid argument`、`ValueError` | 参数实际值、类型和失败调用位置 |
 | `ModuleNotFoundError`、`ImportError` | 运行环境和依赖是否可用 |
 | `ParseException`、`Schema mismatch` | 输入字段、类型、格式和上游变更 |
@@ -92,8 +92,9 @@ ml model-build ct exec logs show JOB_ID NODE_JOB_ID --page 15 --page-size 500 --
 | 作业 ID 缺失、null 或空白 | 标记无日志，跳过该节点 |
 | `supported=false` | 转述 `message`，区分 DPP、数据同步、DataOps 和其他不支持类型，继续其他节点 |
 | 总行数为 0 或本页无正文 | 区分空日志与本页为空。总行数为 0 时不翻页 |
-| 单个节点查询失败或权限不足 | 记录节点和错误，说明缺少的权限，继续可访问分支。相同权限被统一拒绝时不反复请求 |
-| 登录失效、执行详情权限不足或记录不存在 | 停止依赖该详情的查询，提示重新登录、核对权限或执行记录 |
+| 任一步 CLI 被拒或人工确认失败 | 立即停止整个诊断，原样展示 CLI 错误，不查其他分支，不推测故障原因 |
+| 登录失效或记录不存在 | 停止依赖该详情的查询，按实际错误处理 |
+| 其他单个节点查询失败 | 记录节点和错误，继续可访问分支 |
 
 查不到日志的节点仍保留在依赖图和覆盖说明中。禁止把查询失败解释成作业失败。
 

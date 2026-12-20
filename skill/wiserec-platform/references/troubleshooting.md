@@ -2,23 +2,28 @@
 
 仅在命令报错、权限拒绝、证书失败或保活异常时查阅本文档。
 
-## 1. 环境禁用与权限拒绝排查
+## 1. 权限拒绝与确认失败
 
-遇到权限拒绝后**不要重试**，按报错信息处理：
+以下任一情况均按 [SKILL.md](../SKILL.md) 立即停止整个任务，只展示 CLI 错误原文。错误码和文案仅为示例，不要求两者同时出现。
 
-- `CONTROLLED_COMMAND_DENIED`、`EXECUTION_CHANNEL_DENIED` 请管理员核对人员、环境和渠道。`CLI_PROTOCOL_UNSUPPORTED` 请核对权限服务和 CLI 是否配套。
-- `CONFIRM_CHANNEL_UNAVAILABLE`、`DSH_CONFIRM_PLUGIN_REQUIRED`、`CONFIRM_BUSY` 表示当前无法确认，停止并告知用户。不要创建模拟终端、代输 `yes` 或切换渠道。
-- 拒绝、取消、超时、过期、范围变化或回执失败时停止。遇到 `CONFIRM_RESULT_UNKNOWN` 或部分完成时，先查询实际结果，不得自动重发。
+| 本次调用返回的错误 | 示例 |
+| --- | --- |
+| 无授权、授权过期或撤销、角色或跨租户权限不足 | `PERMISSION_DENIED`、`NOT_GRANTED`、`GRANT_EXPIRED`、`FORBIDDEN`、HTTP 403、服务端拒绝命令 |
+| 账号、环境或命令受限 | `USER_DISABLED`、`ENVIRONMENT_DISABLED`、`ENVIRONMENT_MISMATCH`、`COMMAND_DISABLED`、禁止执行 |
+| 无受控命令权限或当前渠道不允许执行 | `CONTROLLED_COMMAND_DENIED`、`EXECUTION_CHANNEL_DENIED`、未获得当前环境的受控命令执行权限 |
+| 版本或协议不符合准入要求 | `CLI_VERSION_INVALID`、`CLI_VERSION_BLOCKED`、`CLI_VERSION_TOO_OLD`、`CLI_PROTOCOL_UNSUPPORTED`、`CONFIRM_UPGRADE_REQUIRED` |
+| 人工确认被拒、取消、超时或过期 | `USER_CONFIRMATION_REJECTED`、`USER_CONFIRMATION_CANCELLED`、`USER_CONFIRMATION_TIMEOUT`、`USER_CONFIRMATION_EXPIRED`、`CONFIRM_NOT_APPROVED` |
+| 确认不可用、范围变化、回执失败或结果未知 | `DSH_CONFIRM_PLUGIN_REQUIRED`、`CONFIRM_CHANNEL_UNAVAILABLE`、`CONFIRM_BUSY`、`CONFIRM_REQUEST_INVALID`、`CONFIRM_ID_REQUIRED`、`CONFIRM_SCOPE_CHANGED`、`CONFIRM_REPORT_FAILED`、`CONFIRM_RESULT_UNKNOWN` |
 
-- 提示「当前环境 `<环境名>` 禁止执行」或「已由管理员禁止执行」：直接告知用户环境名和完整命令路径。
-- 提示「服务端拒绝命令」或「当前账号或命令未获授权」且原因不明：在同一环境执行一次 `ml tree --all --agent`，检查目标命令的 `availability`：
-  - `disabled`：告知用户该命令在此环境被禁用；
-  - `unsupported`：说明当前管理台（WiseRec / MLOps）不支持该命令；
-  - 无标记或策略未同步：报告原始错误，说明暂无法确认是否被环境禁用。
+例如，CLI 只返回下列文字时，直接回复该段原文，不推断是哪项授权缺失，也不追加查询。
 
-禁用分组会覆盖其子命令；实际执行以服务端实时鉴权为准。
+```text
+当前账号或命令未获授权，业务请求已停止
+```
 
 ## 2. 常见失败分类速查
+
+仅在排除上述情况后使用。单纯登录过期、网络连接被拒和成功查询到的作业日志中的权限错误，都不能据此判定本次 CLI 调用被拒。
 
 | 现象 | 下一步 |
 | --- | --- |
@@ -32,13 +37,11 @@
 | 未选业务或业务绑定失效 | `ml business list --agent` 查候选并按用户选择绑定 |
 | `selected.businessId 与业务目录不一致` | 运行 `ml business refresh --agent` 后用 `ml business show --agent` 核对 |
 | `缺少有效的 DSH_SESSION_ID` / `ML_SESSION_ID 无效` | 停止并报告原始错误，不绕过或回退全局配置 |
-| `CLI_VERSION_TOO_OLD` | 转告版本要求，请用户在交互终端升级或联系管理员；Agent 不代确认 |
 | 权限服务证书校验失败 | 运行 `ml access status --diagnose --agent` 核对 CA 来源（见第 4 节） |
-| `USER_CONFIRMATION_REJECTED`、`USER_CONFIRMATION_TIMEOUT`、`USER_CONFIRMATION_CANCELLED` | 组件包查询已取消，停止并反馈，不自动重试 |
-| `DSH_CONFIRM_PLUGIN_REQUIRED`、`CONFIRM_BUSY`、`CONFIRM_REQUEST_INVALID` | 停止操作。用 `ml auth ping tick --capabilities` 检查确认协议与 Windows 管道，核对插件、当前待确认项和操作范围，不切换通道 |
 | `history clear` 报“非交互清理必须传入 --yes” | 先核对清理范围，获用户明确授权后再传 `--yes` |
 | 退出码 2（用法错误） | **优先按 stderr 中的 `[提示]`/`[用法]`/`[选项]` 直接修正**，仍不明确时再查 `--help`；不按网络问题重试 |
-| 显示“已取消操作”（退出码 1/130）或超时/断连 | 只读查询可有限重试；**写操作先查远端状态再决定是否重试** |
+| 显示“已取消操作”（退出码 1/130） | 原样反馈并停止 |
+| 普通请求超时或断连 | 只读查询可有限重试；**写操作先查远端状态再决定是否重试** |
 | 结果为空 | 核对环境、业务、筛选条件与分页，如实报告 |
 | 训练日志 / 算法仓 ZIP 下载失败 | 优先使用 `HTTPS_PROXY` / `ALL_PROXY`（按 `NO_PROXY` 绕过）或系统 HTTPS 代理；仅 PAC 环境可设 `HTTPS_PROXY` 后重试，不复述签名参数 |
 | “插件尚未登记” / “插件调度已过期” / “自动保活未能确认启动” | 运行 `ml auth ping status --agent` 核对（见第 3 节） |
@@ -52,7 +55,6 @@
 - Harness 会话行标识：绿=正常，红=登录过期，黄=暂未确认，灰=待检查/暂停。
 - **Agent 不直接调用插件协议 `ml auth ping tick --json`**。
 - Edge 兼容说明：登录/刷新若见 `unknown IPAddressSpace value: Private` 或“还原页面”提示，以命令最终退出码与结果为准。
-- 权限调用日志：Go 客户端上报完整参数值（本地历史已脱敏），排查时在权限系统「完整命令」核对，回复时仅摘录必要内容。
 
 ## 4. 权限服务 CA 证书排障
 

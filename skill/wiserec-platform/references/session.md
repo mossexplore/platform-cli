@@ -1,6 +1,6 @@
 # 会话、业务切换与 Windows PowerShell 规范
 
-基础上下文检查与登录闭环见 [SKILL.md](../SKILL.md)；遇到报错、权限拒绝、CA 证书或保活异常见 [troubleshooting.md](troubleshooting.md)。
+权限拒绝或人工确认失败时，立即停止并原样展示 CLI 错误，不触发登录恢复。其他认证问题见 [SKILL.md](../SKILL.md)，证书或保活异常见 [故障排查](troubleshooting.md)。
 
 ## 环境与业务切换补充
 
