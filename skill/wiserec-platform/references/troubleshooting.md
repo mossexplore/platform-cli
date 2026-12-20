@@ -46,7 +46,7 @@
 | 训练日志 / 算法仓 ZIP 下载失败 | 优先使用 `HTTPS_PROXY` / `ALL_PROXY`（按 `NO_PROXY` 绕过）或系统 HTTPS 代理；仅 PAC 环境可设 `HTTPS_PROXY` 后重试，不复述签名参数 |
 | “插件尚未登记” / “插件调度已过期” / “自动保活未能确认启动” | 运行 `ml auth ping status --agent` 核对（见第 3 节） |
 
-`[警告]` 和 `[错误]` 及其正文写入 stderr。支持配色的终端将整条警告显示为黄色加粗，整条错误显示为红色加粗，重定向或设置 `NO_COLOR` 时显示纯文本。
+`[警告]` 和 `[错误]` 及其正文写入 stderr，判断结果时须同时读取 stderr。
 
 通常退出码 `0` 正常、`1` 执行错误、`2` 用法错误（`jupyter exec` / `notebook run` 的特殊退出码见 [jupyter.md](jupyter.md)）。认证进度写 stderr；若旧版登录输出混入 stdout，先核对认证状态再重跑只读查询。
 

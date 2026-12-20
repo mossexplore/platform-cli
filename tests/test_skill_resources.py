@@ -88,6 +88,12 @@ def test_packaged_kb_matches_build_configuration(tmp_path):
         assert ("skills/wiserec-platform/references/kb.md" in manifest) == enabled
         assert ("references/kb.md" in (package / "SKILL.md").read_text()) == enabled
         assert ("查询共享 Wiki 知识库与业务常见问题排查" in (package / "SKILL.md").read_text()) == enabled
+        entry = (package / "SKILL.md").read_text()
+        assert "KB_SECTION" not in entry and "\n\n\n" not in entry
+        if enabled:
+            # KB routing must be read together with the other task routing.
+            assert entry.index("## 首次调用与任务分流") < entry.index("## 共享 Wiki 知识库与意图分流") \
+                < entry.index("## 按需认证与登录")
         commands = (package / "references/commands.md").read_text()
         assert "references/wiki.md" in (package / "SKILL.md").read_text()
         assert (package / "references/wiki.md").is_file()

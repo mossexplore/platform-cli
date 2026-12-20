@@ -27,7 +27,7 @@ ml service deployment list SERVICE_ID --agent
 - `deployment list` 仅返回首页 10 条。
 - `--pod-ip` 仅传 IP（不带端口），空值会报错。
 - `--status` 接受状态代码或中文名称：`0` 正常、`1` 异常、`2` 未发布、`3` 已卸载、`4` 不存在。省略、传 `全部` 或传空字符串时查询全部状态。`--cluster-name` 输入完整集群名称，默认查询全部集群。筛选条件可一起使用。
-- 表格状态显示中文，正常为绿、异常和不存在为红、未发布为黄、已卸载为蓝。空值或缺失显示 `-`，未知状态显示原值。`-o json` 保留 `health_status` 原值。`--agent` 省略空值，保留非空代码，其释义见 `fields.health_status`。
+- `--agent` 省略空值，保留非空的 `health_status` 代码，其释义见 `fields.health_status`。`-o json` 保留原值。
 
 ## 查看最近 24 小时的服务监控
 
@@ -39,7 +39,7 @@ ml service metrics MODEL_NAME MODEL_VERSION -o json
 - WiseRec 和 MLOps 均支持。先登录并选择业务，需要 `service metrics` 和 `service list` 的权限。监控接口只读，按模型名称和模型版本精确查询，省略版本时使用 `1.0.0`。同一模型和版本匹配多个监控环境时终止。
 - `--agent` 以紧凑 JSON 输出完整接口响应，`-o json` 则使用缩进。全部采样点位于 `result.data`，保留接口返回的字段、顺序、时间、比例值和空值。需要逐点表格时用 `-o table`，时间按北京时间显示。
 - 用户要求生成报告时，在 Windows 上执行 `ml service metrics MODEL_NAME [MODEL_VERSION] -o html`（也可省略 `-o html`）。报告优先写入 `D:\tmp\cli_service_metrics`。该目录不可用时，改存到执行命令的当前目录并跳过历史清理。生成后会自动打开浏览器。默认目录中 HTML 文件达到 10 个时，交互终端会列出全部本工具生成的历史报告，用户确认继续后再输入 `DELETE` 全部删除；非交互模式直接报错。用户希望保留历史时加 `--keep-history`，可直接生成新报告，也适用于非交互调用。
-- HTML 页头显示服务名称、服务版本和查询起止时间，工具栏标注统计粒度。成功率纵轴可显示小数，其他数值图使用整数刻度。整万数缩写为「万」。数值图显示可见时间范围内的最大值和最小值，悬停可读采样值。
+- 生成报告后告知用户实际保存路径。报告页头含服务名称、版本和查询时间范围，图表细节由用户在浏览器中查看。
 
 ## 服务与主机 Mock 测试
 

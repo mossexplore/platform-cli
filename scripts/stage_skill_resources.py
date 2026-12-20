@@ -30,6 +30,13 @@ def stage_skill_resources(repository, resources, cli_version, kb_enabled=None):
             if count != 1:
                 raise ValueError("Expected exactly one KB section")
             text = text.rstrip() + "\n"
+        if relative == prefix + "SKILL.md":
+            # The KB routing belongs next to the other task routing, not after the reference table.
+            section = (addon / "skill_section.md").read_text(encoding="utf-8").rstrip() if kb_enabled else ""
+            text, count = re.subn(r"^<!-- KB_SECTION -->\n\n?", lambda _: section + "\n\n" if section else "",
+                                  text, flags=re.M)
+            if count != 1:
+                raise ValueError("Formal skill needs exactly one KB_SECTION marker")
         if kb_enabled and relative == prefix + "SKILL.md":
             text, count = re.subn(
                 r"^(description: [^\n]*?)(。?)$",
@@ -40,7 +47,6 @@ def stage_skill_resources(repository, resources, cli_version, kb_enabled=None):
             )
             if count != 1:
                 raise ValueError("Formal skill needs exactly one description line")
-            text += "\n" + (addon / "skill_section.md").read_text(encoding="utf-8")
         contents[relative] = text.encode("utf-8")
     source_hashes = {relative: hashlib.sha256(data).hexdigest() for relative, data in contents.items()}
     source_digest = hashlib.sha256(json.dumps(

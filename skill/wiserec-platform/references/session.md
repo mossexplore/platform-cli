@@ -1,6 +1,6 @@
 # 会话、业务切换与 Windows PowerShell 规范
 
-权限拒绝或人工确认失败时，立即停止并原样展示 CLI 错误，不触发登录恢复。其他认证问题见 [SKILL.md](../SKILL.md)，证书或保活异常见 [故障排查](troubleshooting.md)。
+权限拒绝或人工确认失败时按[核心红线](../SKILL.md#核心红线)立即停止，不触发登录恢复。其他认证问题见 [SKILL.md](../SKILL.md)，证书或保活异常见 [故障排查](troubleshooting.md)。
 
 ## 环境与业务切换补充
 
