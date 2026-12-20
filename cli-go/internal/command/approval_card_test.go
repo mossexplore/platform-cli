@@ -25,10 +25,10 @@ func TestApprovalCardLayout(t *testing.T) {
 	plain := sgr.ReplaceAllString(strings.Split(text, "\r")[0], "")
 	t.Log("\n" + plain)
 	rows := strings.Split(plain, "\n")
-	if len(rows) < 6 || strings.Trim(rows[1], " │") != "" || !strings.HasPrefix(rows[2], "│  "+q.Title) {
-		t.Fatalf("expected one blank row above the title:\n%s", plain)
+	if len(rows) < 5 || !strings.HasPrefix(rows[1], "│  "+q.Title) || strings.Trim(rows[2], " │") != "" {
+		t.Fatalf("expected the title directly below the border and a blank row after it:\n%s", plain)
 	}
-	if !strings.Contains(rows[4], "将执行CLI命令： "+strings.Join(parts[:len(parts)-2], " ")) || strings.Trim(rows[5], " │") != "--page-size 50" {
+	if !strings.Contains(rows[3], "将执行CLI命令： "+strings.Join(parts[:len(parts)-2], " ")) || strings.Trim(rows[4], " │") != "--page-size 50" {
 		t.Fatalf("expected the overflowing option and value on the next line:\n%s", plain)
 	}
 	short := (approvalCard{columns: 79}).render(q, parts[:3], "")

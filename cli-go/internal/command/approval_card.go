@@ -101,9 +101,7 @@ func (c approvalCard) render(q platform.Challenge, parts []string, tone string) 
 		line.WriteString(c.paint(style, value[start:]))
 	}
 	row := func(s, style string) { add(s, style, false); flush() }
-	if framed {
-		flush()
-	} else {
+	if !framed {
 		row("等待确认", cardStatus)
 	}
 	tag := func(s, style string) {
