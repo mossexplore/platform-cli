@@ -90,7 +90,7 @@ ml access status
 | **WiseRec CLI（Go）** | `cli-go/` | `1.1.6` | 当前维护的命令行工具（`ml`），提供 Windows x64 便携 ZIP 和每用户 MSI | [构建与安装](cli-go/README.md) |
 | **WiseRec CLI（Python，已废弃）** | `cli-python/` | `1.0.9.6` | 只读历史实现 | [历史安装文档](cli-python/scripts/windows/INSTALL.md) |
 | **知识库只读网关** | `kb-gateway/` | `0.1.1` | 按动作票据和名单读取已发布 Wiki 页面及获授权的原始文件 | [配置与调试](kb-gateway/README.md) |
-| **权限管理系统** | `access-service/` | `1.1.3` | 授权、版本准入与审计管理台 | [README](access-service/README.md) · [Docker 部署指南](docs/deployment/权限管理系统Docker安装部署与调试指南.md) |
+| **权限管理系统** | `access-service/` | `1.1.6` | 授权、版本准入与审计管理台 | [README](access-service/README.md) · [Docker 部署指南](docs/deployment/权限管理系统Docker安装部署与调试指南.md) |
 | **Agent 服务** | `agent-service/` | `1.0.9.1` | AI Agent 集成与部署工具 | [README](agent-service/README.md) · [配置示例](agent-service/config.example.json) |
 | **权限通知助手** | `permission-notifier/` | `1.0.9.1` | 权限申请桌面通知客户端 | [README](permission-notifier/README.md) |
 
@@ -110,7 +110,7 @@ ml access status
 
 `access-service` 提供离线容器镜像与标准化 Docker 部署方案，默认搭配外部 **MySQL** 运行。当前源码要求数据库结构版本为 **Schema 15**。
 
-- **1.1.1 下载**：从 [v1.1.1 Release](https://github.com/mossexplore/platform-cli/releases/tag/v1.1.1) 获取 Go CLI 的 Windows x64 MSI 和 ZIP、权限系统和 DSH 遥测网关的 Linux amd64 镜像。历史附件可在对应 Release 下载。
+- **1.1.6 下载**。从 [v1.1.6 Release](https://github.com/mossexplore/platform-cli/releases/tag/v1.1.6) 获取 Go CLI 的 Windows x64 MSI、便携 ZIP 和权限管理系统 Linux amd64 离线镜像。先阅读[权限系统升级与回滚指南](docs/upgrades/权限管理系统1.1.1升级至1.1.6指南.md)，完成结构 15 到 16 的迁移并升级全部服务，再分发新版 CLI。DSH 插件单独构建。遥测网关仍可从 [v1.1.1](https://github.com/mossexplore/platform-cli/releases/tag/v1.1.1) 下载。
 - **首次部署**：下载权限系统镜像后，按 [权限管理系统 Docker 安装部署与调试指南](docs/deployment/权限管理系统Docker安装部署与调试指南.md) 完成建库、初始化与启动。
 - **已有环境升级**：根据目标产物选择适用的迁移要求，先停写备份并显式迁移，再切换服务。详见 [权限服务源码及数据库结构说明](access-service/README.md)。
 - **运维与发布**：参见 [Linux 部署与运维手册](docs/deployment/权限管理系统Linux部署与运维手册.md) 与 [Docker 部署与发布指南](docs/deployment/权限管理系统Docker部署与发布指南.md)。

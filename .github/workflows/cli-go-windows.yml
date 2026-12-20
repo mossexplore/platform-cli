@@ -123,12 +123,12 @@ jobs:
           } finally {
             Pop-Location
           }
-      - name: Build Go 1.1.0 upgrade baseline from its source commit
+      - name: Build Go 1.1.1 upgrade baseline from its source commit
         if: inputs.formal_release
         shell: pwsh
         run: |
           $source = Join-Path $env:RUNNER_TEMP 'previous-go'
-          git worktree add --detach $source 350a07de1e3b8e3dc51c1daef2091a86b89ad2e7
+          git worktree add --detach $source 1aa08a536d3930cac1b35f4f1c7c5518403deaff
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # The historical checkout predates the Go configuration example.
           $goConfig = Join-Path $env:GITHUB_WORKSPACE 'cli-go/config.example.json'

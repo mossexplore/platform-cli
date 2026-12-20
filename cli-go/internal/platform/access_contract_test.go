@@ -15,7 +15,7 @@ func TestLiveAccessContract(t *testing.T) {
 	session.Config.Access = localstate.Access{URL: os.Getenv("ACCESS_CONTRACT_URL"), TimeoutSecs: 10}
 	profile := localstate.Profile{Name: "prod", Endpoint: "https://platform.example.com"}
 	for _, username := range []string{"alice", "unregistered"} {
-		meta := invocation{version: os.Getenv("ACCESS_CONTRACT_CLI_VERSION"), id: localstate.NewID(), stderr: io.Discard}
+		meta := invocation{channel: "terminal", approvals: map[string]*approval{}, installation: session.Paths.InstallationID(), version: os.Getenv("ACCESS_CONTRACT_CLI_VERSION"), id: localstate.NewID(), stderr: io.Discard}
 		err := session.requireAccess(context.Background(), &meta, profile, username, "contract-business", "kb search", "ml kb search query")
 		if username == "unregistered" {
 			if err == nil || meta.ticket != nil {

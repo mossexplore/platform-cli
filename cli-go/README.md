@@ -1,6 +1,6 @@
 # WiseRec CLI Go 客户端
 
-从 [v1.1.1 Release](https://github.com/mossexplore/platform-cli/releases/tag/v1.1.1) 下载 Windows x64 MSI 或便携 ZIP。公开附件内置仓库示例配置，实际内网环境需使用获准分发的配置重新构建。
+从 [v1.1.6 Release](https://github.com/mossexplore/platform-cli/releases/tag/v1.1.6) 下载 Windows x64 MSI 或便携 ZIP。公开附件内置仓库示例配置，实际内网环境需使用获准分发的配置重新构建。
 
 Go 客户端使用独立版本，由根目录 `versions.toml` 的 `components.cli_go` 管理。运行 `build.cmd` 或 `build-release.ps1` 时，打包脚本会自动同步 Go 版本文件。Windows x64 安装后使用同一套 `ml` 命令和 WiseRec Platform Skill。支持范围用 `ml tree --all` 核对，实际参数用子命令的 `--help` 核对。
 
@@ -172,5 +172,7 @@ DeepSeek Harness 的自动保活由 [Windows Desktop 宿主插件](../dsh-plugin
 ## 验证范围
 
 在 `cli-go` 下运行 `go test ./...` 和 `go vet ./...`。独立的 [Windows 打包工作流](../.github/workflows/cli-go-windows.yml) 使用示例配置构建测试产物，验证 ZIP 和 MSI 的二进制一致性，以及旧 PATH 自动清理、失败回滚、版本、修复、升级、降级拒绝和卸载。真实平台登录、在线权限和 Jupyter 需在获准环境另行验收。
+
+权限系统需先支持业务鉴权协议 2。受控命令按环境与渠道授权，DSH 使用兼容插件逐次确认，普通终端须手动输入小写 `yes`，不能通过 `--yes` 跳过。
 
 当前源码版本为 1.1.6，详见 [内网 Wiki 与训练执行诊断](../docs/releases/CLI_GO_RELEASE_NOTES_1.1.6.md)。CLI 支持可选共享 Wiki 命令和获授权知识库的原始文件列表与下载。文件操作需要配套的权限服务和网关，具体授权见 [知识库网关说明](../kb-gateway/README.md)。使用 `cli-go/config.example.json` 作为启用知识库的打包配置模板，将两个 HTTPS 地址和环境配置替换为实际部署值。将填写好的本地 `config.json` 作为构建输入。未配置 knowledge_base 的旧包配置继续隐藏命令。知识库地址在构建时锁定；本机 kb.json 可设置默认库或关闭命令。

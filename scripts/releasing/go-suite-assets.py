@@ -1,4 +1,4 @@
-"""Assemble and independently validate a Go CLI, access service and gateway release."""
+"""Assemble and independently validate a Go CLI and access service release."""
 import argparse
 import hashlib
 import json
@@ -80,45 +80,48 @@ def verify_cli(zip_path, msi_path, version, check_msi):
         assert re.search(r'^Template:\s*x64(?:;|$)', summary, re.MULTILINE | re.IGNORECASE), summary
 
 
+def validation():
+    return [
+        'Windows x64 MSI and portable ZIP, offline MSI lifecycle, legacy Python PATH fixture',
+        'Upgrade from Go 1.1.1 source 1aa08a536d3930cac1b35f4f1c7c5518403deaff',
+        'Exact permission image digest with MySQL 8, schema 15 to 16 migration and Docker save/load',
+    ]
+
+
 def documents(version):
     return {
         'CLI-install.md': Path('cli-go/README.md'),
         'CLI-reference.md': Path('docs/guides/WiseRec CLI 使用手册.md'),
         'Docker-runbook.md': Path('docs/deployment/权限管理系统Docker安装部署与调试指南.md'),
-        f'Docker-upgrade-{version}.md': Path(f'docs/upgrades/权限管理系统结构13升级至{version}指南.md'),
-        'Gateway-runbook.md': Path('telemetry-gateway/README.md'),
-        'gateway.env.example': Path('telemetry-gateway/gateway.env.example'),
+        f'Docker-upgrade-{version}.md': Path(f'docs/upgrades/权限管理系统1.1.1升级至{version}指南.md'),
         'service.env.example': Path('access-service/docker/service.env.example'),
         'RELEASE_NOTES.md': Path(f'docs/releases/RELEASE_NOTES_{version}.md'),
     }
 
 
-def verify(directory, version, revision, digest, gateway_id, release=None, check_msi=False):
+def verify(directory, version, revision, digest, release=None, check_msi=False):
     manifest = json.loads((directory / 'manifest.json').read_text())
     assert manifest['release_tag'] == 'v' + version
-    assert manifest['component_versions'] == dict.fromkeys(('cli_go', 'access', 'telemetry_gateway'), version)
+    assert manifest['component_versions'] == dict.fromkeys(('cli_go', 'access'), version)
     assert manifest['image_version'] == version and manifest['image_revision'] == revision
     assert manifest['documents_source_revision'] == revision and manifest['platform'] == 'linux/amd64'
     repository = os.environ['GITHUB_REPOSITORY'].lower()
     assert manifest['image_reference'] == f'ghcr.io/{repository.rsplit("/", 1)[0]}/cli-access@{digest}'
     assert manifest['image_tag'] == f'cli-access:{version}'
     access_file = f'cli-access-{version}-linux-amd64.tar.gz'
-    gateway_file = f'wiserec-telemetry-gateway-{version}-linux-amd64.tar.gz'
-    gateway_tag = f'wiserec-telemetry-gateway:{version}'
     assert manifest['image_file'] == access_file
-    assert manifest['gateway'] == {'file': gateway_file, 'tag': gateway_tag, 'image_id': gateway_id,
-                                   'version': version, 'revision': revision, 'platform': 'linux/amd64'}
+    assert manifest['validation'] == validation()
     zip_name = f'wiserec-cli-{version}-windows-x64.zip'
     msi_name = f'wiserec-cli-{version}-windows-x64.msi'
     assert manifest['cli_packages'] == [msi_name, zip_name]
     docs = documents(version)
-    expected = {*docs, access_file, gateway_file, zip_name, msi_name, 'README.md', 'manifest.json', 'SHA256SUMS'}
+    expected = {*docs, access_file, zip_name, msi_name, 'README.md', 'manifest.json', 'SHA256SUMS'}
     assert names_in(directory) == expected
     verify_checksums(directory)
     if release is not None:
         assert release['draft'] and not release['prerelease']
         assert release['tag_name'] == 'v' + version and release['target_commitish'] == revision
-        assert release['name'] == f'v{version} — Go CLI、权限管理系统与 DSH 遥测网关'
+        assert release['name'] == f'v{version} — Go CLI 与权限管理系统'
         assert release['body'].strip() == docs['RELEASE_NOTES.md'].read_text().strip()
         assert {asset['name'] for asset in release['assets']} == expected
         for asset in release['assets']:
@@ -134,64 +137,52 @@ def verify(directory, version, revision, digest, gateway_id, release=None, check
             readme = readme.replace('{{' + key + '}}', value)
     assert (directory / 'README.md').read_text() == readme
     verify_archive(directory / access_file, manifest['image_tag'], manifest['image_id'], version, revision)
-    verify_archive(directory / gateway_file, gateway_tag, gateway_id, version, revision)
     verify_cli(directory / zip_name, directory / msi_name, version, check_msi)
 
 
-def prepare(directory, windows, gateway, version, revision, digest, gateway_id):
+def prepare(directory, windows, version, revision, digest):
     verify_checksums(directory)
-    verify_checksums(gateway)
-    gateway_file = f'wiserec-telemetry-gateway-{version}-linux-amd64.tar.gz'
     packages = [f'wiserec-cli-{version}-windows-x64.{ext}' for ext in ('msi', 'zip')]
     assert names_in(windows) == set(packages)
-    assert names_in(gateway) == {gateway_file, 'SHA256SUMS'}
     access_file = f'cli-access-{version}-linux-amd64.tar.gz'
     assert names_in(directory) == {access_file, 'README.md', 'service.env.example', 'manifest.json',
                                    'SHA256SUMS', 'Docker-runbook.md', f'Docker-upgrade-{version}.md'}
     for name in packages:
         shutil.copyfile(windows / name, directory / name)
-    shutil.copyfile(gateway / gateway_file, directory / gateway_file)
     for name, source in documents(version).items():
         shutil.copyfile(source, directory / name)
     manifest_path = directory / 'manifest.json'
     manifest = json.loads(manifest_path.read_text())
     manifest.update(release_tag='v' + version, cli_packages=packages,
-                    component_versions=dict.fromkeys(('cli_go', 'access', 'telemetry_gateway'), version),
-                    gateway={'file': gateway_file, 'tag': f'wiserec-telemetry-gateway:{version}', 'image_id': gateway_id,
-                             'version': version, 'revision': revision, 'platform': 'linux/amd64'},
-                    validation=[
-                        'Windows x64 MSI and portable ZIP, offline MSI lifecycle, legacy Python PATH fixture',
-                        'Upgrade from Go 1.1.0 source 350a07de1e3b8e3dc51c1daef2091a86b89ad2e7',
-                        'Exact permission image digest with MySQL 8, schema 13 migration and Docker save/load',
-                        'Exact gateway image ID with non-root runtime, environment filtering and Docker save/load',
-                    ])
+                    component_versions=dict.fromkeys(('cli_go', 'access'), version),
+                    validation=validation())
     manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n')
     (directory / 'SHA256SUMS').write_text(''.join(
         f'{sha256(path)}  {path.name}\n' for path in sorted(directory.iterdir()) if path.name != 'SHA256SUMS'))
-    verify(directory, version, revision, digest, gateway_id)
+    verify(directory, version, revision, digest)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     subcommands = parser.add_subparsers(dest='command', required=True)
     assemble = subcommands.add_parser('prepare')
-    for name in ('directory', 'windows', 'gateway'):
+    for name in ('directory', 'windows'):
         assemble.add_argument(name, type=Path)
     review = subcommands.add_parser('verify')
     review.add_argument('directory', type=Path)
     review.add_argument('release', type=Path)
     review.add_argument('--check-msi', action='store_true')
     args = parser.parse_args()
-    version, revision, digest, gateway_id = (os.environ[key] for key in
-        ('VERSION', 'GITHUB_SHA', 'IMAGE_DIGEST', 'GATEWAY_IMAGE_ID'))
+    version, revision, digest = (os.environ[key] for key in
+        ('VERSION', 'GITHUB_SHA', 'IMAGE_DIGEST'))
     versions = tomllib.loads(Path('versions.toml').read_text())['components']
-    assert version == versions['cli_go'] == versions['access'] == versions['telemetry_gateway']
+    assert version == versions['cli_go'] == versions['access']
     assert re.fullmatch('[0-9a-f]{40}', revision)
-    assert all(re.fullmatch('sha256:[0-9a-f]{64}', value) for value in (digest, gateway_id))
+    assert re.fullmatch('sha256:[0-9a-f]{64}', digest)
     if args.command == 'prepare':
-        prepare(args.directory, args.windows, args.gateway, version, revision, digest, gateway_id)
+        prepare(args.directory, args.windows, version, revision, digest)
     else:
-        verify(args.directory, version, revision, digest, gateway_id,
+        verify(args.directory, version, revision, digest,
                json.loads(args.release.read_text()), args.check_msi)
 
 

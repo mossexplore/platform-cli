@@ -1,8 +1,8 @@
 # CLI 权限管理服务
 
-当前源码版本号仍为 `1.1.3`。未发布的命令管控变更要求数据库结构 **16**。从结构 15 升级时，先在独立恢复库演练。维护窗口停写并备份数据库和配置，使用目标服务单进程执行 `python -m app.manage migrate`，再启动并验收全部实例。核对原有授权、禁止规则、历史日志和版本策略，确认新清单为空、两个渠道权限默认关闭。MySQL 会扩容审计详情并为调用日志新增索引，须评估锁表时间。旧服务不兼容结构 16，回滚需恢复匹配的备份，并核对升级后的数据损失。禁止手改结构版本。版本由根目录 `versions.toml` 的 `components.access` 维护，使用同步脚本生成 `VERSION` 和 `app/_version.py`，详见 [版本号管理说明](../docs/maintenance/版本号管理说明.md)。
+权限管理系统 `1.1.6` 要求数据库结构 **16**。从结构 15 升级时，先在独立恢复库演练。维护窗口停写并备份数据库和配置，使用目标服务单进程执行 `python -m app.manage migrate`，再启动并验收全部实例。核对原有授权、禁止规则、历史日志和版本策略，确认新清单为空、两个渠道权限默认关闭。MySQL 会扩容审计详情并为调用日志新增索引，须评估锁表时间。旧服务不兼容结构 16，回滚需恢复匹配的备份，并核对升级后的数据损失。禁止手改结构版本。版本由根目录 `versions.toml` 的 `components.access` 维护，使用同步脚本生成 `VERSION` 和 `app/_version.py`，详见 [版本号管理说明](../docs/maintenance/版本号管理说明.md)。
 
-在 [v1.1.1 Release](https://github.com/mossexplore/platform-cli/releases/tag/v1.1.1) 下载 Linux amd64 权限系统镜像。当前运行 1.0.9.1 的部署参阅 [结构 13 升至 15 指南](../docs/upgrades/权限管理系统结构13升级至1.1.1指南.md)。结构 13 镜像仍可从 [v1.0.9.1 Release](https://github.com/mossexplore/platform-cli/releases/tag/v1.0.9.1) 下载，从结构 12 升级至该版见 [历史升级指南](../docs/upgrades/权限管理系统结构12升级至1.0.9.1指南.md)。
+在 [v1.1.6 Release](https://github.com/mossexplore/platform-cli/releases/tag/v1.1.6) 下载 Linux amd64 权限系统镜像和 `Docker-upgrade-1.1.6.md`。从 1.1.1 升级请先阅读[结构 15 升至 16 及回滚指南](../docs/upgrades/权限管理系统1.1.1升级至1.1.6指南.md)。更早的部署先核对[结构 13 升至 15 指南](../docs/upgrades/权限管理系统结构13升级至1.1.1指南.md)和[结构 12 升至 13 指南](../docs/upgrades/权限管理系统结构12升级至1.0.9.1指南.md)。
 
 当前源码支持在环境“禁止命令”中填写父命令：例如 `ml jupyter` 会禁止其下全部现有和未来子命令。按命令层级匹配，不使用通配符，不影响名称相近的其他分组；此匹配扩展不改变数据库结构。
 

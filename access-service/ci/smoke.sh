@@ -44,8 +44,6 @@ with sessions() as db:
 # Restore the previous formal schema in the disposable CI database.
 # This isolated MySQL database is never a production database.
 with engine.begin() as connection:
-    connection.execute(text('ALTER TABLE cli_call_logs MODIFY COLUMN full_command TEXT NULL'))
-    connection.execute(text('ALTER TABLE cli_version_policies DROP COLUMN additional_environments'))
     connection.execute(text('ALTER TABLE audit_logs MODIFY COLUMN detail TEXT NOT NULL'))
     connection.execute(text('DROP TABLE environment_command_confirms'))
     connection.execute(text('DROP TABLE cli_confirmations'))
@@ -54,7 +52,7 @@ with engine.begin() as connection:
                             'DROP COLUMN allow_controlled_terminal, DROP COLUMN grant_revision'))
     connection.execute(text('ALTER TABLE cli_call_logs DROP COLUMN confirmation_id, '
                             'DROP COLUMN execution_channel, DROP COLUMN grant_revision'))
-    connection.execute(text('UPDATE schema_versions SET version=13'))
+    connection.execute(text('UPDATE schema_versions SET version=15'))
 engine.dispose()
 PY
 "${compose[@]}" run --rm cli-access python -m app.manage migrate
