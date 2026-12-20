@@ -101,7 +101,9 @@ func (c approvalCard) render(q platform.Challenge, parts []string, tone string) 
 		line.WriteString(c.paint(style, value[start:]))
 	}
 	row := func(s, style string) { add(s, style, false); flush() }
-	if !framed {
+	if framed {
+		flush()
+	} else {
 		row("等待确认", cardStatus)
 	}
 	tag := func(s, style string) {
@@ -116,7 +118,19 @@ func (c approvalCard) render(q platform.Challenge, parts []string, tone string) 
 	tag(q.Tenant+"租户", cardInfo)
 	flush()
 	flush()
-	row("将执行如下 CLI 命令：", cardMuted)
+	// Reserve room for the executable even when the rest of the command
+	// spans many rows. On narrow screens wrap the label before its suffix.
+	const label = "将执行CLI命令："
+	const suffix = "CLI命令："
+	if width >= cardCells.StringWidth(label+" ml") {
+		add(label, cardMuted, false)
+	} else if width >= cardCells.StringWidth(suffix+" ml") {
+		row("将执行", cardMuted)
+		add(suffix, cardMuted, false)
+	} else {
+		row("将执行CLI命令", cardMuted)
+		add("：", cardMuted, false)
+	}
 	path := strings.Fields(q.Command)
 	for i, part := range parts {
 		style := ""
