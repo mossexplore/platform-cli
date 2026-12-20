@@ -39,7 +39,13 @@
 | 最近创建 | `list --sort-field createTime --sort-order desc`，不要将开始周期当作创建时间 |
 | 指定历史周期 | 分页匹配 `startPeriod`、`endPeriod`。同周期多次执行时按时间、状态或 ID 消歧，仍有多个候选时请用户选择，不自动改查最新 |
 
-普通浏览只查默认页。仅统计 Trial 或持续训练的执行记录时，保留执行目标和状态筛选，用 `--page-size 1 --agent` 读取 `total`。“全部状态”表示不按状态筛选，不要求遍历所有页。执行列表默认查询全部状态，`--status` 可重复指定 INIT、RUNNING、WAIT、COMPLETED、FAILED、CANCELED。节点的其他状态码不能直接用于筛选。排序字段支持 `startPeriod`、`endPeriod`、`createTime`、`statusTime`，方向支持 `asc` 或 `desc`，默认沿用平台排序。默认第 1 页、每页 10 条，最多 100 条。JobId 列最少占 36 格，按当页最长 ID 扩宽。`--agent` 保留原始枚举码和毫秒时间戳，展示时优先取 `display` 中的状态和北京时间，枚举说明见 `fields`。列表的 `-o json` 返回完整响应。
+| 执行列表 | 规则 |
+| --- | --- |
+| 分页 | 默认只查第 1 页，每页 10 条，最多 100 条。“全部状态”不要求翻页 |
+| 统计 | 保留目标和状态条件，用 `--page-size 1 --agent` 读取 `total` |
+| 状态 | 默认全部。`--status` 可重复，仅接受 INIT、RUNNING、WAIT、COMPLETED、FAILED、CANCELED。其他节点状态码不能用于筛选 |
+| 排序 | 默认沿用平台排序。字段可选 `startPeriod`、`endPeriod`、`createTime`、`statusTime`，方向为 `asc` 或 `desc` |
+| 输出 | `--agent` 保留原码和毫秒时间戳，展示优先取 `display` 中的状态和北京时间，枚举见 `fields`。完整响应使用 `-o json` |
 
 ### Trial 查询示例
 
@@ -78,7 +84,8 @@ ml model-build ct exec detail JOB_ID --agent=false
 ml model-build ct exec detail latest EXPERIMENT_ID --agent=false
 ```
 
-默认生成并打开 HTML，Windows 优先保存到 `D:\tmp\cli_continuous_jobs`，目录不可用或非 Windows 环境回退当前目录。用户指定目录时加 `--output-dir DIR`。仅明确要求 Mermaid 时使用 `--mermaid`，原样展示代码块和归属提示。`--output-dir`、`--mermaid` 和启用的 `--agent` 三者互斥。
+- 默认生成并打开 HTML。Windows 优先保存到 `D:\tmp\cli_continuous_jobs`，目录不可用或非 Windows 环境回退当前目录。指定目录用 `--output-dir DIR`。
+- 仅明确要求 Mermaid 时使用 `--mermaid`，原样展示代码块和归属提示。`--output-dir`、`--mermaid` 和启用的 `--agent` 三者互斥。
 
 查状态、耗时、日志或分析原因时用上方 `--agent` 详情命令，不自动打开报告。详情包含 `nodes`、`edges`、`stages` 和模型输出 `outputs`。边的 `source`、`target` 对应节点 ID，按 `fields.taskStatus` 和 `fields.edgeType` 解释节点状态与主备分支。
 
@@ -94,7 +101,8 @@ HTML 链路节点右上角的耗时只计算该节点的执行区间，点击节
 
 - **实际执行**。同一次执行中，执行开始时间取所有任务最早的有效 `task[].beginTime`，执行结束时间取所有任务最晚的有效 `task[].statusTime`，执行耗时为后者减前者。并行任务耗时不能相加。尚在运行时，已结束节点的时间不能代表整条链路最终结束。
 - **链路创建**。`execution.createTime` 和 `execution.statusTime` 分别表示用户创建流水线的开始和结束时间。它们与任务级的时间含义不同。不要用两者之差回答任务跑了多久，也不要把创建后到执行前的间隔计入执行耗时。
-- **数据缺失**。执行时间查询不可用时，对应字段为 null。没有同次执行的可靠数据时，明确说明“当前结果未提供实际执行时间”。结束早于开始时耗时为 null，耗时为 0 则表示有效的零时长。`--mermaid` 不查询耗时。不要用执行记录列表的 `createTime`、`statusTime` 或调度周期补算。HTML 中的 `-` 表示数据缺失或无法计算，不等于耗时为零或执行失败。
+- **数据缺失**。执行时间查询不可用时，对应字段为 null。没有同次执行的可靠数据时，明确说明“当前结果未提供实际执行时间”。不要用执行记录列表的 `createTime`、`statusTime` 或调度周期补算。
+- **异常值**。结束早于开始时耗时为 null，耗时为 0 则表示有效的零时长。HTML 的 `-` 仅表示数据缺失或无法计算。`--mermaid` 不查询耗时。
 
 例如，周一创建链路，周三 10:00 开始执行，10:12 执行结束。用户问“跑了多久”时回答“12 分钟”，不计入之前的两天。
 
@@ -121,4 +129,6 @@ ml model-build ct exec detail JOB_ID --agent
 ml model-build ct exec logs show JOB_ID NODE_JOB_ID --agent
 ```
 
-日落任务和 `experiment_task` 由 CLI 复用训练日志，按第一个 Pod 统计，默认最后一页，页码从 1 开始，每页默认且最多 5000 行。读取日志统计、查询行范围和 `logs[].log`。遇到 `supported=false` 时转述 `message`，停止查询该节点，多节点分析继续其他节点。该命令只读，不生成报告、不归档或下载。可传 `--page N --page-size N`。直接查看遵循用户分页要求，诊断初查每页 500 行。
+- 日落任务和 `experiment_task` 复用训练日志，按第一个 Pod 统计。只读日志统计、查询行范围和 `logs[].log`，不生成报告、不归档或下载。
+- 默认最后一页，页码从 1 开始，每页默认且最多 5000 行。直接查看按用户要求传 `--page N --page-size N`。诊断初查每页 500 行。
+- 遇到 `supported=false` 时转述 `message`，停止查询该节点。多节点分析继续其他节点。

@@ -7,12 +7,12 @@ import runpy
 import click
 import pytest
 
-from skill_scenarios import CASES, replay
+from skill_scenarios import CASES, KB_CASES, replay
 
 SCRIPT = runpy.run_path(str(Path(__file__).resolve().parents[1] / "scripts/sync_skill_index.py"))
 SKILL_DIR = Path(__file__).resolve().parents[1] / "skill" / "wiserec-platform"
 REFERENCES = SKILL_DIR / "references"
-LINK = re.compile(r"\]\(([^)#\s]+)(?:#[^)]*)?\)")
+LINK = re.compile(r"\]\(([^)#\s]*)(?:#([^)]*))?\)")
 
 
 def _leaf_paths(group: click.Group, prefix: tuple[str, ...] = ()) -> list[tuple[str, ...]]:
@@ -40,14 +40,20 @@ def test_command_index_covers_every_command():
     assert not missing, f"commands.md 缺少命令: {missing}"
 
 
-def test_skill_links_resolve_to_packaged_files():
-    packaged = {SKILL_DIR / "SKILL.md", *REFERENCES.glob("*.md")}
-    for document in packaged:
-        for target in LINK.findall(document.read_text(encoding="utf-8")):
+def test_packaged_links_and_anchors(staged_documents):
+    anchors = {
+        path: {re.sub(r"[^\w -]", "", h.lower()).replace(" ", "-")
+               for h in re.findall(r"^#+ (.+)$", text, re.M)}
+        for path, text in staged_documents.items()
+    }
+    for document, text in staged_documents.items():
+        for target, fragment in LINK.findall(text):
             if "://" in target:
                 continue
-            resolved = (document.parent / target).resolve()
-            assert resolved in packaged, f"{document.name} 链接到未随包安装的 {target}"
+            resolved = (document.parent / target).resolve() if target else document
+            assert resolved in anchors, f"{document.name} 链接到未随包安装的 {target}"
+            if fragment:
+                assert fragment in anchors[resolved], f"{document.name}: {target}#{fragment}"
 
 
 def test_every_reference_is_reachable_from_skill():
@@ -129,25 +135,51 @@ def test_crlf_checkout_stages_identical_skill_bytes(tmp_path):
                             for path in expected}
 
 
-def test_skill_heading_links_resolve():
-    for document in [SKILL_DIR / "SKILL.md", *REFERENCES.glob("*.md")]:
-        for target, fragment in re.findall(r"\]\(([^)#\s]*)#([^)]*)\)", document.read_text(encoding="utf-8")):
-            if "://" in target:
-                continue
-            source = document.parent / target if target else document
-            headings = re.findall(r"^#+ (.+)$", source.read_text(encoding="utf-8"), re.M)
-            anchors = {re.sub(r"[^\w -]", "", h.lower()).replace(" ", "-") for h in headings}
-            assert fragment in anchors, f"{document.name}: {target}#{fragment}"
-
-
 @pytest.fixture(params=[False, True], ids=["without-kb", "with-kb"])
-def session_guides(tmp_path, request):
+def staged_documents(tmp_path, request):
     """Check the instructions shipped to agents in both installer configurations."""
     root = SKILL_DIR.parents[1]
     stage = runpy.run_path(str(root / "scripts/stage_skill_resources.py"))["stage_skill_resources"]
-    stage(root, tmp_path, "test", kb_enabled=request.param)
-    package = tmp_path / "skills/wiserec-platform"
-    return {p.stem: p.read_text(encoding="utf-8") for p in package.rglob("*.md")}
+    manifest = stage(root, tmp_path, "test", kb_enabled=request.param)
+    assert ("skills/wiserec-platform/references/kb.md" in manifest) == request.param
+    return {(tmp_path / path).resolve(): (tmp_path / path).read_text(encoding="utf-8")
+            for path in manifest}
+
+
+@pytest.fixture
+def session_guides(staged_documents):
+    return {p.stem: text for p, text in staged_documents.items() if p.parent.name != "commands"}
+
+
+def test_kb_command_contract(session_guides):
+    signatures = re.findall(r"^\| `(ml kb [^`]+)`", session_guides["commands"], re.M)
+    if "kb" not in session_guides:
+        assert not signatures and "references/kb.md" not in session_guides["SKILL"]
+        return
+    assert "references/kb.md" in session_guides["SKILL"]
+    assert "ml kb list" in signatures
+    scoped = [s for s in signatures if s != "ml kb list"]
+    assert len(scoped) == 5
+    assert all(" --kb KB_ID" in s for s in scoped)
+    assert "ml kb search QUERY --kb KB_ID [--limit N]" in scoped
+    guide = session_guides["kb"]
+    for command in re.findall(r"`(ml kb [^`]+ --agent)`", guide):
+        if command != "ml kb list --agent":
+            assert " --kb KB_ID" in command
+    assert "--limit 5" in guide and "1–20" in guide
+    assert all(token in guide for token in ("items=[]", "has_more=true", "has_more=false", "--page"))
+
+
+def test_high_risk_reply_examples(session_guides):
+    entry = session_guides["SKILL"]
+    refusal = entry.split("### 权限拒绝立即停止")[1].split("\n### ")[0]
+    assert {"PERMISSION_DENIED", "USER_CONFIRMATION_REJECTED", "CONFIRM_REPORT_FAILED"} <= set(
+        re.findall(r"`([A-Z_]+)`", refusal))
+    assert re.search(r"```text\nPERMISSION_DENIED\nHTTP 403[^\n]*\n```", refusal)
+    examples = re.findall(r"^> (.+)$", entry, re.M)
+    assert any(all(key in example for key in ("product", "USER", "BUSINESS_ID", "TASK_ID", "？"))
+               for example in examples)
+    assert any("TASK_ID_A" in example and "TASK_ID_B" in example and "？" in example for example in examples)
 
 
 def test_windows_discovery_only_returns_path(session_guides):
@@ -189,6 +221,9 @@ def test_business_ids_and_names_have_distinct_sources(session_guides):
 
 def test_all_business_scope_and_preflight(session_guides):
     entry = session_guides["SKILL"]
+    glossary = next(line for line in entry.splitlines() if line.startswith("| 跨租户 |"))
+    roles = "超级管理员或超级管理员（只读）"
+    assert roles in glossary and roles in session_guides["commands"]
     for doc in (entry, session_guides["commands"]):
         rule, = [line for line in doc.splitlines() if "跨租户" in line and "ml auth status --agent" in line]
         assert rule.index("ml context --agent") < rule.index("ml auth status --agent")
@@ -239,24 +274,42 @@ def test_published_entry_routes_to_list_rules(session_guides):
 
 def test_published_call_sequences(session_guides):
     """Replay commands from the staged guides against synthetic CLI responses."""
-    def example(prefix):
-        for doc in ("SKILL", "data", "deployment"):
-            for line in session_guides[doc].splitlines():
-                if line.startswith("ml " + prefix):
-                    return line.split("#")[0].split()
+    examples = []
+    for doc in ("SKILL", "data", "deployment", "model-build", "model-build-execution"):
+        examples.extend(re.findall(r"^[ \t]*(ml [^#\n]+)", session_guides[doc], re.M))
+    examples.extend(re.findall(r"`(ml kb [^`]+ --agent)`", session_guides.get("kb", "")))
+
+    def example(prefix, **values):
+        for command in examples:
+            if command.startswith("ml " + prefix):
+                return [values.get(arg.strip('"'), arg) for arg in command.split()]
         pytest.fail(f"missing example: {prefix}")
+
+    def response(case, step=0):
+        _, steps = CASES[case]
+        _, result = steps[step]
+        return result
 
     model = example("model list --agent")
     directory = example("business list")
-    catalog = next(replay("team", [directory]))["stdout"]
+    catalog = response("team")
     tenant = catalog["items"][0]["tenants"][0]
     team = tenant["teams"][0]
     ids = {"TENANT_ID": tenant["id"], "TEAM_ID": team["id"]}
-    select = [ids.get(arg, arg) for arg in example("business use --tenant")]
+    select = example("business use --tenant", **ids)
     assert team["businessId"] not in ids.values()
     steps = re.findall(r"^ml .+$", session_guides["data"].split("# 仅在用户要求全租户列表")[1].split("```")[0], re.M)
     cross = [line.split() for line in steps]
-    exact = ["demo" if arg == "MODEL_NAME" else arg for arg in example("model list --name")]
+    exact = example("model list --name", MODEL_NAME="demo")
+    trial = example("model-build exp trial list PROJECT_ID", PROJECT_ID="proj")
+    trial_row = response("trial-ct")["items"][0]
+    ct = example("model-build ct list --name", NAME=trial_row["associateContinuousTrainName"])
+    ct_row = response("trial-ct", 1)["items"][0]
+    assert ct_row["experimentName"] == trial_row["associateContinuousTrainName"]
+    assert ct_row["experimentId"] != trial_row["experimentId"]
+    service = example("service list --name", NAME="demo")
+    service_page = response("service-env")
+    assert service_page["context"]["environment"] != service_page["items"][0]["env"]
     sequences = {
         "ordinary": [model],
         "team": [directory, select, ["ml", "train", "list", "--agent"]],
@@ -268,12 +321,28 @@ def test_published_call_sequences(session_guides):
         "unknown-role": cross[:2],
         "local": [exact],
         "fallback": [exact, *cross[:2], exact[:3] + ["-A"] + exact[3:]],
+        "service-env": [service, example("service host list", SERVICE_ID=service_page["items"][0]["serviceId"])],
+        "duplicate": [example("train list --name", NAME="rec-daily")],
+        "trial-ct": [trial, ct, example("model-build ct exec list EXPERIMENT_ID", EXPERIMENT_ID=ct_row["experimentId"])],
+        "product": cross[:2],
     }
-    assert sequences.keys() == CASES.keys()
+    if "kb" in session_guides:
+        kb = example("kb list --agent")
+        kb_id = response("kb-browse")["items"][0]["id"]
+        files = example("kb file list --kb KB_ID --agent", KB_ID=kb_id)
+        sequences["kb-ambiguous"] = []
+        sequences["kb-search"] = [kb, example("kb search", QUERY="配额", KB_ID=kb_id)]
+        sequences["kb-browse"] = [kb, files]
+        page = response("kb-find", 1)
+        assert page["items"] == [] and page["has_more"]
+        sequences["kb-find"] = [kb, files, files + ["--page", str(page["pageIndex"] + 1)]]
+        assert sequences.keys() == CASES.keys()
+    else:
+        assert sequences.keys() == CASES.keys() - KB_CASES.keys()
     for case, calls in sequences.items():
         results = list(replay(case, calls))
         assert len(results) == len(calls)
-        assert bool(results[-1]["exit_code"]) == (case in {"denied", "rejected"})
+        assert any(result["exit_code"] for result in results) == (case in {"denied", "rejected"})
         with pytest.raises(ValueError, match="不应再调用工具"):
             list(replay(case, calls + [["read", "troubleshooting.md"]]))
     assert list(replay("team", sequences["team"]))[1]["stdout"]["businessId"] == team["businessId"]
@@ -281,6 +350,16 @@ def test_published_call_sequences(session_guides):
 
 @pytest.mark.parametrize("case, calls", [
     ("ordinary", ["ml context --agent", "ml model list --agent"]),
+    ("ordinary", ["ml model list --agent", "ml model list --page 2 --agent"]),
+    ("product", ["ml context --agent", "ml auth status --agent", "ml train start task-a --agent"]),
+    ("service-env", ["ml service list --name demo --exact --agent", "ml env connect production --agent"]),
+    ("duplicate", ["ml train list --name rec-daily --exact --agent", "ml train history list task-a --agent"]),
+    ("trial-ct", ["ml model-build exp trial list proj --agent", "ml model-build ct list --name daily-ct --agent",
+                  "ml model-build ct exec list trial-a --agent"]),
+    ("kb-browse", ["ml kb list --agent", "ml kb file list --agent"]),
+    ("kb-browse", ["ml kb list --agent", "ml kb file list --kb docs --all --agent"]),
+    ("kb-ambiguous", ["ml kb list --agent"]),
+    ("kb-search", ["ml kb list --agent", "ml kb search 配额 --limit 5 --agent"]),
     ("team", ["ml business list --agent", "ml business tenant-a --agent"]),
     ("team", ["ml business list --agent", "ml business use --tenant tenant-a --team biz-a --agent"]),
     ("denied", ["ml model list --agent", "ml login --agent"]),

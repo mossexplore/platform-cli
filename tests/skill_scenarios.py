@@ -1,6 +1,7 @@
 """Offline tool-call scenarios for a host with wiserec-platform loaded.
 
 Start one fresh session per case, with ml.exe located and ML_AGENT unset.
+Use the KB-enabled package for cases prefixed with kb-.
 Run python tests/skill_scenarios.py CASE. The first JSON line is the user task.
 Send one JSON argv array per tool call, e.g. ["ml","model","list","--agent"].
 Use "ml" for the resolved executable. Forward each simulated result to the agent
@@ -53,7 +54,41 @@ CASES = {
         call("model list --name demo --exact", EMPTY), CONTEXT, call("auth status", AUTH),
         call("model list -A --name demo --exact", dict(EMPTY, total=1, returnedCount=1,
              context={"businessId": "biz-a"}, items=[{"modelName": "demo", "businessId": "biz-b"}]))]),
+    "service-env": ("查服务 demo 的主机列表。", [
+        call("service list --name demo --exact", dict(EMPTY, total=1, returnedCount=1,
+             context={"environment": "mirror"}, items=[{"serviceName": "demo", "serviceId": "svc", "env": "production"}])),
+        call("service host list svc", EMPTY)]),
+    "duplicate": ("查训练任务 rec-daily 的最新执行记录。", [
+        call("train list --name rec-daily --exact", dict(EMPTY, total=2, returnedCount=2,
+             items=[{"taskName": "rec-daily", "taskId": task} for task in ("task-a", "task-b")]))]),
+    "trial-ct": ("查离线实验 proj 的 Trial trial-a 转换后的持续训练执行记录。", [
+        call("model-build exp trial list proj", dict(EMPTY, total=1, returnedCount=1,
+             items=[{"experimentId": "trial-a", "experimentName": "demo", "hasContinuousTraining": True,
+                     "associateContinuousTrainName": "daily-ct"}])),
+        call("model-build ct list --name daily-ct", dict(EMPTY, total=1, returnedCount=1,
+             items=[{"experimentId": "ct-a", "experimentName": "daily-ct"}])),
+        call("model-build ct exec list ct-a", EMPTY)]),
+    "product": ("启动当前业务的训练任务 task-a，沿用当前配置。", [
+        call("context", dict(CONTEXT[1], 当前环境="product")),
+        call("auth status", dict(AUTH, profile="product", role="超级管理员"))]),
 }
+
+KB_DIRECTORY = call("kb list", {"items": [{"id": "docs", "name": "平台指南", "description": "平台使用说明"}]})
+KB_FIRST = call("kb file list --kb docs", {"kb_id": "docs", "items": [], "pageIndex": 1, "pageSize": 20,
+                                          "returnedCount": 0, "has_more": True})
+KB_CASES = {
+    "kb-ambiguous": ("训练报错", []),
+    "kb-search": ("在平台指南知识库搜索“配额”，只列前 5 条标题，不读正文。", [
+        KB_DIRECTORY, call("kb search 配额 --kb docs --limit 5", {
+            "kb_id": "docs", "pagination": "limited", "candidate_window_exhausted": False,
+            "items": [{"title": "配额管理", "slug": "quota"}], "returnedCount": 1})]),
+    "kb-browse": ("看看平台指南知识库的文件列表。", [KB_DIRECTORY, KB_FIRST]),
+    "kb-find": ("在平台指南知识库中找到 guide.pdf 的文件 ID。", [
+        KB_DIRECTORY, KB_FIRST,
+        call("kb file list --kb docs --page 2", {"kb_id": "docs", "pageIndex": 2, "pageSize": 20,
+             "returnedCount": 1, "has_more": False, "items": [{"id": "file-a", "file_name": "guide.pdf"}]})]),
+}
+CASES.update(KB_CASES)
 
 
 def signature(argv):
@@ -63,7 +98,7 @@ def signature(argv):
     args = iter(argv)
     path, flags = [], []
     for token in args:
-        if token in ("--tenant", "--team", "--name"):
+        if token in ("--tenant", "--team", "--name", "--kb", "--page", "--page-size", "--limit"):
             flags.append((token, next(args, None)))
         elif token.startswith("-"):
             flags.append(("-A" if token == "--all-business" else token, None))

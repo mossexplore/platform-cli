@@ -1,6 +1,6 @@
 # 模型构建对象定位
 
-仅限 WiseRec。先登录并选择业务。一个离线实验可以有多个 Trial。普通训练任务见[训练参考](training.md)。定位对象后，按[执行记录和节点日志](model-build-execution.md)选择执行记录和输出方式。
+仅限 WiseRec。普通查询沿用当前登录环境和业务。一个离线实验可以有多个 Trial。普通训练任务见[训练参考](training.md)。定位对象后，按[执行记录和节点日志](model-build-execution.md)选择执行记录和输出方式。
 
 模型构建仅用 `ml model-build exp` 和 `ml model-build ct`。持续训练执行列表和最新详情传 `--name` 时由 CLI 关联查询 `ct list`，已知 ID 时直接传 ID。受控关联查询随本次命令一并确认，权限拒绝立即停止，原样展示错误。
 
@@ -42,6 +42,13 @@ ml model-build exp clone PROJECT_ID --name NEW_NAME --yes --agent
 ```
 
 ## Trial 与持续训练的关联
+
+| 用户要查的对象 | 操作 |
+| --- | --- |
+| Trial 自身，包括已转换的 Trial | 用 `ml model-build exp trial exec`。执行列表与最新详情用 Trial ID，不支持 `--name` |
+| 是否已转、转成了哪个持续训练 | 根据 Trial 列表的关联字段回答 |
+| 转换后的持续训练 | 按[关联查询步骤](#trial-与持续训练的关联)核对完整名称，取得持续训练 ID 后使用 `ml model-build ct exec` |
+| 直接指定的持续训练 | 使用 `ml model-build ct exec`，执行列表和最新详情可按 ID 或完整名称查询 |
 
 离线实验中的每个 Trial 都可以转为持续训练。所有持续训练都来源于 Trial，转换后可在当前业务的持续训练列表中查到。查询 Trial 列表本身不会触发转换。
 

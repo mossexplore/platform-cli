@@ -1,6 +1,6 @@
 ---
 name: wiserec-platform
-description: 用 WiseRec CLI（ml）在 WiseRec 或 WiseMLOps 登录、切换业务、查询资源、排查日志和部署。支持训练任务、离线实验、Trial 与持续训练、模型、服务、数据和 Jupyter，也用于阅读内网 Wiki 和管理 wiki-cli。
+description: 用 WiseRec CLI（ml）在 WiseRec 或 WiseMLOps 登录、切换业务、查询、部署和排障。支持训练任务与日志、训练看板、离线实验、Trial 与持续训练、算法仓、模型、模板和组件包。也用于服务监控、Pod 事件、Mock 测试、数据任务、样本任务、特征任务、数据集、特征集、质量监控、Web Studio、Jupyter、内网 Wiki 阅读和 wiki-cli 管理。
 metadata:
   category: domain-ai
   granularity: functional
@@ -19,7 +19,7 @@ metadata:
 | 登录环境 | `ml env` 管理的平台环境，决定请求发往哪个平台。资源字段中的 `env`、`envId`、`clusterName` 不是登录环境 |
 | 管理台 | WiseRec 或 WiseMLOps（简称 MLOps）。模型构建、算法仓等命令仅 WiseRec 支持 |
 | 业务 | 当前选择的租户或团队。租户级的 `businessId` 等于租户 ID，团队级等于该团队的 `businessId` |
-| 跨租户 | 列表命令加 `-A`（`--all-business`），仅超级管理员可用 |
+| 跨租户 | 支持的列表加 `-A`（`--all-business`），仅超级管理员或超级管理员（只读）可用 |
 | DSH | DeepSeek Harness，接入 CLI 的 Agent 宿主。其插件负责登录保活、会话标题和人工确认卡片 |
 | 强制确认 | 平台或环境策略要求的人工确认，`--yes`、`--agent` 都不能跳过 |
 
@@ -29,9 +29,17 @@ metadata:
 
 此规则优先于所有登录、重试、排障、兜底和回复规则。
 
-- **触发条件**：任一步 CLI 调用被拒（如未授权、授权失效、账号或环境禁用、命令或执行渠道受限、版本准入失败），或人工确认被拒、取消、超时或失败。结合本次调用的错误码、错误正文和 stderr 判断，不限于固定措辞或退出码。拒绝原因不明时同样视为被拒。错误码示例见[拒绝与确认失败](references/troubleshooting.md)。
+- **触发条件**：本次 CLI 调用被拒（包括授权、账号、环境、命令、渠道或版本准入受限），或人工确认被拒、取消、超时或失败。拒绝原因不明时同样停止。
+- **如何判断**：结合本次调用的错误码、错误正文和 stderr 判断。典型信号有 HTTP 403、`PERMISSION_DENIED`、`ENVIRONMENT_DISABLED`、`CLI_VERSION_BLOCKED`、`USER_CONFIRMATION_REJECTED`、`CONFIRM_REPORT_FAILED`，不限于这些值。单纯登录过期、网络连接被拒、成功读取的作业日志中的 403 均不触发此规则。
 - **立即停止**：不再调用任何工具，不重试、不重新登录、不查命令树或执行状态、不换账号、环境、租户、渠道或命令。即使只读或 `retryable=true`，也不继续翻页、批处理或查询其他分支。
 - **如实回复**：用代码块展示 CLI 实际返回的 `error.code`、`error.message`、拒绝原因及相关 stderr 原文，仅遮蔽凭据、签名链接等敏感值。缺失字段不补写，只有退出码时只报退出码。不猜测原因、执行结果或解决办法，等待用户新指令。
+
+例如，本次调用只返回以下两项时，回复仅含此代码块：
+
+```text
+PERMISSION_DENIED
+HTTP 403：服务端拒绝命令
+```
 
 ### 操作边界
 
@@ -49,6 +57,10 @@ metadata:
 - **写操作先核对目标**：提交前核对环境、账号、业务和目标 ID，不一致即停止。有远端副作用但无内置确认的命令同样先核对授权，执行后核验结果。
 - **`product` 环境写操作单独确认**：先复述环境、目标和参数，获得用户针对本次操作的明确确认，笼统授权不算。
 - **日志下载**：日志下载和执行实例首次归档沿用当前业务，不需要上条 `product` 复述确认；CLI 仍发起强制确认时照常由用户完成。归档失败时先报告原因，询问是否重新下载该作业全部日志，仅在用户明确确认该作业后执行一次 `--retry`。
+
+写前确认示例（等待用户明确答复后再提交）：
+
+> 将在 `product` 环境以账号 `USER` 启动业务 `BUSINESS_ID` 下的训练任务 `TASK_ID`，沿用任务当前配置。确认启动吗？
 
 ## 首次调用与任务分流
 
@@ -90,9 +102,9 @@ metadata:
 - **标明范围与时间**：必要时注明业务、目标 ID 和范围，区分登录环境与服务环境。时间用北京时间 `YYYY-MM-DD HH:mm:ss`。
 - **仅报错时展示原文**：只有 CLI 执行报错或权限拒绝时，用代码块展示脱敏后的错误原文，保留实际错误码、消息和相关 stderr。
 
-例如，用户问“训练任务 rec-daily 现在在跑吗”，执行 `ml train list --name rec-daily --exact --agent` 后回复：
+例如，用户只问“当前业务有多少个模型”，用 `ml model list --page-size 1 --agent` 查到 `total=156` 时回复：
 
-> 训练任务 rec-daily（ID：`TASK_ID`）当前状态为运行中，所属业务为推荐租户。
+> 当前业务共有 156 个模型。
 
 ## 查询范围与名称定位
 
@@ -105,6 +117,10 @@ metadata:
 1. `train`、`model`、`algorithm`、`dataset`、`service`、`feature-task`、`data-task` 的列表首次用 `--name NAME --exact --agent`，名称含英文逗号除外。
 2. 离线实验和持续训练列表不支持 `--exact`，用 `--name` 后核对完整的 `projectName` 或 `experimentName`。Trial 列表也不支持 `--name`。其他列表以[命令速查](references/commands.md)标注为准。
 3. 仅当用户未限定范围且确认当前业务无匹配时，才可按上述规则跨租户兜底。允许跨租户且支持精确查询时，先跨租户精确查，再按需模糊查。按[名称定位顺序](references/lists.md#名称定位顺序)处理无匹配、重名和范围限制。
+
+重名时等用户选择，不默认取第一条。例如：
+
+> 当前业务有两个名为 rec-daily 的训练任务。① `TASK_ID_A`（创建者 `USER_A`），② `TASK_ID_B`（创建者 `USER_B`）。要查哪一个？
 
 ## 常用命令
 
@@ -132,18 +148,10 @@ ml model-build ct list --name NAME --agent
 
 ## Trial 与持续训练
 
-仅 WiseRec 支持。普通训练用 `ml train`，离线实验用 `ml model-build exp`。实验语境中的 trail 指 Trial，命令拼作 `trial`。Trial 的 `associateContinuousTrainName` 对应持续训练的 `experimentName`，两边的 `experimentId` 不互换。
-
-| 用户要查的对象 | 操作 |
-| --- | --- |
-| Trial 自身，包括已转换的 Trial | 用 `ml model-build exp trial exec`。执行列表与最新详情用 Trial ID，不支持 `--name` |
-| 是否已转、转成了哪个持续训练 | 根据 Trial 列表的关联字段回答 |
-| 转换后的持续训练 | 按[关联查询步骤](references/model-build.md#trial-与持续训练的关联)核对完整名称，取得持续训练 ID 后使用 `ml model-build ct exec` |
-| 直接指定的持续训练 | 使用 `ml model-build ct exec`，执行列表和最新详情可按 ID 或完整名称查询 |
-
-- 追问沿用已选对象和执行记录，切换环境、业务或对象后重新定位。按名称定位和消歧见[模型构建](references/model-build.md)。
-- 查看详情或打开链路图用 `--agent=false`，仅明确要求 Mermaid 时用 `--mermaid`。分析、查日志或问“跑了多久”用 `--agent`，按[执行记录和节点日志](references/model-build-execution.md#按意图选择查询方式)选命令，禁止用流水线创建或结束时间替代实际执行时间。
-- 诊断失败、阻塞或查看所有节点日志先读[链路诊断](references/model-build-diagnosis.md)。配对使用同一次执行的 `experimentJobId` 和目标节点的 `jobId`。诊断只读，不自动重做、取消、停止或重新执行。
+- 仅 WiseRec 支持。普通训练用 `ml train`。离线实验中的 trail 指 Trial，查原 Trial 用 `ml model-build exp trial exec`，即使已转换也用 Trial ID。
+- 查转换后的持续训练，按[关联查询](references/model-build.md#trial-与持续训练的关联)用 `associateContinuousTrainName` 匹配完整名称，再用持续训练的 `experimentId` 查 `ml model-build ct exec`。禁止沿用 Trial ID。
+- 按[查询意图](references/model-build-execution.md#按意图选择查询方式)选输出方式。查看详情或打开链路图用 `--agent=false`，明确要求 Mermaid 时用 `--mermaid`。查日志或问“跑了多久”用 `--agent`，禁止用流水线创建或结束时间替代实际执行时间。
+- 分析失败、阻塞或所有节点日志先读[链路诊断](references/model-build-diagnosis.md)。只读诊断，不自动重做、取消、停止或重新执行。
 
 ## 任务参考
 

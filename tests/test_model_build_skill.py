@@ -121,9 +121,9 @@ def test_execution_time_guidance_separates_creation_from_runtime():
 
 
 @pytest.mark.parametrize("document,question,expected", [
-    (ENTRY, "包括已转换的 Trial", ("exp trial exec", "Trial ID", "不支持")),
-    (ENTRY, "转换后的持续训练", ("关联查询", "完整名称", "ct exec")),
-    (ENTRY, "是否已转", ("关联字段",)),
+    (OBJECTS, "包括已转换的 Trial", ("exp trial exec", "Trial ID", "不支持")),
+    (OBJECTS, "转换后的持续训练", ("关联查询", "完整名称", "ct exec")),
+    (OBJECTS, "是否已转", ("关联字段",)),
     (OBJECTS, "仅有 Trial 名称", ("所属实验", "实验名称或 ID")),
     (OBJECTS, "打开第二个的最新链路", ("第二个 Trial", "experimentJobId")),
     (OBJECTS, "再看上游日志", ("同一个", "experimentJobId", "作业 ID")),
@@ -140,6 +140,9 @@ def test_scenario_guidance(document, question, expected):
 
 
 def test_trial_lookup_and_conversion_are_separate():
+    routing = ENTRY.split("## Trial 与持续训练")[1].split("\n## ")[0]
+    assert "ml model-build exp trial exec" in routing and "ml model-build ct exec" in routing
+    assert "associateContinuousTrainName" in routing and "experimentId" in routing
     lookup, association = OBJECTS.split("## Trial 与持续训练的关联")
     assert lookup.index("exp list --name") < lookup.index("exp trial list PROJECT_ID")
     assert "精确匹配" in lookup and "多个候选" in lookup and "--page" in lookup

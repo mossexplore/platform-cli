@@ -10,11 +10,27 @@
 
 列表按 `columns` 展示。状态和时长优先取行内 `display`，查询执行记录时使用原始任务 ID。
 
-- **概念区分**：**执行实例（`train instance`）**代表当前**正在运行/排队中**的作业；**执行记录（`train history`）**代表**历史已执行过**（完成/失败/取消/超时等）的作业。查运行中状态/日志用 `instance`，查历史结果/日志用 `history`；用户笼统问“当前状态”时先查 `instance list`，无运行中实例再查 `history list`。
-- 已有完整任务 ID 时，直接调用 `ml train instance list TASK_ID --agent` 或 `ml train history list TASK_ID --agent`，无需先翻页查找任务。提示未找到任务时，核对当前业务和任务 ID。
-- WiseRec 和 MLOps 均支持。`train list`、`train instance list` 和 `train history list` 默认查询第 1 页，每页 10 条，`--page-size` 可设为 1–200。
-- `train list` 可按 `--task-id`、`--job-id` 或可重复的 `--status` 筛选。状态只接受 `WAIT_FOR_QUOTA_QUEUE`（等待配额中）、`QUEUE`（排队中）、`INIT`（初始状态）、`RUNNING`（执行中），省略时查全部。`--sort-field` 可选 `taskName`、`updateUser`、`updateTime`、`latestRunTime`、`fileSize`、`createUser`。`--sort-order` 可选 `ascend`、`descend`。省略任一排序选项时，请求中不发送对应字段，由服务端决定。表格的「状态」列沿用持续训练链路节点的中文和颜色，`--agent` 的 `items[].jobStatus` 保留状态原码，`fields.jobStatus` 提供中文映射。
-- **默认排序与筛选**：周期任务默认按 `periodDate` 排序，非周期任务默认按 `createTime` 排序；`instance list` 默认升序（`ascend`），`history list` 默认降序（`descend`）且 `--latest-flag` 默认 `true`（仅最新实例，查全部历史实例时传 `--latest-flag all`）。`history list` 支持可重复 `--status`（`COMPLETED`/`FAILED`/`TIMEOUT`/`CANCELED`，不传查全部；输出可含 `LACK_RESOURCE`，该值不能用于筛选）、`--sort-field`（`fileSize`/`checkTime`/`statusTime`，非周期另支持 `createTime`，周期用 `periodDate` 替代）和 `--sort-order`（`ascend`/`descend`）。
+| 用户目标 | 查询方式 |
+| --- | --- |
+| 按名称定位 | 先用 `train list --name NAME --exact` 取得 `taskId`。已有完整任务 ID 时跳过此步 |
+| 正在运行或排队的作业 | 查执行实例 `train instance list TASK_ID`，`runningTime` 以分钟计 |
+| 已执行作业或历史日志 | 查执行记录 `train history list TASK_ID`，用对应的 `jobId` 查日志 |
+| 笼统问当前状态 | 先查执行实例，无实例时再查历史记录。任务不存在时核对当前业务和任务 ID |
+
+WiseRec 和 MLOps 均支持这三种列表，默认第 1 页、每页 10 条，最多 200 条。
+
+**任务列表**（`train list`）
+
+- 可按 `--task-id`、`--job-id` 或重复的 `--status` 筛选。省略状态时查全部。
+- 状态仅接受 `WAIT_FOR_QUOTA_QUEUE`（等待配额中）、`QUEUE`（排队中）、`INIT`（初始状态）、`RUNNING`（执行中）。返回的 `items[].jobStatus` 是原码，释义见 `fields.jobStatus`。
+- `--sort-field` 可选 `taskName`、`updateUser`、`updateTime`、`latestRunTime`、`fileSize`、`createUser`。`--sort-order` 可选 `ascend` 或 `descend`。省略的排序项由服务端决定。
+
+**执行实例与历史记录**
+
+- 周期任务默认按 `periodDate`，非周期按 `createTime`。实例默认升序，历史记录默认降序。
+- 历史记录默认 `--latest-flag true`，仅查最新实例。包含历史实例时用 `--latest-flag all`。
+- 历史记录的 `--status` 可重复，仅接受 `COMPLETED`、`FAILED`、`TIMEOUT`、`CANCELED`，省略查全部。**输出中的 `LACK_RESOURCE` 不可用于筛选。**
+- 历史记录可按 `fileSize`、`checkTime`、`statusTime` 或对应任务的默认时间字段排序，方向为 `ascend` 或 `descend`。
 
 ```powershell
 ml train list --name NAME --exact --agent
@@ -32,8 +48,9 @@ ml train logs download TASK_ID JOB_ID --role-job-id ROLE_JOB_ID --type plog --di
 
 ### 训练任务依赖查询
 
-- 先登录当前环境并选择业务，通过 `ml train list` 查询训练任务 ID。`up` 查询上游依赖，`down` 查询下游任务。每次只读查询首页，按每页 1000 条请求。CLI 按当前任务 ID 核对关系，上游取依赖目标，下游取依赖当前任务的一方。
-- `--agent` 通过 `returnedCount` 和 `total` 分别报告当页匹配条数和接口总数。`depTaskId`、`depTaskName` 和 `depTaskClass` 是实际关联任务的信息。任务类型和依赖相关枚举保留原值，`fields` 提供对应的表格文案。表格依赖类型按 `0` 至 `3` 依次显示普通依赖、全周期依赖、T-N依赖、T+N依赖，错误处理显示“不忽略错误”或“忽略错误”。表格中的任务 ID 和子数据域 ID 单行完整显示。需要响应中的其他字段时使用 `-o json`。
+- 沿用当前业务。缺少训练任务 ID 时用 `ml train list` 定位。`up` 取上游依赖目标，`down` 取依赖当前任务的下游任务。CLI 按当前任务 ID 核对关系。
+- 只读首页，每页请求 1000 条。`returnedCount` 是本页匹配条数，`total` 是接口总数。
+- 关联任务取 `depTaskId`、`depTaskName` 和 `depTaskClass`。任务类型、依赖和错误处理保留原值，展示文案见 `fields`。需要其他原始字段时用 `-o json`。
 
 ### 在线查看训练任务执行记录日志
 
@@ -46,15 +63,36 @@ ml train history logs show JOB_ID --page 1 --page-size 1000 --agent
 
 - 命令只读，不触发归档，不保存文件。多个 Pod 时按第一个 Pod 的统计分页。任务详情查询失败时报告 `code` 和 `des`，不自动改为下载。
 - 默认查看最后一页，`--page-size` 默认 5000，可设为 1 至 5000 行。`--page` 从 1 开始。共 7543 行时默认读取第 5001 至 7543 行。翻页时保持每页行数一致。
-- `--agent` 返回 `totalLineNum`、`fileSize`（字节）、`pageIndex`、`totalPages`、行范围和 `logs` 数组。空日志时 `logs` 为 `[]`。需要完整统计及查询响应时改用 `-o json`。CLI 默认文本模式先用表格展示总行数、文件大小、页码及总页数、查询起止行，再原样打印首条日志正文。总行数为 0 时，起止行显示为 `-`。
+- `--agent` 返回 `totalLineNum`、`fileSize`（字节）、`pageIndex`、`totalPages`、行范围和 `logs` 数组。空日志时 `logs` 为 `[]`。需要完整统计及查询响应时改用 `-o json`。
 
 ### 训练日志统一下载
 
-- WiseRec 和 MLOps 均需先登录并选择业务。保存目录须已存在。省略作业 ID 时优先选最新执行实例，其次选最新历史记录，选定后锁定作业。下载前先核对任务/作业类型（`train list` 的 `taskType`、`train instance list` / `train history list` 的 `jobType`）：类型为 `dps-train`（分布式多角色）时，**用户未指定具体角色默认直接加 `--all` 下载全部角色**；用户明确指定具体角色（如 `worker`/`server` 或 `roleJobId`）时再传可重复的 `--role-job-id`（优先从 `history list` 或 `instance list` 返回的 `roleJobInfo` 取 `roleJobId`）。非 `dps-train`（单机）不传 `--all` 或 `--role-job-id`。
-- `--agent` 的标准输出是单个 JSON 结果，标准错误展示作业、角色、下载结果表和进度。选择多个候选角色时，从角色表读取完整的 roleJobId，再按用户选择传参。
-- 历史普通日志和 plog 各只查一轮。下载时只汇总保存路径和各目标状态，不回显进度表或复查记录。CLI 报错时按主 Skill 展示脱敏错误原文。执行实例由 CLI 默认每 30 秒复查仍在归档的目标，等待上限 120 秒，到期做最后一次检查。每次复查开始时，stderr 单独打印复查次数、已等待秒数和本轮目标。Agent 调用一次命令并等待其结束，不使用 `Start-Sleep` 或循环重跑。工具超时需覆盖等待、接口查询和文件传输。可用 `--poll-interval`、`--wait-timeout` 调整，或用 `--no-wait` 只查一轮。
-- 执行实例首次请求作业归档，`archiving` 表示仍在处理中，此时向用户报告状态。归档失败时报告作业 ID 和失败原因，询问是否重新下载**该作业的全部日志**。仅在用户针对整个作业明确同意后执行一次 `ml train logs download TASK_ID JOB_ID --retry --directory DIR --agent`，由服务端决定是否重新归档。禁止自动重跑、逐角色重试或在重试失败后沿用上次确认。
-- `succeeded` 表示已保存全部文件；`not_ready` 表示单轮检查后历史日志暂不可用，`wait_timeout` 表示执行实例到期仍在归档，报告已保存和仍在归档的角色即可。遇到 `partial` 或 `failed` 时检查逐项结果及错误阶段，报告已保存路径，不展示签名链接。
+WiseRec 和 MLOps 均须登录并选择业务，保存目录须已存在。省略作业 ID 时，优先选最新执行实例，其次选最新历史记录，选定后锁定作业。
+
+**角色选择**。核对任务列表的 `taskType` 和实例或历史记录的 `jobType`。
+
+| 作业及请求 | 传参 |
+| --- | --- |
+| 非 `dps-train` | 不传 `--all` 或 `--role-job-id` |
+| `dps-train` 未指定角色 | 默认加 `--all` 下载全部角色 |
+| `dps-train` 指定角色 | 从 `roleJobInfo` 取完整 `roleJobId`，可重复传 `--role-job-id`，不加 `--all`。同类角色有多个候选时请用户选择 |
+
+**归档和等待**
+
+- 历史普通日志和 plog 各只查一轮。执行实例首次请求归档，由 CLI 每 30 秒复查未完成的目标，默认等待 120 秒，最后再检查一次。
+- 只调用一次，等待 CLI 结束。工具超时须覆盖等待、接口查询和文件传输。可用 `--poll-interval`、`--wait-timeout` 调整，或用 `--no-wait` 只查一轮。禁止自行循环重跑。
+- `--agent` 在 stdout 返回单个 JSON。stderr 含角色、进度及错误。成功只汇总路径及各目标状态，不展示进度或签名链接。CLI 报错按主 Skill 展示脱敏原文。
+
+| 返回状态 | 处理 |
+| --- | --- |
+| `succeeded` | 全部保存，报告路径 |
+| `not_ready` | 历史日志本轮暂不可用 |
+| `archiving` / `wait_timeout` | 仍在归档 / 等待到期仍未完成。说明已保存和仍在归档的角色 |
+| `partial` / `failed` | 检查各目标及失败阶段，报告已保存路径。只有确认归档失败后才进入下方流程 |
+
+**归档失败**。报告作业 ID 和原因，询问是否重新下载该作业的全部普通日志。仅在用户针对该作业明确同意后执行一次 `ml train logs download TASK_ID JOB_ID --retry --directory DIR --agent`，是否重新归档由服务端决定。
+
+- `--retry` 限运行中作业的普通日志，须显式传 `JOB_ID`，不能与 `--role-job-id` 同用。禁止自动重跑、逐角色重试或复用上次确认。
 - 旧入口仍支持原参数。脚本显式调用 `instance logs download` 时使用 `--select`；旧 `history logs download` 的普通日志未就绪时会提交手动归档。新流程使用统一入口。
 
 ### 写操作与配置
@@ -74,11 +112,25 @@ ml sample-task execution list TASK_ID --include-history --agent
 ```
 
 - **分页**：新旧样本任务列表每页最多 50 条，执行周期最多 100 条，执行记录最多 200 条。
-- **来源差异**：默认 `--source legacy`（旧版默认仅查 `feature_preprocess_realtime`/`feature_preprocess_offline`/`feature_assemble`/`label_assemble` 4 类，传 `--type` 会替换默认范围）；`--source new` 不限类型。`--status all|stopped|started` 仅旧版支持；`--sort desc` 仅新版支持，勿跨来源混传。旧版 `taskStatus` 的 `START`、`STOP` 分别对应 `--status started`、`--status stopped`。旧版任务类型映射全量输出，新版只列本页命中的已知类型。新版展示优先使用 `taskSubCategoryCn`、`taskStateCn`。
+- **旧版**（默认 `--source legacy`）默认仅查 `feature_preprocess_realtime`、`feature_preprocess_offline`、`feature_assemble`、`label_assemble`。传 `--type` 替换此范围。
+- 仅旧版支持 `--status all|stopped|started`。输出的 `START`、`STOP` 分别对应 `started`、`stopped`。任务类型映射全量输出。
+- **新版**（`--source new`）默认不限类型，支持 `--sort desc`。仅映射本页命中的已知类型，优先展示 `taskSubCategoryCn`、`taskStateCn`。
 - **`--type` 枚举**（可重复）：
   - 旧版：`feature_preprocess_realtime`、`feature_preprocess_offline`、`feature_assemble`、`label_assemble`、`feature_monitor`、`new_feature_assemble`、`spark_jar`
-  - 新版：`FEATURE_ASSEMBLE`、`LABEL_ASSEMBLE`、`FEATURE_SYNC`、`FEATURE_IMPORT_OFFLINE`、`FEATURE_IMPORT_REALTIME`、`OFFLINE_FEATURE_SYNC`、`FEATURE_PREPROCESS_OFFLINE`、`FEATURE_QUALITY_MONITOR`、`OFFLINE_FEEDBACK`、`REAL_TIME_FEEDBACK`、`REALTIME_LABEL_CALC`、`SAMPLE_GENERATION_OFFLINE`、`SAMPLE_GENERATION_REALTIME`
-- **周期与执行记录**（新旧共用，无需 `--source`）：`period list` 默认每页 20 条，起止时间为北京时间，`--state` 可重复，可选：`INIT`、`CANCELED`、`QUEUE`、`APPLY_FOR_RESOURCE`、`WAIT_FOR_QUOTA_QUEUE`、`RUNNING`、`COMPLETED`、`FAILED`、`LACK_RESOURCE`、`TIMEOUT`、`QUEUE_TIMEOUT`、`QUOTA_WAIT_TIMEOUT`、`FORCE_STOP`。`execution list` 默认每页 10 条，`--include-history` 包含历史实例。
+  - 新版组装与同步用 `FEATURE_ASSEMBLE`、`LABEL_ASSEMBLE`、`FEATURE_SYNC`、`OFFLINE_FEATURE_SYNC`。
+  - 新版导入、预处理与监控用 `FEATURE_IMPORT_OFFLINE`、`FEATURE_IMPORT_REALTIME`、`FEATURE_PREPROCESS_OFFLINE`、`FEATURE_QUALITY_MONITOR`。
+  - 新版反馈、标签计算与样本生成用 `OFFLINE_FEEDBACK`、`REAL_TIME_FEEDBACK`、`REALTIME_LABEL_CALC`、`SAMPLE_GENERATION_OFFLINE`、`SAMPLE_GENERATION_REALTIME`。
+
+**周期与执行记录**。新旧版共用，无需 `--source`。
+
+- `execution list` 默认每页 10 条，加 `--include-history` 包含历史实例。
+- `period list` 默认每页 20 条，起止时间为北京时间。`--state` 可重复指定，取值如下。
+
+| 阶段 | 状态 |
+| --- | --- |
+| 初始化与等待 | `INIT`、`QUEUE`、`APPLY_FOR_RESOURCE`、`WAIT_FOR_QUOTA_QUEUE` |
+| 运行与结束 | `RUNNING`、`COMPLETED`、`FAILED`、`CANCELED`、`FORCE_STOP` |
+| 资源不足或超时 | `LACK_RESOURCE`、`TIMEOUT`、`QUEUE_TIMEOUT`、`QUOTA_WAIT_TIMEOUT` |
 
 ## 算法仓
 
@@ -106,4 +158,3 @@ ml mtp swanboard experiment metrics EXPERIMENT_ID --tag loss --tag accuracy --ag
 - `project list` 和 `experiment feature list` 每页最多 100 条。
 - 项目 ID、空间 ID、实验 ID 不互换；`--team-id` 仅筛选不切业务。
 - `metrics` 返回统计值而非完整时间序列（`--tag` 可重复）；`inspect` 会发多次请求且特性仅含首页，只需单项时直接调子命令。
-- `inspect` 的表格按实验特性、实验环境、指标信息和实验配置四个区块编号。

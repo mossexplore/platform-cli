@@ -6,7 +6,7 @@
 
 - **调用**：业务与查询命令按签名加 `--agent` 调用，不预先执行 `--help`。`jupyter exec` 须把 `--agent` 放在 `--` 之前；`auth ping tick` 是宿主协议，Agent 不调用 `--json`。
 - **平台**：WiseRec 和 MLOps 均支持 `train` 和 `feature-task`，`algorithm` 与 `model-build` 仅 WiseRec 支持。
-- **跨租户**：用途中标明支持 `-A` 的列表可加 `--all-business`。用户限定租户、团队或业务时禁止加 `-A`；明确查全租户或自动兜底时，先依次执行 `ml context --agent` 和 `ml auth status --agent` 核实超管权限，详见[查询范围与名称定位](../SKILL.md#查询范围与名称定位)。
+- **跨租户**：用途中标明支持 `-A` 的列表可加 `--all-business`。用户限定租户、团队或业务时禁止加 `-A`；明确查全租户或自动兜底时，先依次执行 `ml context --agent` 和 `ml auth status --agent` 核实超级管理员或超级管理员（只读）权限，详见[查询范围与名称定位](../SKILL.md#查询范围与名称定位)。
 - **列表与名称**：普通浏览只查默认一页，见[列表与分页](lists.md)。仅签名含 `--exact` 的列表支持精确查询，见[名称定位](lists.md#名称定位顺序)。
 - **确认列**：“是”表示 CLI 内置确认，用户授权具体目标后传 `--yes`。环境强制确认不在表中体现，查询也可能触发。“副作用”列含写操作的命令，即使无内置确认也须先核对授权、执行后核验。
 
@@ -49,9 +49,9 @@
 | `ml model-build exp clone PROJECT_ID --name NAME` | 克隆实验，可先 `--dry-run` | 是 | 创建实验 |
 | `ml model-build ct list [--name NAME] [--type batch\|streaming] [--creator USER] [--updater USER] [--page N] [--page-size N]` | 分页查询当前业务的持续训练，每页最多 100 条，可查总数 | | |
 | `ml model-build ct exec list EXPERIMENT_ID [--status STATUS] [--sort-field FIELD] [--sort-order asc\|desc] [--page N] [--page-size N]` / `ml model-build ct exec list --name NAME` | 按名称时关联查询 `ct list`。分页查询当前业务的执行记录，状态可重复指定，每页最多 100 条，可查总数 | | |
-| `ml model-build ct exec detail JOB_ID` | 按执行记录 ID 查询执行链路与模型输出，用 `--agent` 读取 `execution` 中的整体状态与实际执行时间，支持 `--output-dir DIR`、`--mermaid` 或 `--agent` | | 默认保存并打开本地 HTML |
-| `ml model-build ct exec detail latest EXPERIMENT_ID [--output-dir DIR]` / `ml model-build ct exec detail latest --name NAME [--mermaid]` | 按 ID 或完整名称查询最新执行详情，按名称时关联查询 `ct list`。诊断时用 `--agent` 读取整体状态、实际执行时间、链路与原始输出记录或同名候选 | | 查看执行详情或链路图默认保存并打开本地 HTML。明确要求 Mermaid 图时用 `--mermaid` 输出 Markdown |
-| `ml model-build ct exec logs show JOB_ID NODE_JOB_ID [--page N] [--page-size N] [-o text\|json]` | 查看持续训练执行链路节点日志，按 `taskName` 从同一份详情定位节点，依次传 `experimentJobId` 和 `nodes[i].jobId`。默认最后一页，每页最多 5000 行 | | 只读，不归档或下载 |
+| `ml model-build ct exec detail JOB_ID` | 查执行链路与模型输出，分析用 `--agent`，支持 `--output-dir DIR` 或 `--mermaid` | | 默认保存并打开本地 HTML |
+| `ml model-build ct exec detail latest EXPERIMENT_ID [--output-dir DIR]` / `ml model-build ct exec detail latest --name NAME [--mermaid]` | 按 ID 或完整名称查最新执行。按名称关联 `ct list`，注意同名候选 | | 默认保存并打开本地 HTML |
+| `ml model-build ct exec logs show JOB_ID NODE_JOB_ID [--page N] [--page-size N] [-o text\|json]` | 同次执行依次传 `experimentJobId` 和 `nodes[i].jobId`。默认末页，每页最多 5000 行 | | 只读，不归档或下载 |
 
 ## 训练与实验
 
@@ -67,20 +67,20 @@
 | `ml mtp swanboard experiment metrics EXPERIMENT_ID [--tag NAME]` | 指标统计，`--tag` 可重复 | | |
 | `ml mtp swanboard experiment config list EXPERIMENT_ID` | 实验配置 | | |
 | `ml mtp swanboard experiment inspect EXPERIMENT_ID` | 一次查询特性、环境、指标和配置 | | |
-| `ml train list [--name NAME] [--exact] [--status STATUS]... [--task-id TASK_ID] [--job-id JOB_ID] [--sort-field FIELD] [--sort-order ascend\|descend] [--page N] [--page-size N]` | WiseRec 和 MLOps 的训练任务列表，支持 `-A`，每页最多 200 条。可按任务 ID、作业 ID 或状态筛选。状态仅接受 `WAIT_FOR_QUOTA_QUEUE`、`QUEUE`、`INIT`、`RUNNING`。排序字段和状态映射见训练任务指引，可查总数 | | |
-| `ml train detail TASK_ID` | 查询训练任务详情（默认加 `--agent`；需原始完整字段时改用 `-o json`） | | |
-| `ml sample-task list [--source legacy\|new] [--name NAME] [--creator USER] [--updater USER] [--type TYPE] [--status all\|stopped\|started] [--sort desc] [--page N] [--page-size N]` | 样本任务列表，默认旧任务管理；`--source new` 查询新版并支持 `--sort desc`，可重复按来源传 `--type`，`--status` 仅旧版可用，输出的 `START`/`STOP` 对应筛选值 `started`/`stopped`，每页最多 50 条，可查总数（仅 `--source new`） | | |
+| `ml train list [--name NAME] [--exact] [--status STATUS]... [--task-id TASK_ID] [--job-id JOB_ID] [--sort-field FIELD] [--sort-order ascend\|descend] [--page N] [--page-size N]` | WiseRec 和 MLOps [训练任务](training.md#训练任务)，支持 `-A`，每页最多 200 条，可查总数 | | |
+| `ml train detail TASK_ID` | 训练任务详情 | | |
+| `ml sample-task list [--source legacy\|new] [--name NAME] [--creator USER] [--updater USER] [--type TYPE] [--status all\|stopped\|started] [--sort desc] [--page N] [--page-size N]` | [样本任务](training.md#样本任务)，默认旧版。仅旧版传 `--status`，仅新版传 `--sort`。每页最多 50 条，仅新版可查总数 | | |
 | `ml sample-task period list TASK_ID [--start-time TIME] [--end-time TIME] [--state STATE] [--page N] [--page-size N]` | 新旧任务共用，支持分页、北京时间范围及重复 `--state`，可用值见[样本任务](training.md#样本任务)，每页最多 100 条，可查总数 | | |
 | `ml sample-task execution list TASK_ID [--include-history] [--page N] [--page-size N]` | 新旧样本任务共用执行记录查询，无需 `--source`，每页最多 200 条，可查总数 | | |
 | `ml data-task list [--name NAME] [--exact] [--category CATEGORY] [--create-user USER] [--update-user USER] [--sort-field FIELD] [--sort-order ORDER] [--page N] [--page-size N] [-A]` | 数据任务列表，默认查当前租户全部类型，支持 `-A`，每页最多 200 条，可查总数 | | |
 | `ml data-task detail TASK_ID [-o table\|json]` | 查询当前业务的数据任务详情和直接上下游依赖，`--agent` 的依赖在 `up` 和 `down` | | |
 | `ml data-task dependency up TASK_ID [-o table\|json]` | 查询当前业务的数据任务直接上游依赖，`--agent` 记录在 `items` | | |
 | `ml data-task dependency down TASK_ID [-o table\|json]` | 查询当前业务的数据任务直接下游依赖，`--agent` 记录在 `items` | | |
-| `ml train instance list TASK_ID [--page N] [--page-size N]` | 分页查询当前运行中/排队中的执行实例（`runningTime` 单位为分钟；周期任务默认按 `periodDate`、非周期按 `createTime` 升序），每页最多 200 条，可查总数 | | |
+| `ml train instance list TASK_ID [--page N] [--page-size N]` | 运行中和排队中的实例，`runningTime` 以分钟计。每页最多 200 条，可查总数 | | |
 | `ml train dependency up TASK_ID [-o json]` / `down TASK_ID [-o json]` | 按当前任务 ID 核对上游依赖或下游任务，固定查询首页，每页 1000 条 | | |
-| `ml train history list TASK_ID [--latest-flag true\|all] [--status STATUS]... [--sort-field FIELD] [--sort-order ascend\|descend] [--page N] [--page-size N]` | 分页查询历史已执行的执行记录；默认仅查最新实例且降序（周期任务按 `periodDate`、非周期按 `createTime`），`all` 包含历史实例；`--status` 支持 `COMPLETED`/`FAILED`/`TIMEOUT`/`CANCELED`（输出的 `LACK_RESOURCE` 不可用于筛选），`--sort-field` 支持 `fileSize`/`checkTime`/`statusTime` 及 `createTime`（非周期）/`periodDate`（周期），每页最多 200 条，可查总数 | | |
+| `ml train history list TASK_ID [--latest-flag true\|all] [--status STATUS]... [--sort-field FIELD] [--sort-order ascend\|descend] [--page N] [--page-size N]` | [历史记录](training.md#训练任务)，默认仅最新实例，含历史实例用 `--latest-flag all`。每页最多 200 条，可查总数 | | |
 | `ml train history detail TASK_ID JOB_ID` | 在最新实例的执行记录中查询作业及分布式角色详情 | | |
-| `ml train logs download TASK_ID [JOB_ID] [--type log\|plog] [--directory DIR] [--role-job-id ID] [--all] [--no-wait] [--poll-interval SECONDS] [--wait-timeout SECONDS] [--retry]` | 最新或指定作业日志；历史只读查询一轮，执行实例提交一次归档并默认每 30 秒复查。归档失败后经用户确认，显式 JOB_ID 配合 --retry 重新下载整个作业 | | 本地文件；执行实例按作业提交一次归档请求 |
+| `ml train logs download TASK_ID [JOB_ID] [--type log\|plog] [--directory DIR] [--role-job-id ID] [--all] [--no-wait] [--poll-interval SECONDS] [--wait-timeout SECONDS] [--retry]` | [下载日志](training.md#训练日志统一下载)，历史只查一轮。归档失败须用户确认整个作业后才能用 `JOB_ID --retry` | | 本地文件；执行实例按作业提交一次归档请求 |
 | `ml train history logs show JOB_ID [--page N] [--page-size N] [-o text\|json]` | 在线查看执行记录日志，默认最后一页，每页默认且最多 5000 行，按第一个 Pod 统计 | | 只读，不触发归档或下载 |
 | `ml train history logs download TASK_ID JOB_ID [--type log\|plog] [--directory DIR] [--role-job-id ROLE_JOB_ID]` | 按任务和作业 ID 下载执行记录日志，普通日志未就绪时自动提交归档；仅分布式训练传 `--role-job-id`（必填） | | 条件性写：平台日志归档及本地文件 |
 | `ml train instance logs download TASK_ID JOB_ID [--select SELECTION] [--directory DIR]` | 先请求归档，仅下载归档成功的日志，`--select` 传编号或 `all` | | 写：平台归档及本地 ZIP 文件 |
@@ -100,8 +100,8 @@
 
 | 命令 | 用途 | 确认 | 副作用 |
 | --- | --- | --- | --- |
-| `ml component-pkg clodeye-pkg list [--wise-eye-service-id ID] [--module-name NAME] [--domain DOMAIN] [--source ""\|aiexplore\|aiexploreForPipeline] [--version FILE_VERSION] [--page N] [--page-size N] [--no-input]` | 查询云眼候选或软件包，来源使用 `envType` 原值。终端无参可编号选择来源，带参省略来源时默认生产。软件包列表每页最多 200 条，可查总数（仅软件包结果） | | |
-| `ml component-pkg import --name NAME --version COMPONENT_VERSION --type java\|python\|mix --service-id ID --module-name NAME --domain DOMAIN --file-version FILE_VERSION --sha256 SHA256 [--source SOURCE] [--enabled BOOL] [--description TEXT] [--dry-run]` | 终端可直接启动交互导入。Agent 传齐参数并先预览，授权后传 `--yes`；`--enabled` 仅 Java 可传 | 是 | 创建组件包 |
+| `ml component-pkg clodeye-pkg list [--wise-eye-service-id ID] [--module-name NAME] [--domain DOMAIN] [--source ""\|aiexplore\|aiexploreForPipeline] [--version FILE_VERSION] [--page N] [--page-size N] [--no-input]` | [云眼候选与软件包](deployment.md#查询与导入组件包)，带参省略来源时默认生产。软件包每页最多 200 条，仅软件包可查总数 | | |
+| `ml component-pkg import --name NAME --version COMPONENT_VERSION --type java\|python\|mix --service-id ID --module-name NAME --domain DOMAIN --file-version FILE_VERSION --sha256 SHA256 [--source SOURCE] [--enabled BOOL] [--description TEXT] [--dry-run]` | 传齐参数先预览，授权后传 `--yes`。`--enabled` 仅 Java 可传 | 是 | 创建组件包 |
 | `ml component-pkg list [--name NAME] [--version COMPONENT_VERSION] [--type java\|python\|mix] [--page N] [--page-size N]` | 查询组件包，按环境策略确认，默认 Java，支持 `-A`，每页最多 200 条，可查总数 | | |
 | `ml model list [--name NAME] [--exact] [--type TYPE] [--owner USER] [--team-id ID] [--page N] [--page-size N]` | 当前业务的模型；列表支持 `-A`，`--exact` 精确查，每页最多 200 条，可查总数 | | |
 | `ml model detail MODEL_ID` | 模型详情 | | |
@@ -111,9 +111,9 @@
 | `ml resource template list [--name NAME] [--env ENV] [--page N] [--page-size N]` / `detail RESOURCE_TEMPLATE_ID` | 资源模板；列表支持 `-A`，每页最多 200 条，可查总数 | | |
 | `ml deployment template list [--name NAME] [--env ENV] [--page N] [--page-size N]` / `detail DEPLOY_TEMPLATE_ID` | 部署模板；列表支持 `-A`，每页最多 200 条，可查总数 | | |
 | `ml service list [--name NAME] [--exact] [--model-name NAME] [--model-version VER] [--page N] [--page-size N]` | 服务的 env 仅表示服务环境；列表支持 `-A`，`--exact` 精确查，每页最多 200 条，可查总数 | | |
-| `ml service metrics MODEL_NAME [MODEL_VERSION] [-o html\|table\|json] [--keep-history]` | 查当前业务最近 24 小时的服务监控，默认模型版本为 `1.0.0`，`--agent` 输出完整接口响应 | | 默认写入报告并打开浏览器。默认目录 HTML 达 10 个时，交互终端列出全部本工具历史报告经两次确认后删除，非交互报错；回退到当前目录或加 `--keep-history` 时跳过清理 |
+| `ml service metrics MODEL_NAME [MODEL_VERSION] [-o html\|table\|json] [--keep-history]` | [近 24 小时监控](services.md#查看最近-24-小时的服务监控)，默认版本 `1.0.0`，`--agent` 返回完整响应 | | 默认保存并打开 HTML。默认目录达 10 份时交互确认可删除全部历史报告，非交互报错。加 `--keep-history` 保留历史 |
 | `ml service mock SERVICE_ID [--request-sample-file PATH] [--transmission-tag 0\|1]` | 使用文档或 JSON 文件样例测试服务，默认不调用透传接口，非零整数响应码仅警告 | | 写（无内置确认）：调用一次服务 |
-| `ml service host list SERVICE_ID [--status STATUS] [--cluster-name CLUSTER_NAME] [--pod-ip IP] [--page N] [--page-size N]` | 按状态、集群名称或 Pod IP 分页查询主机，每页最多 200 条，表格以中文和颜色标识状态，可查总数 | | |
+| `ml service host list SERVICE_ID [--status STATUS] [--cluster-name CLUSTER_NAME] [--pod-ip IP] [--page N] [--page-size N]` | 按状态、集群或 Pod IP 查主机，每页最多 200 条，可查总数 | | |
 | `ml service host mock SERVICE_ID --pod-ip POD_IP [--request-sample-file PATH] [--transmission-tag 0\|1]` | 先按 Pod IP 查询主机，再使用文档或文件样例测试，非零整数响应码仅警告 | | 写（无内置确认）：调用一次服务 |
 | `ml service host pod-event [SERVICE_ID] [--pod POD_NAME] [--cluster-name CLUSTER_NAME] [--no-input]` | 查询指定主机的 Pod 事件，支持 `SERVICE_ID` 或 `--pod --cluster-name` 双模式 | | |
 | `ml service host log-stdout [SERVICE_ID] [--pod POD_NAME] [-c CONTAINER] [--no-input]` | 查询指定主机的标准输出日志，默认 `appcontainer` 并动态校验容器列表 | | |
@@ -186,12 +186,14 @@
 <!-- KB_START -->
 ## 共享 Wiki
 
+按共享 Wiki 指南选库。除 `ml kb list` 外，Agent 一律显式传 `--kb KB_ID`。CLI 查询可回退到默认库，多个候选无法唯一匹配时须指定 ID。文件下载必传 `--kb`。
+
 | 命令 | 用途 | 确认 | 副作用 |
 | --- | --- | --- | --- |
 | `ml kb list` | 列出可见库 | | 只读，记录准入及查询审计 |
-| `ml kb page list [--kb KB_ID] [--page N] [--page-size N]` | 分页浏览已发布页面，每页最多 50 条 | | 只读 |
-| `ml kb search QUERY --kb KB_ID` | 按字面关键词搜索 | | 只读 |
+| `ml kb page list --kb KB_ID [--page N] [--page-size N]` | 分页浏览已发布页面，每页最多 50 条 | | 只读 |
+| `ml kb search QUERY --kb KB_ID [--limit N]` | 按关键词搜索，默认 5 条，范围 1–20 | | 只读 |
 | `ml kb page show SLUG --kb KB_ID` | 读取有界预览与来源 | | 只读 |
-| `ml kb file list [--kb KB_ID] [--page N \| --all] [--page-size N]` | 分页或全量列出获授权知识库的原文件，每页最多扫描 50 个知识条目 | | 只读，记录准入及查询审计 |
+| `ml kb file list --kb KB_ID [--page N \| --all] [--page-size N]` | 默认一页，按 `has_more` 翻页。每页扫描 20 个知识条目，最多 50 个。仅明确要全部时加 `--all` | | 只读，记录准入及查询审计 |
 | `ml kb file download KNOWLEDGE_ID --kb KB_ID [--file PATH]` | 下载获授权知识库的原文件 | | 写入本地文件，同名自动加序号，记录下载审计 |
 <!-- KB_END -->
