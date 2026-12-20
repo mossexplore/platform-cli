@@ -29,7 +29,6 @@ type Options struct {
 
 	checkShell        func() bool
 	confirmControlled func(context.Context, platform.Challenge) (string, error)
-	confirmComponents func(context.Context, componentConfirmation) error
 }
 
 type usageError struct{ error }

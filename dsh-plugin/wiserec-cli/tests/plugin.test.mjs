@@ -690,14 +690,14 @@ test('refreshes idle DSH agents after context failure without logging private er
   ])
 })
 
-for (const dynamic of [true, false]) {
-  test('native card, responsive groups and a single decision, dynamic=' + dynamic, async t => {
+for (const withScope of [true, false]) {
+  test('native card, responsive groups and a single decision, withScope=' + withScope, async t => {
     const item = {
       sessionId: 'active', confirmationId: 'id', nonce: 'secret', expiresAt: Date.now() + 60000,
-      query: { environment: 'qa', tone: 'success', tenant: '推荐平台', allBusiness: true,
+      query: { environment: 'qa', tone: 'success', tenant: '推荐平台', summary: '允许在全部租户中分页查询组件包吗？', target: '', impact: '', items: [],
         command: ['ml component-pkg list', '--name ' + 'x'.repeat(100), '-A'] },
     }
-    if (dynamic) Object.assign(item.query, {
+    if (withScope) Object.assign(item.query, {
       summary: '允许取消训练任务吗？', target: 'task-1', impact: '影响两个实例',
       items: ['run-1', 'run-2'], command: ['ml train cancel ' + 'x'.repeat(100), '--yes'],
     })
@@ -734,8 +734,7 @@ for (const dynamic of [true, false]) {
     const heading = render(input.title)
     const content = node => typeof node === 'string' ? node : Array.isArray(node)
       ? node.map(content).join('') : node?.children ? content(node.children) : ''
-    if (dynamic) assert.equal(content(heading.children[0]), item.query.summary)
-    else assert.match(heading.children[0], /全部租户/)
+    assert.equal(content(heading.children[0]), item.query.summary)
     const tags = heading.children[2].children[0]
     const pair = tags(240, [80, 8, 100])
     assert.equal(pair.tag, 'nobr')
@@ -744,11 +743,11 @@ for (const dynamic of [true, false]) {
     assert.equal(tags(150, [80, 8, 100]).children[2].tag, 'br')
     assert.equal(tags(150, [80, 8, 200]).children[3].tag, 'bdi')
     const description = render(input.description)
-    if (dynamic) {
+    if (withScope) {
       assert.equal(content(description.children.slice(1)), '操作对象：task-1影响范围：影响两个实例run-1run-2')
       assert.equal(description.children[0].props.parts.join(' '), item.query.command.join(' '))
     }
-    const command = (dynamic ? render(description.children[0]) : description).children[0]
+    const command = (withScope ? render(description.children[0]) : description).children[0]
     assert.equal(command(300, [900, 160, 700, 20]).children[1].tag, 'br')
     await Promise.all([input.onAllow(), input.onReject()])
     assert.deepEqual(decisions, [{ sessionId: 'active', confirmationId: 'id', nonce: 'secret', decision: 'approved' }])

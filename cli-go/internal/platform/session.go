@@ -77,11 +77,6 @@ func (s Session) Authorize(ctx context.Context, command, audit string) (*API, er
 	return api, nil
 }
 
-// ConfirmationContext uses the concrete environment, not its display alias.
-func (a *API) ConfirmationContext() (localstate.SessionScope, string) {
-	return a.session.Paths.Session, a.profile.Name
-}
-
 func (a *API) Tenant() string                             { return a.tenant }
 func (a *API) BusinessID() string                         { return a.businessID }
 func (a *API) Username() string                           { return a.credentials.Username }

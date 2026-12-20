@@ -9,21 +9,8 @@ import { startConfirmation } from '../confirmation.js'
 const base = '/api/wiserec-cli/confirmations'
 const path = process.platform === 'win32' ? String.raw`\\.\pipe\wiserec-test-` + randomUUID() : '/tmp/wiserec-test-' + randomUUID()
 function probe(sessionId, environment = 'sit', overrides = {}) {
-  const socket = createConnection(path)
-  const confirmationId = randomUUID()
-  socket.setEncoding('utf8')
-  const result = new Promise((resolve, reject) => {
-    let output = ''
-    socket.on('data', chunk => { output += chunk })
-    socket.on('error', reject)
-    socket.on('close', () => resolve(output ? JSON.parse(output).decision : 'closed'))
-  })
-  socket.write(JSON.stringify({
-    protocol: 'dsh-confirm-v1', confirmationId, sessionId, environment,
-    username: 'alice', businessId: 'business-a', tenant: '示例', platform: 'wiserec',
-    type: 'java', name: 'demo', version: '', allBusiness: true, page: 1, size: 10, ...overrides,
-  }) + '\n')
-  return { socket, result }
+  const request = dynamic({ session_id: sessionId, environment, ...overrides })
+  return { socket: request.socket, result: request.result.then(reply => reply?.decision ?? 'closed') }
 }
 
 async function host(t, timeout, colors) {
@@ -69,8 +56,7 @@ test('concurrent requests, isolated decisions, busy, nonce and replay', async t 
   const first = await detail('A')
   const second = await detail('B')
   assert.equal(first.query.environment, 'product')
-  assert.equal(first.query.allBusiness, true)
-  assert.equal(first.query.businessId, 'business-a')
+  assert.equal(first.query.businessId, 'biz-a')
   assert.deepEqual((await list()).sort(), ['A', 'B'])
   assert.equal(await probe('A').result, 'busy')
   assert.equal(await probe('C').result, 'session_not_running')
@@ -101,7 +87,7 @@ test('session disposal and client termination clean pending items', async t => {
   const b = probe('B')
   await detail('B')
   b.socket.destroy()
-  await b.result
+  await assert.rejects(b.result, { code: 'ERR_STREAM_PREMATURE_CLOSE' })
   for (let i = 0; i < 100 && (await list()).length; i++) await wait(10)
   assert.deepEqual(await list(), [])
 })
@@ -118,7 +104,7 @@ test('bad frames cannot open a card', async t => {
 
 test('invalid query and session changes never authorize a query', async t => {
   const { agents, list, detail, decide } = await host(t)
-  for (const overrides of [{ name: 'bad\nvalue' }, { size: 201 }, { protocol: 'unknown' }]) {
+  for (const overrides of [{ summary: 'bad\nvalue' }, { timeout_ms: 0 }, { protocol: 'unknown' }]) {
     assert.equal(await probe('A', 'custom', overrides).result, 'closed')
     assert.deepEqual(await list(), [])
   }
@@ -129,7 +115,7 @@ test('invalid query and session changes never authorize a query', async t => {
   assert.equal(await request.result, 'cancelled')
 })
 
-test('Go client exchanges legacy and dynamic approvals, with ancestor verification on Windows', {
+test('Go client exchanges dynamic approvals, with ancestor verification on Windows', {
   skip: process.platform !== 'win32' && !process.env.WISEREC_TEST_GO, timeout: 120000,
 }, async t => {
   const { execFile } = await import('node:child_process')
@@ -149,39 +135,22 @@ test('Go client exchanges legacy and dynamic approvals, with ancestor verificati
       return detail('A')
     })(),
   ])
-  assert.equal(item.query.platform, 'mlops')
-  assert.equal(item.query.page, 2)
-  assert.equal(item.query.allBusiness, true)
-  assert.equal((await decide({ ...item, decision: 'approved' })).status, 200)
-  const next = await detail('A')
-  assert.equal(next.query.command.join(' '), 'ml train cancel task --yes')
-  assert.deepEqual(next.query.items, ['run1', 'run2'])
-  const { sessionId, confirmationId, nonce } = next
+  assert.equal(item.query.command.join(' '), 'ml train cancel task --yes')
+  assert.deepEqual(item.query.items, ['run1', 'run2'])
+  const { sessionId, confirmationId, nonce } = item
   assert.equal((await decide({ sessionId, confirmationId, nonce, decision: 'approved' })).status, 200)
   await client
 })
 
-test('native card uses configured tones and canonical query flags only', async t => {
-  const { detail, decide } = await host(t, 60000, { 'custom-west': 'danger' })
-  const a = probe('A', 'custom-west', {
-    name: "O'Brien data", version: '-rc', explicit: ['page', 'type'], output: 'agent',
-    command: 'ignore this', tone: 'success',
+test('retired fixed query frames cannot open a card', async t => {
+  const { list } = await host(t)
+  const request = sendFrame({
+    protocol: 'dsh-confirm-v1', confirmationId: randomUUID(), sessionId: 'A', environment: 'sit',
+    username: 'alice', businessId: 'business-a', tenant: '示例', platform: 'wiserec',
+    type: 'java', name: 'demo', version: '', allBusiness: true, page: 1, size: 10,
   })
-  const first = await detail('A')
-  assert.equal(first.query.tone, 'danger')
-  assert.deepEqual(first.query.command, [
-    'ml component-pkg list', "--name 'O''Brien data'", '--version=-rc', '--type java', '--page 1', '-A', '--agent',
-  ])
-  await decide({ ...first, decision: 'rejected' })
-  assert.equal(await a.result, 'rejected')
-  const b = probe('B', 'constructor', { name: '', allBusiness: false, type: 'mix', size: 50, output: 'JSON' })
-  const second = await detail('B')
-  assert.equal(second.query.tone, 'neutral')
-  assert.deepEqual(second.query.command, ['ml component-pkg list', '--type mix', '--page-size 50', '-o json'])
-  await decide({ ...second, decision: 'approved' })
-  assert.equal(await b.result, 'approved')
-  assert.equal(await probe('A', 'qa', { output: 'invalid' }).result, 'closed')
-  assert.equal(await probe('A', 'qa', { explicit: ['token'] }).result, 'closed')
+  assert.equal(await request.result, null)
+  assert.deepEqual(await list(), [])
 })
 
 function dynamic(overrides = {}) {
@@ -193,6 +162,10 @@ function dynamic(overrides = {}) {
     impact: '取消 2 个实例', items: ['run-1', 'run-2'],
     display_command: 'ml train cancel task-1 --yes --agent', timeout_ms: 60000, ...overrides,
   }
+  return sendFrame(frame)
+}
+
+function sendFrame(frame) {
   const socket = createConnection(path)
   const result = (async () => {
     let raw = ''

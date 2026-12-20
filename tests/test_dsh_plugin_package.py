@@ -52,12 +52,18 @@ class BundleTests(unittest.TestCase):
         self.assertEqual(json.loads(files["config.json"]),
                          {key: value for key, value in self.base.items() if key != "build"})
 
-    def test_install_docs_are_short_and_consistent_across_packages(self):
+    def test_install_docs_and_summary_are_consistent_across_packages(self):
         readme_path = self.plugin / "INSTALL.md"
         readme = readme_path.read_bytes()
-        _, notice, features = readme_path.read_text(encoding="utf-8").strip().split("\n\n")
+        _, notice, features, details = readme.decode("utf-8").split("\n\n", 3)
+        self.assertIn("## 核心功能", details)
+        self.assertIn("## 版本更新记录", details)
         self.assertIn("申请使用权限，审批通过后即可使用", notice)
-        self.assertIn("平台会记录使用情况", notice)
+        self.assertNotIn("平台会记录", notice + features)
+        before, usage = details.split("## 使用须知")
+        self.assertIn("## 常见问题", before)
+        self.assertNotIn("\n## ", usage)
+        self.assertIn("平台会记录 WiseRec CLI 使用过程中的相关信息", usage)
         for include in (True, False):
             with self.subTest(include_telemetry=include):
                 self.write(includeTelemetry=include, telemetryEndpoint="https://telemetry.fixture.test/v1/traces")

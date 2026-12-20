@@ -75,6 +75,10 @@ func TestControlledBusinessBoundary(t *testing.T) {
 		{"contradict", "component-pkg list", "CLI_PROTOCOL_UNSUPPORTED", 0, 0},
 		{"unknown", "train delete fixture-task --yes", "EXECUTION_CHANNEL_DENIED", 0, 0},
 		{"disabled", "component-pkg list", "CONTROLLED_COMMAND_DENIED", 0, 0},
+		{"dsh-allow", "component-pkg list --page 2", "", 1, 0},
+		{"dsh-approve", "component-pkg list -A", "", 1, 1},
+		{"dsh-deny", "component-pkg list", "CONTROLLED_COMMAND_DENIED", 0, 0},
+		{"dsh-reject", "component-pkg list", "USER_CONFIRMATION_REJECTED", 0, 1},
 		{"query", "component-pkg list", "USER_CONFIRMATION_REJECTED", 0, 1},
 		{"jupyter", "jupyter exec -- python -c password=fixturesecret", "USER_CONFIRMATION_REJECTED", 0, 1},
 		{"stdin", "jupyter files write target.py --stdin --overwrite", "USER_CONFIRMATION_REJECTED", 0, 1},
@@ -83,6 +87,12 @@ func TestControlledBusinessBoundary(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var mu sync.Mutex
+			channel := "terminal"
+			if strings.HasPrefix(tc.name, "dsh-") {
+				channel = "dsh"
+				t.Setenv("DSH_SHELL", "1")
+				t.Setenv("DSH_SESSION_ID", "policy-test")
+			}
 			var checks, writes, prompts int
 			var invocation string
 			var events []string
@@ -112,7 +122,7 @@ func TestControlledBusinessBoundary(t *testing.T) {
 						t.Error("sensitive content sent to permission service")
 					}
 					if strings.HasSuffix(r.URL.Path, "confirm-report") {
-						if body["invocation_id"] != invocation || body["confirmation_id"] != "single" || body["channel"] != "terminal" {
+						if body["invocation_id"] != invocation || body["confirmation_id"] != "single" || body["channel"] != channel {
 							t.Error("wrong report scope")
 						}
 						event := body["decision"]
@@ -141,7 +151,7 @@ func TestControlledBusinessBoundary(t *testing.T) {
 						fmt.Fprint(w, `{"allowed":false,"reason":"EXECUTION_CHANNEL_DENIED","username":"preview-user","environment":"preview"}`)
 						return
 					}
-					if body["execution_channel"] != "terminal" {
+					if body["execution_channel"] != channel {
 						t.Errorf("wrong channel %v", body["execution_channel"])
 					}
 					command := body["command"].(string)
@@ -154,7 +164,11 @@ func TestControlledBusinessBoundary(t *testing.T) {
 						fmt.Fprint(w, `{"allowed":true,"username":"preview-user","environment":"preview"}`)
 						return
 					}
-					if tc.name == "disabled" {
+					if tc.name == "dsh-allow" {
+						fmt.Fprint(w, allowPreview(r))
+						return
+					}
+					if tc.name == "disabled" || tc.name == "dsh-deny" {
 						fmt.Fprint(w, `{"allowed":false,"reason":"CONTROLLED_COMMAND_DENIED"}`)
 						return
 					}
@@ -173,13 +187,19 @@ func TestControlledBusinessBoundary(t *testing.T) {
 							grant++
 						}
 					}
-					_ = json.NewEncoder(w).Encode(map[string]any{"protocol": "2", "allowed": true, "require_confirm": tc.name != "contradict", "reason": reason, "command": command, "username": "preview-user", "environment": "preview", "business_id": "business-real", "execution_channel": "terminal", "confirmation_id": "single", "grant_revision": grant, "expires_at": deadline, "command_policy": map[string]any{"revision": 4, "environment": "preview", "platform_origin": "http://" + r.Host, "risk_level": "unknown", "deny": []string{}, "confirm": []string{command}}})
+					_ = json.NewEncoder(w).Encode(map[string]any{"protocol": "2", "allowed": true, "require_confirm": tc.name != "contradict", "reason": reason, "command": command, "username": "preview-user", "environment": "preview", "business_id": "business-real", "execution_channel": channel, "confirmation_id": "single", "grant_revision": grant, "expires_at": deadline, "command_policy": map[string]any{"revision": 4, "environment": "preview", "platform_origin": "http://" + r.Host, "risk_level": "unknown", "deny": []string{}, "confirm": []string{command}}})
 					return
 				}
 				if r.Header.Get("X-CLI-Protocol-Version") != "1" {
 					t.Error("protocol leaked to business request")
 				}
 				switch r.URL.Path {
+				case componentPackagePrefix + "queryList":
+					if checks == 0 || (tc.name == "dsh-approve" && (checks < 2 || strings.Join(events, ",") != "approved,executing")) {
+						t.Errorf("premature query: %v %d", events, checks)
+					}
+					writes++
+					fmt.Fprint(w, `{"result":{"code":0,"count":0,"componentPkgs":[]}}`)
 				case trainFixtureList:
 					fmt.Fprint(w, `{"result":{"code":0,"count":1,"taskInfos":[{"taskId":"fixture-task","taskType":"train","taskName":"目标","teamId":"team","businessId":"business-real"}]}}`)
 				case "/ai/backend/mtp/traintask/queryJobInstanceByTaskId":
@@ -203,7 +223,16 @@ func TestControlledBusinessBoundary(t *testing.T) {
 				manager = "wiserec"
 			}
 			paths := fixtureConfig(t, t.TempDir(), server.URL, server.URL, false, manager, server.URL)
+			if channel == "dsh" {
+				paths = paths.WithSession(localstate.DetectSessionScope(nil))
+				if _, err := paths.UseEnvironment("preview"); err != nil {
+					t.Fatal(err)
+				}
+			}
 			saveState(t, paths, server.URL)
+			if tc.name == "dsh-approve" {
+				setTestAdminRole(t, paths, true, false)
+			}
 			var stdout, stderr bytes.Buffer
 			code := Run(context.Background(), Options{
 				Args: append([]string{"--agent"}, strings.Fields(tc.args)...), Version: "1.2.3",
@@ -215,6 +244,9 @@ func TestControlledBusinessBoundary(t *testing.T) {
 					mu.Lock()
 					defer mu.Unlock()
 					prompts++
+					if channel == "dsh" && (q.Channel != "dsh" || q.Command != "ml component-pkg list" || (tc.name == "dsh-approve" && !strings.Contains(q.Title, "全部租户"))) {
+						t.Errorf("unexpected prompt %+v", q)
+					}
 					text := (approvalCard{columns: 79}).render(q, strings.Fields(q.Display), "")
 					if remaining, _ := ctx.Deadline(); time.Until(remaining) < 8*time.Minute || strings.Contains(text, "fixturesecret") || !strings.Contains(text, "等待确认") || !strings.Contains(text, "[preview环境]") {
 						t.Errorf("invalid prompt %s", text)
@@ -226,7 +258,7 @@ func TestControlledBusinessBoundary(t *testing.T) {
 						t.Error("write summary not prepared")
 					}
 					switch tc.name {
-					case "reject", "query", "jupyter", "stdin":
+					case "reject", "dsh-reject", "query", "jupyter", "stdin":
 						return "rejected", rejected
 					}
 					return "approved", nil
@@ -236,7 +268,7 @@ func TestControlledBusinessBoundary(t *testing.T) {
 			if writes != tc.writes || prompts != tc.prompts || ((code == 0) != (tc.code == "")) || !strings.Contains(stdout.String(), tc.code) || !json.Valid(stdout.Bytes()) {
 				t.Fatalf("code=%d prompts=%d writes=%d events=%v stdout=%s stderr=%s", code, prompts, writes, events, stdout.String(), stderr.String())
 			}
-			if tc.name == "approve" && strings.Join(events, ",") != "approved,executing,succeeded" {
+			if (tc.name == "approve" || tc.name == "dsh-approve") && strings.Join(events, ",") != "approved,executing,succeeded" {
 				t.Fatal(events)
 			}
 			if tc.name == "preview" && strings.Join(events, ",") != "dry_run_exempt" {
@@ -282,18 +314,6 @@ func TestUnixPluginPipe(t *testing.T) {
 
 func checkPluginPipe(t *testing.T, connect func() (io.ReadWriteCloser, error)) {
 	t.Helper()
-	conn, err := connect()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Close()
-	if err := exchangeConfirmation(conn, componentConfirmation{
-		Protocol: confirmationProtocol, ID: rand.Text(), Session: "A", Environment: "custom",
-		Platform: "mlops", Username: "alice", BusinessID: "biz", Type: "mix", Page: 2, Size: 50, All: true,
-	}); err != nil {
-		t.Fatal(err)
-	}
-
 	dynamic, err := connect()
 	if err != nil {
 		t.Fatal(err)

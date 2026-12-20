@@ -5,23 +5,6 @@ const base = '/api/wiserec-cli/confirmations'
 const reply = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } })
 const validId = id => typeof id === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(id)
 
-// Only reconstruct this query from validated fields. Never evaluate the display string.
-function commandParts(query, explicit, output) {
-  const parts = ['ml component-pkg list']
-  for (const [flag, value, fallback] of [
-    ['name', query.name, ''], ['version', query.version, ''], ['type', query.type, 'java'],
-    ['page', query.page, 1], ['page-size', query.size, 10],
-  ]) {
-    if (value === fallback && !explicit.includes(flag)) continue
-    const text = String(value)
-    const quoted = /^[a-zA-Z0-9_./:-]+$/.test(text) ? text : "'" + text.replaceAll("'", "''") + "'"
-    parts.push('--' + flag + (text.startsWith('-') ? '=' : ' ') + quoted)
-  }
-  if (query.allBusiness) parts.push('-A')
-  if (output) parts.push(output === 'agent' ? '--agent' : '-o ' + output)
-  return parts
-}
-
 const clean = value => typeof value === 'string' && !/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u.test(value)
 const required = value => clean(value) && value.trim().length > 0
 const dynamicKeys = new Set([
@@ -48,41 +31,22 @@ function dynamicRequest(request) {
       command: display.split(/ (?=--?[a-zA-Z])/u) } }
 }
 
-function legacyRequest(request) {
-  const { sessionId, confirmationId, protocol, environment, platform, username, tenant,
-    businessId, allBusiness, name, version, type, page, size, explicit = [], output = '' } = request
-  if (protocol !== 'dsh-confirm-v1' || !validId(confirmationId) ||
-      ![sessionId, environment, username, businessId].every(v => clean(v) && v.length > 0) ||
-      ![tenant, name, version].every(clean) || !['wiserec', 'mlops'].includes(platform) ||
-      !['java', 'python', 'mix'].includes(type) || typeof allBusiness !== 'boolean' ||
-      !Array.isArray(explicit) || !explicit.every(flag => ['type', 'page', 'page-size'].includes(flag)) ||
-      typeof output !== 'string' || !['', 'agent', 'table', 'json'].includes(output.toLowerCase()) ||
-      !Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(size) || size < 1 || size > 200) {
-    return null
-  }
-  const query = { environment, platform, username, tenant, businessId, allBusiness, name, version, type, page, size }
-  query.command = commandParts(query, explicit, output.toLowerCase())
-  return { sessionId, confirmationId, query, budget: 60000 }
-}
-
 export function startConfirmation(ctx, path, timeout = 60000, environmentColors = {}) {
   const pending = new Map()
   const sockets = new Set()
   const running = id => Array.from(ctx.agents.list()).find(a => a.session?.header?.id === id && a.status === 'running')
   function accept(socket, request) {
     if (!request || request.protocol !== 'dsh-confirm-v1') return socket.destroy()
-    // Reject mixed envelopes rather than accepting them as fixed queries.
-    const dynamic = Object.keys(request).some(key => key.includes('_'))
-    const parsed = dynamic ? dynamicRequest(request) : legacyRequest(request)
+    const parsed = dynamicRequest(request)
     if (!parsed) return socket.destroy()
     const { sessionId, confirmationId, invocationId, budget, query } = parsed
     const { protocol, environment } = request
     query.tone = Object.hasOwn(environmentColors, environment) ? environmentColors[environment] : 'neutral'
     const answer = decision => {
-      const frame = dynamic
-        ? { protocol, invocation_id: invocationId, confirmation_id: confirmationId, decision,
-            reason: ['approved', 'rejected'].includes(decision) ? 'user_' + decision : decision }
-        : { protocol, sessionId, confirmationId, decision }
+      const frame = {
+        protocol, invocation_id: invocationId, confirmation_id: confirmationId, decision,
+        reason: ['approved', 'rejected'].includes(decision) ? 'user_' + decision : decision,
+      }
       socket.end(JSON.stringify(frame) + '\n')
     }
     const agent = running(sessionId)

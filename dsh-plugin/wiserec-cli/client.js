@@ -116,8 +116,7 @@ window.__ModuleLoader__.load({
       function Heading({ query }) {
         const { Tag } = require('@deepseek-ai/dsh-client-ui-primitives/client')
         const labels = [query.environment + '环境', (query.tenant || query.businessId) + '租户']
-        const title = query.summary || (query.allBusiness ? '允许查询全部租户的组件包列表吗？' : '允许查询组件包列表吗？')
-        return h(Fragment, null, query.summary ? wrapToken(title) : title, ' ', h(Fitted, null, (width, sizes) => {
+        return h(Fragment, null, wrapToken(query.summary), ' ', h(Fitted, null, (width, sizes) => {
           const tags = labels.map((text, i) => sizes && sizes[i * 2] > width
             ? h('bdi', { key: i }, wrapToken(text))
             : h(Tag, { key: i, tone: i ? 'info' : query.tone }, text))

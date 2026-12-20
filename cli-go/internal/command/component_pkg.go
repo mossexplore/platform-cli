@@ -66,13 +66,10 @@ func newComponentPackage(options Options, load loadConfig) *cobra.Command {
 			}
 			body["runType"] = code
 			setListBusiness(body, cmd, api.BusinessID())
-			if err := confirmComponentList(cmd, api, body, options.confirmComponents); err != nil {
-				return nil, err
-			}
 			return body, nil
 		},
 	}.build(options, load)
-	list.Long = "分页查询当前租户的组件包（默认类型为 java）。\n\n在 DSH 中，所有环境每次查询均需在 Windows 的 WiseRec 插件中确认，60 秒内未确认则取消。普通终端命中环境确认规则时须手动输入完整小写 yes，无人值守时禁止执行。"
+	list.Long = "分页查询当前租户的组件包（默认类型为 java）。\n\n仅当权限管理系统要求人工确认时，才需在 DSH 中通过插件确认或在普通终端手动输入小写 yes。"
 	list.Example = "# 查询当前业务下的组件包列表\nml component-pkg list\n\n" +
 		"# 跨租户查询 mix 类型组件包\nml component-pkg list -A --type mix --page-size 50"
 	setOptionHelp(list, "version", "组件包版本")

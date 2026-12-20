@@ -20,6 +20,14 @@ import (
 	"golang.org/x/term"
 )
 
+const confirmationProtocol = "dsh-confirm-v1"
+
+type confirmationError struct{ code, message string }
+
+func (e *confirmationError) Error() string { return e.message }
+
+var pluginRequired = &confirmationError{"DSH_CONFIRM_PLUGIN_REQUIRED", "无法连接或核验 DSH 确认插件，请检查 WiseRec 插件和 CLI 是否已更新并重启 DSH"}
+
 var noConsole = &confirmationError{"CONFIRM_CHANNEL_UNAVAILABLE", "需要可交互的终端，无法通过管道或脚本批准本次操作"}
 var rejected = &confirmationError{"USER_CONFIRMATION_REJECTED", "未输入完整小写 yes，已取消本次操作"}
 var cancelled = &confirmationError{"USER_CONFIRMATION_CANCELLED", "已取消本次操作"}
@@ -75,7 +83,7 @@ func businessSession(options Options, cmd *cobra.Command, paths localstate.Paths
 	s.Related = relatedQueries(cmd, command)
 	// Only these commands perform bounded preparation before calling Confirm.
 	switch command {
-	case "train delete", "train cancel", "train clone", "algorithm clone", "model deploy", "component-pkg import", "model-build exp clone", "jupyter files write", "jupyter files upload", "jupyter notebook run", "dataset files upload", "component-pkg list":
+	case "train delete", "train cancel", "train clone", "algorithm clone", "model deploy", "component-pkg import", "model-build exp clone", "jupyter files write", "jupyter files upload", "jupyter notebook run", "dataset files upload":
 		s.Prepare = true
 	}
 	s.Prompt = func(ctx context.Context, q platform.Challenge) (string, error) {
@@ -87,12 +95,6 @@ func businessSession(options Options, cmd *cobra.Command, paths localstate.Paths
 		}
 		if allBusinessRequested(cmd) {
 			q.Title = "在全部租户中" + q.Title
-		}
-		if q.Command == "ml component-pkg list" {
-			q.Title = "查询组件包列表"
-			if allBusinessRequested(cmd) {
-				q.Title = "查询全部租户的组件包列表"
-			}
 		}
 		q.Title = "允许" + q.Title + "吗？"
 		parts := displayCommandParts(options.Args)
