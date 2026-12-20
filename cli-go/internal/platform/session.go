@@ -69,7 +69,7 @@ func (s Session) Authorize(ctx context.Context, command, audit string) (*API, er
 		command: command, audit: audit, metadata: metadata, client: businessTransport(s.Config),
 	}
 	if !s.Prepare {
-		if err := api.Confirm(ctx, Plan{}); err != nil {
+		if err := api.confirmQueries(ctx); err != nil {
 			api.Close()
 			return nil, api.Finish(ctx, err)
 		}
@@ -99,13 +99,18 @@ func (a *API) Close() { a.client.CloseIdleConnections() }
 
 // RequireRelatedCommand keeps the constituent command's authorization in a composite query.
 func (a *API) RequireRelatedCommand(ctx context.Context, command string) error {
-	if err := a.checkTarget(command); err != nil {
-		return err
-	}
 	if err := a.recheck(ctx, command); err != nil {
 		return err
 	}
-	return a.confirm(ctx, command, Plan{})
+	p := a.metadata.approvals[command]
+	if p == nil || p.started {
+		return a.checkDeadline()
+	}
+	// A new protected dependency must never inherit an earlier decision.
+	if p.decision != "approved" {
+		return scopeChanged
+	}
+	return a.startApproval(ctx, command, p)
 }
 
 func (a *API) endpoint(path string, query url.Values) (string, error) {

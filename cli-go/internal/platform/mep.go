@@ -16,6 +16,7 @@ import (
 const mepCommand = "mep config get"
 
 type Session struct {
+	Related    []string
 	Channel    string
 	Prompt     func(context.Context, Challenge) (string, error)
 	Prepare    bool
@@ -114,6 +115,7 @@ func (s Session) requireAccess(ctx context.Context, metadata *invocation, profil
 const DefaultMEPKey = "mep_service_access_type"
 
 type invocation struct {
+	policy                    *localstate.Policy
 	channel                   string
 	approvals                 map[string]*approval
 	version, id, installation string

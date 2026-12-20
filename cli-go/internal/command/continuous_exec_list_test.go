@@ -40,10 +40,10 @@ func TestContinuousExecList(t *testing.T) {
 				assertBusinessHeader(t, r)
 				switch r.URL.Path {
 				case "/cli-permission/api/v1/access/check":
-					checks := []string{"ml model-build ct exec list", "ml model-build ct list", "ml model-build continuous list"}
+					checks := []string{"ml model-build ct exec list", "ml model-build ct list"}
 					assertAccess(t, w, r, checks[access.Add(1)-1])
 				case continuousTrainingListPath:
-					if tc.name != "empty" || r.URL.Query().Get("experimentNameRef") != "demo" || access.Load() != 3 {
+					if tc.name != "empty" || r.URL.Query().Get("experimentNameRef") != "demo" || access.Load() != 2 {
 						t.Errorf("unexpected name lookup: %s", r.URL)
 					}
 					fmt.Fprint(w, `{"result":{"code":0,"data":[{"experimentId":"exp","experimentName":"demo"}],"count":1}}`)
@@ -203,8 +203,8 @@ func TestContinuousExecPolicyAndHelp(t *testing.T) {
 		"model-build ct exec detail latest": "model-build continuous job latest",
 		"model-build ct exec list":          "model-build continuous",
 	} {
-		if !localstate.Denied(path, []string{rule}) {
-			t.Errorf("legacy rule %q missed %q", rule, path)
+		if localstate.Denied(path, []string{rule}) || !localstate.Denied(path, []string{"ml model-build ct"}) {
+			t.Errorf("incorrect policy match for %q and %q", rule, path)
 		}
 	}
 	code, out, stderr := run(t, localstate.Paths{}, "model-build", "ct", "exec", "detail", "--help")

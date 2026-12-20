@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mossexplore/platform-cli/cli-go/internal/localstate"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )
@@ -39,11 +38,11 @@ func TestPythonCommandContract(t *testing.T) {
 		if path == "offline experiment trial list" {
 			continue
 		}
-		if path == localstate.LegacyExperimentList {
-			path = localstate.ModelBuildExperimentList
+		if path == "offline experiment list" {
+			path = "model-build exp list"
 		}
-		if path == localstate.LegacyExperimentClone {
-			path = localstate.ModelBuildExperimentClone
+		if path == "offline experiment clone" {
+			path = "model-build exp clone"
 		}
 		expected[path] = true
 		pieces := strings.Fields(path)

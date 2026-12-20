@@ -10,7 +10,7 @@
 - **可查总数**：适用于 WiseRec 和 MLOps 各自支持的标记命令。只问数量且条件可由服务端完全筛选时，加 `--page-size 1 --agent` 读取顶层 `total`，0 有效，缺失时不能用 `returnedCount` 代替。兼问列表时沿用正常分页，一次取回列表与总数。
 - **列表分页**：普通浏览只查默认一页，省略 `--page` 和 `--page-size`。用户指定哪项就传哪项。多数列表默认第 1 页、每页 10 条，具体以命令默认值为准。下表的每页上限仅用于校验。分页回复区分本页条数与总数，翻页时沿用原查询条件和页长。
 - **名称精确查询**：标有 `--exact` 的列表使用 `--name NAME --exact` 按完整名称匹配。
-- **确认与副作用**：表中列出内置提示。环境可额外要求人工确认，查询同样适用。普通终端须由用户手动输入小写 `yes`，不得代输或用 `--yes` 跳过。“DSH”表示在 DSH 中等待卡片确认，不自动重试。“确认”列为“是”表示 CLI 内置确认（用户授权后传 `--yes`）。**只要有远端副作用，即使无内置确认也须先核对授权、执行后核验。**
+- **确认与副作用**：表中列出内置提示。同一条命令及其受控关联查询只需人工确认一次，按卡片核对操作范围。环境可额外要求人工确认，查询同样适用。普通终端须由用户手动输入小写 `yes`，不得代输或用 `--yes` 跳过。“DSH”表示在 DSH 中等待卡片确认，不自动重试。“确认”列为“是”表示 CLI 内置确认（用户授权后传 `--yes`）。**只要有远端副作用，即使无内置确认也须先核对授权、执行后核验。**
 
 ## 会话、业务与本地记录
 
@@ -49,9 +49,9 @@
 | `ml model-build exp trial exec logs show JOB_ID NODE_JOB_ID [--page N] [--page-size N] [-o text\|json]` | 用同一次执行的 `experimentJobId` 和 `nodes[i].jobId` 查看节点日志，默认最后一页，每页最多 5000 行 | | 只读 |
 | `ml model-build exp clone PROJECT_ID --name NAME` | 克隆实验，可先 `--dry-run` | 是 | 创建实验 |
 | `ml model-build ct list [--name NAME] [--type batch\|streaming] [--creator USER] [--updater USER] [--page N] [--page-size N]` | 分页查询当前业务的持续训练，每页最多 100 条，可查总数 | | |
-| `ml model-build ct exec list EXPERIMENT_ID [--status STATUS] [--sort-field FIELD] [--sort-order asc\|desc] [--page N] [--page-size N]` / `ml model-build ct exec list --name NAME` | 分页查询当前业务的执行记录，状态可重复指定，每页最多 100 条，可查总数 | | |
+| `ml model-build ct exec list EXPERIMENT_ID [--status STATUS] [--sort-field FIELD] [--sort-order asc\|desc] [--page N] [--page-size N]` / `ml model-build ct exec list --name NAME` | 按名称时关联查询 `ct list`。分页查询当前业务的执行记录，状态可重复指定，每页最多 100 条，可查总数 | | |
 | `ml model-build ct exec detail JOB_ID` | 按执行记录 ID 查询执行链路与模型输出，用 `--agent` 读取 `execution` 中的整体状态与实际执行时间，支持 `--output-dir DIR`、`--mermaid` 或 `--agent` | | 默认保存并打开本地 HTML |
-| `ml model-build ct exec detail latest EXPERIMENT_ID [--output-dir DIR]` / `ml model-build ct exec detail latest --name NAME [--mermaid]` | 按 ID 或完整名称查询最新执行详情。诊断时用 `--agent` 读取整体状态、实际执行时间、链路与原始输出记录或同名候选 | | 查看执行详情或链路图默认保存并打开本地 HTML。明确要求 Mermaid 图时用 `--mermaid` 输出 Markdown |
+| `ml model-build ct exec detail latest EXPERIMENT_ID [--output-dir DIR]` / `ml model-build ct exec detail latest --name NAME [--mermaid]` | 按 ID 或完整名称查询最新执行详情，按名称时关联查询 `ct list`。诊断时用 `--agent` 读取整体状态、实际执行时间、链路与原始输出记录或同名候选 | | 查看执行详情或链路图默认保存并打开本地 HTML。明确要求 Mermaid 图时用 `--mermaid` 输出 Markdown |
 | `ml model-build ct exec logs show JOB_ID NODE_JOB_ID [--page N] [--page-size N] [-o text\|json]` | 查看持续训练执行链路节点日志，按 `taskName` 从同一份详情定位节点，依次传 `experimentJobId` 和 `nodes[i].jobId`。默认最后一页，每页最多 5000 行 | | 只读，不归档或下载 |
 
 ## 训练与实验

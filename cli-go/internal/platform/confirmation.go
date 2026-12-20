@@ -72,16 +72,13 @@ func (i *invocation) accept(result accessResponse, profile localstate.Profile, c
 		return invalidPolicy
 	}
 	path := "ml " + command
-	matches := func(rules []string) bool {
-		for _, rule := range rules {
-			if path == rule || strings.HasPrefix(path, rule+" ") {
-				return true
-			}
-		}
-		return false
+	if i.policy == nil {
+		i.policy = &policy
+	} else if *i.policy.Revision != *policy.Revision || i.policy.Risk != policy.Risk {
+		return scopeChanged
 	}
 	old, seen := i.approvals[command]
-	if matches(policy.Deny) || matches(policy.Confirm) != *result.Required {
+	if localstate.Denied(command, policy.Deny) || localstate.Denied(command, policy.Confirm) != *result.Required {
 		return invalidPolicy
 	}
 	if !*result.Required {
@@ -121,31 +118,85 @@ func (i *invocation) accept(result accessResponse, profile localstate.Profile, c
 	return nil
 }
 
-func (a *API) Controlled() bool                             { return a.metadata.approvals[a.command] != nil }
-func (a *API) Confirm(ctx context.Context, plan Plan) error { return a.confirm(ctx, a.command, plan) }
-func (a *API) confirm(ctx context.Context, command string, plan Plan) error {
-	p := a.metadata.approvals[command]
+func (a *API) Controlled() bool { return a.metadata.approvals[a.command] != nil }
+
+// A composite read has one user decision, but every protected command keeps
+// its own server-issued ID, decision report, recheck and execution report.
+func (a *API) confirmQueries(ctx context.Context) error {
+	related := a.session.Related
+	if len(related) == 0 {
+		return a.Confirm(ctx, Plan{})
+	}
+	needsPrompt := a.Controlled()
+	for _, path := range related {
+		if localstate.Denied(path, a.metadata.policy.Confirm) {
+			needsPrompt = true
+		}
+	}
+	if !needsPrompt {
+		return nil
+	}
+	var pending []*approval
+	if p := a.metadata.approvals[a.command]; p != nil {
+		pending = append(pending, p)
+	}
+	var names []string
+	for _, path := range related {
+		if err := a.recheck(ctx, path); err != nil {
+			return err
+		}
+		if p := a.metadata.approvals[path]; p != nil {
+			pending = append(pending, p)
+			names = append(names, p.Command)
+		}
+	}
+	if len(pending) == 0 {
+		return scopeChanged
+	}
+	plan := Plan{}
+	if len(names) > 0 {
+		plan.Impact = "本次包含的受控关联查询：" + strings.Join(names, "、")
+	}
+	return a.approveScope(ctx, pending, plan)
+}
+
+func (a *API) Confirm(ctx context.Context, plan Plan) error {
+	p := a.metadata.approvals[a.command]
 	if p == nil || p.started {
 		return a.checkDeadline()
 	}
-	if p.decision != "" || a.session.Prompt == nil || a.preview {
+	return a.approveScope(ctx, []*approval{p}, plan)
+}
+
+func (a *API) approveScope(ctx context.Context, pending []*approval, plan Plan) error {
+	if a.session.Prompt == nil || a.preview {
 		return scopeChanged
 	}
-	if err := a.checkTarget(command); err != nil {
+	q := pending[0].Challenge
+	q.Command = "ml " + a.command
+	q.Plan = plan
+	q.Tenant = a.tenant
+	for _, p := range pending {
+		if p.decision != "" || p.grant != pending[0].grant || p.revision != pending[0].revision {
+			return scopeChanged
+		}
+		if p.Deadline.Before(q.Deadline) {
+			q.Deadline = p.Deadline
+		}
+	}
+	if err := a.checkTarget(a.session.Related...); err != nil {
 		return err
 	}
-	if !time.Now().Before(p.Deadline) {
-		return Expired
+	if err := a.checkDeadline(); err != nil {
+		return err
 	}
-	p.Plan = plan
-	p.Tenant = a.tenant
-	if len(plan.Items) > 0 {
+	if p := a.metadata.approvals[a.command]; p != nil && len(plan.Items) > 0 {
 		p.total = len(plan.Items)
 	}
-	wait, cancel := context.WithDeadline(ctx, p.Deadline)
-	decision, err := a.session.Prompt(wait, p.Challenge)
+	wait, cancel := context.WithDeadline(ctx, q.Deadline)
+	decision, err := a.session.Prompt(wait, q)
 	cancel()
-	if !time.Now().Before(p.Deadline) {
+	if !time.Now().Before(q.Deadline) {
 		return Expired
 	}
 	if ctx.Err() != nil {
@@ -157,32 +208,50 @@ func (a *API) confirm(ctx context.Context, command string, plan Plan) error {
 		default:
 			decision = "host_unavailable"
 		}
-		p.decision = decision
-		_ = a.report(context.WithoutCancel(ctx), p, "decision", decision)
+		for _, p := range pending {
+			p.decision = decision
+			_ = a.report(context.WithoutCancel(ctx), p, "decision", decision)
+		}
 		if err == nil {
 			err = scopeChanged
 		}
 		return err
 	}
-	p.decision = "approved"
-	if err = a.report(ctx, p, "decision", "approved"); err != nil {
+	for _, p := range pending {
+		p.decision = "approved"
+		if err := a.report(ctx, p, "decision", "approved"); err != nil {
+			return err
+		}
+	}
+	// Revalidate the entire displayed scope before any business request.
+	for _, path := range append([]string{a.command}, a.session.Related...) {
+		if err := a.recheck(ctx, path); err != nil {
+			return err
+		}
+	}
+	if p := a.metadata.approvals[a.command]; p != nil {
+		return a.startApproval(ctx, a.command, p)
+	}
+	return a.checkDeadline()
+}
+
+func (a *API) startApproval(ctx context.Context, command string, p *approval) error {
+	if err := a.checkDeadline(); err != nil {
 		return err
 	}
-	if err = a.recheck(ctx, command); err != nil {
+	if err := a.report(ctx, p, "execution", "executing"); err != nil {
 		return err
 	}
-	if err = a.report(ctx, p, "execution", "executing"); err != nil {
+	if err := a.checkTarget(command); err != nil {
 		return err
 	}
-	if err = a.checkTarget(command); err != nil {
+	if err := a.checkDeadline(); err != nil {
 		return err
-	}
-	if !time.Now().Before(p.Deadline) {
-		return Expired
 	}
 	p.started = true
 	return nil
 }
+
 func (a *API) checkDeadline() error {
 	for _, p := range a.metadata.approvals {
 		if p != nil && !time.Now().Before(p.Deadline) {

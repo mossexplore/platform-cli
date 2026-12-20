@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/mossexplore/platform-cli/cli-go/internal/localstate"
 	"github.com/mossexplore/platform-cli/cli-go/internal/output"
 	"github.com/mossexplore/platform-cli/cli-go/internal/platform"
 	"github.com/spf13/cobra"
@@ -73,9 +72,6 @@ ml model-build ct list --creator USER --type streaming`
 			}
 			apiType = filter.APICode
 		}
-		if err := api.RequireRelatedCommand(cmd.Context(), localstate.LegacyContinuousList); err != nil {
-			return err
-		}
 		query := continuousTrainingQuery(api.BusinessID(), *name, *page, *pageSize)
 		query.Set("experimentType", apiType)
 		query.Set("creator", *creator)
@@ -122,9 +118,6 @@ func continuousTrainingQuery(businessID, name string, page, size int) url.Values
 
 func findContinuousTrainingByName(ctx context.Context, api *platform.API, name string) ([]platform.Record, error) {
 	if err := api.RequireRelatedCommand(ctx, "model-build ct list"); err != nil {
-		return nil, err
-	}
-	if err := api.RequireRelatedCommand(ctx, localstate.LegacyContinuousList); err != nil {
 		return nil, err
 	}
 	const size = continuousTrainingMaxPageSize

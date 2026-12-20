@@ -35,11 +35,10 @@ func TestLatestContinuousJob(t *testing.T) {
 				assertBusinessHeader(t, r)
 				switch r.URL.Path {
 				case "/cli-permission/api/v1/access/check":
-					if accessCalls.Add(1) == 1 {
-						assertAccess(t, w, r, "ml model-build ct exec detail latest")
-					} else {
-						assertAccess(t, w, r, "ml model-build continuous job latest")
+					if accessCalls.Add(1) != 1 {
+						t.Error("unexpected additional permission check")
 					}
+					assertAccess(t, w, r, "ml model-build ct exec detail latest")
 				case "/ai/backend/pipeline/job/list":
 					body := readRequest(t, r)
 					meta, _ := body["meta"].(map[string]any)
@@ -201,14 +200,14 @@ func TestLatestContinuousJobByName(t *testing.T) {
 				assertBusinessHeader(t, r)
 				switch r.URL.Path {
 				case "/cli-permission/api/v1/access/check":
-					checks := []string{"ml model-build ct exec detail latest", "ml model-build continuous job latest", "ml model-build ct list", "ml model-build continuous list"}
+					checks := []string{"ml model-build ct exec detail latest", "ml model-build ct list"}
 					assertAccess(t, w, r, checks[accessCalls.Add(1)-1])
 				case continuousTrainingListPath:
 					page := int(listCalls.Add(1))
 					q := r.URL.Query()
 					if page > len(tc.pages) || r.Method != http.MethodGet || q.Get("businessId") != "business-real" ||
 						q.Get("experimentNameRef") != name || q.Get("pageIndex") != strconv.Itoa(page) ||
-						q.Get("pageSize") != strconv.Itoa(continuousTrainingMaxPageSize) || accessCalls.Load() != 4 {
+						q.Get("pageSize") != strconv.Itoa(continuousTrainingMaxPageSize) || accessCalls.Load() != 2 {
 						t.Errorf("unexpected continuous list request: %s %s", r.Method, r.URL)
 						http.NotFound(w, r)
 						return

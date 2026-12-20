@@ -20,11 +20,7 @@ func TestOfflineExperimentListColumns(t *testing.T) {
 		assertBusinessHeader(t, r)
 		switch r.URL.Path {
 		case "/cli-permission/api/v1/access/check":
-			body := readRequest(t, r)
-			if body["command"] != "ml "+localstate.ModelBuildExperimentList && body["command"] != "ml model-build experiment list" && body["command"] != "ml "+localstate.LegacyExperimentList {
-				t.Errorf("unexpected access command: %v", body["command"])
-			}
-			fmt.Fprint(w, allowPreview(r))
+			assertAccess(t, w, r, "ml model-build exp list")
 		case offlinePrefix + "/project/list":
 			fmt.Fprint(w, `{"result":{"code":0,"count":37,"total":3,"data":[
 				{"projectId":"`+projectID+`","projectName":"ranking-project","hasContinuousTraining":true,"experimentCount":1,"modelIdentityName":"ranking"},
@@ -39,7 +35,7 @@ func TestOfflineExperimentListColumns(t *testing.T) {
 	defer server.Close()
 	paths := fixtureConfig(t, t.TempDir(), server.URL, server.URL, false, "wiserec", "")
 	saveState(t, paths, server.URL)
-	args := strings.Fields(localstate.ModelBuildExperimentList)
+	args := strings.Fields("model-build exp list")
 	code, out, stderr := run(t, paths, args...)
 	if code != 0 || stderr != "" {
 		t.Fatalf("list failed: %d %q %q", code, out, stderr)
@@ -86,32 +82,9 @@ func TestOfflineExperimentListColumns(t *testing.T) {
 	}
 }
 
-func TestModelBuildExperimentListRename(t *testing.T) {
-	var legacyChecks, projectCalls atomic.Int32
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/cli-permission/api/v1/access/check":
-			body := readRequest(t, r)
-			switch body["command"] {
-			case "ml " + localstate.ModelBuildExperimentList, "ml model-build experiment list":
-				fmt.Fprint(w, allowPreview(r))
-			case "ml " + localstate.LegacyExperimentList:
-				legacyChecks.Add(1)
-				fmt.Fprint(w, `{"allowed":false,"reason":"COMMAND_DISABLED"}`)
-			default:
-				t.Errorf("unexpected access command: %v", body["command"])
-			}
-		case offlinePrefix + "/project/list":
-			projectCalls.Add(1)
-		default:
-			t.Errorf("unexpected endpoint: %s", r.URL.Path)
-		}
-	}))
-	defer server.Close()
-	paths := fixtureConfig(t, t.TempDir(), server.URL, server.URL, false, "wiserec", "")
-	saveState(t, paths, server.URL)
+func TestModelBuildCommands(t *testing.T) {
 	t.Setenv("ML_AGENT", "")
-
+	paths := fixtureConfig(t, t.TempDir(), "https://example.test", "https://example.test", false, "wiserec", "")
 	code, tree, stderr := run(t, paths, "tree", "-l", "0")
 	for _, want := range []string{
 		"model-build  管理持续训练与离线实验\n│   ├── ct  查询持续训练及执行记录\n│   │   ├── exec  查询持续训练执行记录\n│   │   │   ├── detail  查询指定执行记录的执行链路与模型输出\n│   │   │   │   └── latest  查询持续训练的最新执行详情\n│   │   │   ├── list  分页查询持续训练执行记录\n│   │   │   └── logs  查询执行链路节点日志\n│   │   │       └── show  查看持续训练执行链路节点日志\n│   │   └── list  分页查询持续训练列表\n│   └── exp  查询与克隆离线实验\n│       ├── clone  克隆指定离线实验\n│       ├── list  分页查询离线实验列表\n│       └── trial  查询离线实验的 Trial 及执行记录\n│           ├── exec  查询 Trial 执行记录\n│           │   ├── detail  查询指定执行记录的执行链路与模型输出\n│           │   │   └── latest  查询 Trial 的最新执行详情\n│           │   ├── list  分页查询 Trial 执行记录\n│           │   └── logs  查询执行链路节点日志\n│           │       └── show  查看 Trial 执行链路节点日志\n│           └── list  分页查询指定离线实验的 Trial 列表\n",
@@ -120,56 +93,37 @@ func TestModelBuildExperimentListRename(t *testing.T) {
 			t.Fatalf("missing command tree entry %q: %d %q\n%s", want, code, stderr, tree)
 		}
 	}
-	if strings.Contains(tree, "offline  离线业务管理") {
-		t.Fatalf("obsolete offline group in command tree:\n%s", tree)
-	}
-	if code, _, stderr := run(t, paths, "offline", "experiment", "trial", "list", "project"); code == 0 ||
-		!strings.Contains(stderr, "trial") {
-		t.Fatalf("removed trial command should fail: %d %q", code, stderr)
-	}
-	legacy := strings.Fields(localstate.LegacyExperimentList)
-	if code, _, stderr := run(t, paths, append(legacy, "--name", "demo")...); code == 0 ||
-		!strings.Contains(stderr, "ml "+localstate.ModelBuildExperimentList) {
-		t.Fatalf("the former command did not report the new path: %d %q", code, stderr)
-	}
-	code, out, stderr := run(t, paths, strings.Fields(localstate.ModelBuildExperimentList)...)
-	if code == 0 || out != "" || legacyChecks.Load() != 1 || projectCalls.Load() != 0 {
-		t.Fatalf("legacy policy was bypassed: %d %q %q (checks %d, project calls %d)", code, out, stderr, legacyChecks.Load(), projectCalls.Load())
-	}
-	for _, rule := range []string{"ml offline", "ml offline experiment", "ml " + localstate.LegacyExperimentList} {
-		if !localstate.Denied(localstate.ModelBuildExperimentList, []string{rule}) {
-			t.Errorf("legacy policy %q does not cover the renamed path", rule)
+	for _, path := range []string{"offline experiment list", "offline experiment clone", "offline experiment trial list", "model-build experiment list", "model-build experiment clone", "model-build continuous list", "model-build continuous job latest"} {
+		if code, _, stderr := run(t, paths, strings.Fields(path)...); code == 0 || stderr == "" {
+			t.Errorf("removed command %q: %d %q", path, code, stderr)
 		}
 	}
 }
 
 func TestModelBuildExperimentClone(t *testing.T) {
 	for _, tc := range []struct {
-		name, flag                 string
-		deniedAfterPreview         bool
-		wantLegacyChecks, wantPOST int32
+		name, flag           string
+		deniedAfterPreview   bool
+		wantChecks, wantPOST int32
 	}{
 		{"preview", "--dry-run", false, 1, 0},
 		{"clone", "--yes", false, 2, 1},
-		{"legacy denied before write", "--yes", true, 2, 0},
+		{"denied before write", "--yes", true, 2, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("ML_AGENT", "")
-			var legacyChecks, detailCalls, createCalls atomic.Int32
+			var checks, detailCalls, createCalls atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				assertBusinessHeader(t, r)
 				switch r.URL.Path {
 				case "/cli-permission/api/v1/access/check":
 					body := readRequest(t, r)
-					switch body["command"] {
-					case "ml " + localstate.ModelBuildExperimentClone, "ml model-build experiment clone":
-					case "ml " + localstate.LegacyExperimentClone:
-						if legacyChecks.Add(1) == 2 && tc.deniedAfterPreview {
-							fmt.Fprint(w, `{"allowed":false,"reason":"COMMAND_DISABLED"}`)
-							return
-						}
-					default:
+					if body["command"] != "ml model-build exp clone" {
 						t.Errorf("unexpected access command: %v", body["command"])
+					}
+					if checks.Add(1) == 2 && tc.deniedAfterPreview {
+						fmt.Fprint(w, `{"allowed":false,"reason":"COMMAND_DISABLED"}`)
+						return
 					}
 					fmt.Fprint(w, allowPreview(r))
 				case offlinePrefix + "/project/source":
@@ -195,18 +149,13 @@ func TestModelBuildExperimentClone(t *testing.T) {
 			paths := fixtureConfig(t, t.TempDir(), server.URL, server.URL, false, "wiserec", "")
 			saveState(t, paths, server.URL)
 			args := []string{"source", "--name", "copy", tc.flag, "--agent"}
-			legacy := append(strings.Fields(localstate.LegacyExperimentClone), args...)
-			if code, _, stderr := run(t, paths, legacy...); code == 0 ||
-				!strings.Contains(stderr, "ml "+localstate.ModelBuildExperimentClone) {
-				t.Fatalf("missing clone migration message: %d %q", code, stderr)
-			}
-			code, out, stderr := run(t, paths, append(strings.Fields(localstate.ModelBuildExperimentClone), args...)...)
-			if legacyChecks.Load() != tc.wantLegacyChecks || detailCalls.Load() != 1 || createCalls.Load() != tc.wantPOST {
-				t.Fatalf("unexpected requests: legacy checks %d, details %d, creates %d", legacyChecks.Load(), detailCalls.Load(), createCalls.Load())
+			code, out, stderr := run(t, paths, append(strings.Fields("model-build exp clone"), args...)...)
+			if checks.Load() != tc.wantChecks || detailCalls.Load() != 1 || createCalls.Load() != tc.wantPOST {
+				t.Fatalf("unexpected requests: checks %d, details %d, creates %d", checks.Load(), detailCalls.Load(), createCalls.Load())
 			}
 			if tc.deniedAfterPreview {
 				if code == 0 || !strings.Contains(out, `"code":"PERMISSION_DENIED"`) || !strings.Contains(stderr, "服务端拒绝命令") {
-					t.Fatalf("legacy rejection did not stop cloning: %d %q %q", code, out, stderr)
+					t.Fatalf("rejection did not stop cloning: %d %q %q", code, out, stderr)
 				}
 				return
 			}
@@ -215,9 +164,6 @@ func TestModelBuildExperimentClone(t *testing.T) {
 			}
 		})
 	}
-	if !localstate.Denied(localstate.ModelBuildExperimentClone, []string{"ml " + localstate.LegacyExperimentClone}) {
-		t.Fatal("legacy clone policy did not cover the renamed command")
-	}
 }
 
 func TestExperimentShortPathPolicy(t *testing.T) {
@@ -225,10 +171,14 @@ func TestExperimentShortPathPolicy(t *testing.T) {
 	for _, action := range []string{"list", "clone"} {
 		t.Run(action, func(t *testing.T) {
 			current := "model-build exp " + action
-			old := "model-build experiment " + action
-			for _, rule := range []string{"model-build experiment", "ml " + old, "offline experiment", "ml offline experiment " + action} {
+			for _, rule := range []string{"model-build exp", "ml " + current} {
 				if !localstate.Denied(current, []string{rule}) || localstate.Denied("model-build ct list", []string{rule}) {
 					t.Errorf("incorrect scope for %q", rule)
+				}
+			}
+			for _, rule := range []string{"model-build experiment", "ml model-build experiment " + action, "offline experiment", "ml offline experiment " + action} {
+				if localstate.Denied(current, []string{rule}) {
+					t.Errorf("obsolete rule %q matched %q", rule, current)
 				}
 			}
 			var checks atomic.Int32
@@ -240,8 +190,6 @@ func TestExperimentShortPathPolicy(t *testing.T) {
 				}
 				switch readRequest(t, r)["command"] {
 				case "ml " + current:
-					fmt.Fprint(w, allowPreview(r))
-				case "ml " + old:
 					checks.Add(1)
 					fmt.Fprint(w, `{"allowed":false,"reason":"COMMAND_DISABLED"}`)
 				default:
@@ -251,9 +199,6 @@ func TestExperimentShortPathPolicy(t *testing.T) {
 			defer server.Close()
 			paths := fixtureConfig(t, t.TempDir(), server.URL, server.URL, false, "wiserec", "")
 			saveState(t, paths, server.URL)
-			if code, _, stderr := run(t, paths, "model-build", "experiment", action); code != 2 || !strings.Contains(stderr, "ml model-build exp") {
-				t.Fatal("expected migration hint", code, stderr)
-			}
 			args := strings.Fields(current)
 			if action == "clone" {
 				args = append(args, "source", "--name", "copy", "--yes")
@@ -273,7 +218,7 @@ func TestOfflineTrialList(t *testing.T) {
 		assertBusinessHeader(t, r)
 		switch r.URL.Path {
 		case "/cli-permission/api/v1/access/check":
-			fmt.Fprint(w, allowPreview(r))
+			assertAccess(t, w, r, "ml model-build exp trial list")
 		case offlinePrefix:
 			q := r.URL.Query()
 			if r.Method != "GET" || q.Get("businessId") != "business-real" || q.Get("projectId") != "p+1" || q.Get("pageIndex") != "1" || q.Get("pageSize") != "10" {
@@ -296,7 +241,7 @@ func TestOfflineTrialList(t *testing.T) {
 	defer server.Close()
 	paths := fixtureConfig(t, t.TempDir(), server.URL, server.URL, false, "wiserec", "")
 	saveState(t, paths, server.URL)
-	base := strings.Fields(localstate.ModelBuildTrialList)
+	base := strings.Fields("model-build exp trial list")
 	for _, args := range [][]string{nil, {"  "}, {"p", "q"}, {"p", "--agent", "-o", "json"}, {"p", "-A"}, {"p", "--page", "0"}} {
 		if code, _, _ := run(t, paths, append(base, args...)...); code == 0 {
 			t.Errorf("accepted %v", args)

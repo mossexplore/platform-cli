@@ -49,9 +49,30 @@ func (options Options) executionChannel(scope localstate.SessionScope) string {
 	return "terminal"
 }
 
+// Declare only read dependencies of this invocation. Authorization is still
+// enforced at each call site, including when a lookup is skipped at runtime.
+func relatedQueries(cmd *cobra.Command, command string) []string {
+	switch command {
+	case "model-build ct exec list", "model-build ct exec detail latest":
+		if cmd.Flags().Changed("name") {
+			return []string{"model-build ct list"}
+		}
+	case "model-build exp trial exec detail latest":
+		return []string{string(trialExec) + " list", string(trialExec) + " detail"}
+	case "model-build exp trial exec logs show", "model-build ct exec logs show":
+		return []string{strings.TrimSuffix(command, " logs show") + " detail", "train history logs show"}
+	case "model trace":
+		return []string{"model list", "model source", "train detail", "train dependency up", "train dependency down"}
+	case "service metrics":
+		return []string{"service list"}
+	}
+	return nil
+}
+
 func businessSession(options Options, cmd *cobra.Command, paths localstate.Paths, cfg localstate.Config) platform.Session {
 	command := strings.TrimPrefix(cmd.CommandPath(), cmd.Root().Name()+" ")
 	s := platform.Session{Paths: paths, Config: cfg, CLIVersion: options.Version, Stderr: cmd.ErrOrStderr(), Channel: options.executionChannel(paths.Session)}
+	s.Related = relatedQueries(cmd, command)
 	// Only these commands perform bounded preparation before calling Confirm.
 	switch command {
 	case "train delete", "train cancel", "train clone", "algorithm clone", "model deploy", "component-pkg import", "model-build exp clone", "jupyter files write", "jupyter files upload", "jupyter notebook run", "dataset files upload", "component-pkg list":

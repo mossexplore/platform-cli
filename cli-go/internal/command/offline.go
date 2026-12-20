@@ -1,7 +1,6 @@
 package command
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -25,33 +24,12 @@ var offlineContinuousTraining = EnumSpec{
 	{Code: "false", Label: "否"},
 }
 
-func newOffline() *cobra.Command {
-	root := &cobra.Command{Use: "offline", Short: "（已迁移）离线实验命令已迁移至 ml model-build exp", Hidden: true}
-	experiment := &cobra.Command{Use: "experiment", Short: "（已迁移）请改用 ml model-build exp", Hidden: true, Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() }}
-	experiment.AddCommand(
-		retiredOfflineCommand("list", localstate.ModelBuildExperimentList),
-		retiredOfflineCommand("clone", localstate.ModelBuildExperimentClone))
-	root.AddCommand(experiment)
-	return root
-}
-
-func retiredOfflineCommand(name, target string) *cobra.Command {
-	return &cobra.Command{Use: name, Short: "（已迁移）请改用 ml " + target, Hidden: true, DisableFlagParsing: true,
-		RunE: func(_ *cobra.Command, _ []string) error {
-			return fmt.Errorf("离线实验命令已迁移，请使用 ml %s", target)
-		}}
-}
-
 func newModelBuild(options Options, load loadConfig) *cobra.Command {
 	group := &cobra.Command{
 		Use: "model-build", Short: "管理持续训练与离线实验",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 {
 				return cmd.Help()
-			}
-			if args[0] == "experiment" {
-				return usageError{errors.New("离线实验命令已更名，请使用 ml model-build exp")}
 			}
 			return usageError{fmt.Errorf("unknown command %q for %q", args[0], cmd.CommandPath())}
 		},
@@ -64,15 +42,6 @@ func newModelBuild(options Options, load loadConfig) *cobra.Command {
 	continuous.AddCommand(newContinuousTrainingList(options, load), trainingExec.command(options, load))
 	group.AddCommand(continuous, experiment)
 	return group
-}
-
-func checkExperimentPolicies(ctx context.Context, api *platform.API, path string) error {
-	for _, old := range localstate.LegacyExperimentPaths(path) {
-		if err := api.RequireRelatedCommand(ctx, old); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 // The offline project list returns these fields in result.data[].
@@ -126,9 +95,6 @@ ml model-build exp list -A --name NAME -o json`
 			return err
 		}
 		// Existing server policies may still deny the former path or its group.
-		if err := checkExperimentPolicies(cmd.Context(), api, localstate.ModelBuildExperimentList); err != nil {
-			return err
-		}
 		query := url.Values{"businessId": {api.BusinessID()}, "pageIndex": {strconv.Itoa(*page)}, "pageSize": {strconv.Itoa(*pageSize)}}
 		allBusiness := allBusinessRequested(cmd)
 		if allBusiness {
@@ -182,9 +148,6 @@ ml model-build exp clone PROJECT_ID --name NAME`,
 			return usageError{errors.New("克隆后的实验名称不能为空")}
 		}
 		ctx := cmd.Context()
-		if err := checkExperimentPolicies(ctx, api, localstate.ModelBuildExperimentClone); err != nil {
-			return err
-		}
 		raw, err := api.JSON(ctx, http.MethodGet, offlinePrefix+"/project/"+url.PathEscape(args[0]), url.Values{"businessId": {api.BusinessID()}}, nil)
 		if err != nil {
 			return err
@@ -222,9 +185,6 @@ ml model-build exp clone PROJECT_ID --name NAME`,
 				return agentResult(cmd, map[string]string{"status": "cancelled"})
 			}
 			fmt.Fprintln(cmd.ErrOrStderr(), "已取消克隆")
-			return err
-		}
-		if err := checkExperimentPolicies(ctx, api, localstate.ModelBuildExperimentClone); err != nil {
 			return err
 		}
 		raw, err = api.Mutation(ctx, http.MethodPost, offlinePrefix+"/project", nil, body)
@@ -319,9 +279,6 @@ ml model-build exp trial list PROJECT_ID -o json`}
 	outputFlag(cmd)
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
 		if err := validatePagination(*page, *pageSize, maxPageSize); err != nil {
-			return err
-		}
-		if err := checkExperimentPolicies(cmd.Context(), api, localstate.ModelBuildTrialList); err != nil {
 			return err
 		}
 		query := url.Values{

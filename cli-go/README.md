@@ -6,6 +6,19 @@ Go 客户端使用独立版本，由根目录 `versions.toml` 的 `components.cl
 
 Go 的各级 `--help` 随 EXE 分发，采用 Python CLI 的用法、说明和面板布局，参数及子命令以 Go 的实际支持范围为准。维护时可在安装了历史 CLI 依赖的 Python 环境中运行 `python cli-go/scripts/sync-python-help.py`，从只读的 `cli-python/` 生成帮助文案。详见 [仓库维护规则](../AGENTS.md)。
 
+## 模型构建权限规则迁移
+
+分发新 CLI 前，在各环境核对权限系统的禁止、需人工确认清单，以及 CLI 打包配置的 `command_policy.deny`。旧路径不再参与匹配，需先按原限制范围补齐新规则并验证。旧客户端仍在使用时保留其规则。仅配置了 `ml model-build` 整组的无需修改。
+
+| 旧规则 | 新规则 |
+| --- | --- |
+| `ml model-build experiment`、`ml offline experiment` 及下级路径 | `ml model-build exp`，保留下级路径 |
+| `ml offline` | `ml model-build exp` |
+| `ml model-build continuous` 及下级路径 | `ml model-build ct`，保留下级路径，以下特殊情况除外 |
+| `ml model-build continuous job`、`ml model-build continuous job latest` | `ml model-build ct exec detail latest` |
+
+一次受控 CLI 调用只需人工确认一次。各项受控关联查询仍独立鉴权、复查和审计，权限系统可按调用 ID 核对。
+
 ## 一键打包
 
 同时构建 ZIP 和 MSI 时，请在 Windows x64 上准备 Go 1.25 或以上、Python 3.12、.NET SDK 和 WiX Toolset 5.0.2。**先安装 .NET SDK，再安装 WiX。**

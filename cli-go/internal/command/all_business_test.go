@@ -28,23 +28,14 @@ func TestAllBusinessListRequests(t *testing.T) {
 		{"resource template list", "mlops", "/ai/backend/mep/resourcetemp/queryList", `"count":1,"resourceTemplateInfoList":[` + row + `]`, false},
 		{"webstudio list", "mlops", "/ai/backend/webstudio/dataExplorer/queryEnvList", `"count":1,"envs":[` + row + `]`, false},
 		{"mtp swanboard project list", "wiserec", "/ai/backend/mtp/swanboard/project/list", `"count":1,"data":[` + row + `]`, false},
-		{localstate.ModelBuildExperimentList, "wiserec", "/ai/backend/experiment/project/list", `"total":1,"data":[` + row + `]`, false},
+		{"model-build exp list", "wiserec", "/ai/backend/experiment/project/list", `"total":1,"data":[` + row + `]`, false},
 	} {
 		t.Run(tc.manager+"/"+tc.command, func(t *testing.T) {
 			var requests atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if strings.HasSuffix(r.URL.Path, "/access/check") {
 					command := "ml " + tc.command
-					var body map[string]any
-					if tc.command == localstate.ModelBuildExperimentList {
-						body = readRequest(t, r)
-						if body["command"] != command && body["command"] != "ml model-build experiment list" && body["command"] != "ml "+localstate.LegacyExperimentList {
-							t.Errorf("unexpected access command: %v", body["command"])
-						}
-						fmt.Fprint(w, allowPreview(r))
-					} else {
-						body = assertAccess(t, w, r, command)
-					}
+					body := assertAccess(t, w, r, command)
 					if full := body["full_command"]; full != "ml "+tc.command+" -A -o json" && full != "ml "+tc.command+" -A --agent" {
 						t.Errorf("audit command: %v", body["full_command"])
 					}
@@ -56,7 +47,7 @@ func TestAllBusinessListRequests(t *testing.T) {
 					t.Errorf("unexpected request path or business header: %s", r.URL.Path)
 				}
 				switch tc.command {
-				case localstate.ModelBuildExperimentList:
+				case "model-build exp list":
 					if r.Method != "GET" || r.URL.Query().Get("businessId") != "ALL" {
 						t.Errorf("offline query: %s %s", r.Method, r.URL.RawQuery)
 					}

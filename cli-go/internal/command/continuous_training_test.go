@@ -58,11 +58,10 @@ func TestContinuousTrainingList(t *testing.T) {
 				assertBusinessHeader(t, r)
 				switch r.URL.Path {
 				case "/cli-permission/api/v1/access/check":
-					if accessCalls.Add(1) == 1 {
-						assertAccess(t, w, r, "ml model-build ct list")
-					} else {
-						assertAccess(t, w, r, "ml model-build continuous list")
+					if accessCalls.Add(1) != 1 {
+						t.Error("unexpected additional permission check")
 					}
+					assertAccess(t, w, r, "ml model-build ct list")
 				case continuousTrainingListPath:
 					listCalls.Add(1)
 					if r.Method != http.MethodGet || !reflect.DeepEqual(r.URL.Query(), tc.query) {

@@ -2,6 +2,8 @@
 
 仅限 WiseRec。先登录并选择业务。一个离线实验可以有多个 Trial。普通训练任务见[训练参考](training.md)。定位对象后，按[执行记录和节点日志](model-build-execution.md)选择执行记录和输出方式。
 
+模型构建仅用 `ml model-build exp` 和 `ml model-build ct`。持续训练执行列表和最新详情传 `--name` 时由 CLI 关联查询 `ct list`，已知 ID 时直接传 ID。受控关联查询随本次命令一并确认，权限拒绝立即停止，原样展示错误。
+
 ## 根据已有信息选择入口
 
 | 已有信息 | 下一步 |

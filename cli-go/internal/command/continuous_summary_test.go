@@ -77,7 +77,7 @@ func TestContinuousHTMLSummary(t *testing.T) {
 					if latest {
 						path += " latest"
 						if access.Add(1) > 1 {
-							path = "ml model-build continuous job latest"
+							t.Error("unexpected additional permission check")
 						}
 					}
 					assertAccess(t, w, r, path)

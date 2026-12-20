@@ -14,7 +14,6 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/mossexplore/platform-cli/cli-go/internal/localstate"
 	"github.com/mossexplore/platform-cli/cli-go/internal/metricsreport"
 	"github.com/mossexplore/platform-cli/cli-go/internal/output"
 	"github.com/mossexplore/platform-cli/cli-go/internal/platform"
@@ -234,13 +233,11 @@ ml model-build exp trial exec detail latest TRIAL_ID --agent`
 			view.Fields["experimentName"] = "Trial 名称"
 		}
 		if latest {
-			permissions := []string{localstate.LegacyContinuousLatest}
 			if scope == trialExec {
-				permissions = []string{string(scope) + " list", string(scope) + " detail"}
-			}
-			for _, path := range permissions {
-				if err := api.RequireRelatedCommand(ctx, path); err != nil {
-					return err
+				for _, path := range []string{string(scope) + " list", string(scope) + " detail"} {
+					if err := api.RequireRelatedCommand(ctx, path); err != nil {
+						return err
+					}
 				}
 			}
 			experimentID, err := resolveExecutionID(cmd, args, api, name)
