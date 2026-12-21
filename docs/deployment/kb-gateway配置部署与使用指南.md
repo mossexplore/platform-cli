@@ -1,6 +1,6 @@
 # `kb-gateway` 共享 Wiki 只读网关配置、部署与使用指南
 
-本文档严格依据仓库当前源码实现编写，覆盖 `kb-gateway`（`0.1.1`）、`access-service` 签票端（`1.1.3`）与 `cli-go` 客户端（`1.1.2`）的完整配置、部署、运维排障与使用方式。
+本文档严格依据仓库当前源码实现编写，覆盖 `kb-gateway`（`0.1.2`）、`access-service` 签票端（`1.1.3`）与 `cli-go` 客户端（`1.1.2`）的完整配置、部署、运维排障与使用方式。
 
 ---
 
@@ -19,7 +19,7 @@ ml kb ... (Go CLI 1.1.2+)
    │
    └── 2. GET /v1/kb/{list|pages|search|page|files|file} (HTTPS, 仅带 X-KB-* 票据头，不带平台 Cookie)
           └─► 前置 HTTPS 反代 (Nginx / SLB，卸载 TLS 并覆写 X-Real-IP)
-                └─► kb-gateway 0.1.1 (Linux amd64, nonroot UID 65532, :8087)
+                └─► kb-gateway 0.1.2 (Linux amd64, nonroot UID 65532, :8087)
                       • 校验来源 CIDR、单 IP 限流、票据签名/有效期(±15s)、动作绑定
                       • 按正式库/灰度库白名单筛选 wiki_enabled 知识库并仅返回 published 页
                       • 写入 365 天独立 JSONL 审计卷（fail-closed）
@@ -32,7 +32,7 @@ ml kb ... (Go CLI 1.1.2+)
 
 1. **WeKnora 准备**：在 WeKnora 后台确认知识库已启用 Wiki、页面已发布，并签发最小权限只读 Scoped API Key。
 2. **升级 `access-service`**：从 [镜像下载](#41-下载或构建-linux-amd64-镜像) 获取权限服务 `1.1.3`，在 `service.env` 中配置 `KB_TICKET_AK` 与 `KB_TICKET_SK`，再用新镜像重建容器。从已使用 MySQL 结构 15 的 `1.1.2` 升级无需结构迁移。
-3. **部署 `kb-gateway` 与 HTTPS 反代**：从 [镜像下载](#41-下载或构建-linux-amd64-镜像) 获取网关 `0.1.1`，授权日志目录给 UID `65532`，启动容器并配置前置 HTTPS 反向代理，完成健康检查与日志落盘验收。
+3. **部署 `kb-gateway` 与 HTTPS 反代**：按[下载或构建说明](#41-下载或构建-linux-amd64-镜像) 准备网关 `0.1.2`，授权日志目录给 UID `65532`，启动容器并配置前置 HTTPS 反向代理，完成健康检查与日志落盘验收。
 4. **构建并分发 `cli-go`**：使用启用 `knowledge_base.enable: true` 且锁定真实 HTTPS 网关地址的配置文件打包 Windows x64 安装包（MSI / 便携 ZIP）并分发。
 
 > [!IMPORTANT]
@@ -90,8 +90,8 @@ ml kb ... (Go CLI 1.1.2+)
 | `WEKNORA_API_KEY` | **是** | 无 | 非空字符串 | WeKnora 最小权限 `retrieve` Scoped API Key |
 | `WEKNORA_ALLOWED_KB_IDS` | 推荐必填 | 空 | 逗号分隔，每项匹配 `^[A-Za-z0-9_-]+$`；**禁止 `*`**，不得与自身或灰度库重复 | 对所有通过准入的员工可见的正式共享知识库 ID 列表 |
 | `WEKNORA_PREVIEW_KB_IDS` | 否 | 空 | 同上，不得与 `WEKNORA_ALLOWED_KB_IDS` 有交集 | 仅对内部调试人员可见的灰度知识库 ID 列表；留空则关闭灰度 |
-| `KB_PREVIEW_USERS` | 否 | 空 | 逗号分隔的 `环境:账号`，区分大小写，两项均可单独填写 `*` | 控制哪些身份可访问 `WEKNORA_PREVIEW_KB_IDS` 中的灰度库 |
-| `KB_FILE_LIST_GRANTS` | 否 | 空 | 逗号分隔的 `环境:账号:知识库ID`，环境和账号均可单独填写 `*` | 查询原文件列表的授权 |
+| `KB_PREVIEW_USERS` | 否 | 空 | 逗号分隔的 具体账号，区分大小写 | 控制哪些身份可访问 `WEKNORA_PREVIEW_KB_IDS` 中的灰度库 |
+| `KB_FILE_LIST_GRANTS` | 否 | 空 | 逗号分隔的 `账号:知识库ID`，区分大小写 | 查询原文件列表的授权 |
 | `KB_FILE_DOWNLOAD_GRANTS` | 否 | 空 | 同列表授权 | 下载原文件的授权 |
 | `KB_TICKET_KEYS` | **是** | 无 | 逗号分隔多组 `ak:sk`（如 `k1:sk1,k2:sk2`）；`ak` 匹配 `^[A-Za-z0-9_-]{1,64}$`、`sk` 长度 `>= 32`、不得重复 `ak` | 与 `access-service` 共享的验签密钥集，支持多组并存以实现平滑轮换 |
 | `KB_GATEWAY_ALLOWED_CIDRS` | 否 | `127.0.0.0/8,::1/128` | 逗号分隔 CIDR 前缀 | 允许连接网关的直连来源网段（经反代接入时填反代 IP/网段）；未命中返回 `403 SOURCE_DENIED` |
@@ -103,6 +103,13 @@ ml kb ... (Go CLI 1.1.2+)
 | `KB_GATEWAY_MAX_FILE_BYTES` | 否 | `67108864`（64 MiB） | 整数 `1`–`536870912`（512 MiB） | 单个原始文件的下载上限，超限返回 `413 FILE_TOO_LARGE` |
 | `KB_GATEWAY_RATE_LIMIT_RPS` | 否 | `20` | 整数 `1`–`10000` | 单客户端 IP 令牌桶稳态速率（请求/秒） |
 | `KB_GATEWAY_RATE_LIMIT_BURST` | 否 | `40` | 整数 `1`–`10000` | 单客户端 IP 令牌桶突发容量（内存最多追踪 4096 个活跃 IP 桶，每分钟清理过期桶） |
+
+### 迁移旧授权配置
+
+权限服务仍按环境准入，网关仍校验签名中的环境并在审计中记录 `env`。同一网关下，各获准环境中的同名账号共享灰度和文件权限。
+
+1. 备份原配置并保留原镜像。逐项核对跨环境同名账号，确认授权范围后，将灰度名单中的 `环境:账号` 改成具体账号，文件列表与下载的 `环境:账号:知识库ID` 分别改成 `账号:知识库ID`。原通配授权须逐个列出获准账号。无法跨环境开放的授权请移除。
+2. 新网关遇到旧格式或通配符会拒绝启动。使用匹配的新镜像和配置重建容器，分别验证灰度访问、列表和下载。回滚时同时恢复旧镜像和原配置。
 
 ### 生产环境 `/opt/wiserec-kb-gateway/kb-gateway.env` 示例
 
@@ -127,18 +134,16 @@ WEKNORA_ALLOWED_KB_IDS=kb_public_01
 # 填写后，确保 WeKnora Key 覆盖这些库，并通过下方的身份名单指定可访问人员。
 WEKNORA_PREVIEW_KB_IDS=
 
-# 灰度库身份名单。按 环境:账号 填写，多条用英文逗号分隔。留空时没有灰度授权。
-# 取 ml auth status 的 profile 和 username，区分大小写。test:* 匹配 test 环境所有已准入账号。
-# *:alice 匹配各获准环境中的 alice，*:* 匹配所有已准入的环境和账号。
+# 灰度账号取 ml auth status 的 username，区分大小写，例如 alice,bob。留空时没有灰度授权。
+# 三项授权都不接受环境前缀或通配符，每项写在一个物理行内，多个值用英文逗号分隔。
 KB_PREVIEW_USERS=
 
-# 查询原文件列表的授权。按 环境:账号:知识库ID 填写，多条用英文逗号分隔。
-# 例如 test:alice:kb_public_01 或 *:*:kb_public_01。环境和账号可填 *，库 ID 填具体值。
+# 文件列表按 账号:知识库ID 授权，例如 alice:kb_public_01,bob:kb_public_01。
 # 留空时关闭文件列表。目标库仍需在该账号可见的正式库或灰度库名单中。
 KB_FILE_LIST_GRANTS=
 
 # 下载原文件的授权。格式与文件列表一致，两项分别配置。
-# 例如 *:alice:kb_public_01，允许 alice 在各获准环境下载该库文件。留空时关闭下载。
+# 例如 alice:kb_public_01，允许 alice 在各获准环境下载该库文件。留空时关闭下载。
 KB_FILE_DOWNLOAD_GRANTS=
 
 # 必填。按 AK:SK 填写与权限服务的 KB_TICKET_AK 和 KB_TICKET_SK 一致的值。
@@ -191,7 +196,7 @@ KB_GATEWAY_RATE_LIMIT_BURST=40
 
 ### 4.1 下载或构建 Linux `amd64` 镜像
 
-下列是本次部署使用的两个 GitHub Actions 离线包，均适用于 Linux `amd64`。请使用有仓库访问权限的 GitHub 账号登录后下载。
+**注意** 下表中的网关离线包来自旧提交，不支持纯账号配置。请使用知识库网关工作流中对应 `0.1.2` 源码提交的构建产物，或按下文从源码构建。下表保留历史构建信息。
 
 | 组件 | 构建提交 | 解压后的 Docker 镜像归档 | 下载地址 |
 | --- | --- | --- | --- |
@@ -200,12 +205,12 @@ KB_GATEWAY_RATE_LIMIT_BURST=40
 
 GitHub Actions 产物保留 30 天。下载链接到期后，可在对应工作流中构建目标版本，再从成功运行的 Artifacts 下载。[权限服务镜像工作流](https://github.com/mossexplore/platform-cli/actions/workflows/access-image.yml) · [知识库网关镜像工作流](https://github.com/mossexplore/platform-cli/actions/workflows/kb-gateway.yml)
 
-将两个 ZIP 分别解压到独立目录。权限服务按其离线包内的 `README.md` 核对校验和、导入镜像并继续部署。进入网关离线包的解压目录，执行以下命令。
+将权限服务及支持纯账号授权的网关 ZIP 分别解压到独立目录。权限服务按其离线包内的 `README.md` 核对校验和、导入镜像并继续部署。进入网关离线包的解压目录，执行以下命令。
 
 ```bash
 sha256sum -c SHA256SUMS
-docker load -i wiserec-kb-gateway-0.1.1-linux-amd64.tar.gz
-docker run --rm wiserec-kb-gateway:0.1.1 --version
+docker load -i wiserec-kb-gateway-0.1.2-linux-amd64.tar.gz
+docker run --rm wiserec-kb-gateway:0.1.2 --version
 ```
 
 确认输出对应版本后继续 §4.2。使用离线包时，下文的 `kb-gateway/kb-gateway.env.example` 取自解压目录中的 `kb-gateway.env.example`。需要自行从源码构建时，使用以下方式。
@@ -214,20 +219,20 @@ docker run --rm wiserec-kb-gateway:0.1.1 --version
 
 ```bash
 cd kb-gateway
-docker build --platform linux/amd64 -t wiserec-kb-gateway:0.1.1 .
+docker build --platform linux/amd64 -t wiserec-kb-gateway:0.1.2 .
 
-# 验证镜像内二进制版本（应输出 0.1.1）
-docker run --rm wiserec-kb-gateway:0.1.1 --version
+# 验证镜像内二进制版本（应输出 0.1.2）
+docker run --rm wiserec-kb-gateway:0.1.2 --version
 ```
 
 如果生产宿主机无法访问外网镜像源，可在有网构建机导出后拷贝到生产机导入：
 
 ```bash
 # 构建机导出
-docker save wiserec-kb-gateway:0.1.1 | gzip > wiserec-kb-gateway-0.1.1-linux-amd64.tar.gz
+docker save wiserec-kb-gateway:0.1.2 | gzip > wiserec-kb-gateway-0.1.2-linux-amd64.tar.gz
 
 # 生产机导入
-gunzip -c wiserec-kb-gateway-0.1.1-linux-amd64.tar.gz | docker load
+gunzip -c wiserec-kb-gateway-0.1.2-linux-amd64.tar.gz | docker load
 ```
 
 ### 4.2 准备宿主机目录与非 root 审计权限
@@ -267,7 +272,7 @@ docker run -d \
   --log-driver json-file \
   --log-opt max-size=10m \
   --log-opt max-file=3 \
-  wiserec-kb-gateway:0.1.1
+  wiserec-kb-gateway:0.1.2
 ```
 
 参数要点说明：
@@ -405,15 +410,15 @@ server {
 
 无需修改数据库、无需重启 `access-service`、无需重发 `ml.exe`，通过 `WEKNORA_PREVIEW_KB_IDS` + `KB_PREVIEW_USERS` 即可完成新知识库的内部调试与放行：
 
-1. **开启灰度配置**：假设正式库为 `kb_public`，待调试新库为 `kb_preview`，调试账号为 `test` 环境的 `alice`。先在 WeKnora 发布待测页面，确认 Scoped API Key 已覆盖两个库，再编辑 `/opt/wiserec-kb-gateway/kb-gateway.env`：
+1. **开启灰度配置**：假设正式库为 `kb_public`，待调试新库为 `kb_preview`，调试账号为 `alice`。先在 WeKnora 发布待测页面，确认 Scoped API Key 已覆盖两个库，再编辑 `/opt/wiserec-kb-gateway/kb-gateway.env`：
 
    ```dotenv
    WEKNORA_ALLOWED_KB_IDS=kb_public
    WEKNORA_PREVIEW_KB_IDS=kb_preview
-   KB_PREVIEW_USERS=test:alice
+   KB_PREVIEW_USERS=alice
    ```
 
-   若要让 `test` 环境所有通过准入的账号访问灰度库，填写 `KB_PREVIEW_USERS=test:*`。填写 `KB_PREVIEW_USERS=*:alice` 时，`alice` 在所有获准环境都可访问灰度库。填写 `KB_PREVIEW_USERS=*:*` 可向所有通过准入的环境和账号开放灰度库。此配置适用于灰度库名单中的全部库，文件操作仍需匹配各自的文件授权。
+   多个账号用英文逗号分隔，例如 `KB_PREVIEW_USERS=alice,bob`。这份名单适用于全部灰度库，文件操作还需单独授权。
 
 2. **使用更新后的 env 文件重建网关容器**（保留原日志卷与网络）：
 
@@ -430,7 +435,7 @@ server {
      ml kb search "训练超时" --kb kb_preview
      ml kb page show concept/rag --kb kb_preview
      ```
-   - 用普通账号（或 `prod` 环境的 `alice`）验证：`ml kb list` 只看得到 `kb_public`，且省略 `--kb` 仍自动命中单正式库；显式传 `--kb kb_preview` 返回 `404 KB_NOT_FOUND`。
+   - 在另一个已获准环境用 `alice` 复查灰度库可见，核对两次查询的审计字段 `env`。再用未列入灰度名单的账号验证：`ml kb list` 只看得到 `kb_public`，且省略 `--kb` 仍自动命中单正式库；显式传 `--kb kb_preview` 返回 `404 KB_NOT_FOUND`。
 
 4. **调试通过一键开放（或回退）**：
    - 将 `kb_preview` 从 `WEKNORA_PREVIEW_KB_IDS` 移至 `WEKNORA_ALLOWED_KB_IDS`（逗号分隔：`kb_public,kb_preview`），重建网关容器；
@@ -534,29 +539,21 @@ server {
 
 ## 原始文件查询和下载
 
-原始文件功能需要包含本次改动的 Go CLI 1.1.2 构建、权限服务 1.1.3 和网关 0.1.1。旧的 Go CLI 1.1.2 安装包只有原有 Wiki 命令。角色和 Scoped Key 必须符合实际 WeKnora 部署版本的源文件访问要求。本链路复用客户端声明身份，仅用于非涉密文件。
+原始文件功能需要支持文件命令的 Go CLI、支持文件签票的权限服务和支持纯账号授权的网关。角色和 Scoped Key 必须符合实际 WeKnora 部署版本的源文件访问要求。本链路复用客户端声明身份，仅用于非涉密文件。
 
-在 `/opt/wiserec-kb-gateway/kb-gateway.env` 中配置文件授权。每条授权格式为 `环境:账号:知识库ID`，多条用英文逗号分隔。在目标环境执行 `ml login` 后，用 `ml auth status` 确认前两项。
+在 `/opt/wiserec-kb-gateway/kb-gateway.env` 中配置文件授权。每条授权格式为 `账号:知识库ID`，多条用英文逗号分隔。
 
-- **环境**填写 WiseRec CLI 当前绑定的平台环境标识，即 `ml auth status` 的 `profile`，对应 `ml env list` 的「环境标识」列。例如 `test`。
 - **账号**填写在该环境通过 `ml login` 登录的平台用户名，即 `ml auth status` 的 `username`。例如 `alice`。
 - **知识库 ID**填写 WeKnora 中目标知识库的 ID。例如 `kb_public_01`。目标库仍需满足现有正式库或灰度库名单。
 
-环境和账号区分大小写。用单独的 `*` 匹配任意环境或任意账号。支持 `test:*`、`*:alice` 和 `*:*`，知识库 ID 始终填写具体值。
-
-例如，假设 `kb_public_01` 已在正式库名单中。在 `test` 环境给 `alice` 和 `bob` 开放文件列表，仅给 `alice` 开放下载。
+例如，假设 `kb_public_01` 已在正式库名单中。给 `alice` 和 `bob` 开放文件列表，仅给 `alice` 开放下载。
 
 ```dotenv
-KB_FILE_LIST_GRANTS=test:alice:kb_public_01,test:bob:kb_public_01
-KB_FILE_DOWNLOAD_GRANTS=test:alice:kb_public_01
+KB_FILE_LIST_GRANTS=alice:kb_public_01,bob:kb_public_01
+KB_FILE_DOWNLOAD_GRANTS=alice:kb_public_01
 ```
 
-`alice` 可以查询并下载该库的文件，`bob` 只能查询文件名。若要让所有通过 WiseRec 准入且能访问该库的账号在任意获准环境执行两项操作，可改为：
-
-```dotenv
-KB_FILE_LIST_GRANTS=*:*:kb_public_01
-KB_FILE_DOWNLOAD_GRANTS=*:*:kb_public_01
-```
+`alice` 可以查询并下载该库的文件，`bob` 只能查询文件名。
 
 若要关闭所有下载，保留列表授权并将 `KB_FILE_DOWNLOAD_GRANTS=` 留空。保存后按上文使用更新后的 env 文件重建网关容器。
 

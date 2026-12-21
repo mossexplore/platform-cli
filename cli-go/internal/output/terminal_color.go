@@ -64,6 +64,28 @@ func WriteSectionHeading(out io.Writer, title string, section ...int) error {
 	return err
 }
 
+func orangeColor() string {
+	term := os.Getenv("TERM")
+	if term == "linux" || term == "vt100" || term == "xterm" && os.Getenv("COLORTERM") == "" {
+		return boldYellow
+	}
+	return "\x1b[1;38;5;208m"
+}
+
+// WriteHint separates a table from its hint and highlights only the prefix.
+func WriteHint(out io.Writer, message string) error {
+	colored, restore := terminalColor(out)
+	if restore != nil {
+		defer restore()
+	}
+	prefix := "[提示]"
+	if colored {
+		prefix = paintANSI(prefix, semanticColors["orange"])
+	}
+	_, err := io.WriteString(out, "\n"+prefix+" "+message+"\n")
+	return err
+}
+
 // WriteErrorLine writes an error message in red when the terminal supports color.
 func WriteErrorLine(out io.Writer, message string) error {
 	return writeDiagnostic(out, "[错误] "+message, boldRed)

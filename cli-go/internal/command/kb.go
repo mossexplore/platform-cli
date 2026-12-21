@@ -87,10 +87,16 @@ func newKB(options Options, load loadConfig, cfg localstate.KnowledgeBase) *cobr
 
 type kbItem struct {
 	ID, Name, Description, Slug, Title, Summary string
+	KBType                                      string `json:"kb_type"`
 	Updated                                     string `json:"updated_at"`
 }
 
-var kbColumns = []recordColumn{{"知识库 ID", "id"}, {"名称", "name"}, {"更新时间", "updated_at"}, {"说明", "description"}}
+var kbTypes = EnumSpec{
+	{Code: "public", Label: "正式", Color: "green"},
+	{Code: "preview", Label: "灰度", Color: "orange"},
+}
+
+var kbColumns = []recordColumn{{"知识库 ID", "id"}, {"名称", "name"}, {"类型", "kb_type"}, {"更新时间", "updated_at"}, {"说明", "description"}}
 var kbPageColumns = []recordColumn{{"Slug", "slug"}, {"标题", "title"}, {"更新时间", "updated_at"}, {"摘要", "summary"}}
 
 func writeKBResult(cmd *cobra.Command, route, format string, raw json.RawMessage) error {
@@ -116,17 +122,22 @@ func writeKBResult(cmd *cobra.Command, route, format string, raw json.RawMessage
 		} else if route == "search" {
 			mode = "limited"
 		}
-		v := output.AgentList(agentRows(parsed.Items, nil, "id", "name", "description", "slug", "title", "summary", "updated_at", "kb_id", "source_refs", "score"), map[string]string{
+		fields := map[string]string{
 			"id": "知识库 ID", "name": "知识库名称",
 			"description": "说明", "slug": "页面标识",
 			"title": "标题", "summary": "摘要",
 			"updated_at": "更新时间", "kb_id": "所属知识库 ID",
 			"source_refs": "来源引用", "score": "搜索相关性分数",
-		}, mode, parsed.Page, parsed.Size, parsed.Total)
+		}
+		keys := []string{"id", "name", "description", "slug", "title", "summary", "updated_at", "kb_id", "source_refs", "score"}
 		columns := kbPageColumns
 		if route == "list" {
 			columns = kbColumns
+			keys = append(keys, "kb_type")
+			fields["kb_type"] = kbTypes.FieldDesc("知识库类型")
 		}
+		rows := agentRows(parsed.Items, nil, keys...)
+		v := output.AgentList(rows, fields, mode, parsed.Page, parsed.Size, parsed.Total)
 		v["columns"] = agentColumns(columns)
 		if parsed.KBID != "" {
 			v["kb_id"] = parsed.KBID
@@ -168,10 +179,26 @@ func writeKBResult(cmd *cobra.Command, route, format string, raw json.RawMessage
 	}
 	rows := make([][]string, 0, len(result.Items))
 	if route == "list" {
+		const typeColumn = 2
+		hasPreview := false
 		for _, item := range result.Items {
-			rows = append(rows, []string{item.ID, item.Name, item.Updated, item.Description})
+			kind := kbTypes.option(item.KBType)
+			hasPreview = hasPreview || kind.Code == "preview"
+			rows = append(rows, []string{item.ID, item.Name, labelOrID(kind.Label, "-"), item.Updated, item.Description})
 		}
-		return output.Table(out, columnTitles(kbColumns), rows)
+		err := output.ColoredTable(out, columnTitles(kbColumns), rows, func(row, column int) string {
+			if column != typeColumn {
+				return ""
+			}
+			if color := kbTypes.Color(result.Items[row].KBType); color != "" {
+				return color
+			}
+			return "gray"
+		}, typeColumn)
+		if err != nil || !hasPreview {
+			return err
+		}
+		return output.WriteHint(out, "你当前拥有灰度知识库访问权限。如需向全员开放相关知识，请将内容移至正式知识库。")
 	}
 	for _, item := range result.Items {
 		rows = append(rows, []string{item.Slug, item.Title, item.Updated, item.Summary})

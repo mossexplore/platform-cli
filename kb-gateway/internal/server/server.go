@@ -122,7 +122,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.download(w, r, id, ip, start)
 		return
 	}
-	data, e := s.Client.Read(r.Context(), action, id.Env, id.User, q)
+	data, e := s.Client.Read(r.Context(), action, id.User, q)
 	status, data := resultStatus(data, e)
 	hits := 0
 	if rows, ok := data["items"].([]map[string]any); ok {

@@ -15,7 +15,7 @@ import (
 
 func (s *Server) download(w http.ResponseWriter, r *http.Request, id auth.Identity, ip netip.Addr, start time.Time) {
 	q := r.URL.Query()
-	file, name, data, err := s.Client.OpenFile(r.Context(), id.Env, id.User, q)
+	file, name, data, err := s.Client.OpenFile(r.Context(), id.User, q)
 	if file != nil {
 		defer file.Body.Close()
 	}

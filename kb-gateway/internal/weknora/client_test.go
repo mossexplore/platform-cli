@@ -18,7 +18,7 @@ const catalog = `{"data":[{"id":"shared","name":"同名","indexing_strategy":{"w
 
 func wikiClient(t *testing.T, respond func(*http.Request) string) *Client {
 	t.Helper()
-	visibility, err := ParseVisibility("shared,off", "preview", "test:alice")
+	visibility, err := ParseVisibility("shared,off", "preview", "alice")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,14 +46,14 @@ func TestPreviewIsolation(t *testing.T) {
 		return `{"pages":[],"total":0}`
 	})
 	for _, identity := range []struct {
-		env, user string
-		admin     bool
-	}{{"test", "alice", true}, {"prod", "alice", false}, {"test", "bob", false}} {
-		t.Run(identity.env+identity.user, func(t *testing.T) {
+		user  string
+		admin bool
+	}{{"alice", true}, {"ALICE", false}, {"bob", false}} {
+		t.Run(identity.user, func(t *testing.T) {
 			t.Parallel()
 			for _, action := range []string{"kb_list", "kb_page_list", "kb_search", "kb_page_show"} {
 				q := url.Values{"kb": {"preview"}, "slug": {"concept/rag"}, "q": {"搜索"}}
-				data, err := c.Read(context.Background(), action, identity.env, identity.user, q)
+				data, err := c.Read(context.Background(), action, identity.user, q)
 				if action == "kb_list" {
 					want := 1
 					if identity.admin {
@@ -61,6 +61,11 @@ func TestPreviewIsolation(t *testing.T) {
 					}
 					if err != nil || len(data["items"].([]obj)) != want {
 						t.Fatal(data, err)
+					}
+					items := data["items"].([]obj)
+					if items[0]["id"] != "shared" || items[0]["kb_type"] != "public" ||
+						(identity.admin && (items[1]["id"] != "preview" || items[1]["kb_type"] != "preview")) {
+						t.Fatal(items)
 					}
 				} else if identity.admin {
 					if err != nil || data["kb_id"] != "preview" {
@@ -74,7 +79,7 @@ func TestPreviewIsolation(t *testing.T) {
 				}
 			}
 			for _, target := range []string{"", "同名"} {
-				data, err := c.Read(context.Background(), "kb_page_list", identity.env, identity.user, url.Values{"kb": {target}})
+				data, err := c.Read(context.Background(), "kb_page_list", identity.user, url.Values{"kb": {target}})
 				if identity.admin {
 					if !errors.Is(err, Failure{400, "AMBIGUOUS_KB_USE_ID"}) || len(data["candidates"].([]obj)) != 2 {
 						t.Fatal(data, err)
@@ -102,7 +107,7 @@ func TestSearchWindow(t *testing.T) {
 			}
 			return test.body
 		})
-		data, err := c.Read(context.Background(), "kb_search", "prod", "alice", url.Values{"q": {"[ERROR] (timeout).*$"}, "limit": {"1"}})
+		data, err := c.Read(context.Background(), "kb_search", "bob", url.Values{"q": {"[ERROR] (timeout).*$"}, "limit": {"1"}})
 		if err != nil || len(data["items"].([]obj)) != test.rows || data["candidate_window_exhausted"] != test.exhausted {
 			t.Fatal(data, err)
 		}
@@ -122,7 +127,7 @@ func TestInvalidUpstreamAndSlug(t *testing.T) {
 		failure Failure
 	}{{`{}`, upstream}, {strings.Repeat(" ", 9000), Failure{502, "UPSTREAM_RESPONSE_TOO_LARGE"}}} {
 		c := wikiClient(t, func(*http.Request) string { return test.body })
-		if _, err := c.Read(context.Background(), "kb_page_list", "prod", "alice", nil); !errors.Is(err, test.failure) {
+		if _, err := c.Read(context.Background(), "kb_page_list", "bob", nil); !errors.Is(err, test.failure) {
 			t.Fatal(err)
 		}
 	}

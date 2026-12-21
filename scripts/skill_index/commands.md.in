@@ -188,7 +188,7 @@
 
 | 命令 | 用途 | 确认 | 副作用 |
 | --- | --- | --- | --- |
-| `ml kb list` | 列出可见库 | {{confirm}} | 只读，记录准入及查询审计 |
+| `ml kb list` | 列出可见库及类型（正式、灰度） | {{confirm}} | 只读，记录准入及查询审计 |
 | `ml kb page list --kb KB_ID [--page N] [--page-size N]` | 分页浏览已发布页面，每页最多 50 条 | {{confirm}} | 只读 |
 | `ml kb search QUERY --kb KB_ID [--limit N]` | 按关键词搜索，默认 5 条，范围 1–20 | {{confirm}} | 只读 |
 | `ml kb page show SLUG --kb KB_ID` | 读取有界预览与来源 | {{confirm}} | 只读 |

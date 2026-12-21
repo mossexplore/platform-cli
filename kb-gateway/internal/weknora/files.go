@@ -23,7 +23,7 @@ func (f knowledgeFile) available(kbID string) bool {
 		f.Name != "" && f.Path != "" && f.Status != "deleting"
 }
 
-func (c *Client) fileLibrary(ctx context.Context, env, user, name string, grants FileGrants) (library, obj, error) {
+func (c *Client) fileLibrary(ctx context.Context, user, name string, grants FileGrants) (library, obj, error) {
 	if len(grants) == 0 {
 		return library{}, nil, Failure{403, "FILE_ACCESS_DENIED"}
 	}
@@ -33,14 +33,14 @@ func (c *Client) fileLibrary(ctx context.Context, env, user, name string, grants
 	}
 	var visible []library
 	for _, k := range libraries {
-		if c.Visibility.allows(k.ID, env, user) && grants.allows(k.ID, env, user) {
+		if c.Visibility.allows(k.ID, user) && grants.allows(k.ID, user) {
 			visible = append(visible, k)
 		}
 	}
 	return matchLibrary(visible, name)
 }
 
-func (c *Client) listFiles(ctx context.Context, env, user string, q url.Values) (obj, error) {
+func (c *Client) listFiles(ctx context.Context, user string, q url.Values) (obj, error) {
 	page, err := number(q, "page", 1, 1<<26)
 	if err != nil {
 		return nil, err
@@ -49,7 +49,7 @@ func (c *Client) listFiles(ctx context.Context, env, user string, q url.Values) 
 	if err != nil {
 		return nil, err
 	}
-	k, result, err := c.fileLibrary(ctx, env, user, q.Get("kb"), c.FileList)
+	k, result, err := c.fileLibrary(ctx, user, q.Get("kb"), c.FileList)
 	if err != nil {
 		return result, err
 	}
@@ -82,12 +82,12 @@ func (c *Client) listFiles(ctx context.Context, env, user string, q url.Values) 
 		"has_more": start+int64(size) < total, "items": items}, nil
 }
 
-func (c *Client) OpenFile(ctx context.Context, env, user string, q url.Values) (*http.Response, string, obj, error) {
+func (c *Client) OpenFile(ctx context.Context, user string, q url.Values) (*http.Response, string, obj, error) {
 	id, name := q.Get("id"), q.Get("kb")
 	if len(id) > 36 || !identifier.MatchString(id) || name == "" {
 		return nil, "", nil, invalid
 	}
-	k, result, err := c.fileLibrary(ctx, env, user, name, c.FileDownload)
+	k, result, err := c.fileLibrary(ctx, user, name, c.FileDownload)
 	if err != nil {
 		return nil, "", result, err
 	}

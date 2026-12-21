@@ -89,7 +89,7 @@ ml access status
 | --- | --- | --- | --- | --- |
 | **WiseRec CLI（Go）** | `cli-go/` | `1.1.6` | 当前维护的命令行工具（`ml`），提供 Windows x64 便携 ZIP 和每用户 MSI | [构建与安装](cli-go/README.md) |
 | **WiseRec CLI（Python，已废弃）** | `cli-python/` | `1.0.9.6` | 只读历史实现 | [历史安装文档](cli-python/scripts/windows/INSTALL.md) |
-| **知识库只读网关** | `kb-gateway/` | `0.1.1` | 按动作票据和名单读取已发布 Wiki 页面及获授权的原始文件 | [配置与调试](kb-gateway/README.md) |
+| **知识库只读网关** | `kb-gateway/` | `0.1.2` | 按动作票据和名单读取已发布 Wiki 页面及获授权的原始文件 | [配置与调试](kb-gateway/README.md) |
 | **权限管理系统** | `access-service/` | `1.1.6` | 授权、版本准入与审计管理台 | [README](access-service/README.md) · [Docker 部署指南](docs/deployment/权限管理系统Docker安装部署与调试指南.md) |
 | **Agent 服务** | `agent-service/` | `1.0.9.1` | AI Agent 集成与部署工具 | [README](agent-service/README.md) · [配置示例](agent-service/config.example.json) |
 | **权限通知助手** | `permission-notifier/` | `1.0.9.1` | 权限申请桌面通知客户端 | [README](permission-notifier/README.md) |

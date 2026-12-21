@@ -8,24 +8,17 @@ import (
 
 type Visibility struct {
 	public, preview map[string]bool
-	users           identityGrants
+	users           map[string]bool
 }
 
 var identifier = regexp.MustCompile("^[A-Za-z0-9_-]+$")
 
-type identityGrants map[[2]string]bool
-
-func (g identityGrants) allows(env, user string) bool {
-	return env != "" && user != "" && (g[[2]string{env, user}] || g[[2]string{env, "*"}] ||
-		g[[2]string{"*", user}] || g[[2]string{"*", "*"}])
-}
-
-func validIdentitySelector(value string) bool {
-	return value == "*" || value != "" && !strings.ContainsAny(value, "*?\r\n")
+func validUsername(user string) bool {
+	return user != "" && user == strings.TrimSpace(user) && !strings.ContainsAny(user, ":*?\r\n")
 }
 
 func ParseVisibility(public, preview, users string) (Visibility, error) {
-	v := Visibility{map[string]bool{}, map[string]bool{}, make(identityGrants)}
+	v := Visibility{map[string]bool{}, map[string]bool{}, map[string]bool{}}
 	for i, raw := range []string{public, preview} {
 		if strings.TrimSpace(raw) == "" {
 			continue
@@ -44,23 +37,36 @@ func ParseVisibility(public, preview, users string) (Visibility, error) {
 	}
 	if strings.TrimSpace(users) != "" {
 		for _, entry := range strings.Split(users, ",") {
-			env, user, ok := strings.Cut(strings.TrimSpace(entry), ":")
-			if !ok || !validIdentitySelector(env) || !validIdentitySelector(user) || strings.Contains(user, ":") {
-				return Visibility{}, fmt.Errorf("invalid KB_PREVIEW_USERS entry")
+			user := strings.TrimSpace(entry)
+			if !validUsername(user) {
+				return Visibility{}, fmt.Errorf("KB_PREVIEW_USERS 须填写逗号分隔的具体账号，请核对跨环境授权后移除环境前缀和通配符")
 			}
-			v.users[[2]string{env, user}] = true
+			v.users[user] = true
 		}
 	}
 	return v, nil
 }
-func (v Visibility) allows(id, env, user string) bool {
-	return v.public[id] || (v.preview[id] && v.users.allows(env, user))
+
+func (v Visibility) allows(id, user string) bool {
+	return v.visibleType(id, user) != ""
 }
 
-type FileGrants map[string]identityGrants
+func (v Visibility) visibleType(id, user string) string {
+	if v.public[id] {
+		return "public"
+	}
+	if v.preview[id] && v.users[user] {
+		return "preview"
+	}
+	return ""
+}
 
-func (g FileGrants) allows(id, env, user string) bool {
-	return g[id].allows(env, user)
+type fileGrant struct{ id, user string }
+
+type FileGrants map[fileGrant]bool
+
+func (g FileGrants) allows(id, user string) bool {
+	return g[fileGrant{id, user}]
 }
 
 func ParseFileGrants(raw string) (FileGrants, error) {
@@ -69,16 +75,11 @@ func ParseFileGrants(raw string) (FileGrants, error) {
 		return grants, nil
 	}
 	for _, entry := range strings.Split(raw, ",") {
-		fields := strings.Split(strings.TrimSpace(entry), ":")
-		if len(fields) != 3 || !validIdentitySelector(fields[0]) || !validIdentitySelector(fields[1]) ||
-			!identifier.MatchString(fields[2]) {
-			return nil, fmt.Errorf("文件授权项须使用 环境:账号:知识库ID")
+		user, id, ok := strings.Cut(strings.TrimSpace(entry), ":")
+		if !ok || !validUsername(user) || !identifier.MatchString(id) {
+			return nil, fmt.Errorf("文件授权项须使用 账号:知识库ID，请核对跨环境授权后移除环境前缀和通配符")
 		}
-		env, user, id := fields[0], fields[1], fields[2]
-		if grants[id] == nil {
-			grants[id] = make(identityGrants)
-		}
-		grants[id][[2]string{env, user}] = true
+		grants[fileGrant{id, user}] = true
 	}
 	return grants, nil
 }

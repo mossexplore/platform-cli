@@ -207,7 +207,7 @@ WEKNORA_ALLOWED_KB_IDS=kb_id_1,kb_id_2
 # 可选：仅对内部调试人员可见的灰度知识库 ID 白名单与调试账号名单（留空则关闭灰度）
 # 注意：WeKnora 最小权限 Scoped API Key 需同步覆盖灰度库 ID；调试完成后将库 ID 移入 WEKNORA_ALLOWED_KB_IDS ，用更新后的 env 文件重建网关，经普通账号验收后完成开放
 WEKNORA_PREVIEW_KB_IDS=
-# 格式示例 test:alice,prod:bob；环境和账号均区分大小写
+# 格式示例 alice,bob，账号区分大小写，不允许环境前缀或通配符
 KB_PREVIEW_USERS=
 
 # 与 access-service 共享的短期票据签名密钥（支持多组 ak1:sk1,ak2:sk2 平滑轮换）
@@ -232,7 +232,7 @@ KB_GATEWAY_RATE_LIMIT_BURST=40
 ### 4.3 对齐 WeKnora `v0.9.0` 源码的四接口只读契约
 
 以下契约依据 WeKnora `v0.9.0` 源码（`internal/types/knowledgebase.go`、`internal/router/routes_knowledge.go`、`internal/handler/wiki_page.go`、`internal/application/repository/wiki_page.go`）定稿，**四接口执行同一可见性规则**：
-- **库级可见性**：同时满足 `indexing_strategy.wiki_enabled == true` **且**命中当前请求的允许库集合——普通请求仅允许 `WEKNORA_ALLOWED_KB_IDS`；当已验签的 `environment` 与 `username` 组合命中 `KB_PREVIEW_USERS` 时，允许集合扩展为 `WEKNORA_ALLOWED_KB_IDS ∪ WEKNORA_PREVIEW_KB_IDS`（未命中者访问灰度库统一返回 `404 KB_NOT_FOUND`，绝不泄露库存在性）；
+- **库级可见性**：同时满足 `indexing_strategy.wiki_enabled == true` **且**命中当前请求的允许库集合——普通请求仅允许 `WEKNORA_ALLOWED_KB_IDS`；当已验签的 `username`命中 `KB_PREVIEW_USERS` 时，允许集合扩展为 `WEKNORA_ALLOWED_KB_IDS ∪ WEKNORA_PREVIEW_KB_IDS`（未命中者访问灰度库统一返回 `404 KB_NOT_FOUND`，绝不泄露库存在性）；
 - **页级可见性**：统一只对外返回**已发布页（`published`）**，屏蔽草稿、未发布与已归档页；
 - **错误与零命中严格区分**：真实无匹配返回 `200 OK` 与空 `items: []`；若上游响应超过 `KB_GATEWAY_MAX_UPSTREAM_BYTES`（`8MB`）上限，明确返回 `502 Bad Gateway` 及错误码 `UPSTREAM_RESPONSE_TOO_LARGE`（提示调小 `--page-size` 或缩小查询范围），绝不伪装成零命中。
 
@@ -271,7 +271,7 @@ docker run -d \
   --log-driver json-file \
   --log-opt max-size=10m \
   --log-opt max-file=3 \
-  wiserec-kb-gateway:0.1.0
+  wiserec-kb-gateway:0.1.2
 ```
 
 ### 4.5 非涉密知识库灰度调试与开放
@@ -282,7 +282,7 @@ docker run -d \
 | --- | --- |
 | `WEKNORA_ALLOWED_KB_IDS` | 已开放的正式库 ID，可为空。空名单时普通用户列表返回 `200` 和空数组。 |
 | `WEKNORA_PREVIEW_KB_IDS` | 待调试的库 ID，可为空。两份库名单只接受明确 ID；出现通配符或交集时拒绝加载配置。 |
-| `KB_PREVIEW_USERS` | 逗号分隔的 `环境:账号` 对，与已验签票据的两个字段逐项精确匹配。格式错误时拒绝加载。此名单或灰度库名单为空时关闭灰度访问。 |
+| `KB_PREVIEW_USERS` | 逗号分隔的账号，与已验签票据的账号精确匹配。环境保留在票据和审计中。格式错误时拒绝加载。此名单或灰度库名单为空时关闭灰度访问。 |
 
 **四个接口共享同一套可见性规则。** 网关先验签并核对动作，再计算本次请求可见的库。普通账号使用正式库集合；调试账号使用正式与灰度库的并集。两者均与 Scoped Key 授权范围及启用 Wiki 的库取交集。配置集在进程中只读，严禁请求临时修改共享集合。库列表、按名称或 ID 查找、默认库、单库自动选择、重名判断和错误候选都在过滤后执行。未知库和当前请求不可见的库统一返回 `404 KB_NOT_FOUND`；可见范围内重名时提示使用 ID。所有人均只能读取 `published` 页面。
 
@@ -390,7 +390,7 @@ ml
    - **WeKnora `v0.9.0` 契约测试**：
      - 含 `/` 的合法 `slug`（`concept/rag`、`summary/<UUID>`）通过 `?slug=...` 逐段编码正常读页；`../secret`、`a//b`、`a\b`、控制字符返回 `400`；
      - 按 `indexing_strategy.wiki_enabled == true` 与本次请求允许库集合取交集筛库；`kb` 名称/ID/留空单库自动匹配准确；
-     - **管理员灰度库白名单**：配置 `WEKNORA_PREVIEW_KB_IDS` 与 `KB_PREVIEW_USERS` 后，普通用户不可见灰度库（`list` 不返回、直查返回 `404 KB_NOT_FOUND`）且单正式库免 `--kb` 行为不受影响；环境与账号组合命中 `KB_PREVIEW_USERS` 的调试人员可正常列出并查询灰度库；
+     - **管理员灰度库白名单**：配置 `WEKNORA_PREVIEW_KB_IDS` 与 `KB_PREVIEW_USERS` 后，普通用户不可见灰度库（`list` 不返回、直查返回 `404 KB_NOT_FOUND`）且单正式库免 `--kb` 行为不受影响；账号命中 `KB_PREVIEW_USERS` 的调试人员可正常列出并查询灰度库；
      - 目录透传 `status=published` 使 `total` 与结果一致；**草稿排在已发布结果前**时，覆盖两类用例：① 窗口内仍有已发布页可正常返回；② **草稿占满整个超采窗口**时返回 `items: []` 且 `candidate_window_exhausted: true`（与已确认无匹配的 `false` 严格区分）；
      - 搜索词含正则标点（`[ERROR] (timeout).*$`）按字面转义；
      - 单页超 64KB 在 UTF-8 字符边界安全截断并返回 `truncated: true`；**上游响应超 8MB** 时返回 `502` + `UPSTREAM_RESPONSE_TOO_LARGE`，不伪装为零命中；

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"net"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/mossexplore/platform-cli/cli-go/internal/localstate"
+	"github.com/mossexplore/platform-cli/cli-go/internal/output"
 	"github.com/spf13/cobra"
 )
 
@@ -136,5 +138,70 @@ func TestKBPageTable(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), slug) || !strings.Contains(out.String(), "第 2 页，每页 10 条，共 21 条") {
 		t.Fatal(out.String())
+	}
+}
+
+func TestKBListTypes(t *testing.T) {
+	const id = "00000000-0000-4000-8000-000000000001"
+	const public = `{"id":"` + id + `","name":"同名","kb_type":"public"}`
+	const preview = `{"name":"同名","kb_type":"preview"}`
+	t.Setenv("COLUMNS", "80")
+	for _, tc := range []struct {
+		name, items              string
+		public, preview, unknown int
+	}{
+		{"mixed", public + "," + preview + "," + preview, 1, 2, 0},
+		{"public", public, 1, 0, 0},
+		{"preview", preview, 0, 1, 0},
+		{"legacy", `{"name":"同名"},{"name":"其他","kb_type":"future"}`, 0, 0, 2},
+		{"empty", "", 0, 0, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out bytes.Buffer
+			cmd := &cobra.Command{}
+			cmd.SetOut(&out)
+			if err := writeKBResult(cmd, "list", "table", []byte(`{"items":[`+tc.items+`]}`)); err != nil {
+				t.Fatal(err)
+			}
+			table, hint, ok := strings.Cut(out.String(), "\n\n[提示] ")
+			if ok != (tc.preview > 0) || strings.Count(out.String(), "[提示]") > 1 ||
+				ok && !strings.Contains(hint, "移至正式知识库") || strings.Contains(out.String(), "\x1b") {
+				t.Fatal(out.String())
+			}
+			if strings.Count(table, "正式") != tc.public || strings.Count(table, "灰度") != tc.preview ||
+				strings.Count(table, "│ - ") != tc.unknown || tc.public > 0 && !strings.Contains(table, id) {
+				t.Fatal(table)
+			}
+		})
+	}
+}
+
+func TestKBListMachineOutput(t *testing.T) {
+	for _, agent := range []bool{false, true} {
+		var out bytes.Buffer
+		cmd := &cobra.Command{}
+		cmd.SetOut(&out)
+		if agent {
+			cmd.SetOut(&output.AgentWriter{Writer: &out})
+		}
+		raw := []byte(`{"items":[{"kb_type":"preview","extra":true},{"name":"旧库"}]}`)
+		if err := writeKBResult(cmd, "list", "json", raw); err != nil {
+			t.Fatal(err)
+		}
+		var got struct {
+			Items   []map[string]any
+			Fields  map[string]string
+			Columns []agentColumn
+		}
+		if err := json.Unmarshal(out.Bytes(), &got); err != nil || len(got.Items) != 2 || got.Items[0]["kb_type"] != "preview" || got.Items[1]["kb_type"] != nil {
+			t.Fatal(out.String(), err)
+		}
+		if agent {
+			if len(got.Columns) != 5 || got.Columns[2].Key != "kb_type" || got.Fields["kb_type"] != "知识库类型（public=正式, preview=灰度）" {
+				t.Fatal(out.String())
+			}
+		} else if got.Items[0]["extra"] != true {
+			t.Fatal(out.String())
+		}
 	}
 }

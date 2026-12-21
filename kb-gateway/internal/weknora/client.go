@@ -138,9 +138,9 @@ func (c *Client) libraries(ctx context.Context) ([]library, error) {
 	return *list.Data, nil
 }
 
-func (c *Client) Read(ctx context.Context, action, env, user string, q url.Values) (obj, error) {
+func (c *Client) Read(ctx context.Context, action, user string, q url.Values) (obj, error) {
 	if action == "kb_file_list" {
-		return c.listFiles(ctx, env, user, q)
+		return c.listFiles(ctx, user, q)
 	}
 	libraries, err := c.libraries(ctx)
 	if err != nil {
@@ -149,9 +149,9 @@ func (c *Client) Read(ctx context.Context, action, env, user string, q url.Value
 	items := []obj{}
 	visible := []library{}
 	for _, k := range libraries {
-		if c.Visibility.allows(k.ID, env, user) && k.Strategy.Wiki {
+		if kind := c.Visibility.visibleType(k.ID, user); kind != "" && k.Strategy.Wiki {
 			visible = append(visible, k)
-			items = append(items, obj{"id": k.ID, "name": k.Name, "description": k.Description, "updated_at": stamp(k.Updated)})
+			items = append(items, obj{"id": k.ID, "name": k.Name, "kb_type": kind, "description": k.Description, "updated_at": stamp(k.Updated)})
 		}
 	}
 	if action == "kb_list" {
