@@ -19,6 +19,16 @@ import (
 	"golang.org/x/term"
 )
 
+var logSearchOrders = filterOptions{
+	{Input: "tail", APICode: "tail", Label: "从末尾向前"},
+	{Input: "head", APICode: "head", Label: "从开头向后"},
+}
+var logGrepScopes = filterOptions{
+	{Input: "A", APICode: "A", Label: "关键词后"},
+	{Input: "B", APICode: "B", Label: "关键词前"},
+	{Input: "C", APICode: "C", Label: "关键词前后"},
+}
+
 var serviceLogTypes = map[string]struct {
 	requestType string
 	categories  []string
@@ -59,8 +69,8 @@ func newServiceLogs(options Options, load loadConfig) *cobra.Command {
 	setOptionRange(cmd, "lines", "[x>=1]")
 	setOptionRange(cmd, "grep-line", "[x>=0]")
 	setOptionHelp(cmd, "type", "业务日志类别（取决于主机类型），省略时从候选中交互选择", typeGroups...)
-	setOptionHelp(cmd, "search-order", "日志正文检索顺序（与 --list 互斥）", "tail 从末尾向前", "head 从开头向后")
-	setOptionHelp(cmd, "grep-scope", "关键词上下文方向（与 --list 互斥）", "A 关键词后", "B 关键词前", "C 关键词前后")
+	setOptionHelp(cmd, "search-order", "日志正文检索顺序（与 --list 互斥）", logSearchOrders.labeledInputs()...)
+	setOptionHelp(cmd, "grep-scope", "关键词上下文方向（与 --list 互斥）", logGrepScopes.labeledInputs()...)
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, _ string) error {
 		if cmd.Flags().Changed("pod") != cmd.Flags().Changed("cluster-name") || *lines < 1 || *contextLines < 0 ||
 			strings.TrimSpace(*order) == "" || strings.TrimSpace(*scope) == "" {
@@ -108,81 +118,145 @@ func newServiceLogs(options Options, load loadConfig) *cobra.Command {
 		} else if !slices.Contains(types.categories, kind) {
 			return fmt.Errorf("该主机不支持日志类别 %s", kind)
 		}
-		result, err := podLogRequest(cmd, api, host, types.requestType, "queryPodAdvanceLogFileList", map[string]string{"type": kind})
-		if err != nil {
-			return err
+		target := podLogTarget{pod: host.Text("nodeName"), cluster: host.Text("clusterName"), requestType: types.requestType}
+		query := podLogQuery{
+			kind: kind, file: *file, list: *list, keywords: *keywords,
+			lines: *lines, order: *order, scope: *scope, contextLines: *contextLines,
 		}
-		files, err := responseRecords(result, "podLogFiles")
-		if err != nil {
-			return err
-		}
-		var rows [][]string
-		for _, item := range files {
-			name := item.Text("fileName")
-			if *file == "" || *file == name {
-				rows = append(rows, []string{strconv.Itoa(len(rows) + 1), name, fieldText(item["fileSize"]), dateText(item["updateTime"])})
-			}
-		}
-		if *list {
-			if agentMode(cmd) {
-				items := agentRows(files, nil, "fileName", "fileSize", "updateTime")
-				for i, item := range items {
-					_ = item.Put("display", map[string]string{"number": rows[i][0]})
-				}
-				v := output.AgentList(items, map[string]string{
-					"display":  "文件列表展示编号",
-					"fileName": "日志文件名", "fileSize": "日志文件大小",
-					"updateTime": "更新时间",
-				}, "unpaged", 0, 0, nil)
-				v["columns"] = agentColumns(serviceLogFileColumns)
-				return agentResult(cmd, v)
-			}
-			return output.Table(cmd.OutOrStdout(), serviceLogFileHeaders, rows)
-		}
-		if len(files) == 0 && *file == "" {
-			if agentMode(cmd) {
-				return agentResult(cmd, map[string]string{"content": ""})
-			}
-			_, err := fmt.Fprintln(cmd.ErrOrStderr(), "暂无日志文件")
-			return err
-		}
-		index, err := chooseServiceLog(cmd, input, serviceLogFileHeaders, rows, "日志文件", "--file", interactive)
-		if err != nil {
-			return err
-		}
-		name := rows[index][1]
-		if strings.TrimSpace(name) == "" {
-			return errors.New("日志文件缺少有效的 fileName")
-		}
-		words := append([]string{}, (*keywords)...)
-		data, err := podLogRequest(cmd, api, host, types.requestType, "queryPodAdvanceLog", map[string]any{
-			"type": kind, "keywords": words, "line": *lines, "searchOrder": strings.TrimSpace(*order),
-			"logFileName": name, "grepScope": strings.TrimSpace(*scope), "grepLine": *contextLines,
-		})
-		if err != nil {
-			return err
-		}
-		var content *string
-		if json.Unmarshal(data.Object("data")["content"], &content) != nil || content == nil {
-			return errors.New("日志响应缺少有效的 content")
-		}
-		if agentMode(cmd) {
-			return agentResult(cmd, map[string]string{"fileName": name, "content": *content})
-		}
-		_, err = io.WriteString(cmd.OutOrStdout(), *content)
-		return err
+		return searchPodLogs(cmd, api, target, query, interactive, input)
 	})
 	return cmd
 }
 
-func podLogRequest(cmd *cobra.Command, api *platform.API, host platform.Record, requestType, action string, search any) (platform.Record, error) {
-	if strings.TrimSpace(host.Text("nodeName")) == "" || strings.TrimSpace(host.Text("clusterName")) == "" {
+type podLogTarget struct {
+	pod, cluster, requestType string
+	lmsID                     string // Only set for a verified large-model service Pod.
+}
+
+type podLogQuery struct {
+	kind, file, order, scope string
+	keywords                 []string
+	list                     bool
+	lines, contextLines      int
+}
+
+func (t podLogTarget) agentLog(kind, file, content string) map[string]string {
+	result := map[string]string{"content": content}
+	if file != "" {
+		result["fileName"] = file
+	}
+	if t.lmsID != "" {
+		result["lmsId"] = t.lmsID
+		result["podName"] = t.pod
+		result["clusterName"] = t.cluster
+		result["type"] = kind
+	}
+	return result
+}
+
+func searchPodLogs(cmd *cobra.Command, api *platform.API, target podLogTarget, q podLogQuery, interactive bool, input *bufio.Reader) error {
+	result, err := podLogRequest(cmd, api, target, "queryPodAdvanceLogFileList", map[string]string{"type": q.kind})
+	if err != nil {
+		return err
+	}
+	files, err := responseRecords(result, "podLogFiles")
+	if err != nil {
+		return err
+	}
+	var rows [][]string
+	candidates := make([]string, 0, len(files))
+	for _, item := range files {
+		name := item.Text("fileName")
+		if target.lmsID != "" {
+			if strings.TrimSpace(name) == "" {
+				return errors.New("日志文件缺少有效的 fileName")
+			}
+			candidates = append(candidates, name)
+		}
+		if q.file == "" || q.file == name {
+			rows = append(rows, []string{strconv.Itoa(len(rows) + 1), name, fieldText(item["fileSize"]), dateText(item["updateTime"])})
+		}
+	}
+	if q.list {
+		if agentMode(cmd) {
+			items := agentRows(files, nil, "fileName", "fileSize", "updateTime")
+			for i, item := range items {
+				_ = item.Put("display", map[string]string{"number": rows[i][0]})
+			}
+			var total *int
+			if target.lmsID != "" {
+				var count int
+				if hasAgentValue(result["count"]) && json.Unmarshal(result["count"], &count) == nil && count >= len(files) {
+					total = &count
+				}
+			}
+			v := output.AgentList(items, map[string]string{
+				"display":  "文件列表展示编号",
+				"fileName": "日志文件名", "fileSize": "日志文件大小",
+				"updateTime": "更新时间",
+			}, "unpaged", 0, 0, total)
+			v["columns"] = agentColumns(serviceLogFileColumns)
+			return agentResult(cmd, v)
+		}
+		if len(rows) == 0 && target.lmsID != "" {
+			_, err := fmt.Fprintln(cmd.ErrOrStderr(), "暂无日志文件")
+			return err
+		}
+		return output.Table(cmd.OutOrStdout(), serviceLogFileHeaders, rows)
+	}
+	if len(files) == 0 && q.file == "" {
+		if agentMode(cmd) {
+			return agentResult(cmd, target.agentLog(q.kind, "", ""))
+		}
+		_, err := fmt.Fprintln(cmd.ErrOrStderr(), "暂无日志文件")
+		return err
+	}
+	if target.lmsID != "" {
+		if len(rows) == 0 {
+			return &lmLogTargetError{"LOG_FILE_NOT_FOUND", fmt.Sprintf("未找到日志文件 %s，可用文件：%s", q.file, strings.Join(candidates, "、")), candidates}
+		}
+		if len(rows) > 1 && !interactive {
+			return &lmLogTargetError{"LOG_FILE_AMBIGUOUS", "存在多个日志文件，请使用 --file 指定", candidates}
+		}
+	}
+	index, err := chooseServiceLog(cmd, input, serviceLogFileHeaders, rows, "日志文件", "--file", interactive)
+	if err != nil {
+		return err
+	}
+	name := rows[index][1]
+	if strings.TrimSpace(name) == "" {
+		return errors.New("日志文件缺少有效的 fileName")
+	}
+	words := append([]string{}, q.keywords...)
+	data, err := podLogRequest(cmd, api, target, "queryPodAdvanceLog", map[string]any{
+		"type": q.kind, "keywords": words, "line": q.lines, "searchOrder": strings.TrimSpace(q.order),
+		"logFileName": name, "grepScope": strings.TrimSpace(q.scope), "grepLine": q.contextLines,
+	})
+	if err != nil {
+		return err
+	}
+	var content *string
+	if json.Unmarshal(data.Object("data")["content"], &content) != nil || content == nil {
+		return errors.New("日志响应缺少有效的 content")
+	}
+	if agentMode(cmd) {
+		return agentResult(cmd, target.agentLog(q.kind, name, *content))
+	}
+	_, err = io.WriteString(cmd.OutOrStdout(), *content)
+	return err
+}
+
+func podLogRequest(cmd *cobra.Command, api *platform.API, target podLogTarget, action string, search any) (platform.Record, error) {
+	if strings.TrimSpace(target.pod) == "" || strings.TrimSpace(target.cluster) == "" {
 		return nil, errors.New("主机缺少 Pod 名称或集群名称")
 	}
-	data := map[string]any{"podStatus": 0, "businessId": api.BusinessID(), "podName": host.Text("nodeName"),
-		"clusterName": host.Text("clusterName"), "serviceLogSearch": search, "belongingService": ""}
-	if requestType != "" {
-		data["type"] = requestType
+	data := map[string]any{"podStatus": 0, "businessId": api.BusinessID(), "podName": target.pod,
+		"clusterName": target.cluster, "serviceLogSearch": search, "belongingService": ""}
+	if target.lmsID != "" {
+		data["belongingService"] = "lms"
+	}
+	if target.requestType != "" {
+		data["type"] = target.requestType
 	}
 	return servicePost(cmd, api, containerPrefix+action, map[string]any{"version": "1.0",
 		"meta": map[string]string{"uuid": localstate.NewID()}, "data": data})

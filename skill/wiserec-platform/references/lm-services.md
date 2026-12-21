@@ -46,6 +46,23 @@ ml lm-service pod list LMS_ID --instance-name INSTANCE_NAME --pod-ip POD_IP --ag
 ml lm-service deployment list LMS_ID --agent
 ```
 
+## Pod 业务日志检索
+
+大模型服务查业务日志文件、关键词、最近若干行或匹配上下文时用 `log-search`。查容器标准输出、重启次数时用 `log-stdout`。普通服务沿用 [service host log-search](services.md#业务日志检索service-host-log-search)。
+
+1. 核对当前业务与 `lmsId`。从 Pod 列表读取 `lmsPodName` 和 `cceClusterName`，同时传给 `--pod` 和 `--cluster-name`。按角色定位时核对 `lmsPodRole`。不需要查询容器。
+2. `--type` 支持 run（运行，默认）、interface（接口）、metrics（指标）、engine（引擎）、ascend（Ascend）、mslite（MSLite）、alarm（告警）。仅列文件用 `--list`，不传正文选项。已知完整远端文件名可直接传 `--file`，命令会自行校验。不要猜测文件名或额外预查。
+3. 默认从末尾检索 200 行。`-n` 指定行数，`--search-order head` 从开头查。关键词用 `-k` 重复传入，保留含空格和逗号的原词。`--grep-line` 默认 0，`--grep-scope` 支持 A（后）、B（前）、C（前后，默认）。
+4. 使用 `--no-input --agent`。遇到 `POD_AMBIGUOUS`、`LOG_FILE_AMBIGUOUS` 或 `LOG_FILE_NOT_FOUND` 时根据候选核对目标，有歧义时请用户选择。文件列表用 `items[].fileName`，正文用 `content`。结合服务、Pod、集群和文件名说明来源，摘取必要内容并脱敏。
+
+```powershell
+# 列出指定 Pod 的运行日志文件
+ml lm-service pod log-search LMS_ID --pod POD_NAME --cluster-name CLUSTER_NAME --list --no-input --agent
+
+# 检索引擎日志并保留上下文
+ml lm-service pod log-search LMS_ID --pod POD_NAME --cluster-name CLUSTER_NAME --type engine --file LOG_FILE -k ERROR --grep-line 5 --no-input --agent
+```
+
 ## Pod 标准输出日志
 
 明确查询大模型服务或上下文已定位到大模型服务时，使用当前业务的 `lmsId` 和 `lmsPodName`。普通服务沿用 [service host log-stdout](services.md)。查异常 Pod 先用 `ml lm-service pod list LMS_ID --status 1 --agent`。按角色查询时核对 `lmsPodRole`（如 prompt、decoder、vit、balancer）。多个候选请用户选择。

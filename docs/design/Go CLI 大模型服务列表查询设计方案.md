@@ -156,3 +156,46 @@ ml lm-service pod log-stdout LMS_ID --pod POD_NAME -c CONTAINER_NAME --agent
 ```
 
 用模拟服务验证请求顺序、业务隔离、分页、交互与非交互、动态容器选择、异常和空响应、日志保真及三种输出。回归普通服务，检查帮助、命令树、手册与 Skill。日志可能包含敏感信息，Agent 按需摘取并脱敏。
+
+## 12. Pod 业务日志检索
+
+`ml lm-service pod log-search [OPTIONS] LMS_ID` 在当前业务内检索指定大模型服务的日志文件。普通服务沿用 `ml service host log-search`，容器标准输出沿用 `ml lm-service pod log-stdout`。业务日志按 Pod 和集群定位，无需查询容器。
+
+### 12.1 参数与约束
+
+| 参数 | 规则 |
+| --- | --- |
+| LMS_ID | 必填，服务列表的 lmsId |
+| --pod、--cluster-name | 同时指定完整 Pod 名称和底层集群名称，或同时省略 |
+| --type | 默认 run（运行日志），另支持 interface（接口日志）、metrics（指标日志）、engine（引擎日志）、ascend（Ascend 日志）、mslite（MSLite 日志）、alarm（告警日志） |
+| --file | 远端日志文件完整名称，省略时从候选中选择 |
+| -k、--keyword | 可重复指定，按原顺序保留，不拆分，默认空数组 |
+| -n、--lines | 默认 200，最小 1 |
+| --search-order | tail 从末尾向前（默认），head 从开头向后 |
+| --grep-scope | A 匹配行后，B 匹配行前，C 匹配行前后（默认） |
+| --grep-line | 上下文行数，默认 0，最小 0 |
+| --list | 只列文件，与文件名、关键词、行数、检索顺序和两个上下文选项分别互斥 |
+| --no-input、--agent、-h / --help | 禁止交互、紧凑 JSON、查看帮助。Agent 自动禁止交互 |
+
+显式空白值报错。枚举筛选由 FilterParamOption 统一驱动校验、请求转换和帮助。与普通服务一致，默认文件清单为表格、正文为原文，不额外注册 -o。
+
+### 12.2 定位与请求顺序
+
+1. 按第 7 节分页调用 queryLMSPodList，指定集群时传 cceClusterName，同时核对 lmsPodName 与 cceClusterName 的完整值。即使用户给出两者，也必须确认目标属于指定服务。未指定时单条自动选中，多条在终端按页展示集群、Pod、角色、IP 和状态，按编号选择，n / p 翻页，q 退出。
+2. POST /ai/backend/mep/services/rtcContainer/queryPodAdvanceLogFileList，serviceLogSearch 只传 type。读取 result.podLogFiles，按返回顺序显示编号、fileName、fileSize 和北京时间 updateTime。--list 在此结束。
+3. 按完整文件名匹配。省略文件名时唯一文件自动选中，多条交互选择。无可用文件、匹配失败或目标不唯一且禁止交互时不查询正文。
+4. POST /ai/backend/mep/services/rtcContainer/queryPodAdvanceLog，serviceLogSearch 传 type、keywords、line、searchOrder、logFileName、grepScope、grepLine。读取 result.data.content 原样输出，保留时间戳、空行和堆栈，不在本地重新过滤。交互提示写入标准错误。
+
+全部请求使用当前环境 api_endpoint 和选中业务的 businessid 请求头。两个日志接口均传 version 为字符串 1.0、每次新生成的 meta.uuid、data。data 包含 podStatus（固定数字 0，含异常 Pod）、businessId（当前业务）、podName、clusterName、type（固定 rtc_python）、belongingService（固定 lms）及 serviceLogSearch。日志类别仅影响内层 type。普通服务保持原有类型和空 belongingService。
+
+### 12.3 Agent、示例和验收
+
+文件列表使用 unpaged，保留 columns、fields、items、returnedCount，只有响应给出可信 count 时才返回 total。正文返回 lmsId、podName、clusterName、type、fileName 和 content。非交互模式返回 POD_AMBIGUOUS（含 Pod 和集群）、LOG_FILE_AMBIGUOUS 或 LOG_FILE_NOT_FOUND 及候选。敏感日志按需摘取并脱敏。
+
+```powershell
+ml lm-service pod log-search LMS_ID
+ml lm-service pod log-search LMS_ID --pod POD_NAME --cluster-name CLUSTER_NAME --type engine --list --no-input
+ml lm-service pod log-search LMS_ID --pod POD_NAME --cluster-name CLUSTER_NAME --file LOG_FILE -k ERROR --grep-line 5 --agent
+```
+
+验证七种日志类别、默认值和多关键词、跨页定位与同名 Pod、文件选择、权限失败、空响应、正文保真、Agent 输出及普通服务回归。核对手册、Skill、命令树、80 列与宽终端帮助。

@@ -173,6 +173,7 @@ ml                                              WiseRec 平台命令行工具
 │   ├── list                                    分页查询当前业务下的大模型服务列表
 │   └── pod                                     查询大模型服务的 Pod 信息
 │       ├── list                                分页查询大模型服务的 Pod 视图
+│       ├── log-search                          检索大模型服务 Pod 的业务日志文件
 │       └── log-stdout                          查询大模型服务 Pod 的标准输出日志
 ├── featureset                                  查询与导出特征集
 │   ├── model                                   查询与导出模型特征集
@@ -1079,6 +1080,51 @@ ml lm-service pod list LMS_ID --instance-name INSTANCE_NAME --pod-ip POD_IP
 
 # 查看部署记录及大模型集群 ID
 ml lm-service deployment list LMS_ID --agent
+```
+
+## 大模型服务 Pod 业务日志检索
+
+### 命令格式
+
+```text
+ml lm-service pod log-search [OPTIONS] LMS_ID
+```
+
+### 参数与选项
+
+| 参数或选项 | 说明 |
+| --- | --- |
+| `LMS_ID` | 必填，当前业务的大模型服务 ID |
+| `--pod POD_NAME`、`--cluster-name CLUSTER_NAME` | 完整 Pod 名称和集群名称，须同时提供或同时省略 |
+| `--type TYPE` | 日志类别，支持 run（运行日志，默认）、interface（接口日志）、metrics（指标日志）、engine（引擎日志）、ascend（Ascend 日志）、mslite（MSLite 日志）、alarm（告警日志） |
+| `--list` | 仅列出文件，不能同时指定文件名、关键词、行数、检索顺序或上下文选项 |
+| `--file LOG_FILE` | 远端日志文件完整名称，省略时从候选中选择 |
+| `-k`、`--keyword WORD` | 检索关键词，可重复指定。含空格的关键词用引号包围 |
+| `-n`、`--lines N` | 返回日志行数，最小 1，默认 200 |
+| `--search-order ORDER` | tail 从末尾向前（默认），head 从开头向后 |
+| `--grep-scope SCOPE` | 上下文方向，A 为匹配行后，B 为匹配行前，C 为匹配行前后（默认） |
+| `--grep-line N` | 上下文行数，最小 0，默认 0 |
+| `--no-input` | 禁止交互，无法唯一确定 Pod 或文件时直接报错 |
+| `--agent` | 输出紧凑 JSON，自动禁止交互 |
+| `-h`、`--help` | 显示帮助 |
+
+### 说明
+
+登录并选择服务所属业务。用 `ml lm-service pod list LMS_ID` 查看 Pod 名称和所在集群。省略目标时，唯一候选会自动选中，多个候选可输入编号选择。选择 Pod 时用 `n`、`p` 翻页，`q` 退出。
+
+`--list` 显示编号、文件名称、大小和北京时间的修改时间。检索正文时，终端保留日志原始时间戳、换行及缩进，Agent 从 `content` 读取正文。需要查看容器标准输出时使用 `ml lm-service pod log-stdout`。
+
+### 示例
+
+```powershell
+# 交互选择 Pod 和日志文件
+ml lm-service pod log-search LMS_ID
+
+# 列出指定 Pod 的引擎日志文件
+ml lm-service pod log-search LMS_ID --pod POD_NAME --cluster-name CLUSTER_NAME --type engine --list --no-input
+
+# 在该类别的文件中检索两个关键词，附带前后各 5 行
+ml lm-service pod log-search LMS_ID --pod POD_NAME --cluster-name CLUSTER_NAME --type engine --file LOG_FILE -k ERROR -k Timeout -n 500 --grep-line 5 --no-input
 ```
 
 ## 大模型服务 Pod 标准输出日志

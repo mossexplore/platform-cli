@@ -16,7 +16,7 @@ import (
 
 type lmLogTargetError struct {
 	code, message string
-	candidates    []string
+	candidates    any
 }
 
 func (e *lmLogTargetError) Error() string { return e.message }
@@ -48,11 +48,7 @@ func newLMPodLog(options Options, load loadConfig) *cobra.Command {
 		input := bufio.NewReader(cmd.InOrStdin())
 		if name == "" {
 			var err error
-			name, err = pickLMPod(cmd, input, interactive, func(page int) (platform.Record, error) {
-				body := lmPodDefaults()
-				body["pageIndex"], body["pageSize"], body["lmsId"], body["businessId"] = page, 10, args[0], api.BusinessID()
-				return servicePost(cmd, api, lmPodListRoute, body)
-			})
+			name, err = pickLMPod(cmd, input, interactive, lmPodPages(cmd, api, args[0], ""))
 			if err != nil {
 				return err
 			}
@@ -105,46 +101,85 @@ func newLMPodLog(options Options, load loadConfig) *cobra.Command {
 	return cmd
 }
 
+func lmPodPages(cmd *cobra.Command, api *platform.API, id, cluster string) func(int) (platform.Record, error) {
+	return func(page int) (platform.Record, error) {
+		body := lmPodDefaults()
+		body["pageIndex"], body["pageSize"] = page, 10
+		body["lmsId"], body["businessId"], body["cceClusterName"] = id, api.BusinessID(), cluster
+		return servicePost(cmd, api, lmPodListRoute, body)
+	}
+}
+
 func pickLMPod(cmd *cobra.Command, input *bufio.Reader, interactive bool, fetch func(int) (platform.Record, error)) (string, error) {
+	row, err := selectLMPod(cmd, input, interactive, fetch, "", "", false)
+	return strings.TrimSpace(row.Text("lmsPodName")), err
+}
+
+func selectLMPod(cmd *cobra.Command, input *bufio.Reader, interactive bool, fetch func(int) (platform.Record, error), pod, cluster string, withCluster bool) (platform.Record, error) {
 	for page := 1; ; {
 		result, err := fetch(page)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		items, err := responseRecords(result, "lmsPodList")
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		if len(items) == 0 {
-			return "", errors.New("当前大模型服务没有可用的 Pod")
+			return nil, errors.New("当前大模型服务没有可用的 Pod")
 		}
 		var total int
 		if json.Unmarshal(result["count"], &total) != nil || checkedPageTotal(&total, page, 10, len(items)) == nil {
-			return "", errors.New("Pod 列表缺少有效的 count")
+			return nil, errors.New("Pod 列表缺少有效的 count")
 		}
 		names := make([]string, len(items))
 		for i, row := range items {
 			names[i] = strings.TrimSpace(row.Text("lmsPodName"))
 			if names[i] == "" {
-				return "", errors.New("Pod 列表缺少有效的 lmsPodName")
+				return nil, errors.New("Pod 列表缺少有效的 lmsPodName")
 			}
 		}
+		if pod != "" {
+			for i, row := range items {
+				if names[i] == pod && strings.TrimSpace(row.Text("cceClusterName")) == cluster {
+					return row, nil
+				}
+			}
+			if page*10 >= total {
+				return nil, fmt.Errorf("当前大模型服务中未找到集群 %s 的 Pod %s", cluster, pod)
+			}
+			page++
+			continue
+		}
 		if total == 1 {
-			return names[0], nil
+			return items[0], nil
 		}
 		if !interactive {
-			return "", &lmLogTargetError{"POD_AMBIGUOUS", "无法唯一确定 Pod，请使用 --pod 指定，或先运行 ml lm-service pod list 查询", names}
+			if withCluster {
+				candidates := make([]map[string]string, len(items))
+				for i, row := range items {
+					candidates[i] = map[string]string{"podName": names[i], "clusterName": row.Text("cceClusterName")}
+				}
+				return nil, &lmLogTargetError{"POD_AMBIGUOUS", "无法唯一确定 Pod，请同时指定 --pod 和 --cluster-name", candidates}
+			}
+			return nil, &lmLogTargetError{"POD_AMBIGUOUS", "无法唯一确定 Pod，请使用 --pod 指定，或先运行 ml lm-service pod list 查询", names}
 		}
 		fmt.Fprintf(cmd.ErrOrStderr(), "Pod 列表 · 第 %d 页 · 共 %d 条\n", page, total)
-		for i, row := range items {
-			fmt.Fprintf(cmd.ErrOrStderr(), "%d. %s · %s · %s · %s\n", i+1, names[i], fieldText(row["lmsPodRole"]), fieldText(row["lmsPodIp"]), lmServiceValue(row, "status"))
+		if withCluster {
+			if err := renderLMPodSearchChoices(cmd, items); err != nil {
+				return nil, err
+			}
+		} else {
+			for i, row := range items {
+				fmt.Fprintf(cmd.ErrOrStderr(), "%d. %s · %s · %s · %s\n", i+1, names[i], fieldText(row["lmsPodRole"]), fieldText(row["lmsPodIp"]), lmServiceValue(row, "status"))
+			}
 		}
 		next, index, err := readPodPageChoice(cmd, input, page, total, len(items))
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		if index >= 0 {
-			return names[index], nil
+			return items[index], nil
 		}
 		page = next
 	}

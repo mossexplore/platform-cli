@@ -1,6 +1,6 @@
 ---
 name: wiserec-platform
-description: 用 WiseRec CLI（ml）在 WiseRec 或 WiseMLOps 登录、切换业务、查询、部署和排障。支持训练任务与日志、训练看板、离线实验、Trial 与持续训练、算法仓、模型、模板和组件包。也用于大模型服务、Pod 标准输出日志和部署 YAML 查询、服务监控、Pod 事件、Mock 测试、数据任务、样本任务、特征任务、数据集、特征集、质量监控、Web Studio、Jupyter、内网 Wiki 阅读和 wiki-cli 管理。
+description: 用 WiseRec CLI（ml）在 WiseRec 或 WiseMLOps 登录、切换业务、查询、部署和排障。支持训练任务与日志、训练看板、离线实验、Trial 与持续训练、算法仓、模型、模板和组件包。也用于大模型服务、Pod 业务日志检索、标准输出和部署 YAML 查询、服务监控、Pod 事件、Mock 测试、数据任务、样本任务、特征任务、数据集、特征集、质量监控、Web Studio、Jupyter、内网 Wiki 阅读和 wiki-cli 管理。
 metadata:
   category: domain-ai
   granularity: functional
@@ -92,7 +92,7 @@ HTTP 403：服务端拒绝命令
 
 - 查询和业务命令默认加 `--agent`，宿主设 `ML_AGENT=1` 时可省略。`--agent` 不与 `-o` / `--output` 同传；仅需完整原始字段或未截断长描述时改用 `-o json`。查看链路图见 [Trial 与持续训练](#trial-与持续训练)。
 - 按示例或[命令速查](references/commands.md)直接调用，不前置 `--help`、`-h` 或 `ml tree`。退出码 2 且 stderr 有 `[用法]` 或 `[选项]` 时按提示修正。Jupyter 的 `status=LOST` 禁止按用法错误重跑。
-- 非交互调用不用无子命令的 `ml history`。`service host log-search` 及仅传 `SERVICE_ID` 的 `pod-event` / `log-stdout` 必加 `--no-input`，检索的 `--type` 按[主机类型](references/services.md#业务日志检索service-host-log-search)选择。下载 `dps-train` 日志默认加 `--all`，指定角色时传 `--role-job-id`。
+- 非交互调用不用无子命令的 `ml history`。`service host log-search`、`lm-service pod log-search` 及仅传 `SERVICE_ID` 的 `pod-event` / `log-stdout` 必加 `--no-input`，普通服务的 `--type` 按[主机类型](references/services.md#业务日志检索service-host-log-search)选择，大模型服务按[日志类别](references/lm-services.md#pod-业务日志检索)选择。下载 `dps-train` 日志默认加 `--all`，指定角色时传 `--role-job-id`。
 - 普通列表只查默认一页，不加分页参数。只问总数且符合“可查总数”条件时用 `--page-size 1 --agent` 读取 `total`。展示、翻页或统计按[列表与分页](references/lists.md)处理。
 
 ### 回复
@@ -171,7 +171,7 @@ ml model-build ct list --name NAME --agent
 | 执行记录选择、链路展示、运行耗时和节点日志 | [model-build-execution.md](references/model-build-execution.md) |
 | 失败、阻塞、依赖与多节点日志诊断 | [model-build-diagnosis.md](references/model-build-diagnosis.md) |
 | 模型查询与溯源、资源/部署模板、模型部署、组件包查询与导入 | [deployment.md](references/deployment.md) |
-| 大模型服务列表、Pod、容器与标准输出日志、集群部署、推理框架、角色配比和部署 YAML | [lm-services.md](references/lm-services.md) |
+| 大模型服务列表、Pod、业务日志检索、容器与标准输出日志、集群部署、推理框架、角色配比和部署 YAML | [lm-services.md](references/lm-services.md) |
 | 服务与主机查询、24 小时服务监控与 HTML 报告、mock 测试、Pod 事件、标准输出与业务日志检索 | [services.md](references/services.md) |
 | 数据任务、数据集文件、特征任务详情与日志、特征集导出、质量监控 | [data.md](references/data.md) |
 | Web Studio、Jupyter 文件读写、exec、Notebook | [jupyter.md](references/jupyter.md) |

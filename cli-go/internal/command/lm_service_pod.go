@@ -66,6 +66,6 @@ func newLMPod(options Options, load loadConfig) *cobra.Command {
 	list.Example = "# 查询大模型服务的 Pod 列表\nml lm-service pod list LMS_ID\n\n" +
 		"# 查询指定集群中的异常 Pod\nml lm-service pod list LMS_ID --cluster-name CLUSTER_NAME --status 1\n\n" +
 		"# 按实例名称和 Pod IP 查询\nml lm-service pod list LMS_ID --instance-name INSTANCE_NAME --pod-ip POD_IP"
-	group.AddCommand(list, newLMPodLog(options, load))
+	group.AddCommand(list, newLMPodLog(options, load), newLMPodSearch(options, load))
 	return group
 }

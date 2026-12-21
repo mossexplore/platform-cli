@@ -94,7 +94,7 @@ func TestServiceLogSearchRequestTypes(t *testing.T) {
 					if r.Method != http.MethodPost || r.URL.Path != containerPrefix+action ||
 						data["podName"] != "target" || data["clusterName"] != "cluster" || data["businessId"] != "business-real" ||
 						hasRequestType != (tc.requestType != "") || (hasRequestType && requestType != tc.requestType) ||
-						search["type"] != tc.category {
+						data["belongingService"] != "" || search["type"] != tc.category {
 						t.Errorf("unexpected %s request: %v", action, body)
 					}
 					if action == "queryPodAdvanceLogFileList" {

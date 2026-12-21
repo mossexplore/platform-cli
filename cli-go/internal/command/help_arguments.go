@@ -104,6 +104,7 @@ var argumentSpecs = map[string]map[string]argumentSpec{
 	"sample-task execution list":           {"task_id": {description: "样本任务 ID"}},
 	"sample-task period list":              {"task_id": {description: "样本任务 ID"}},
 	"service deployment list":              {"service_id": {description: "服务 ID"}},
+	"lm-service pod log-search":            {"lms_id": {description: "大模型服务 ID"}},
 	"lm-service pod log-stdout":            {"lms_id": {description: "大模型服务 ID"}},
 	"lm-service pod list":                  {"lms_id": {description: "大模型服务 ID"}},
 	"lm-service deployment list":           {"lms_id": {description: "大模型服务 ID"}},
