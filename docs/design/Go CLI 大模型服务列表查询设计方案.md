@@ -119,3 +119,40 @@ ml lm-service deployment yaml LMS_ID --lms-cluster-id LMS_CLUSTER_ID --file FILE
 ## 10. 部署信息验收
 
 检查筛选映射、总数、共享状态、框架去重和异常、跨页定位、交互与非交互、原文保真和保存失败。同步手册、Skill、命令速查并验证命令树、窄宽终端帮助、全量 Go 测试和文档一致性。
+
+## 11. Pod 标准输出日志
+
+`ml lm-service pod log-stdout [OPTIONS] LMS_ID` 查询当前业务下指定大模型服务的 Pod 标准输出。LMS_ID 必填，来自服务列表的 lmsId。普通服务继续使用 `ml service host log-stdout`。不提供跨租户、日志跟随或行数选项。
+
+| 选项 | 行为 |
+| --- | --- |
+| --pod POD_NAME | 指定 lmsPodName，省略时查询第 7 节的 Pod 列表 |
+| -c、--container CONTAINER_NAME | 按完整名称区分大小写匹配，默认 appcontainer |
+| --list-containers | 仅列出容器，与显式 --container 互斥 |
+| --no-input | 禁止交互，目标不唯一时返回错误 |
+| -o、--output | 默认 text，json 保留对应接口的完整 result |
+| --agent | 紧凑 JSON，不等待输入，与 -o 互斥 |
+| -h、--help | 显示用法及示例 |
+
+### 11.1 查询顺序
+
+所有请求均通过当前环境 api_endpoint 发送 POST，businessid 请求头和 businessId 请求字段取当前环境选中的业务 ID。权限拒绝或登录失效立即停止。
+
+1. 指定 --pod 时跳过 Pod 列表。否则每页取 10 条，唯一时自动选中，多条时按页显示名称、角色、IP 和状态。编号选择，n / p 翻页，q 退出。提示写入标准错误。非交互模式遇到多条时提示使用 --pod 并提供当页候选。
+2. 调用 /ai/backend/mep/services/lmsmgr/queryLMSPodContainers，请求仅含 businessId、lmsId、lmsPodName。按返回顺序读取 result.containers，result.count 表示容器总数。--list-containers 在此结束。
+3. 显式指定的容器必须存在，否则列出候选并停止。未指定时优先 appcontainer，缺少默认容器时自动选中唯一容器，多条时交互选择。非交互模式要求通过 -c 指定。空列表不查日志，空白参数和无效响应明确报错。
+4. 复用 /ai/backend/mep/services/rtcContainer/queryPodLog，请求仅含 businessId、podName、containerName。podName 取 lmsPodName，containerName 必须来自该 Pod 的容器列表。每次只查询目标容器一次，不额外探测默认容器。
+
+### 11.2 输出与验收
+
+文本模式沿用普通服务的容器状态和详细日志两个区块。状态来自 containerStates 的 name、restartCount、state。缺失状态时提示并继续显示 data.content。保留原始日志时间、缩进和换行，空正文提示暂无日志内容。Agent 返回 lmsId、podName、containerName、containers、containerStates 和 data。目标不唯一时返回 POD_AMBIGUOUS 或 CONTAINER_AMBIGUOUS 及候选。
+
+容器列表文本展示序号、容器名称、默认容器标记和总数。Agent 使用 unpaged 列表，提供 name、isDefault、fields、columns、total 和 returnedCount。只列容器时不读取日志。
+
+```powershell
+ml lm-service pod log-stdout LMS_ID --pod POD_NAME
+ml lm-service pod log-stdout LMS_ID --pod POD_NAME --list-containers
+ml lm-service pod log-stdout LMS_ID --pod POD_NAME -c CONTAINER_NAME --agent
+```
+
+用模拟服务验证请求顺序、业务隔离、分页、交互与非交互、动态容器选择、异常和空响应、日志保真及三种输出。回归普通服务，检查帮助、命令树、手册与 Skill。日志可能包含敏感信息，Agent 按需摘取并脱敏。

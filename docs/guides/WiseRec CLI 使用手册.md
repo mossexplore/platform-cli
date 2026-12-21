@@ -172,7 +172,8 @@ ml                                              WiseRec 平台命令行工具
 │   │   └── yaml                                查看大模型服务的部署 YAML
 │   ├── list                                    分页查询当前业务下的大模型服务列表
 │   └── pod                                     查询大模型服务的 Pod 信息
-│       └── list                                分页查询大模型服务的 Pod 视图
+│       ├── list                                分页查询大模型服务的 Pod 视图
+│       └── log-stdout                          查询大模型服务 Pod 的标准输出日志
 ├── featureset                                  查询与导出特征集
 │   ├── model                                   查询与导出模型特征集
 │   │   ├── config                              查询模型特征集配置
@@ -1078,6 +1079,48 @@ ml lm-service pod list LMS_ID --instance-name INSTANCE_NAME --pod-ip POD_IP
 
 # 查看部署记录及大模型集群 ID
 ml lm-service deployment list LMS_ID --agent
+```
+
+## 大模型服务 Pod 标准输出日志
+
+### 命令格式
+
+```text
+ml lm-service pod log-stdout [OPTIONS] LMS_ID
+```
+
+### 参数与选项
+
+| 参数或选项 | 说明 |
+| --- | --- |
+| `LMS_ID` | 必填，当前业务的大模型服务 ID |
+| `--pod POD_NAME` | Pod 名称，省略时从该服务的 Pod 列表选择 |
+| `-c`、`--container CONTAINER_NAME` | 容器名称，区分大小写，默认 `appcontainer` |
+| `--list-containers` | 仅列出可用容器和默认容器标记，与 `-c` 互斥 |
+| `--no-input` | 禁止交互选择，无法唯一确定目标时直接报错 |
+| `-o`、`--output` | 默认 text（纯文本），可选 json（完整查询结果） |
+| `--agent` | 输出紧凑 JSON，禁止交互，与 `-o` 互斥 |
+| `-h`、`--help` | 显示帮助 |
+
+### 说明
+
+登录目标环境并选择服务所属业务。用 `ml lm-service pod list LMS_ID` 查看 Pod 名称。省略 `--pod` 时，只有一个 Pod 会自动选中，多个 Pod 可输入编号选择，用 `n`、`p` 翻页，`q` 退出。
+
+省略 `-c` 时优先查询 `appcontainer`。若该容器不存在，只有一个容器时自动选中，多个容器时提示选择。非交互调用遇到多个候选时，用 `--pod` 或 `-c` 指定目标。
+
+文本输出先显示各容器的重启次数和状态，再显示目标容器的日志正文。日志可能含敏感信息，分享前请脱敏。
+
+### 示例
+
+```powershell
+# 查询指定 Pod 的标准输出
+ml lm-service pod log-stdout LMS_ID --pod POD_NAME
+
+# 查看该 Pod 的可用容器
+ml lm-service pod log-stdout LMS_ID --pod POD_NAME --list-containers
+
+# 非交互查询指定容器
+ml lm-service pod log-stdout LMS_ID --pod POD_NAME -c CONTAINER_NAME --no-input
 ```
 
 ## 查看与保存大模型服务的部署 YAML

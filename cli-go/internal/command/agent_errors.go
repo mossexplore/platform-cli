@@ -22,12 +22,16 @@ func writeAgentError(cmd *cobra.Command, err error) {
 	var confirm *confirmationError
 	var match *matchError
 	var deployments ambiguousLMDeployments
+	var target *lmLogTargetError
 	detail := map[string]any{"message": err.Error(), "environment": w.Environment, "retryable": false}
 	switch {
 	case errors.As(err, &policy):
 		detail["code"] = policy.Code
 	case errors.As(err, &confirm):
 		detail["code"] = confirm.code
+	case errors.As(err, &target):
+		detail["code"] = target.code
+		detail["candidates"] = target.candidates
 	case errors.As(err, &deployments):
 		detail["code"] = "DEPLOYMENT_AMBIGUOUS"
 		detail["candidates"] = deployments

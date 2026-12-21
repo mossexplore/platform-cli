@@ -8,6 +8,12 @@ import (
 	"github.com/spf13/cobra"
 )
 
+const lmPodListRoute = "/ai/backend/mep/services/lmsmgr/queryLMSPodList"
+
+func lmPodDefaults() map[string]any {
+	return defaultFields("lmsGroupName cceClusterName lmsInstanceName lmsPodIp status", "quotaType", "")
+}
+
 func newLMPod(options Options, load loadConfig) *cobra.Command {
 	group := &cobra.Command{Use: "pod", Short: "查询大模型服务的 Pod 信息"}
 	statuses := lmStatuses.filters("0", "1", "2", "3", "4")
@@ -20,9 +26,9 @@ func newLMPod(options Options, load loadConfig) *cobra.Command {
 		{"instance-name", "lmsInstanceName", "实例名称"}, {"pod-ip", "lmsPodIp", "Pod IP（可带端口）"},
 	}
 	list := catalogQuery{
-		route: "/ai/backend/mep/services/lmsmgr/queryLMSPodList", command: "list LMS_ID", summary: "分页查询大模型服务的 Pod 视图",
+		route: lmPodListRoute, command: "list LMS_ID", summary: "分页查询大模型服务的 Pod 视图",
 		args: 1, paged: true, checkPageTotal: true, maxPage: 200, items: "lmsPodList", total: "count", totalJSON: "total", empty: "暂无大模型服务 Pod 记录",
-		fixed: defaultFields("lmsGroupName", "quotaType", ""),
+		fixed: lmPodDefaults(),
 		body: func(body map[string]any, cmd *cobra.Command, args []string, api *platform.API) (any, error) {
 			body["lmsId"] = args[0]
 			for _, f := range filters {
@@ -60,6 +66,6 @@ func newLMPod(options Options, load loadConfig) *cobra.Command {
 	list.Example = "# 查询大模型服务的 Pod 列表\nml lm-service pod list LMS_ID\n\n" +
 		"# 查询指定集群中的异常 Pod\nml lm-service pod list LMS_ID --cluster-name CLUSTER_NAME --status 1\n\n" +
 		"# 按实例名称和 Pod IP 查询\nml lm-service pod list LMS_ID --instance-name INSTANCE_NAME --pod-ip POD_IP"
-	group.AddCommand(list)
+	group.AddCommand(list, newLMPodLog(options, load))
 	return group
 }

@@ -117,6 +117,11 @@ def go_cli_tree(contract_path=CONTRACT):
         if group is pod:
             params.extend(click.Option([flag]) for flag in ("--status", "--cluster-name", "--instance-name", "--pod-ip"))
         group.add_command(click.Command("list", params=params))
+    pod.add_command(click.Command("log-stdout", params=[
+        click.Argument(["lms_id"]), click.Option(["--pod"]), click.Option(["--container", "-c"]),
+        click.Option(["--list-containers"], is_flag=True), click.Option(["--no-input"], is_flag=True),
+        click.Option(["--output", "-o"]),
+    ]))
     deployment.add_command(click.Command("yaml", params=[
         click.Argument(["lms_id"]), click.Option(["--lms-cluster-id"]), click.Option(["--lms-cluster-name"]),
         click.Option(["--file"]), click.Option(["--no-input"], is_flag=True), click.Option(["--output", "-o"]),

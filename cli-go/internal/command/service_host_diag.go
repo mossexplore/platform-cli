@@ -238,26 +238,38 @@ func pickServiceHost(cmd *cobra.Command, api *platform.API, serviceID string, in
 		for i, item := range items {
 			fmt.Fprintf(cmd.ErrOrStderr(), "%d. %s · %s\n", i+1, item.Text("clusterName"), item.Text("nodeName"))
 		}
-		fmt.Fprint(cmd.ErrOrStderr(), "输入编号选择，n 下一页，p 上一页，q 退出：")
-		answer, err := input.ReadString('\n')
+		next, index, err := readPodPageChoice(cmd, input, page, count, len(items))
 		if err != nil {
-			return nil, silentExit(130)
+			return nil, err
 		}
-		switch answer = strings.TrimSpace(strings.ToLower(answer)); answer {
-		case "q":
-			return nil, silentExit(130)
-		case "n":
-			if page*10 < count {
-				page++
-			}
-		case "p":
-			page = max(1, page-1)
-		default:
-			if index, err := strconv.Atoi(answer); err == nil && index >= 1 && index <= len(items) {
-				return items[index-1], nil
-			}
+		if index >= 0 {
+			return items[index], nil
+		}
+		page = next
+	}
+}
+
+func readPodPageChoice(cmd *cobra.Command, input *bufio.Reader, page, count, rows int) (int, int, error) {
+	fmt.Fprint(cmd.ErrOrStderr(), "输入编号选择，n 下一页，p 上一页，q 退出：")
+	answer, err := input.ReadString('\n')
+	if err != nil {
+		return page, -1, silentExit(130)
+	}
+	switch answer = strings.TrimSpace(strings.ToLower(answer)); answer {
+	case "q":
+		return page, -1, silentExit(130)
+	case "n":
+		if page*10 < count {
+			page++
+		}
+	case "p":
+		page = max(1, page-1)
+	default:
+		if index, err := strconv.Atoi(answer); err == nil && index >= 1 && index <= rows {
+			return page, index - 1, nil
 		}
 	}
+	return page, -1, nil
 }
 
 func podEventValue(record platform.Record, key string) string {
@@ -287,6 +299,11 @@ func hasContainerState(states []platform.Record, name string) bool {
 func renderPodStdout(out io.Writer, states []platform.Record, result platform.Record) error {
 	if err := output.WriteSectionHeading(out, "容器状态", 1); err != nil {
 		return err
+	}
+	if states == nil {
+		if _, err := fmt.Fprintln(out, "暂无容器状态信息"); err != nil {
+			return err
+		}
 	}
 	for _, state := range states {
 		if _, err := fmt.Fprintf(out, "容器名称：%s，重启次数：%s，状态：%s\n",

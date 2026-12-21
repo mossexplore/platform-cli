@@ -46,6 +46,25 @@ ml lm-service pod list LMS_ID --instance-name INSTANCE_NAME --pod-ip POD_IP --ag
 ml lm-service deployment list LMS_ID --agent
 ```
 
+## Pod 标准输出日志
+
+明确查询大模型服务或上下文已定位到大模型服务时，使用当前业务的 `lmsId` 和 `lmsPodName`。普通服务沿用 [service host log-stdout](services.md)。查异常 Pod 先用 `ml lm-service pod list LMS_ID --status 1 --agent`。按角色查询时核对 `lmsPodRole`（如 prompt、decoder、vit、balancer）。多个候选请用户选择。
+
+```powershell
+# 查询指定 Pod 的默认容器日志
+ml lm-service pod log-stdout LMS_ID --pod POD_NAME --agent
+
+# 只查询可用容器
+ml lm-service pod log-stdout LMS_ID --pod POD_NAME --list-containers --agent
+
+# 查询指定容器
+ml lm-service pod log-stdout LMS_ID --pod POD_NAME -c CONTAINER_NAME --agent
+```
+
+日志命令会先查询当前 Pod 的容器，无需提前列出容器。默认优先使用 `appcontainer`，缺少默认容器时自动使用唯一候选。显式容器名称区分大小写，不从其他 Pod 推断。仅列容器时按 `items[].name` 和 `isDefault` 回答，不传 `-c`。
+
+Agent 不等待输入。遇到 `POD_AMBIGUOUS` 时可用 Pod 列表翻页核对，遇到 `CONTAINER_AMBIGUOUS` 或 `CONTAINER_NOT_FOUND` 时按 `error.candidates` 确认目标。结合 `containerName`、`containerStates` 中的重启次数与状态和 `data.content` 分析问题。日志可能含内部地址、凭据及业务数据，按需摘取并脱敏。
+
 ## 部署 YAML
 
 列表优先用 `--agent` 读取 `hasYaml` 和 `lmsClusterId`。仅在用户要求查看、分析或保存配置时取完整 YAML。部署列表的 `-o json` 包含完整配置，避免无关读取。可用 `--lms-cluster-name` 匹配完整大模型集群名称，不能与 `--lms-cluster-id` 同传。多条匹配时请用户选择，再传大模型集群 ID，不能用底层 `cceClusterId` 替代。Agent 不交互。配置可能含敏感信息，回答时仅摘取必要字段并脱敏。
