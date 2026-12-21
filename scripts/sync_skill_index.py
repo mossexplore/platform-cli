@@ -107,6 +107,20 @@ def go_cli_tree(contract_path=CONTRACT):
         click.Option(["--owner"]), click.Option(["--page"]), click.Option(["--page-size"]),
         click.Option(["--output", "-o"]), click.Option(["--all-business", "-A"], is_flag=True),
     ]))
+    pod = click.Group("pod")
+    deployment = click.Group("deployment")
+    lm_service.add_command(pod)
+    lm_service.add_command(deployment)
+    for group in (pod, deployment):
+        params = [click.Argument(["lms_id"]), click.Option(["--page"]), click.Option(["--page-size"]),
+                  click.Option(["--output", "-o"])]
+        if group is pod:
+            params.extend(click.Option([flag]) for flag in ("--status", "--cluster-name", "--instance-name", "--pod-ip"))
+        group.add_command(click.Command("list", params=params))
+    deployment.add_command(click.Command("yaml", params=[
+        click.Argument(["lms_id"]), click.Option(["--lms-cluster-id"]), click.Option(["--lms-cluster-name"]),
+        click.Option(["--file"]), click.Option(["--no-input"], is_flag=True), click.Option(["--output", "-o"]),
+    ]))
     data_task = click.Group("data-task")
     root.add_command(data_task)
     data_dependency = click.Group("dependency")

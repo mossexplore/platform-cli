@@ -21,7 +21,7 @@ func TestListPageSizeLimits(t *testing.T) {
 		{"algorithm list", 100},
 		{"dataset list", 200},
 		{"model list", 200},
-		{"service list", 200}, {"lm-service list", 200},
+		{"service list", 200}, {"lm-service list", 200}, {"lm-service pod list id", 200}, {"lm-service deployment list id", 200},
 		{"webstudio list", 100},
 		{"deployment template list", 200},
 		{"resource template list", 200},

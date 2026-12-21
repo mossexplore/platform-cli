@@ -111,6 +111,9 @@
 | `ml resource template list [--name NAME] [--env ENV] [--page N] [--page-size N]` / `detail RESOURCE_TEMPLATE_ID` | 资源模板；列表支持 `-A`，每页最多 200 条，可查总数 | | |
 | `ml deployment template list [--name NAME] [--env ENV] [--page N] [--page-size N]` / `detail DEPLOY_TEMPLATE_ID` | 部署模板；列表支持 `-A`，每页最多 200 条，可查总数 | | |
 | `ml lm-service list [--name NAME] [--model-name NAME] [--service-type TYPE] [--service-version VER] [--infra-type TYPE] [--inference-type TYPE] [--owner OWNER] [--page N] [--page-size N]` | 明确查询[大模型服务](lm-services.md)时使用，支持 `-A`，不自动跨租户，每页最多 200 条，可查总数 | | |
+| `ml lm-service pod list LMS_ID [--status STATUS] [--cluster-name NAME] [--instance-name NAME] [--pod-ip IP] [--page N] [--page-size N]` | [大模型 Pod 视图](lm-services.md)，当前业务，每页最多 200 条，可查总数 | | |
+| `ml lm-service deployment list LMS_ID [--page N] [--page-size N]` | [大模型部署视图](lm-services.md)，当前业务，每页最多 200 条，可查总数 | | |
+| `ml lm-service deployment yaml LMS_ID [--lms-cluster-id ID\|--lms-cluster-name NAME] [--file PATH] [--no-input] [-o text\|json]` | [查看部署 YAML](lm-services.md)，按大模型集群 ID 或完整名称定位 | | 指定 `--file` 时新建本地文件，不覆盖 |
 | `ml service list [--name NAME] [--exact] [--model-name NAME] [--model-version VER] [--page N] [--page-size N]` | 服务的 env 仅表示服务环境；列表支持 `-A`，`--exact` 精确查，每页最多 200 条，可查总数 | | |
 | `ml service metrics MODEL_NAME [MODEL_VERSION] [-o html\|table\|json] [--keep-history]` | [近 24 小时监控](services.md#查看最近-24-小时的服务监控)，默认版本 `1.0.0`，`--agent` 返回完整响应 | | 默认保存并打开 HTML。默认目录达 10 份时交互确认可删除全部历史报告，非交互报错。加 `--keep-history` 保留历史 |
 | `ml service mock SERVICE_ID [--request-sample-file PATH] [--transmission-tag 0\|1]` | 使用文档或 JSON 文件样例测试服务，默认不调用透传接口，非零整数响应码仅警告 | | 写（无内置确认）：调用一次服务 |

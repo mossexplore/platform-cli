@@ -74,22 +74,7 @@ func newResourceDetail(options Options, load loadConfig) *cobra.Command {
 			if strings.TrimSpace(frameworkID) == "" {
 				frameworkErr = errors.New("frameworkPkgId 应为非空字符串")
 			} else {
-				frameworkData, frameworkErr = api.JSON(ctx, http.MethodPost, "/ai/backend/mep/scm/frameworkPkg/queryFrameworkPkgDetail", nil,
-					map[string]string{"frameworkPkgId": frameworkID})
-				if frameworkErr == nil {
-					check, err := platform.Result(frameworkData, "查询推理框架", false)
-					frameworkErr = err
-					pkg := check.Object("data")
-					if frameworkErr == nil && (strings.TrimSpace(pkg.Text("name")) == "" || strings.TrimSpace(pkg.Text("version")) == "") {
-						frameworkErr = errors.New("框架响应缺少名称或版本")
-					}
-					if frameworkErr == nil {
-						frameworkText = pkg.Text("name") + "@" + pkg.Text("version")
-					}
-				}
-				if frameworkErr != nil {
-					frameworkData = nil
-				}
+				frameworkText, frameworkData, frameworkErr = queryFramework(ctx, api, frameworkID)
 			}
 		}
 		out := cmd.OutOrStdout()

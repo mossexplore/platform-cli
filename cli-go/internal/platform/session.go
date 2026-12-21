@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"reflect"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mossexplore/platform-cli/cli-go/internal/localstate"
@@ -21,6 +22,8 @@ var (
 var ErrTargetChanged = errors.New("执行期间环境、账号或业务已变化，请重新核对后执行")
 
 type API struct {
+	// Parallel read requests share audit flags and the once-per-invocation version warning.
+	jsonMu            sync.Mutex
 	preview, noTarget bool
 	session           Session
 	profile           localstate.Profile
@@ -147,11 +150,15 @@ func (a *API) JSON(ctx context.Context, method, path string, query url.Values, b
 	if err != nil {
 		return nil, err
 	}
+	a.jsonMu.Lock()
 	a.used = true
+	a.jsonMu.Unlock()
 	status, data, err := requestJSON(ctx, a.client, method, endpoint, body, a.headers(), "平台接口")
 	if err != nil {
 		return nil, err
 	}
+	a.jsonMu.Lock()
+	defer a.jsonMu.Unlock()
 	if err := a.metadata.checkVersion(data); err != nil {
 		return nil, err
 	}

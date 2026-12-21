@@ -315,6 +315,7 @@ func TestAgentMockKeepsPartialFailure(t *testing.T) {
 func TestAgentListCommandSchemas(t *testing.T) {
 	for _, tc := range []struct{ args, rows, mode string }{
 		{"model list", "models", "paged"}, {"service list", "services", "paged"}, {"lm-service list", "lms", "paged"},
+		{"lm-service pod list id", "lmsPodList", "paged"}, {"lm-service deployment list id", "lmsClusterList", "paged"},
 		{"resource template list", "resourceTemplateInfoList", "paged"}, {"deployment template list", "deployTemplates", "paged"},
 		{"feature-task list", "taskInfos", "paged"}, {"feature-task execution list task", "jobs", "paged"},
 		{"featureset wide list", "featureSetInfoList", "paged"}, {"featureset model list", "featureSetInfoList", "paged"},

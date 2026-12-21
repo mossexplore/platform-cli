@@ -89,7 +89,7 @@ func TestLMServiceValues(t *testing.T) {
 		}
 	}
 	status := lmServiceEnums["status"]
-	if status.Color("0") != "green" || status.Color("1") != "yellow" || status.Label("9") != "9" {
+	if status.Color("0") != "green" || status.Color("1") != "red" || status.Label("9") != "9" {
 		t.Fatal(status)
 	}
 	for _, p := range lmServiceParams {

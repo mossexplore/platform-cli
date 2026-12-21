@@ -4,14 +4,26 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/mossexplore/platform-cli/cli-go/internal/platform"
 	"github.com/spf13/cobra"
 )
 
+// Missing ordinary hosts are red. LM services and their Pods use gray.
+var lmStatuses = func() EnumSpec {
+	statuses := slices.Clone(serviceHostStatuses)
+	for i, status := range statuses {
+		if status.Code == "4" {
+			statuses[i].Color = "gray"
+		}
+	}
+	return statuses
+}()
+
 var lmServiceEnums = map[string]EnumSpec{
-	"status": {{"0", "正常", "green"}, {"1", "异常", "yellow"}},
+	"status": lmStatuses,
 	"lmsType": {
 		{"separate", "PD 分离部署", ""}, {"fusion", "融合部署", ""}, {"individual", "多角色部署", ""},
 		{"custom", "自定义部署", ""}, {"predict", "推荐大模型部署", ""}, {"predict_separate", "推荐大模型分离部署", ""},
@@ -69,7 +81,7 @@ func newLMService(options Options, load loadConfig) *cobra.Command {
 	list.Example = "# 按服务名称查询大模型服务\nml lm-service list --name SERVICE_NAME\n\n" +
 		"# 查询指定模型的云原生在线推理服务\nml lm-service list --model-name MODEL_NAME --infra-type nuwa --inference-type online\n\n" +
 		"# 跨租户查询指定归属者的自定义部署服务\nml lm-service list -A --owner OWNER --service-type custom --agent"
-	group.AddCommand(list)
+	group.AddCommand(list, newLMPod(options, load), newLMDeployment(options, load))
 	return group
 }
 

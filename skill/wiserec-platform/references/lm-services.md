@@ -1,6 +1,8 @@
-# 大模型服务列表
+# 大模型服务、Pod 与部署视图
 
 大模型服务通常指部署 DeepSeek、Qwen 等开源大模型形成的推理服务。用户只说“服务”或“Qwen 服务”时，按[普通服务](services.md)查询。明确说“Qwen 大模型服务”时按模型名称查，明确说“服务名为 Qwen 的大模型服务”时按服务名称查。不要在两个模块之间复用 ID。
+
+## 服务列表
 
 在目标环境登录并选择业务。WiseRec 和 WiseMLOps 使用相同命令，实际可用范围以环境授权为准。只读查询，无需位置参数。默认当前业务，未命中不自动切换模块或跨租户。仅当用户明确要求全部租户且未限定业务时，按[跨租户预检](../SKILL.md#查询范围与名称定位)核对超级管理员或超级管理员（只读）权限后加 `-A`。
 
@@ -21,4 +23,37 @@ ml lm-service list -A --owner OWNER --service-type custom --agent
 - `--infra-type` 支持 nuwa（云原生）、container（云化）。
 - `--inference-type` 支持 online（在线推理）、offline（离线推理）。
 
-默认第 1 页，每页 10 条，最多 200 条。按[列表展示规则](lists.md)使用 columns 和 display，保留 lmsId 与 businessId。状态 0 表示正常，1 表示异常。角色实例数和角色 Pod 数分别按返回顺序用 / 分隔。核对具体角色时读取 roleInstanceNumInfo 和 rolePodNumInfo 的原始键值。需要表格以外的完整记录时改用 `-o json`，去掉 `--agent`。
+默认第 1 页，每页 10 条，最多 200 条。只问总数时，保留查询范围和筛选条件，用 `--page-size 1 --agent` 查询，读取顶层 `total`（对应接口 `result.count`，表示符合条件的全部服务数，含 0）。`returnedCount` 仅表示当页实际返回条数。缺少 `total` 时说明总数未知，不用当页条数推算。
+
+按[列表展示规则](lists.md)使用 columns 和 display，保留 lmsId 与 businessId。服务和 Pod 状态共用 0（正常）、1（异常）、2（未发布）、3（已卸载）、4（不存在）。角色实例数和角色 Pod 数分别按返回顺序用 / 分隔。核对具体角色时读取 roleInstanceNumInfo 和 rolePodNumInfo 的原始键值。需要表格以外的完整记录时改用 `-o json`，去掉 `--agent`。
+
+## Pod 与部署视图
+
+仅说“服务的 Pod”时按普通服务查主机。明确查询大模型或上下文已定位到大模型服务时，使用其 `lmsId`。跨租户命中须先按[业务选择与恢复](session.md#业务选择与恢复)核对或切换业务。以下命令仅查当前业务，均不传 `-A`。
+
+- 运行状态、IP、主机、角色、实例和 Group 归属查 Pod。仅 Pod 视图支持 `--status`，接受上述状态码、中文名称或“全部”。`--cluster-name` 是底层集群名称，Pod IP 可带端口。
+- 站点、区域、镜像、推理框架、Group 数和实例配比查部署列表。Group 数依次为正常、现有、预期。核对角色用 `roleInstanceRatio`。框架信息不可用时不要猜测。
+- 两个列表默认第 1 页，每页 10 条，最多 200 条。只问总数时保留筛选，加 `--page-size 1 --agent`，按服务列表的总数规则回答。
+
+```powershell
+# 查询指定集群的异常 Pod
+ml lm-service pod list LMS_ID --cluster-name CLUSTER_NAME --status 1 --agent
+
+# 按实例名称与 Pod IP 查询
+ml lm-service pod list LMS_ID --instance-name INSTANCE_NAME --pod-ip POD_IP --agent
+
+# 查看部署及配置可用性
+ml lm-service deployment list LMS_ID --agent
+```
+
+## 部署 YAML
+
+列表优先用 `--agent` 读取 `hasYaml` 和 `lmsClusterId`。仅在用户要求查看、分析或保存配置时取完整 YAML。部署列表的 `-o json` 包含完整配置，避免无关读取。可用 `--lms-cluster-name` 匹配完整大模型集群名称，不能与 `--lms-cluster-id` 同传。多条匹配时请用户选择，再传大模型集群 ID，不能用底层 `cceClusterId` 替代。Agent 不交互。配置可能含敏感信息，回答时仅摘取必要字段并脱敏。
+
+```powershell
+# 查看指定部署
+ml lm-service deployment yaml LMS_ID --lms-cluster-id LMS_CLUSTER_ID --agent
+
+# 按用户指定的本地路径保存，父目录须存在，已有文件不覆盖，仅返回保存结果
+ml lm-service deployment yaml LMS_ID --lms-cluster-id LMS_CLUSTER_ID --file FILE_PATH --agent
+```

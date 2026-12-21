@@ -1,0 +1,94 @@
+package command
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/mossexplore/platform-cli/cli-go/internal/output"
+	"github.com/mossexplore/platform-cli/cli-go/internal/platform"
+	"github.com/spf13/cobra"
+)
+
+var lmDeploymentColumns = []recordColumn{
+	{"大模型集群名称", "lmsClusterName"}, {"集群名称", "cceClusterName"}, {"站点", "domainName"}, {"区域", "region"},
+	{"镜像", "imageMessage"}, {"推理框架", "framework"}, {"Group 数（正常/现有/预期）", "groupCount"},
+	{"实例数配比", "roleInstanceRatio"}, {"创建时间", "createTime"},
+}
+
+func lmDeploymentValue(row platform.Record, key string) string {
+	switch key {
+	case "groupCount":
+		counts := []string{fieldText(row["readyGroupCount"]), fieldText(row["currentGroupReplicas"]), fieldText(row["expectedGroupReplicas"])}
+		if counts[0] == "-" && counts[1] == "-" && counts[2] == "-" {
+			return "-"
+		}
+		return strings.Join(counts, "/")
+	case "roleInstanceRatio":
+		return lmRoleCounts(row[key])
+	case "createTime":
+		return catalogValue(row, key)
+	}
+	return fieldText(row[key])
+}
+
+func newLMDeployment(options Options, load loadConfig) *cobra.Command {
+	group := &cobra.Command{Use: "deployment", Short: "查询大模型服务的部署信息"}
+	list := &cobra.Command{Use: "list LMS_ID", Args: positional(1), Short: "分页查询大模型服务的部署视图",
+		Long:    "分页查询大模型服务的部署视图。\n\n使用 ml lm-service deployment yaml 查看指定部署的完整 YAML。",
+		Example: "# 查询大模型服务的部署信息\nml lm-service deployment list LMS_ID\n\n# 查询第 2 页部署信息\nml lm-service deployment list LMS_ID --page 2 --page-size 20"}
+	page, size := pagination(list, 10, 200)
+	outputFlag(list)
+	list.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
+		if err := validatePagination(*page, *size, 200); err != nil {
+			return err
+		}
+		p, err := api.LMDeployments(cmd.Context(), args[0], *page, *size)
+		if err != nil {
+			return err
+		}
+		failed, err := loadDeploymentFrameworks(cmd.Context(), api, p.Items)
+		if err != nil {
+			return err
+		}
+		if failed > 0 {
+			fmt.Fprintf(cmd.ErrOrStderr(), "[警告] %d 个推理框架的详情查询失败\n", failed)
+		}
+		return renderLMDeployments(cmd, args[0], p, format)
+	})
+	group.AddCommand(list, newLMDeploymentYAML(options, load))
+	return group
+}
+
+func renderLMDeployments(cmd *cobra.Command, id string, p platform.Page, format string) error {
+	out := cmd.OutOrStdout()
+	total := checkedPageTotal(&p.Count, p.PageIndex, p.PageSize, len(p.Items))
+	if agentMode(cmd) {
+		extra := []recordColumn{{"大模型服务 ID", "lmsId"}, {"大模型集群 ID", "lmsClusterId"}, {"集群 ID", "cceClusterId"}, {"推理框架 ID", "inferFrameworkId"},
+			{"正常 Group 数", "readyGroupCount"}, {"现有 Group 数", "currentGroupReplicas"}, {"预期 Group 数", "expectedGroupReplicas"}, {"有部署 YAML", "hasYaml"}}
+		rows := agentRows(p.Items, lmDeploymentColumns, columnKeys(extra)...)
+		for i, r := range rows {
+			_ = r.Put("hasYaml", hasLMYaml(p.Items[i]))
+		}
+		fields := agentFields(lmDeploymentColumns, agentFields(extra, nil))
+		return output.JSON(out, agentTableList(lmDeploymentColumns, p.Items, rows, lmDeploymentValue, fields, "paged", p.PageIndex, p.PageSize, total))
+	}
+	if format == "json" {
+		return output.JSON(out, map[string]any{"items": p.Items, "pageIndex": p.PageIndex, "pageSize": p.PageSize, "total": p.Count})
+	}
+	if err := renderRecordTable(out, lmDeploymentColumns, p.Items, lmDeploymentValue); err != nil {
+		return err
+	}
+	if len(p.Items) == 0 {
+		fmt.Fprintln(out, "暂无大模型服务部署记录")
+	}
+	if err := writePageFooter(out, p.PageIndex, p.PageSize, len(p.Items), total); err != nil {
+		return err
+	}
+	for _, r := range p.Items {
+		if hasLMYaml(r) {
+			_, err := fmt.Fprintf(out, "提示：运行 \"ml lm-service deployment yaml %s\" 查看完整部署 YAML\n", id)
+			return err
+		}
+	}
+	return nil
+}
