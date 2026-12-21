@@ -1,6 +1,6 @@
 # WiseRec CLI 使用手册
 
-`ml` 用于管理 WiseRec 平台的环境、业务、训练任务、样本任务、特征任务、算法仓、服务、数据集、特征集、质量监控报告和开发工作空间。本手册面向命令使用者。示例中的 `TASK_ID`、`JOB_ID`、`PROJECT_ID`、`EXPERIMENT_ID`、`SET_ID`、`SERVICE_ID`、`DATASET_ID` 等占位符，需要替换成列表查询得到的实际 ID。
+`ml` 用于管理 WiseRec 平台的环境、业务、训练任务、样本任务、特征任务、算法仓、服务、大模型服务、数据集、特征集、质量监控报告和开发工作空间。本手册面向命令使用者。示例中的 `TASK_ID`、`JOB_ID`、`PROJECT_ID`、`EXPERIMENT_ID`、`SET_ID`、`SERVICE_ID`、`DATASET_ID` 等占位符，需要替换成列表查询得到的实际 ID。
 
 ## 1. 命令树
 
@@ -166,6 +166,8 @@ ml                                              WiseRec 平台命令行工具
 │   ├── list                                    分页查询当前业务下的服务列表
 │   ├── metrics                                 查看模型服务最近 24 小时的监控指标
 │   └── mock                                    使用样例报文测试服务响应
+├── lm-service                                  查询大模型服务
+│   └── list                                    分页查询当前业务下的大模型服务列表
 ├── featureset                                  查询与导出特征集
 │   ├── model                                   查询与导出模型特征集
 │   │   ├── config                              查询模型特征集配置
@@ -986,6 +988,49 @@ ml algorithm list -A --name ALGORITHM_NAME
 ml algorithm list --name mnist --page 1
 ml algorithm download ALGORITHM_ID --file ./mnist.zip
 ml algorithm clone SOURCE_ID --name mnist_copy --version VERSION
+```
+
+## 大模型服务列表
+
+### 命令格式
+
+```text
+ml lm-service list [OPTIONS]
+```
+
+### 参数与选项
+
+| 选项 | 说明 |
+| --- | --- |
+| `--name NAME`、`--model-name NAME` | 分别指定服务名称和模型名称 |
+| `--service-type TYPE` | 服务类型，可选 separate（PD 分离部署）、fusion（融合部署）、individual（多角色部署）、custom（自定义部署）、predict（推荐大模型部署）、predict_separate（推荐大模型分离部署） |
+| `--service-version VERSION` | 服务版本 |
+| `--infra-type TYPE` | 部署方式，可选 nuwa（云原生）、container（云化） |
+| `--inference-type TYPE` | 推理类型，可选 online（在线推理）、offline（离线推理） |
+| `--owner OWNER` | 归属者 |
+| `--page N`、`--page-size N` | 默认第 1 页，每页 10 条，页码从 1 开始，每页 1～200 条 |
+| `-o`、`--output` | 默认 table（表格），可选 json（完整记录） |
+| `-A`、`--all-business` | 查询当前环境的全部租户，需要超级管理员或超级管理员只读权限 |
+| `--agent` | 输出紧凑 JSON，与 `-o` 互斥 |
+| `-h`、`--help` | 显示帮助 |
+
+### 说明
+
+登录目标环境并选择业务后，默认查询当前业务的大模型服务。查询普通服务请用 `ml service list`。可组合筛选，服务类型、部署方式和推理类型也接受对应中文名称。
+
+表格显示服务 ID、业务编码和运行信息。正常为绿色，异常为黄色。角色实例数与角色 Pod 数按各自返回顺序以 `/` 分隔，单个角色直接显示数量。创建和修改时间按北京时间显示。
+
+### 示例
+
+```bash
+# 查询指定名称和版本的大模型服务
+ml lm-service list --name SERVICE_NAME --service-version VERSION
+
+# 按模型、部署方式和推理类型查询
+ml lm-service list --model-name MODEL_NAME --infra-type nuwa --inference-type online
+
+# 跨租户查询指定归属者的自定义部署服务
+ml lm-service list -A --owner OWNER --service-type custom --agent
 ```
 
 ## 13. 服务管理

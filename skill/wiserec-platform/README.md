@@ -84,6 +84,7 @@ MSI 将正式 Skill 和 `/ml` 安装到上述位置，并停用已知旧入口�
       "ml resource template detail*": "allow",
       "ml deployment template list*": "allow",
       "ml deployment template detail*": "allow",
+      "ml lm-service list*": "allow",
       "ml service list*": "allow",
       "ml service host list*": "allow",
       "ml service host pod-event*": "allow",

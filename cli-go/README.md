@@ -190,4 +190,6 @@ DeepSeek Harness 的自动保活由 [Windows Desktop 宿主插件](../dsh-plugin
 
 权限系统需先支持业务鉴权协议 2。受控命令按环境与渠道授权，DSH 使用兼容插件逐次确认，普通终端须手动输入小写 `yes`，不能通过 `--yes` 跳过。
 
-当前源码版本为 1.1.6，详见 [内网 Wiki 与训练执行诊断](../docs/releases/CLI_GO_RELEASE_NOTES_1.1.6.md)。CLI 支持可选共享 Wiki 命令和获授权知识库的原始文件列表与下载。文件操作需要配套的权限服务和网关，具体授权见 [知识库网关说明](../kb-gateway/README.md)。使用 `cli-go/config.example.json` 作为启用知识库的打包配置模板，将两个 HTTPS 地址和环境配置替换为实际部署值。将填写好的本地 `config.json` 作为构建输入。未配置 knowledge_base 的旧包配置继续隐藏命令。知识库地址在构建时锁定；本机 kb.json 可设置默认库或关闭命令。
+当前源码版本为 1.1.7，详见 [大模型服务查询](../docs/releases/CLI_GO_RELEASE_NOTES_1.1.7.md)。使用 `ml lm-service list` 查询大模型服务，普通服务继续使用 `ml service list`。
+
+CLI 支持可选共享 Wiki 命令和获授权知识库的原始文件列表与下载。文件操作需要配套的权限服务和网关，具体授权见 [知识库网关说明](../kb-gateway/README.md)。使用 `cli-go/config.example.json` 作为启用知识库的打包配置模板，将两个 HTTPS 地址和环境配置替换为实际部署值。将填写好的本地 `config.json` 作为构建输入。未配置 knowledge_base 的旧包配置继续隐藏命令。知识库地址在构建时锁定；本机 kb.json 可设置默认库或关闭命令。

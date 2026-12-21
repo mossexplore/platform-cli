@@ -18,6 +18,7 @@ func TestAllBusinessListRequests(t *testing.T) {
 		command, manager, path, result string
 		nested                         bool
 	}{
+		{"lm-service list", "mlops", "/ai/backend/mep/services/lmsmgr/queryLMSList", `"count":1,"lms":[` + row + `]`, false},
 		{"service list", "wiserec", "/ai/backend/mep/services/queryList", `"count":1,"services":[` + row + `]`, false},
 		{"model list", "mlops", "/ai/backend/mep/models/queryList", `"count":1,"models":[` + row + `]`, false},
 		{"dataset list", "wiserec", "/ai/backend/mtp/dataSet/queryList", `"totalSize":1,"data":[` + row + `]`, false},
@@ -133,7 +134,7 @@ func TestAllBusinessLegacyCredentials(t *testing.T) {
 }
 
 func TestAllBusinessTreeVisibility(t *testing.T) {
-	for manager, want := range map[string]int{"wiserec": 12, "mlops": 9} {
+	for manager, want := range map[string]int{"wiserec": 13, "mlops": 10} {
 		paths := fixtureConfig(t, t.TempDir(), "https://preview.example.test", "", false, manager, "")
 		saveState(t, paths, "https://preview.example.test")
 		for _, enable := range []bool{false, true} {

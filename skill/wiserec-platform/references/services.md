@@ -1,5 +1,7 @@
 # 服务与服务日志
 
+用户仅提到“服务”时默认查询本模块。明确查询大模型服务时使用[大模型服务列表](lm-services.md)，不将 lmsId 用作 SERVICE_ID。
+
 以下查询与操作默认使用 `--agent`（不与 `-o json` 同传）；仅在需要原始完整字段（如 `nodeId`、`deployId`、`mockResponseRaw`）时去掉 `--agent` 改用 `-o json`。
 
 **登录环境与服务环境**。直接查询服务。登录环境取顶层 `context.environment`。例如登录环境为 `mirror`，记录的 `env=production` 仅表示服务环境。

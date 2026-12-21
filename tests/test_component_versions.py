@@ -30,6 +30,11 @@ def checkout(tmp_path):
 
 def test_repository_has_no_version_drift():
     assert SYNC(ROOT, check=True) == []
+    version = runpy.run_path(str(ROOT / 'scripts/sync_versions.py'))['read_versions'](ROOT)[0]['cli_go']
+    notes = f'CLI_GO_RELEASE_NOTES_{version}.md'
+    assert (ROOT / 'docs/releases' / notes).read_text().startswith(f'# WiseRec CLI v{version} ')
+    for readme in ('README.md', 'cli-go/README.md'):
+        assert notes in (ROOT / readme).read_text()
 
 
 def test_independent_component_versions_and_read_only_check(tmp_path):
