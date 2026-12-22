@@ -47,6 +47,7 @@ type catalogQuery struct {
 	columns              []recordColumn
 	fields               []recordColumn
 	empty                string
+	firstPageEmptyHint   func(map[string]any, platform.Record) string
 	value                func(platform.Record, string) string
 	enums                map[string]EnumSpec
 }
@@ -132,7 +133,13 @@ func (q catalogQuery) build(options Options, load loadConfig) *cobra.Command {
 				return err
 			}
 		}
-		return q.render(cmd.OutOrStdout(), result, payload, format, page, size, allBusinessRequested(cmd))
+		view := q
+		if format == "table" && page == 1 && q.firstPageEmptyHint != nil {
+			if hint := q.firstPageEmptyHint(body, result); hint != "" {
+				view.empty += "\n\n" + hint
+			}
+		}
+		return view.render(cmd.OutOrStdout(), result, payload, format, page, size, allBusinessRequested(cmd))
 	})
 	return cmd
 }

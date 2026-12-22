@@ -17,6 +17,10 @@ const nuwaViewMessage = "云原生（nuwa）服务暂不支持查询主机视图
 
 var errNuwaView = errors.New(nuwaViewMessage)
 
+func serviceViewEmptyHint(view string) string {
+	return fmt.Sprintf("提示：云原生部署方式暂不支持%s视图查询。\n如需确认服务的部署方式，请通过 ml service list 查询。", view)
+}
+
 // The host's infraType describes its runtime, not the service deployment.
 // Query only cloud-native services in the selected business, once per view lookup.
 func checkServiceView(cmd *cobra.Command, api *platform.API, id string) error {

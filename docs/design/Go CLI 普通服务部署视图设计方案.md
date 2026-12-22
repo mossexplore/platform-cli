@@ -14,6 +14,8 @@ ml service deployment hosts SERVICE_ID --cluster-name CLUSTER_NAME
 
 checkNuwaViews 默认关闭。按服务 ID 直接查询主机和部署视图，不额外查询服务列表或申请其权限。视图接口返回非零业务码时保留 code 和 des。仅开启开关后才按当前业务的云原生服务列表校验并拦截 nuwa。
 
+Skill 已知普通服务为 nuwa 时直接说明主机视图和部署视图暂不支持，不请求视图。仅有服务 ID 时直接查目标视图。主机表格仅在第一页没有有效的状态、集群或 Pod IP 筛选，且列表为空、总数为 0 时提示云原生限制。部署表格仅在第一页为空时提示。提示引导用户通过 ml service list 核对部署方式。JSON 和 Agent 协议不变。部署方式未知时，Agent 对相同的空结果说明无法判断是否有运行实例，不自动补查服务列表。
+
 ## 2. 分页和列表展示
 
 POST `/ai/backend/mep/services/rtcContainer/queryDetail`，仅传 pageIndex、pageSize、serviceId、businessId（与请求头相同）。--page 从 1 开始，默认 1，--page-size 范围 1～200，默认 10。result.data 为部署数组，无 count。页脚显示页码、每页条数、本页返回条数。JSON 和 Agent 不提供 total。统计总数时按每页 200 条遍历至短页或空页，重复页或请求失败时不能推断总数。

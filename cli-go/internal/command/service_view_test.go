@@ -1,6 +1,7 @@
 package command
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -101,6 +102,66 @@ func TestServiceViewsWithoutNuwaPreflight(t *testing.T) {
 			code, out, stderr := run(t, paths, strings.Fields("service "+tc.args)...)
 			if code == 0 || !strings.Contains(stderr, "1234") || !strings.Contains(stderr, "view error") || strings.Contains(out+stderr, "secret") {
 				t.Fatal(code, out, stderr)
+			}
+		})
+	}
+}
+
+func TestServiceViewEmptyHints(t *testing.T) {
+	for _, tc := range []struct {
+		view, flags string
+		count       int
+		hint        bool
+	}{
+		{"host", "", 0, true},
+		{"host", "--page 1 --page-size 20", 0, true},
+		{"host", "--status 全部", 0, true},
+		{"host", "--status 正常", 0, false},
+		{"host", "--cluster-name az", 0, false},
+		{"host", "--pod-ip 10.1.1.1", 0, false},
+		{"host", "--page 2", 0, false},
+		{"host", "--page 2", 1, false},
+		{"host", "", 1, false},
+		{"deployment", "", 0, true},
+		{"deployment", "--page 2", 0, false},
+	} {
+		t.Run(fmt.Sprintf("%s/%s/count%d", tc.view, tc.flags, tc.count), func(t *testing.T) {
+			path, label := "queryServiceHostList", "主机"
+			response := fmt.Sprintf(`{"result":{"code":0,"data":[],"count":%d}}`, tc.count)
+			if tc.view == "deployment" {
+				path, label = "queryDetail", "部署"
+				response = `{"result":{"code":0,"data":[]}}`
+			}
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				assertBusinessHeader(t, r)
+				if strings.HasSuffix(r.URL.Path, "/access/check") {
+					assertAccess(t, w, r, "ml service "+tc.view+" list")
+					return
+				}
+				if r.URL.Path != containerPrefix+path {
+					t.Errorf("unexpected request %s", r.URL.Path)
+				}
+				fmt.Fprint(w, response)
+			}))
+			defer server.Close()
+			paths := fixtureConfig(t, t.TempDir(), server.URL, server.URL, false, "wiserec", "")
+			saveState(t, paths, server.URL)
+			args := strings.Fields("service " + tc.view + " list svc " + tc.flags)
+			code, out, stderr := run(t, paths, args...)
+			if code != 0 || stderr != "" || !strings.Contains(out, "暂无服务"+label+"记录") || strings.Contains(out, "云原生") != tc.hint || strings.Contains(out, "ml service list") != tc.hint {
+				t.Fatal(code, out, stderr)
+			}
+			for _, flags := range [][]string{{"-o", "json"}, {"--agent"}} {
+				code, out, stderr := run(t, paths, append(args, flags...)...)
+				var data map[string]any
+				if code != 0 || stderr != "" || strings.Contains(out, "云原生") || json.Unmarshal([]byte(out), &data) != nil {
+					t.Fatal(code, out, stderr)
+				}
+				items, ok := data["items"].([]any)
+				_, total := data["total"]
+				if !ok || len(items) != 0 || total != (tc.view == "host") || total && data["total"] != float64(tc.count) {
+					t.Fatal(data)
+				}
 			}
 		})
 	}

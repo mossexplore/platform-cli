@@ -119,6 +119,12 @@ func newService(options Options, load loadConfig) *cobra.Command {
 			body["serviceId"], body["businessId"], body["hostIp"] = args[0], api.BusinessID(), ip
 			return body, nil
 		}, items: "data", total: "count", totalJSON: "total", empty: "暂无服务主机记录", value: serviceValue,
+		firstPageEmptyHint: func(body map[string]any, result platform.Record) string {
+			if body["status"] != "" || body["hostIp"] != "" || body["clusterName"] != "" || fieldText(result["count"]) != "0" {
+				return ""
+			}
+			return serviceViewEmptyHint("主机")
+		},
 		enums: map[string]EnumSpec{"health_status": serviceHostStatuses},
 		columns: []recordColumn{{"集群", "clusterName"}, {"pod名称", "nodeName"}, {"podIP", "nodeHost"},
 			{"主机IP", "hostIp"}, {"规格", "spec"}, {"状态", "health_status"}, {"最大并发数", "execute_limit"}, {"超时时间(ms)", "service_timeout"},

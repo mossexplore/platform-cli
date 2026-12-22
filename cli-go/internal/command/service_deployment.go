@@ -102,6 +102,9 @@ func newServiceDeploymentList(options Options, load loadConfig) *cobra.Command {
 		}
 		if len(rows) == 0 {
 			fmt.Fprintln(out, "暂无服务部署记录")
+			if *page == 1 {
+				fmt.Fprintln(out, "\n"+serviceViewEmptyHint("部署"))
+			}
 		}
 		fmt.Fprintf(out, "第 %d 页 · 每页 %d 条 · 本页返回 %d 条\n", *page, *size, len(rows))
 		if len(rows) > 0 {

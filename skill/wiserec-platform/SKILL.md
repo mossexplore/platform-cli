@@ -111,7 +111,7 @@ HTTP 403：服务端拒绝命令
 
 ## 查询范围与名称定位
 
-普通服务的 `infraType=nuwa` 时也可直接查询[主机视图和部署视图](references/services.md)，根据实际返回结果回答。
+普通服务已知为云原生（`infraType=nuwa`）时，直接说明暂不支持主机视图和部署视图，不调用对应命令。仅有服务 ID 时直接查目标视图，按[视图空结果规则](references/services.md#主机视图和部署视图的空结果)解释，不额外查服务列表。
 
 **区分普通服务与大模型服务**。大模型服务通常指 DeepSeek、Qwen 等开源大模型的推理服务。只说“服务”时用 `ml service list`，即使名称含 Qwen 或 DeepSeek 也不自动切换。普通服务按[部署方式](references/services.md#定位服务与主机)查询时用 `ml service list --infra-type TYPE --agent`。明确提到大模型或上下文已定位大模型服务时才用 [`ml lm-service list --agent`](references/lm-services.md)。两类服务的 ID 不混用。明确查询大模型服务的模型网关监控时用 [`ml lm-service metrics LMS_NAME [LMS_VERSION] --agent`](references/lm-services.md#模型网关监控)，传服务名称和服务版本。大模型服务不支持 `--exact`，未命中不自动切换模块或跨租户，仅在用户明确要求全租户并通过预检后加 `-A`。
 
