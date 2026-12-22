@@ -105,7 +105,6 @@ var argumentSpecs = map[string]map[string]argumentSpec{
 	"sample-task period list":              {"task_id": {description: "样本任务 ID"}},
 	"service deployment block":             {"service_id": {description: "服务 ID"}},
 	"service deployment yaml":              {"service_id": {description: "服务 ID"}},
-	"service detail":                       {"service_id": {description: "服务 ID"}},
 	"service deployment env":               {"service_id": {description: "服务 ID"}},
 	"service deployment hosts":             {"service_id": {description: "服务 ID"}},
 	"service deployment list":              {"service_id": {description: "服务 ID"}},

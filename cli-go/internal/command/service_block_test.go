@@ -23,7 +23,7 @@ func TestServiceBlock(t *testing.T) {
 		}
 		fmt.Fprintf(w, `{"result":{"code":0,"data":[%s,{"replicas":1,"deployYaml":""}]}}`, blockRecord)
 	})
-	for _, infra := range []string{"container", "组合服务云化", "algo-container"} {
+	for _, infra := range []string{"container", "组合服务云化", "algo-container", "nuwa", "云原生"} {
 		args := []string{"service", "deployment", "block", "svc", "--infra-type", infra, "--cluster-name", "az", "--page", "2"}
 		code, out, stderr := run(t, paths, args...)
 		algo := infra == "algo-container"
@@ -50,7 +50,7 @@ func TestServiceBlock(t *testing.T) {
 func TestServiceBlockValidation(t *testing.T) {
 	for _, action := range []string{"block", "yaml"} {
 		paths := deploymentFixture(t, action, func(w http.ResponseWriter, path string, b map[string]any) { t.Error(path) })
-		for _, flags := range []string{"", "--infra-type nuwa", "--infra-type 云原生", "--infra-type other", "--infra-type container --block-id b --cluster-name c", "--infra-type container --agent -o json"} {
+		for _, flags := range []string{"", "--infra-type other", "--infra-type container --block-id b --cluster-name c", "--infra-type container --agent -o json"} {
 			if code, _, _ := run(t, paths, strings.Fields("service deployment "+action+" svc "+flags)...); code == 0 {
 				t.Fatal(flags)
 			}

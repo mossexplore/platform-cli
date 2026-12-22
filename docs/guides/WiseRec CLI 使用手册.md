@@ -161,7 +161,6 @@ ml                                              WiseRec 平台命令行工具
 │   │   ├── hosts                               查看指定部署的主机映射
 │   │   ├── list                                分页查询指定服务的部署视图
 │   │   └── yaml                                查看指定部署的部署 YAML
-│   ├── detail                                  查询服务基本信息
 │   ├── host                                    查询、测试与诊断服务主机
 │   │   ├── list                                分页查询指定服务的主机视图
 │   │   ├── log-search                          检索指定服务主机的业务日志文件
@@ -1321,7 +1320,6 @@ ml lm-service deployment yaml LMS_ID --lms-cluster-id LMS_CLUSTER_ID --file FILE
 
 ```text
 ml service list [--all-business] [OPTIONS]
-ml service detail SERVICE_ID [-o table|json]
 ml service metrics MODEL_NAME [MODEL_VERSION] [-o html|table|json] [--keep-history]
 ml service mock SERVICE_ID [--request-sample-file PATH] [--transmission-tag 0|1] [-o table|json]
 ml service host list SERVICE_ID [--status STATUS] [--cluster-name CLUSTER_NAME] [--pod-ip IP] [--page N] [--page-size N] [-o table|json]
@@ -1342,7 +1340,6 @@ ml service deployment hosts SERVICE_ID [--block-id BLOCK_ID | --cluster-name CLU
 | 命令 | 主要参数与选项 |
 | --- | --- |
 | `list` | `--page`、`--page-size`（1 至 200，默认 10）。可用 `--name`、`--exact`（按名称精确查询，须与 `--name` 一起使用）、`--model-name`、`--model-version`、`--infra-type` 筛选。可选 `--output` / `-o` |
-| `detail` | 必填服务 ID，`-o` / `--output` 支持 table、json。`--agent` 输出紧凑 JSON，与 `-o` 互斥 |
 | `list --infra-type` | 部署方式，支持 `container`（云化）、`algo-container`（算子云化）、`composite-container`（组合服务云化）、`nuwa`（云原生）及对应中文名称。表格按中文展示 |
 | `metrics` | 必填模型名称 `MODEL_NAME`，可选模型版本 `MODEL_VERSION`，默认 `1.0.0`。`--output` / `-o` 支持 `html`（默认）、`table`、`json`。`--agent` 以紧凑 JSON 输出完整接口响应。`--keep-history` 仅用于 HTML 输出，达到 10 份时保留历史并继续生成 |
 | `mock` | 必填 `SERVICE_ID`；`--transmission-tag` 默认 `0`，表示不调用透传接口，设为 `1` 表示调用透传接口，仅支持这两个整数；`--output` / `-o` 支持 `table`、`json`，默认沿用当前环境输出配置 |
@@ -1353,13 +1350,11 @@ ml service deployment hosts SERVICE_ID [--block-id BLOCK_ID | --cluster-name CLU
 | `host mock` | 必填 `SERVICE_ID` 和 `--pod-ip POD_IP`，按所传值查询主机视图；`--transmission-tag` 默认 `0`，仅支持 `0`、`1`，含义同 `mock`；可选 `--output` / `-o` |
 | `host list` | 必填 `SERVICE_ID`。Go CLI 支持 `--page`（从 1 开始，默认 1）和 `--page-size`（1 到 200，默认 10）。`--status` 接受 `0`（正常）、`1`（异常）、`2`（未发布）、`3`（已卸载）、`4`（不存在）或对应中文名称，默认全部。`--cluster-name` 按用户输入的集群名称筛选，默认全部集群。`--pod-ip IP` 按 Pod IP 筛选，传入时必须非空。可选 `--output` / `-o` |
 | `deployment list` | 必填 `SERVICE_ID`。表格首列为区域，不展示 Block ID。`--page` 从 1 开始，默认 1。`--page-size` 为 1～200，默认 10。`-o` / `--output` 支持 table、json |
-| `deployment block`、`deployment yaml` | 必填 `SERVICE_ID` 和 `--infra-type`，支持 `container`（云化）、`composite-container`（组合服务云化）、`algo-container`（算子云化）及对应中文名称。暂不支持云原生。可选 `--block-id` 或 `--cluster-name` 精确定位，两者互斥。 |
+| `deployment block`、`deployment yaml` | 必填 `SERVICE_ID` 和 `--infra-type`，支持 `container`（云化）、`composite-container`（组合服务云化）、`algo-container`（算子云化）、`nuwa`（云原生）及对应中文名称。可选 `--block-id` 或 `--cluster-name` 精确定位，两者互斥。 |
 | `deployment block` | `--page` 从 1 开始，默认 1。每页条数 `--page-size` 为 1～200，默认 10。`-o` 支持 table、json |
 | `deployment yaml` | 可选 `--deploy-id` 或 `--workload-name` 精确指定部署记录 ID 或工作负载、PredictLite 资源的完整名称，两者互斥。`-o` 支持 text（默认）、json。`--file` 指定本地保存路径 |
 | `deployment env`、`deployment hosts` | 必填 `SERVICE_ID`。可按 `--block-id` 或 `--cluster-name` 精确定位，两者互斥。`-o` / `--output` 支持 text（默认）、json |
 | `deployment` 下各命令 | `--agent` 返回紧凑 JSON，与 `-o` 互斥。`-h` / `--help` 查看帮助 |
-
-登录并选定服务所属业务后，使用 `detail` 查看服务基本信息。表格展示服务名称和版本，`-o json` 输出完整响应，可能含敏感信息，请妥善保管。查询不会触发 Mock 测试。
 
 Go CLI 的服务列表支持 `--all-business` / `-A`，默认查询当前业务。跨租户查询需先登录、选定业务，并具有超级管理员或超级管理员只读权限。
 
@@ -1381,7 +1376,7 @@ WiseRec 和 MLOps 环境均支持本章全部命令，参数及操作方式相�
 
 可使用 `-o table` 查看逐点数据。`-o json` 和 `--agent` 均输出完整接口响应，采样点位于 `result.data`，保留原始字段、顺序、时间和数值。空值也按接口原样输出。这三种方式都在终端输出，适用于无需生成本地报告的查询。
 
-云原生（nuwa）服务暂不支持查询主机视图或部署视图，请等待后续开放。仍可用 `ml service list --infra-type nuwa` 查询服务列表。查询主机视图和部署视图需要当前业务的服务列表权限。这一限制也适用于依赖主机视图定位 Pod 的操作，以及 Block 详情、部署 YAML、环境变量和主机映射。已提供完整 Pod 信息、无需查询主机视图的事件和标准输出查询不受影响。
+云原生服务可直接查询主机视图和部署视图。展开 Block 或查看部署 YAML 时使用 `--infra-type nuwa`。若平台拒绝查询，请核对返回的错误码和说明。
 
 先登录并选择业务，从 `list` 获取服务 ID。服务列表默认每页 10 条。`host list` 查询指定页，表格显示页码、每页条数和匹配总数。`-o json` 提供 `pageIndex`、`pageSize`、`total` 和当页 `items`，需要部署 ID 时可查看主机记录中的 `deployId`。表格中的 `podIP` 优先以单行显示完整的 `IP:端口`，便于复制。时间按北京时间显示。
 
@@ -1436,9 +1431,6 @@ ml service list --infra-type nuwa
 ml service list -A --name SERVICE_NAME
 ml service list --name demo --model-name model --model-version MODEL_VERSION
 ml service list --page 2 --page-size 20 -o json
-
-# 查看服务基本信息的完整响应
-ml service detail SERVICE_ID -o json
 ml service metrics MODEL_NAME
 ml service metrics MODEL_NAME MODEL_VERSION --keep-history
 ml service metrics MODEL_NAME MODEL_VERSION -o table

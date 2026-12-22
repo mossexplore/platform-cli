@@ -14,8 +14,6 @@ import (
 
 const shardNote = "所有分片整体作为一个实例。例如，模型有 3 个分片，实例数为 1。"
 
-var blockInfraFilters = infraFilters("container", "composite-container", "algo-container")
-
 func newServiceBlock(options Options, load loadConfig, yaml bool) *cobra.Command {
 	cmd := &cobra.Command{Use: "block SERVICE_ID", Short: "分页查询指定部署的 Block 详情", Args: positional(1)}
 	var page, size *int
@@ -33,6 +31,10 @@ func newServiceBlock(options Options, load loadConfig, yaml bool) *cobra.Command
 	f := cmd.Flags()
 	infra := f.String("infra-type", "", "")
 	_ = cmd.MarkFlagRequired("infra-type")
+	blockInfraFilters := serviceInfraFilters
+	if checkNuwaViews {
+		blockInfraFilters = infraFilters("container", "composite-container", "algo-container")
+	}
 	setOptionHelp(cmd, "infra-type", "服务部署方式（支持中文名称）", blockInfraFilters.labeledInputs()...)
 	id := f.String("block-id", "", "部署 Block ID，按完整 ID 匹配")
 	cluster := f.String("cluster-name", "", "集群名称，按完整名称匹配")
@@ -48,7 +50,7 @@ func newServiceBlock(options Options, load loadConfig, yaml bool) *cobra.Command
 	}
 	outputFlag(cmd)
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
-		if option, ok := serviceInfraFilters.find(strings.TrimSpace(*infra)); ok && option.APICode == "nuwa" {
+		if option, ok := serviceInfraFilters.find(strings.TrimSpace(*infra)); checkNuwaViews && ok && option.APICode == "nuwa" {
 			return errNuwaView
 		}
 		filter, ok := blockInfraFilters.find(strings.TrimSpace(*infra))

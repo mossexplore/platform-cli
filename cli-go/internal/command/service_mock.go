@@ -23,7 +23,11 @@ func servicePost(cmd *cobra.Command, api *platform.API, path string, body any) (
 	if err != nil {
 		return nil, err
 	}
-	return platform.Result(raw, cmd.Short, false)
+	result, err := platform.Result(raw, cmd.Short, false)
+	if err != nil {
+		return nil, serviceViewError(path, raw, err)
+	}
+	return result, nil
 }
 
 func serviceHosts(cmd *cobra.Command, api *platform.API, id, ip string, page int) ([]platform.Record, int, error) {

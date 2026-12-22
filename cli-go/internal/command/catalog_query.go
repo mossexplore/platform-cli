@@ -124,7 +124,7 @@ func (q catalogQuery) build(options Options, load loadConfig) *cobra.Command {
 		}
 		result, err := catalogResult(payload, q.summary, q.optionalCode)
 		if err != nil {
-			return err
+			return serviceViewError(q.route, payload, err)
 		}
 		if q.selectData != nil {
 			result, err = q.selectData(result)

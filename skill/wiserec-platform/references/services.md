@@ -4,7 +4,7 @@
 
 以下查询与操作默认使用 `--agent`（不与 `-o json` 同传）；仅在需要原始完整字段（如 `nodeId`、`deployId`、`mockResponseRaw`）时去掉 `--agent` 改用 `-o json`。
 
-**普通服务视图限制**。已知目标服务的 `infraType=nuwa`，或 CLI 返回 `NUWA_VIEW_UNSUPPORTED` 时，直接告知用户“云原生（nuwa）服务暂不支持查询主机视图或部署视图，请等待后续开放。”不要继续调用 `host list`、依赖主机视图定位的操作或 `deployment` 下的任何命令，不改传其他部署方式。混合查询逐个判断，继续处理其他服务。服务列表仍可用 `ml service list --infra-type nuwa --agent`。仅有服务 ID 时由 CLI 核对，无需另行遍历列表。查询视图需要当前业务的服务列表权限。直接指定完整 Pod 信息且不查询主机视图的事件和标准输出查询保持原行为。
+**云原生服务**。已知服务 ID 时直接查询主机视图或部署视图，无需预查服务列表。展开 Block 或查看 YAML 时保留 `--infra-type nuwa`。按实际结果回答，失败时保留错误码和脱敏后的错误描述，不预判为暂不支持。
 
 **登录环境与服务环境**。直接查询服务。登录环境取顶层 `context.environment`。例如登录环境为 `mirror`，记录的 `env=production` 仅表示服务环境。
 
@@ -12,13 +12,11 @@
 - 禁止据此运行 `ml env list`、`ml env use`、`ml env connect` 或 `ml login`。监控环境歧义按原错误报告。
 
 **高频最短链路**：
-- **定位 Pod**。先用 `ml service list --name NAME --exact --agent` 取得服务 ID 和部署方式，排除云原生后再用 `ml service host list SERVICE_ID --agent` 取 `nodeName`、`clusterName`。
+- **定位 Pod**。先用 `ml service list --name NAME --exact --agent` 取得服务 ID 和部署方式，再用 `ml service host list SERVICE_ID --agent` 取 `nodeName`、`clusterName`。
 - **查事件**用 `ml service host pod-event --pod POD_NAME --cluster-name CLUSTER_NAME --agent`。**查标准输出**用 `ml service host log-stdout --pod POD_NAME --agent`。
 - **业务日志检索**：先 `--type TYPE --list --no-input --agent` 取文件名 → 再 `--type TYPE --file FILE_NAME -k KEY -n 200 --no-input --agent` 查正文
 
 ## 定位服务与主机
-
-仅在需要普通服务基本信息完整响应时使用 `ml service detail SERVICE_ID -o json`，不要同时传 `--agent`。WiseRec 和 WiseMLOps 均支持，须登录并选择服务所属业务。只读查询，不触发 Mock。回复时仅摘取必要字段并脱敏。
 
 按部署方式查询普通服务时使用 `--infra-type`，支持 `container`（云化）、`algo-container`（算子云化）、`composite-container`（组合服务云化）、`nuwa`（云原生）及对应中文名称。列表在服务环境后展示部署方式，优先使用 `display.infraType`。服务环境 `env` 和部署方式 `infraType` 是独立字段。
 
@@ -72,7 +70,7 @@ ml service deployment hosts SERVICE_ID --cluster-name CLUSTER_NAME --agent
 ```
 
 - 用户说“查看部署情况”时按[列表规则](lists.md)展示当页完整 14 列表格，只有一行也展示。镜像、规格、框架、YAML 模板、实例数优先取 `display`。环境变量和主机映射仅显示条数。首列为区域，保留 Block 名称。`blockId` 仅用于定位部署，不加入列表表格。
-- 用户要求展开部署、查看 Block 详情、部署的工作负载、组件包或 PredictLite 资源时用 `block`。查正文才用 `yaml`。这两个命令必填 `SERVICE_ID` 和 `--infra-type`，支持 `container`（云化）、`composite-container`（组合服务云化）、`algo-container`（算子云化）及对应中文名称。暂不支持云原生。可选 `--block-id` 或 `--cluster-name` 精确定位，两者互斥。优先复用服务列表的 `serviceId`、`infraType` 及部署视图的 `blockId`，不要从集群名称推断部署方式。
+- 用户要求展开部署、查看 Block 详情、部署的工作负载、组件包或 PredictLite 资源时用 `block`。查正文才用 `yaml`。这两个命令必填 `SERVICE_ID` 和 `--infra-type`，支持 `container`（云化）、`composite-container`（组合服务云化）、`algo-container`（算子云化）、`nuwa`（云原生）及对应中文名称。可选 `--block-id` 或 `--cluster-name` 精确定位，两者互斥。优先复用服务列表的 `serviceId`、`infraType` 及部署视图的 `blockId`，不要从集群名称推断部署方式。
 - Block 详情即使只有一条也按 `columns` 展示表格。云化和组合服务云化展示 7 列，算子云化展示 5 列，不添加定位 ID。仅算子云化按所有分片整体计算一个实例。例如，模型有 3 个分片，实例数为 1。算子云化时在表格下保留这条说明。
 - 仅在用户明确要求查看、分析或保存部署 YAML 时取正文。使用 `hasYaml` 判断是否可查。可指定 `--deploy-id` 或完整 `--workload-name`，两者互斥。遇到 `DEPLOYMENT_AMBIGUOUS` 或 `WORKLOAD_AMBIGUOUS` 时展示候选并等待选择，再分别传 `--block-id` 或 `--deploy-id`。正文脱敏后用 YAML 代码块展示。仅按用户指定路径保存，目录须存在，不覆盖文件，保存后不回显正文。
 - `list` 和 `block` 默认第 1 页，每页 10 条，最多 200 条。仅有 `returnedCount`，页脚显示页码、页长和当页条数。仅为统计总数时加 `--page-size 200` 逐页查询至短页或空页，汇总实际条数，满页时继续查下一页。部署列表出现重复 Block ID、Block 详情出现重复部署记录 ID、分页失败或无法确认完整性时不报告总数。

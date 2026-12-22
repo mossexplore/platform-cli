@@ -10,6 +10,9 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// Keep the preflight and its service-list permission dependency disabled together.
+var checkNuwaViews = false
+
 const nuwaViewMessage = "云原生（nuwa）服务暂不支持查询主机视图或部署视图，请等待后续开放"
 
 var errNuwaView = errors.New(nuwaViewMessage)
@@ -17,6 +20,9 @@ var errNuwaView = errors.New(nuwaViewMessage)
 // The host's infraType describes its runtime, not the service deployment.
 // Query only cloud-native services in the selected business, once per view lookup.
 func checkServiceView(cmd *cobra.Command, api *platform.API, id string) error {
+	if !checkNuwaViews {
+		return nil
+	}
 	if err := api.RequireRelatedCommand(cmd.Context(), "service list"); err != nil {
 		return err
 	}
@@ -62,4 +68,24 @@ func checkServiceView(cmd *cobra.Command, api *platform.API, id string) error {
 			return errors.New("服务列表分页不完整，无法核对服务部署方式")
 		}
 	}
+}
+
+// Include the backend diagnosis for view queries, never the configuration payload.
+func serviceViewError(path string, raw json.RawMessage, cause error) error {
+	switch path {
+	case containerPrefix + "queryServiceHostList", containerPrefix + "queryDetail", containerPrefix + "queryServiceBlockDetail":
+	default:
+		return cause
+	}
+	var envelope struct {
+		Result platform.Record `json:"result"`
+	}
+	if json.Unmarshal(raw, &envelope) != nil {
+		return cause
+	}
+	code := fieldText(envelope.Result["code"])
+	if code == "-" || code == "0" {
+		return cause
+	}
+	return fmt.Errorf("%w（code=%s，des=%s）", cause, safeText(code), safeText(envelope.Result.Text("des")))
 }

@@ -2,7 +2,7 @@
 
 ## 1. 命令与范围
 
-在普通服务的 deployment 分组增强 list，新增 env、hosts，与 host 主机视图区分。WiseRec 和 WiseMLOps 均支持。登录并选定服务所属业务，SERVICE_ID 取服务列表 serviceId。三条命令独立鉴权，均为只读，需要服务列表权限，不支持 -A。使用当前环境 api_endpoint，所有 POST 请求头 businessid 均取 business.json 当前环境 selected.businessId。均支持 --agent 和 -h/--help，--agent 与 -o/--output 互斥。
+在普通服务的 deployment 分组增强 list，新增 env、hosts，与 host 主机视图区分。WiseRec 和 WiseMLOps 均支持。登录并选定服务所属业务，SERVICE_ID 取服务列表 serviceId。三条命令独立鉴权，均为只读，不支持 -A。使用当前环境 api_endpoint，所有 POST 请求头 businessid 均取 business.json 当前环境 selected.businessId。均支持 --agent 和 -h/--help，--agent 与 -o/--output 互斥。
 
 ```powershell
 ml service deployment list SERVICE_ID --page 2 --page-size 20
@@ -10,9 +10,9 @@ ml service deployment env SERVICE_ID --block-id BLOCK_ID
 ml service deployment hosts SERVICE_ID --cluster-name CLUSTER_NAME
 ```
 
-### 普通服务视图限制
+### 普通服务视图校验
 
-云原生（nuwa）服务暂不支持查询主机视图或部署视图，请等待后续开放。显式传入 nuwa 或云原生时直接拒绝。其余情况在查询主机或部署视图前，使用当前业务的服务列表权限按 infraType=nuwa 查询，每页最多 200 条，根据 count 翻页并精确匹配 serviceId。匹配即停止，返回 NUWA_VIEW_UNSUPPORTED，不请求视图接口。分页异常或鉴权失败时停止。主机视图中的 infraType 表示主机运行类型，不能用于判断服务部署方式。直接提供完整 Pod 定位信息且不查询主机视图的命令保持原行为。
+checkNuwaViews 默认关闭。按服务 ID 直接查询主机和部署视图，不额外查询服务列表或申请其权限。视图接口返回非零业务码时保留 code 和 des。仅开启开关后才按当前业务的云原生服务列表校验并拦截 nuwa。
 
 ## 2. 分页和列表展示
 
@@ -64,7 +64,7 @@ ml service deployment block SERVICE_ID --infra-type 算子云化 --cluster-name 
 ml service deployment yaml SERVICE_ID --infra-type composite-container --block-id BLOCK_ID --deploy-id DEPLOY_ID --file FILE_PATH
 ```
 
-两条命令独立鉴权，沿用当前环境和业务，支持 --agent 和 --help，--agent 与 -o 互斥。queryDetail 没有 infraType，必传 --infra-type，复用普通服务列表的编码与中文名称，仅接受 container（云化）、composite-container（组合服务云化）、algo-container（算子云化）。nuwa（云原生）暂不支持。传入其他类型也须核对目标服务是否为云原生。Skill 优先复用 serviceId、infraType、blockId、deployId。
+两条命令独立鉴权，沿用当前环境和业务，支持 --agent 和 --help，--agent 与 -o 互斥。queryDetail 没有 infraType，必传 --infra-type，复用普通服务列表的编码与中文名称，接受 container（云化）、composite-container（组合服务云化）、algo-container（算子云化）和 nuwa（云原生）。nuwa 先沿用云化的接口与表格。Skill 优先复用 serviceId、infraType、blockId、deployId。
 
 按第 4 节规则在当前服务的部署中定位 Block，--block-id 与 --cluster-name 互斥。仅查询部署列表，不加载框架或模板。唯一定位后 POST /ai/backend/mep/services/rtcContainer/queryServiceBlockDetail，请求体仅含 pageIndex、pageSize、blockId、businessId，请求头 businessid 和请求体业务值均取当前环境的 selected.businessId。读取 result.data，接口没有 result.count。
 

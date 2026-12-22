@@ -134,13 +134,15 @@ func newService(options Options, load loadConfig) *cobra.Command {
 	setOptionHelp(hostListCommand, "status", "主机状态（支持状态码或中文，传“全部”不过滤）", statusValues...)
 	host.AddCommand(hostListCommand, newServiceMock(options, load, true), newServiceLogs(options, load), newServiceHostPodEvent(options, load), newServiceHostLogStdout(options, load))
 	deploy.AddCommand(newServiceDeploymentList(options, load), newServiceBlock(options, load, false), newServiceBlock(options, load, true), newDeploymentConfig(options, load, deploymentEnv), newDeploymentConfig(options, load, deploymentHosts))
-	for _, view := range append(deploy.Commands(), host.Commands()...) {
-		if view.Long == "" {
-			view.Long = view.Short + "。"
+	if checkNuwaViews {
+		for _, view := range append(deploy.Commands(), host.Commands()...) {
+			if view.Long == "" {
+				view.Long = view.Short + "。"
+			}
+			view.Long += "\n\n" + nuwaViewMessage + "。查询视图需要服务列表权限。"
 		}
-		view.Long += "\n\n" + nuwaViewMessage + "。查询视图需要服务列表权限。"
 	}
-	group.AddCommand(list, newServiceDetail(options, load), host, deploy, newServiceMock(options, load, false), newServiceMetrics(options, load))
+	group.AddCommand(list, host, deploy, newServiceMock(options, load, false), newServiceMetrics(options, load))
 	return group
 }
 

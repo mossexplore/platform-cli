@@ -72,16 +72,20 @@ func relatedQueries(cmd *cobra.Command, command string) []string {
 	case "model trace":
 		return []string{"model list", "model source", "train detail", "train dependency up", "train dependency down"}
 	case "service host pod-event":
-		if !cmd.Flags().Changed("cluster-name") {
+		if checkNuwaViews && !cmd.Flags().Changed("cluster-name") {
 			return []string{"service list"}
 		}
 	case "service host log-stdout":
-		if !cmd.Flags().Changed("pod") {
+		if checkNuwaViews && !cmd.Flags().Changed("pod") {
 			return []string{"service list"}
 		}
-	case "service metrics", "service host list", "service host mock", "service host log-search",
-		"service deployment list", "service deployment block", "service deployment yaml", "service deployment env", "service deployment hosts":
+	case "service metrics":
 		return []string{"service list"}
+	case "service host list", "service host mock", "service host log-search",
+		"service deployment list", "service deployment block", "service deployment yaml", "service deployment env", "service deployment hosts":
+		if checkNuwaViews {
+			return []string{"service list"}
+		}
 	}
 	return nil
 }
