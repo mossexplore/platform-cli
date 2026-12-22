@@ -41,7 +41,11 @@
       "name": "dev",
       "api_endpoint": "https://console-dev.cloudtest.cn/dashboard",
       "output_format": "table",
-      "alias": "开发环境"
+      "alias": "开发环境",
+      "mep_resource_cluster": {
+        "region": {"示例区域": "region-a"},
+        "env": {"示例环境": "env-a"}
+      }
     }
   ],
   "wiki": {

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -153,7 +154,7 @@ func TestMEPRemovedFromCLI(t *testing.T) {
 		paths := fixtureConfig(t, t.TempDir(), "https://preview.example.test", "", false, manager, "")
 		for _, args := range [][]string{{"--help"}, {"tree"}, {"tree", "--all"}} {
 			code, out, stderr := run(t, paths, args...)
-			if code != 0 || stderr != "" || strings.Contains(out, "mep") {
+			if code != 0 || stderr != "" || slices.Contains(strings.Fields(out), "mep") {
 				t.Fatalf("%s %v: %d %s %s", manager, args, code, out, stderr)
 			}
 		}

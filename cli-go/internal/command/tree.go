@@ -240,8 +240,8 @@ func treeBranches(cmd *cobra.Command, path, platformType string, rules []string,
 			"auth": 5, "access": 6, "business": 7, "env": 8, "user": 9, "component-pkg": 10,
 			"mtp": 11, "model-build": 12, "train": 13, "sample-task": 14, "data-task": 15,
 			"model": 16, "resource": 17, "deployment": 18, "algorithm": 19, "dataset": 20,
-			"service": 21, "lm-service": 22, "featureset": 23, "feature-task": 24, "quality": 25,
-			"jupyter": 26, "webstudio": 27,
+			"service": 21, "lm-service": 22, "mep-cluster": 23, "featureset": 24, "feature-task": 25, "quality": 26,
+			"jupyter": 27, "webstudio": 28,
 		}
 		commands = slices.Clone(commands)
 		slices.SortStableFunc(commands, func(left, right *cobra.Command) int {

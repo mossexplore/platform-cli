@@ -29,6 +29,9 @@ func TestRegisteredCommandHelp(t *testing.T) {
 				code := Run(context.Background(), Options{
 					Args: append(args, flag), Version: "test", Stdout: &stdout, Stderr: &stderr,
 					Paths: func() (localstate.Paths, error) {
+						if cmd.CommandPath() == "ml mep-cluster list" {
+							return paths, nil
+						}
 						t.Fatal("help tried to read local state")
 						return localstate.Paths{}, nil
 					},

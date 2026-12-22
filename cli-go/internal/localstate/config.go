@@ -100,15 +100,35 @@ type Config struct {
 	Access    Access        `json:"access_control"`
 }
 
+type MEPResourceCluster struct {
+	Region map[string]string `json:"region"`
+	Env    map[string]string `json:"env"`
+}
+
+func validateClusterMapping(values map[string]string) error {
+	seen := map[string]bool{}
+	for name, code := range values {
+		if strings.TrimSpace(name) == "" || strings.TrimSpace(code) == "" || name != strings.TrimSpace(name) || code != strings.TrimSpace(code) {
+			return errors.New("名称和编码不能为空或带首尾空格")
+		}
+		if _, conflict := values[code]; seen[code] || conflict && name != code {
+			return fmt.Errorf("编码 %q 重复或与其他名称冲突", code)
+		}
+		seen[code] = true
+	}
+	return nil
+}
+
 type Profile struct {
-	Alias        string        `json:"alias"`
-	Name         string        `json:"name"`
-	Endpoint     string        `json:"api_endpoint"`
-	PlatformType string        `json:"platform_type"`
-	VerifyTLS    *bool         `json:"verify_ssl"`
-	Output       string        `json:"output_format"`
-	Jupyter      JupyterConfig `json:"jupyter"`
-	Policy       struct {
+	MEPResourceCluster MEPResourceCluster `json:"mep_resource_cluster"`
+	Alias              string             `json:"alias"`
+	Name               string             `json:"name"`
+	Endpoint           string             `json:"api_endpoint"`
+	PlatformType       string             `json:"platform_type"`
+	VerifyTLS          *bool              `json:"verify_ssl"`
+	Output             string             `json:"output_format"`
+	Jupyter            JupyterConfig      `json:"jupyter"`
+	Policy             struct {
 		Deny []string `json:"deny"`
 	} `json:"command_policy"`
 }
@@ -182,6 +202,11 @@ func (c *Config) validate() error {
 			return errors.New("配置中的环境标识不能为空或重复")
 		}
 		seen[profile.Name] = true
+		for key, values := range map[string]map[string]string{"region": profile.MEPResourceCluster.Region, "env": profile.MEPResourceCluster.Env} {
+			if err := validateClusterMapping(values); err != nil {
+				return fmt.Errorf("环境 %q 的 mep_resource_cluster.%s 无效: %w", profile.Name, key, err)
+			}
+		}
 		endpoint, err := parseHTTPURL(profile.Endpoint)
 		if err != nil || endpoint.User != nil {
 			return fmt.Errorf("环境 %q 的 api_endpoint 无效或含凭据", profile.Name)

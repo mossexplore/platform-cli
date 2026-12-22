@@ -183,6 +183,8 @@ ml                                              WiseRec 平台命令行工具
 │       ├── list                                分页查询大模型服务的 Pod 视图
 │       ├── log-search                          检索大模型服务 Pod 的业务日志文件
 │       └── log-stdout                          查询大模型服务 Pod 的标准输出日志
+├── mep-cluster                                 查询推理资源集群
+│   └── list                                    分页查询推理资源集群列表
 ├── featureset                                  查询与导出特征集
 │   ├── model                                   查询与导出模型特征集
 │   │   ├── config                              查询模型特征集配置
@@ -1900,6 +1902,43 @@ ml history clear --yes
 ML_HISTORY=0 ml dataset list
 ```
 
+
+## 推理资源集群查询
+
+### 命令格式
+
+```text
+ml mep-cluster list [OPTIONS]
+```
+
+### 参数与选项
+
+| 选项 | 用途 |
+| --- | --- |
+| `--name NAME` | 集群名称 |
+| `--region REGION`、`--env ENV` | 区域、集群环境，接受当前登录环境配置的名称或编码 |
+| `--host HOST` | 主机地址，可重复指定或用英文逗号分隔，自动去重 |
+| `--provider-type TYPE` | 自有算力（0）或三方算力（1），可传名称或编码 |
+| `--page N`、`--page-size N` | 从第 1 页开始，默认每页 10 条，每页可设为 1 至 200 条 |
+| `-o`、`--output` | table 表格或 json 完整响应，默认沿用当前环境输出设置 |
+| `--agent` | 输出紧凑 JSON，与 `-o` 互斥 |
+| `-h`、`--help` | 查看当前登录环境的可选区域和集群环境 |
+
+### 说明
+
+登录并选定业务后查询。WiseRec 和 MLOps 均提供命令入口，需管理台开放该接口并授予查询权限。仅查询当前业务。`--env` 不切换登录环境。没有配置区域或集群环境时可省略相应筛选项，表格保留原始编码。
+
+表格展示集群名称、环境、类型、四种资源占比、区域、站点、启用状态、算力类型、描述和北京时间，末尾显示分页总数。CPU、GPU、NPU 和内存的第一行是已占用量/总量，第二行是进度条与百分比。超过 90% 显示红色，超过 80% 至 90% 显示橙色，大于 0 至 80% 显示绿色，0 显示灰色。0/0 表示没有容量，N/A 表示无法计算。
+
+`--agent` 保留集群 ID、资源数值与枚举映射，四项占用率为数值百分比，无有效容量时为 null。
+
+### 示例
+
+```sh
+ml mep-cluster list --help
+ml mep-cluster list --name CLUSTER_NAME --region REGION --env ENV --provider-type 自有算力
+ml mep-cluster list --host HOST_A --host HOST_B --page-size 200 --agent
+```
 
 ## 22. 资源模板查询
 

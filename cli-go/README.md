@@ -80,6 +80,8 @@ if (-not (Test-Path .\config.json)) {
 notepad .\config.json
 ```
 
+推理资源集群的区域与集群环境可按登录环境配置。在打包用 `config.json` 的各 `profiles` 对象中填写 `"mep_resource_cluster": {"region": {"区域名称": "区域编码"}, "env": {"环境名称": "环境编码"}}`，按管理台实际值替换示例。名称和编码须非空且映射唯一。切换登录环境后，`ml mep-cluster list --help` 自动显示对应枚举。修改映射后需重新打包。省略映射时仍可查询列表。
+
 内网 Wiki 文档读取独立于共享知识库。打包前将本地 `config.json` 中 `wiki.url_prefixes` 换为企业允许的 HTTPS 文档目录前缀数组，`wiki.cli_install_url` 换为可直接访问的 HTTPS 安装指南或留空。不要使用带凭据的地址。省略 `wiki` 或使用空数组时不自动读取链接。`ml wiki status` 仍可检查本机工具。修改地址后需重新打包。
 
 `ml wiki login` 在 Windows 独立控制台运行 wiki-cli 登录，默认每 3 秒检查一次认证状态。打包配置 `wiki.login_timeout` 使用正整数秒，默认 300 秒，与浏览器登录超时的毫秒单位不同。未认证且无法打开窗口时请在本机执行 `wiki auth login`。

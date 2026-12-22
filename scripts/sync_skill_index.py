@@ -113,6 +113,13 @@ def go_cli_tree(contract_path=CONTRACT):
         click.Option(["--name"]), click.Option(["--type"]), click.Option(["--creator"]), click.Option(["--updater"]),
         click.Option(["--page"]), click.Option(["--page-size"]), click.Option(["--output", "-o"]),
     ]))
+    clusters = click.Group("mep-cluster")
+    root.add_command(clusters)
+    clusters.add_command(click.Command("list", params=[
+        click.Option(["--name"]), click.Option(["--region"]), click.Option(["--env"]),
+        click.Option(["--host"], multiple=True), click.Option(["--provider-type"]),
+        click.Option(["--page"]), click.Option(["--page-size"]), click.Option(["--output", "-o"]),
+    ]))
     lm_service = click.Group("lm-service")
     root.add_command(lm_service)
     for group in (root.commands["service"], lm_service):

@@ -106,3 +106,22 @@ func TestTableFlexibleIDWidth(t *testing.T) {
 		}
 	}
 }
+
+func TestLineColoredTable(t *testing.T) {
+	headers := []string{"CPU占比"}
+	rows := [][]string{{"95/100\n█████████▌ 95.00%"}}
+	color := func(row, col, line int) string {
+		if line == 1 {
+			return "red"
+		}
+		return ""
+	}
+	text := tableText(headers, rows, 80, tableStyle{lineColor: color})
+	if strings.Count(text, boldRed) != 1 || !strings.Contains(text, boldRed+" █████████▌") {
+		t.Fatal(text)
+	}
+	var buf bytes.Buffer
+	if err := LineColoredTable(&buf, headers, rows, color, 0); err != nil || strings.Contains(buf.String(), "\x1b") {
+		t.Fatal(err, buf.String())
+	}
+}

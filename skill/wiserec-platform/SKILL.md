@@ -182,7 +182,7 @@ ml model-build ct list --name NAME --agent
 | 离线实验、Trial 与持续训练的定位和关联 | [model-build.md](references/model-build.md) |
 | 执行记录选择、链路展示、运行耗时和节点日志 | [model-build-execution.md](references/model-build-execution.md) |
 | 失败、阻塞、依赖与多节点日志诊断 | [model-build-diagnosis.md](references/model-build-diagnosis.md) |
-| 模型查询与溯源、资源/部署模板、模型部署、组件包查询与导入 | [deployment.md](references/deployment.md) |
+| 推理资源集群与容量查询、模型查询与溯源、资源/部署模板、模型部署、组件包查询与导入 | [deployment.md](references/deployment.md) |
 | 大模型服务列表、服务概览、模型网关监控、Group 状态、按部署或 Group 查询全部 Pod、业务日志检索、容器与标准输出日志、集群部署、推理框架、角色配比、部署 YAML 可用性与正文 | [lm-services.md](references/lm-services.md) |
 | 服务与主机查询、部署视图、Block 详情、部署 YAML、环境变量、主机映射、24 小时服务监控与 HTML 报告、mock 测试、Pod 事件、标准输出与业务日志检索 | [services.md](references/services.md) |
 | 数据任务、数据集文件、特征任务详情与日志、特征集导出、质量监控 | [data.md](references/data.md) |
