@@ -1130,16 +1130,24 @@ ml lm-service deployment list [OPTIONS] LMS_ID
 | 参数或选项 | 说明 |
 | --- | --- |
 | `LMS_ID` | 必填，从 `ml lm-service list` 获取的大模型服务 ID |
+| `--show-id` | 仅部署和 Group 视图，在表格首列显示大模型集群 ID 或分组 ID |
+| `--lms-cluster-id LMS_CLUSTER_ID` | 仅 Pod 视图，查询指定部署下的 Pod，与 `--lms-group-id` 互斥 |
+| `--lms-group-id LMS_GROUP_ID` | 仅 Pod 视图，查询指定分组下的 Pod，与 `--lms-cluster-id` 互斥 |
+| `--all-pages` | 仅 Pod 视图，按每页 200 条查询并合并全部结果，不能与 `--page` 或 `--page-size` 同用 |
 | `--status STATUS` | 仅 Pod 视图，支持 0（正常）、1（异常）、2（未发布）、3（已卸载）、4（不存在）或对应中文名称，默认全部 |
 | `--cluster-name NAME`、`--instance-name NAME`、`--pod-ip IP` | 仅 Pod 视图，分别指定集群名称、实例名称和 Pod IP，IP 可带端口 |
-| `--page N`、`--page-size N` | 默认第 1 页，每页 10 条。页码从 1 开始，每页 1～200 条 |
+| `--page N`、`--page-size N` | 默认第 1 页，每页 10 条，按部署或分组 ID 查 Pod 时默认每页 200 条。页码从 1 开始，每页 1～200 条 |
 | `-o`、`--output` | 默认 table（表格），可选 json（完整记录，部署视图含 YAML） |
 | `--agent` | 输出紧凑 JSON，与 `-o` 互斥 |
 | `-h`、`--help` | 显示帮助 |
 
 ### 说明
 
-登录目标环境并选择服务所属业务。三个视图只查询当前业务。跨租户查到服务后，先切换到对应业务。页脚和 `total` 表示符合条件的全部 Pod 数、分组数或部署记录数，`--agent` 的 `returnedCount` 为当页条数。
+登录目标环境并选择服务所属业务。三个视图只查询当前业务。跨租户查到服务后，先切换到对应业务。页脚和 `total` 表示符合条件的全部 Pod 数、分组数或部署记录数，`--agent` 的 `returnedCount` 为本次实际返回条数。
+
+查看某个部署或分组下的 Pod 时，先用 `--show-id` 复制对应 ID，再用该 ID 限定 Pod 查询范围。部署使用大模型集群 ID，请勿填入底层集群 ID。可叠加状态、集群名称、实例名称或 Pod IP 筛选。仅统计数量时用 `--page-size 1 --agent` 读取 `total`。
+
+`--all-pages` 可用于整个服务、指定部署或指定分组。合并结果按原顺序展示，JSON 和 Agent 输出省略页码与每页条数。若查询过程中总数变化、出现重复记录或分页不完整，命令报错且不输出部分结果，请稍后重试。
 
 Group 视图仅适用于非融合部署。表格展示分组名称、大模型集群名称、集群名称、状态及北京时间的创建和更新时间。只有 `Ready` 显示绿色“正常”，其他状态显示橙色“异常”。空列表表示当前页暂无分组记录。用 `-o json` 查看完整记录，`--agent` 保留分组和集群 ID，省略嵌套的 Pod 列表。
 
@@ -1154,8 +1162,13 @@ ml lm-service pod list LMS_ID --cluster-name CLUSTER_NAME --status 异常
 # 查询指定实例的 Pod
 ml lm-service pod list LMS_ID --instance-name INSTANCE_NAME --pod-ip POD_IP
 
-# 查看分组状态
-ml lm-service group list LMS_ID
+# 复制大模型集群 ID，查看该部署下全部异常 Pod
+ml lm-service deployment list LMS_ID --show-id
+ml lm-service pod list LMS_ID --lms-cluster-id LMS_CLUSTER_ID --status 异常 --all-pages
+
+# 复制分组 ID，查看该分组下全部 Pod
+ml lm-service group list LMS_ID --show-id
+ml lm-service pod list LMS_ID --lms-group-id LMS_GROUP_ID --all-pages
 
 # 查询分组总数，读取 total
 ml lm-service group list LMS_ID --page-size 1 --agent

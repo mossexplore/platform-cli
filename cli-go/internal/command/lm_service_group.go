@@ -36,8 +36,9 @@ func newLMGroup(options Options, load loadConfig) *cobra.Command {
 	list := &cobra.Command{
 		Use: "list LMS_ID", Args: positional(1), Short: "分页查询大模型服务的 Group 视图",
 		Long:    "分页查询大模型服务的 Group 视图。\n\n仅非融合部署的大模型服务支持 Group 视图。融合部署可通过 Pod 视图或部署视图查看部署信息。",
-		Example: "# 查询大模型服务的分组信息\nml lm-service group list LMS_ID\n\n# 查询第 2 页分组信息\nml lm-service group list LMS_ID --page 2 --page-size 20",
+		Example: "# 查询大模型服务的分组信息\nml lm-service group list LMS_ID\n\n# 显示分组 ID 以查询关联 Pod\nml lm-service group list LMS_ID --show-id",
 	}
+	list.Flags().Bool("show-id", false, "在表格首列显示分组 ID")
 	page, size := pagination(list, 10, 200)
 	outputFlag(list)
 	list.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
@@ -48,13 +49,13 @@ func newLMGroup(options Options, load loadConfig) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		return renderLMGroups(cmd, p, format)
+		return renderLMGroups(cmd, args[0], p, format)
 	})
 	group.AddCommand(list)
 	return group
 }
 
-func renderLMGroups(cmd *cobra.Command, p platform.Page, format string) error {
+func renderLMGroups(cmd *cobra.Command, id string, p platform.Page, format string) error {
 	out := cmd.OutOrStdout()
 	total := checkedPageTotal(&p.Count, p.PageIndex, p.PageSize, len(p.Items))
 	if agentMode(cmd) {
@@ -67,9 +68,14 @@ func renderLMGroups(cmd *cobra.Command, p platform.Page, format string) error {
 	if format == "json" {
 		return output.JSON(out, map[string]any{"items": p.Items, "pageIndex": p.PageIndex, "pageSize": p.PageSize, "total": p.Count})
 	}
-	headers, rows := recordTableRows(lmGroupColumns, p.Items, lmGroupValue)
+	showID, _ := cmd.Flags().GetBool("show-id")
+	columns := lmGroupColumns
+	if showID {
+		columns = append([]recordColumn{{"分组 ID", "lmsGroupId"}}, columns...)
+	}
+	headers, rows := recordTableRows(columns, p.Items, lmGroupValue)
 	if err := output.ColoredTable(out, headers, rows, func(i, j int) string {
-		if lmGroupColumns[j].key == "status" {
+		if columns[j].key == "status" {
 			return lmGroupStatus(p.Items[i]).Color
 		}
 		return ""
@@ -79,5 +85,11 @@ func renderLMGroups(cmd *cobra.Command, p platform.Page, format string) error {
 	if len(p.Items) == 0 {
 		fmt.Fprintln(out, "暂无大模型服务分组记录")
 	}
-	return writePageFooter(out, p.PageIndex, p.PageSize, len(p.Items), total)
+	if err := writePageFooter(out, p.PageIndex, p.PageSize, len(p.Items), total); err != nil {
+		return err
+	}
+	if len(p.Items) > 0 {
+		return lmPodHint(cmd, id, showID, "分组", "--lms-group-id LMS_GROUP_ID")
+	}
+	return nil
 }

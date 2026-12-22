@@ -121,7 +121,12 @@ def go_cli_tree(contract_path=CONTRACT):
         params = [click.Argument(["lms_id"]), click.Option(["--page"]), click.Option(["--page-size"]),
                   click.Option(["--output", "-o"])]
         if group is pod:
-            params.extend(click.Option([flag]) for flag in ("--status", "--cluster-name", "--instance-name", "--pod-ip"))
+            params.extend(click.Option([flag]) for flag in (
+                "--lms-cluster-id", "--lms-group-id", "--status", "--cluster-name", "--instance-name", "--pod-ip",
+            ))
+            params.append(click.Option(["--all-pages"], is_flag=True))
+        else:
+            params.append(click.Option(["--show-id"], is_flag=True))
         group.add_command(click.Command("list", params=params))
     pod.add_command(click.Command("log-search", params=[
         click.Argument(["lms_id"]), click.Option(["--pod"]), click.Option(["--cluster-name"]),

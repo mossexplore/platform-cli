@@ -235,14 +235,24 @@ func (q catalogQuery) render(out io.Writer, record platform.Record, raw json.Raw
 			return err
 		}
 	}
+	return q.renderItems(out, items, raw, format, page, size, total, allBusiness, false)
+}
+
+func (q catalogQuery) renderItems(out io.Writer, items []platform.Record, raw json.RawMessage, format string, page, size int, total *int, allBusiness, allPages bool) error {
+	value := q.value
+	if value == nil {
+		value = catalogValue
+	}
 	displayTotal := total
-	if q.checkPageTotal {
+	if q.checkPageTotal && !allPages {
 		displayTotal = checkedPageTotal(total, page, size, len(items))
 	}
 	columns := allBusinessColumns(q.columns, allBusiness && q.appendBusinessColumn)
 	if output.IsAgent(out) {
 		mode := "paged"
-		if !q.paged {
+		if allPages {
+			mode = "unpaged"
+		} else if !q.paged {
 			mode = "fixedFirstPage"
 		}
 		rows, fields := agentCatalogProjection(q, items, allBusiness)
@@ -256,7 +266,10 @@ func (q catalogQuery) render(out io.Writer, record platform.Record, raw json.Raw
 		if q.preserve {
 			return output.JSON(out, raw)
 		}
-		result := map[string]any{"items": items, "pageIndex": page, "pageSize": size}
+		result := map[string]any{"items": items}
+		if !allPages {
+			result["pageIndex"], result["pageSize"] = page, size
+		}
 		if total != nil {
 			result[q.totalJSON] = *total
 		}
@@ -267,6 +280,10 @@ func (q catalogQuery) render(out io.Writer, record platform.Record, raw json.Raw
 	}
 	if len(items) == 0 && q.empty != "" {
 		fmt.Fprintln(out, q.empty)
+	}
+	if allPages {
+		_, err := fmt.Fprintf(out, "共 %d 条\n", len(items))
+		return err
 	}
 	if total != nil {
 		return writePageFooter(out, page, size, len(items), displayTotal)

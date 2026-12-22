@@ -77,7 +77,7 @@ ml lm-service metrics LMS_NAME LMS_VERSION --keep-history
 
 - 运行状态、IP、主机、角色、实例和 Group 归属查 Pod。仅 Pod 视图支持 `--status`，接受上述状态码、中文名称或“全部”。`--cluster-name` 是底层集群名称，Pod IP 可带端口。
 - 站点、区域、镜像、推理框架、Group 数和实例配比查部署列表。Group 数依次为正常、现有、预期。核对角色用 `roleInstanceRatio`。框架信息不可用时不要猜测。
-- 两个列表默认第 1 页，每页 10 条，最多 200 条。只问总数时保留筛选，加 `--page-size 1 --agent`，按服务列表的总数规则回答。
+- 两个列表默认第 1 页，每页 10 条，最多 200 条。指定部署或分组 ID 查询 Pod 时默认每页 200 条。只问总数时保留筛选，加 `--page-size 1 --agent`，按服务列表的总数规则回答。
 
 ```powershell
 # 查询指定集群的异常 Pod
@@ -88,7 +88,20 @@ ml lm-service pod list LMS_ID --instance-name INSTANCE_NAME --pod-ip POD_IP --ag
 
 # 查看部署及配置可用性
 ml lm-service deployment list LMS_ID --agent
+
+# 查询指定部署的全部异常 Pod
+ml lm-service pod list LMS_ID --lms-cluster-id LMS_CLUSTER_ID --status 异常 --all-pages --agent
+
+# 查询指定 Group 的全部 Pod
+ml lm-service pod list LMS_ID --lms-group-id LMS_GROUP_ID --all-pages --agent
+
+# 统计指定 Group 的 Pod 数量
+ml lm-service pod list LMS_ID --lms-group-id LMS_GROUP_ID --page-size 1 --agent
 ```
+
+已知服务和关联 ID 时直接查询。只有名称时从部署或 Group 列表跨页精确匹配 `lmsClusterName` 或 `lmsGroupName`，唯一命中才使用 `lmsClusterId` 或 `lmsGroupId`，多个候选请用户选择，未命中不猜测。两个 ID 参数互斥，禁止用 `cceClusterId` 替代大模型集群 ID。融合部署无 Group 视图。人工查看 ID 可给部署或 Group 列表加 `--show-id`，仅影响表格。
+
+用户要求全部 Pod 时加 `--all-pages`，可按服务、部署或 Group 查询，保留原有筛选条件，去掉 `--page` 和 `--page-size`。结果为 unpaged，`total` 和 `returnedCount` 表示合并条数。若总数变化、重复或分页不完整，重新查询或告知用户，不能据此断言全部 Pod 的状态。
 
 ## Pod 业务日志检索
 

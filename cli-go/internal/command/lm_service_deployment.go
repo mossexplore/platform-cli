@@ -35,7 +35,8 @@ func newLMDeployment(options Options, load loadConfig) *cobra.Command {
 	group := &cobra.Command{Use: "deployment", Short: "查询大模型服务的部署信息"}
 	list := &cobra.Command{Use: "list LMS_ID", Args: positional(1), Short: "分页查询大模型服务的部署视图",
 		Long:    "分页查询大模型服务的部署视图。\n\n使用 ml lm-service deployment yaml 查看指定部署的完整 YAML。",
-		Example: "# 查询大模型服务的部署信息\nml lm-service deployment list LMS_ID\n\n# 查询第 2 页部署信息\nml lm-service deployment list LMS_ID --page 2 --page-size 20"}
+		Example: "# 查询大模型服务的部署信息\nml lm-service deployment list LMS_ID\n\n# 显示大模型集群 ID 以查询关联 Pod\nml lm-service deployment list LMS_ID --show-id"}
+	list.Flags().Bool("show-id", false, "在表格首列显示大模型集群 ID")
 	page, size := pagination(list, 10, 200)
 	outputFlag(list)
 	list.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
@@ -75,7 +76,12 @@ func renderLMDeployments(cmd *cobra.Command, id string, p platform.Page, format 
 	if format == "json" {
 		return output.JSON(out, map[string]any{"items": p.Items, "pageIndex": p.PageIndex, "pageSize": p.PageSize, "total": p.Count})
 	}
-	if err := renderRecordTable(out, lmDeploymentColumns, p.Items, lmDeploymentValue); err != nil {
+	showID, _ := cmd.Flags().GetBool("show-id")
+	columns := lmDeploymentColumns
+	if showID {
+		columns = append([]recordColumn{{"大模型集群 ID", "lmsClusterId"}}, columns...)
+	}
+	if err := renderRecordTable(out, columns, p.Items, lmDeploymentValue); err != nil {
 		return err
 	}
 	if len(p.Items) == 0 {
@@ -83,6 +89,11 @@ func renderLMDeployments(cmd *cobra.Command, id string, p platform.Page, format 
 	}
 	if err := writePageFooter(out, p.PageIndex, p.PageSize, len(p.Items), total); err != nil {
 		return err
+	}
+	if len(p.Items) > 0 {
+		if err := lmPodHint(cmd, id, showID, "大模型集群", "--lms-cluster-id LMS_CLUSTER_ID"); err != nil {
+			return err
+		}
 	}
 	for _, r := range p.Items {
 		if hasLMYaml(r) {

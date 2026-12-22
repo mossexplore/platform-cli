@@ -267,3 +267,34 @@ ml lm-service detail LMS_ID --agent
 ```
 
 两节验证独立权限、业务与请求体、参数边界、分页总数、状态和颜色、时间转换、融合部署与空结果、多角色与零值、JSON 保真及 Agent 投影。同步手册、Skill 和命令树，检查 80 列及宽终端帮助和现有命令回归。
+
+## 16. 从部署和 Group 查看 Pod
+
+扩展 `ml lm-service pod list LMS_ID`，复用现有权限和第 7 节的 11 列、状态、时间与 Agent 字段。WiseRec 和 WiseMLOps 均按当前业务查询。直接 POST 到 `/ai/backend/mep/services/lmsmgr/queryLMSPodList`，请求头 businessid 和请求体 businessId 使用当前环境选中的业务。已知 ID 时不预查部署或分组。
+
+| 范围 | 参数 | 额外请求字段 | 默认每页条数 |
+| --- | --- | --- | --- |
+| 整个服务 | 无 | 无 | 10 |
+| 部署 | --lms-cluster-id LMS_CLUSTER_ID | lmsClusterId | 200 |
+| Group | --lms-group-id LMS_GROUP_ID | lmsGroupId | 200 |
+
+两个 ID 互斥，去除首尾空格后不能为空，未指定的关联字段不发送。保留原有 status、cceClusterName、lmsInstanceName、lmsPodIp 筛选和默认值，lmsGroupName 为空字符串，quotaType 为 null。默认第 1 页，显式 --page-size 优先，范围 1～200。result.count 表示当前范围与筛选条件下的 Pod 总数。
+
+### 16.1 全部分页
+
+--all-pages 适用于三个范围，分别与 --page、--page-size 互斥。按每页 200 条从第 1 页顺序请求，每页保留相同业务、范围和筛选条件。按 count 核对各页长度及累计条数，检查重复 Pod、总数变化和提前空页。数据不完整或请求失败时终止，不输出部分结果。按接口原序合并为一张表并显示总数。JSON 返回 items 和 total，Agent 使用 unpaged、total 和 returnedCount，均省略单页页码和页大小。普通分页输出保持原协议。仅统计数量时用 --page-size 1 --agent 读取 total。
+
+### 16.2 ID 展示与引导
+
+deployment list 和 group list 新增 --show-id，仅表格首列增加大模型集群 ID 或分组 ID，宽度固定为 36。非空表格页脚提示关联 Pod 命令，尚未显示 ID 时提示 --show-id，保留已有的部署 YAML 提示。JSON 和 Agent 保留原字段，无操作提示，不自动查询 Pod。
+
+Skill 按 lmsClusterName 或 lmsGroupName 跨页核对完整名称，唯一命中才取 lmsClusterId 或 lmsGroupId，多个候选由用户选择，未命中不猜测。禁止混用 cceClusterId。融合部署无 Group 视图。
+
+```powershell
+ml lm-service deployment list LMS_ID --show-id
+ml lm-service pod list LMS_ID --lms-cluster-id LMS_CLUSTER_ID --status 异常 --all-pages
+ml lm-service group list LMS_ID --show-id
+ml lm-service pod list LMS_ID --lms-group-id LMS_GROUP_ID --all-pages --agent
+```
+
+验证普通查询回归、两种关联请求、筛选组合、参数互斥、跨页合并与失败、ID 列宽、引导文案和三种输出。同步手册与 Skill，检查命令树及 80 列和宽终端帮助。
