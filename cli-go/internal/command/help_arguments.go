@@ -103,6 +103,8 @@ var argumentSpecs = map[string]map[string]argumentSpec{
 	"resource template detail":             {"template_id": {description: "资源模板 ID"}},
 	"sample-task execution list":           {"task_id": {description: "样本任务 ID"}},
 	"sample-task period list":              {"task_id": {description: "样本任务 ID"}},
+	"service deployment block":             {"service_id": {description: "服务 ID"}},
+	"service deployment yaml":              {"service_id": {description: "服务 ID"}},
 	"service deployment env":               {"service_id": {description: "服务 ID"}},
 	"service deployment hosts":             {"service_id": {description: "服务 ID"}},
 	"service deployment list":              {"service_id": {description: "服务 ID"}},

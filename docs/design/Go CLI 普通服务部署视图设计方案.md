@@ -50,4 +50,42 @@ env 和 hosts 复用部署分页接口，不请求框架或模板。可选 --blo
 
 ## 5. 验收
 
-核对业务头、独立权限、分页边界与无总数协议、14 列和可选 ID、时间及零值、并发去重与失败处理、跨页消歧和重复页、配置保真、列表与候选无正文泄漏。同步手册、Skill 和命令速查，验证 80 列与宽终端帮助、命令树、普通服务与大模型服务回归。
+核对业务头、独立权限、分页边界与无总数协议、14 列且不展示 Block ID、时间及零值、并发去重与失败处理、跨页消歧和重复页、配置保真、列表与候选无正文泄漏。同步手册、Skill 和命令速查，验证 80 列与宽终端帮助、命令树、普通服务与大模型服务回归。
+
+## 6. 展开 Block 与查看部署 YAML
+
+```powershell
+ml service deployment block SERVICE_ID --infra-type container --block-id BLOCK_ID
+ml service deployment block SERVICE_ID --infra-type 算子云化 --cluster-name CLUSTER_NAME --page 2 --page-size 20
+ml service deployment yaml SERVICE_ID --infra-type composite-container --block-id BLOCK_ID --deploy-id DEPLOY_ID --file FILE_PATH
+```
+
+两条命令独立鉴权，沿用当前环境和业务，支持 --agent 和 --help，--agent 与 -o 互斥。queryDetail 没有 infraType，必传 --infra-type，复用普通服务列表的编码与中文名称，仅接受 container（云化）、composite-container（组合服务云化）、algo-container（算子云化）。nuwa（云原生）暂不支持。不遍历服务列表推断类型。Skill 优先复用 serviceId、infraType、blockId、deployId。
+
+按第 4 节规则在当前服务的部署中定位 Block，--block-id 与 --cluster-name 互斥。仅查询部署列表，不加载框架或模板。唯一定位后 POST /ai/backend/mep/services/rtcContainer/queryServiceBlockDetail，请求体仅含 pageIndex、pageSize、blockId、businessId，请求头 businessid 和请求体业务值均取当前环境的 selected.businessId。读取 result.data，接口没有 result.count。
+
+### 6.1 Block 列表
+
+block 默认 table，支持 -o json。--page 从 1 开始，--page-size 默认 10，范围 1 至 200。只展示本页条数，不推算总数。表格与 Agent columns 使用下列顺序，即使仅有一行也展示表格。
+
+| 云化、组合服务云化 | 算子云化 | 来源与展示 |
+| --- | --- | --- |
+| 工作负载名称 | PredictLite 资源名称 | workLoadName |
+| 组件包 | 不展示 | compts 按原序拼接 comptPkgName@comptPkgVersion，英文逗号分隔，缺一项保留另一项 |
+| 实例数(k8s) | 不展示 | deploymentStatus.replicas |
+| 实例数 | 实例数 | replicas，保留 0 |
+| 部署 YAML | 部署 YAML | deployYaml 非空显示“可查看”，否则显示 - |
+| 创建时间 | 创建时间 | createTime，按北京时间显示 YYYY-MM-DD HH:mm:ss |
+| 更新时间 | 更新时间 | updateTime，同上 |
+
+仅算子云化在表格、帮助、Agent fields 和 Skill 中说明所有分片整体作为一个实例。例如，模型有 3 个分片，实例数为 1。Agent items 保留定位 ID、hasYaml 和展示字段，列表及候选不输出 YAML 正文。原始 JSON 按现有约定保留接口数据，可能含敏感配置。
+
+### 6.2 YAML 定位与输出
+
+yaml 在选定 Block 后按完整 --deploy-id 或 --workload-name 定位记录，两者互斥。每页 200 条，ID 命中可直接返回，按名称或省略条件时遍历到短页或空页，拦截重复记录。多条时交互终端选择，非交互、JSON 和 Agent 模式返回 WORKLOAD_AMBIGUOUS 及候选，不默认取首条。无匹配或 YAML 为空时提示。
+
+默认 text，仅输出 YAML 原文。复用大模型服务的换行解码与保存逻辑，保留缩进和字面转义。-o json 或 --agent 返回定位字段和 deployYaml。--file 仅保存至已有本地目录，不覆盖文件，不回显正文。Skill 仅在用户要求时查询、保存配置，回答时脱敏。
+
+### 6.3 验收
+
+检查业务隔离、请求体、必填及互斥选项、无总数分页、两种表头、组件包顺序、分片说明、两层消歧、YAML 保真及文件保护。同步命令树、手册、Skill 与帮助，回归现有部署命令。

@@ -110,11 +110,19 @@ func findDeployment(cmd *cobra.Command, api *platform.API, service, id, cluster 
 	var table [][]string
 	for i, row := range matches {
 		c := agentRecord(row, "blockId", "clusterName", "region", "blockName")
-		_ = c.Put(cfg.count, deploymentConfigCount(row, cfg.array))
+		if cfg.array != "" {
+			_ = c.Put(cfg.count, deploymentConfigCount(row, cfg.array))
+		}
 		candidates = append(candidates, c)
-		table = append(table, []string{strconv.Itoa(i + 1), fieldText(c["blockId"]), fieldText(c["clusterName"]), fieldText(c["region"]), fieldText(c["blockName"]), deploymentValue(c, cfg.count)})
+		table = append(table, []string{strconv.Itoa(i + 1), fieldText(c["blockId"]), fieldText(c["clusterName"]), fieldText(c["region"]), fieldText(c["blockName"])})
+		if cfg.array != "" {
+			table[i] = append(table[i], deploymentValue(c, cfg.count))
+		}
 	}
-	headers := []string{"序号", "Block ID", "集群名称", "区域", "Block 名称", cfg.label}
+	headers := []string{"序号", "Block ID", "集群名称", "区域", "Block 名称"}
+	if cfg.array != "" {
+		headers = append(headers, cfg.label)
+	}
 	if !interactive {
 		if !agentMode(cmd) {
 			detail := map[string]any{"code": "DEPLOYMENT_AMBIGUOUS", "message": candidates.Error(), "candidates": candidates}

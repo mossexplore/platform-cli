@@ -45,10 +45,15 @@ def go_cli_tree(contract_path=CONTRACT):
         params = [click.Option([opt], is_flag=True) for opt in options if opt.startswith("-")]
         group.add_command(click.Command(path[-1], params=params))
     service_deployment = root.commands["service"].commands["deployment"]
-    for action in ("env", "hosts"):
+    for action, flags in {
+        "env": [], "hosts": [],
+        "block": ["--infra-type", "--page", "--page-size"],
+        "yaml": ["--infra-type", "--deploy-id", "--workload-name", "--file"],
+    }.items():
         service_deployment.add_command(click.Command(action, params=[
             click.Argument(["service_id"]), click.Option(["--block-id"]),
             click.Option(["--cluster-name"]), click.Option(["--output", "-o"]),
+            *(click.Option([flag]) for flag in flags),
         ]))
     root.commands["env"].add_command(click.Command("connect", params=[click.Argument(["name"], required=False)]))
     history_logs = root.commands["train"].commands["history"].commands["logs"]

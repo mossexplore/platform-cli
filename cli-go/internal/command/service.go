@@ -20,13 +20,15 @@ var serviceInfraTypes = EnumSpec{
 	{"nuwa", "云原生", ""},
 }
 
-var serviceInfraFilters = func() filterOptions {
-	options := serviceInfraTypes.filters("container", "algo-container", "composite-container", "nuwa")
+var serviceInfraFilters = infraFilters("container", "algo-container", "composite-container", "nuwa")
+
+func infraFilters(codes ...string) filterOptions {
+	options := serviceInfraTypes.filters(codes...)
 	for i, option := range options {
 		options[i].Aliases = []string{option.Label}
 	}
 	return options
-}()
+}
 
 var serviceHostStatuses = EnumSpec{
 	{"0", "正常", "green"},
@@ -128,7 +130,7 @@ func newService(options Options, load loadConfig) *cobra.Command {
 	hostListCommand.Flags().String("cluster-name", "", "集群名称")
 	setOptionHelp(hostListCommand, "status", "主机状态（支持状态码或中文，传“全部”不过滤）", statusValues...)
 	host.AddCommand(hostListCommand, newServiceMock(options, load, true), newServiceLogs(options, load), newServiceHostPodEvent(options, load), newServiceHostLogStdout(options, load))
-	deploy.AddCommand(newServiceDeploymentList(options, load), newDeploymentConfig(options, load, deploymentEnv), newDeploymentConfig(options, load, deploymentHosts))
+	deploy.AddCommand(newServiceDeploymentList(options, load), newServiceBlock(options, load, false), newServiceBlock(options, load, true), newDeploymentConfig(options, load, deploymentEnv), newDeploymentConfig(options, load, deploymentHosts))
 	group.AddCommand(list, host, deploy, newServiceMock(options, load, false), newServiceMetrics(options, load))
 	return group
 }

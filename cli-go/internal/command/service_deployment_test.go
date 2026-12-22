@@ -36,6 +36,10 @@ func deploymentFixture(t *testing.T, action string, reply func(http.ResponseWrit
 			if len(body) != 4 || body["serviceId"] != "svc" || body["businessId"] != "business-real" {
 				t.Error(body)
 			}
+		} else if (action == "block" || action == "yaml") && r.URL.Path == containerPrefix+"queryServiceBlockDetail" {
+			if len(body) != 4 || body["blockId"] != "b" || body["businessId"] != "business-real" {
+				t.Error(body)
+			}
 		} else if action != "list" {
 			t.Error(r.URL.Path)
 		}

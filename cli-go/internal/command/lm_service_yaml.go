@@ -42,37 +42,41 @@ func newLMDeploymentYAML(options Options, load loadConfig) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		text, ambiguous := decodeLMYaml(r.Text("finalYaml"))
-		if strings.TrimSpace(text) == "" {
-			return errors.New("该部署暂无 YAML 配置")
-		}
-		if ambiguous {
-			fmt.Fprintln(cmd.ErrOrStderr(), "[警告] 无法确认 YAML 转义方式，已保留原文")
-		}
 		info := agentRecord(r, "lmsClusterId", "lmsClusterName", "cceClusterName")
 		_ = info.Put("lmsId", args[0])
-		if *file != "" {
-			path, err := saveLMYaml(*file, text)
-			if err != nil {
-				return err
-			}
-			if format == "json" {
-				_ = info.Put("file", path)
-				_ = info.Put("sizeBytes", len(text))
-				_ = info.Put("saved", true)
-				return output.JSON(cmd.OutOrStdout(), info)
-			}
-			_, err = fmt.Fprintf(cmd.ErrOrStderr(), "[成功] 部署 YAML 已保存：%s（%s，%d 字节）\n", path, r.Text("lmsClusterName"), len(text))
+		return renderDeploymentYAML(cmd, info, format, *file, "finalYaml", r.Text("finalYaml"), r.Text("lmsClusterName"))
+	})
+	return cmd
+}
+
+func renderDeploymentYAML(cmd *cobra.Command, info platform.Record, format, file, key, raw, name string) error {
+	text, ambiguous := decodeLMYaml(raw)
+	if strings.TrimSpace(text) == "" {
+		return errors.New("该部署暂无 YAML 配置")
+	}
+	if ambiguous {
+		fmt.Fprintln(cmd.ErrOrStderr(), "[警告] 无法确认 YAML 转义方式，已保留原文")
+	}
+	if file != "" {
+		path, err := saveLMYaml(file, text)
+		if err != nil {
 			return err
 		}
 		if format == "json" {
-			_ = info.Put("finalYaml", text)
+			_ = info.Put("file", path)
+			_ = info.Put("sizeBytes", len(text))
+			_ = info.Put("saved", true)
 			return output.JSON(cmd.OutOrStdout(), info)
 		}
-		_, err = io.WriteString(cmd.OutOrStdout(), text)
+		_, err = fmt.Fprintf(cmd.ErrOrStderr(), "[成功] 部署 YAML 已保存：%s（%s，%d 字节）\n", path, name, len(text))
 		return err
-	})
-	return cmd
+	}
+	if format == "json" {
+		_ = info.Put(key, text)
+		return output.JSON(cmd.OutOrStdout(), info)
+	}
+	_, err := io.WriteString(cmd.OutOrStdout(), text)
+	return err
 }
 
 func hasLMYaml(r platform.Record) bool { return strings.TrimSpace(r.Text("finalYaml")) != "" }

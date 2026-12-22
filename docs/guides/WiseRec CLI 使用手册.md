@@ -156,9 +156,11 @@ ml                                              WiseRec 平台命令行工具
 │   └── list                                    分页查询当前业务下的数据集
 ├── service                                     查询服务、监控指标、模拟调用与主机诊断
 │   ├── deployment                              查询服务部署视图
+│   │   ├── block                               分页查询指定部署的 Block 详情
 │   │   ├── env                                 查看指定部署的环境变量
 │   │   ├── hosts                               查看指定部署的主机映射
-│   │   └── list                                分页查询指定服务的部署视图
+│   │   ├── list                                分页查询指定服务的部署视图
+│   │   └── yaml                                查看指定部署的部署 YAML
 │   ├── host                                    查询、测试与诊断服务主机
 │   │   ├── list                                分页查询指定服务的主机视图
 │   │   ├── log-search                          检索指定服务主机的业务日志文件
@@ -1327,6 +1329,8 @@ ml service host log-stdout [SERVICE_ID] [--pod POD_NAME] [-c|--container CONTAIN
 ml service host log-search SERVICE_ID [--pod POD_NAME --cluster-name CLUSTER_NAME] [--type TYPE] [--file FILE_NAME] [-k TEXT] [-n N] [--list] [--no-input]
 ml service logs SERVICE_ID [--pod POD_NAME --cluster-name CLUSTER_NAME] [--type TYPE] [--file FILE_NAME] [-k TEXT] [-n N] [--list] [--no-input]
 ml service deployment list SERVICE_ID [--page N] [--page-size N] [-o table|json]
+ml service deployment block SERVICE_ID --infra-type TYPE [--block-id BLOCK_ID | --cluster-name CLUSTER_NAME] [--page N] [--page-size N] [-o table|json]
+ml service deployment yaml SERVICE_ID --infra-type TYPE [--block-id BLOCK_ID | --cluster-name CLUSTER_NAME] [--deploy-id DEPLOY_ID | --workload-name NAME] [--file FILE_PATH] [-o text|json]
 ml service deployment env SERVICE_ID [--block-id BLOCK_ID | --cluster-name CLUSTER_NAME] [-o text|json]
 ml service deployment hosts SERVICE_ID [--block-id BLOCK_ID | --cluster-name CLUSTER_NAME] [-o text|json]
 ```
@@ -1346,6 +1350,9 @@ ml service deployment hosts SERVICE_ID [--block-id BLOCK_ID | --cluster-name CLU
 | `host mock` | 必填 `SERVICE_ID` 和 `--pod-ip POD_IP`，按所传值查询主机视图；`--transmission-tag` 默认 `0`，仅支持 `0`、`1`，含义同 `mock`；可选 `--output` / `-o` |
 | `host list` | 必填 `SERVICE_ID`。Go CLI 支持 `--page`（从 1 开始，默认 1）和 `--page-size`（1 到 200，默认 10）。`--status` 接受 `0`（正常）、`1`（异常）、`2`（未发布）、`3`（已卸载）、`4`（不存在）或对应中文名称，默认全部。`--cluster-name` 按用户输入的集群名称筛选，默认全部集群。`--pod-ip IP` 按 Pod IP 筛选，传入时必须非空。可选 `--output` / `-o` |
 | `deployment list` | 必填 `SERVICE_ID`。表格首列为区域，不展示 Block ID。`--page` 从 1 开始，默认 1。`--page-size` 为 1～200，默认 10。`-o` / `--output` 支持 table、json |
+| `deployment block`、`deployment yaml` | 必填 `SERVICE_ID` 和 `--infra-type`，支持 `container`（云化）、`composite-container`（组合服务云化）、`algo-container`（算子云化）及对应中文名称。暂不支持云原生。可选 `--block-id` 或 `--cluster-name` 精确定位，两者互斥。 |
+| `deployment block` | `--page` 从 1 开始，默认 1。每页条数 `--page-size` 为 1～200，默认 10。`-o` 支持 table、json |
+| `deployment yaml` | 可选 `--deploy-id` 或 `--workload-name` 精确指定部署记录 ID 或工作负载、PredictLite 资源的完整名称，两者互斥。`-o` 支持 text（默认）、json。`--file` 指定本地保存路径 |
 | `deployment env`、`deployment hosts` | 必填 `SERVICE_ID`。可按 `--block-id` 或 `--cluster-name` 精确定位，两者互斥。`-o` / `--output` 支持 text（默认）、json |
 | `deployment` 下各命令 | `--agent` 返回紧凑 JSON，与 `-o` 互斥。`-h` / `--help` 查看帮助 |
 
@@ -1372,6 +1379,10 @@ WiseRec 和 MLOps 环境均支持本章全部命令，参数及操作方式相�
 先登录并选择业务，从 `list` 获取服务 ID。服务列表默认每页 10 条。`host list` 查询指定页，表格显示页码、每页条数和匹配总数。`-o json` 提供 `pageIndex`、`pageSize`、`total` 和当页 `items`，需要部署 ID 时可查看主机记录中的 `deployId`。表格中的 `podIP` 优先以单行显示完整的 `IP:端口`，便于复制。时间按北京时间显示。
 
 部署视图只查询当前业务。表格展示部署位置、镜像、规格、推理框架、YAML 模板、Block 名称、环境变量和主机映射条数、描述、实例数和北京时间。框架和模板按名称与版本组合显示。实例数按配置数/可用数显示。页脚仅显示页码、每页条数和本页返回条数，不提供总数。原始 `-o json` 保留完整部署记录，可能包含敏感配置，请妥善保管。
+
+使用 `deployment block` 展开当前业务的部署详情。部署方式取自服务列表。云化和组合服务云化显示工作负载、组件包、Kubernetes 实例数和实例数。算子云化显示 PredictLite 资源名称和实例数。仅算子云化按所有分片整体计算一个实例。例如，模型有 3 个分片，实例数为 1。两类表格均显示 YAML 是否可查看及北京时间，仅提供本页条数。原始 JSON 可能含完整配置。
+
+使用 `deployment yaml` 查看完整配置。多个 Block 或工作负载匹配时，交互终端可按序号选择，非交互、JSON 和 Agent 模式按候选指定对应 ID。保存时父目录须已存在，已有文件不覆盖。配置可能含凭据，请妥善保管。
 
 使用 `deployment env` 查看环境变量，使用 `deployment hosts` 查看容器内的主机映射。只有一个匹配部署时直接显示，多条时在交互终端输入序号。非交互、JSON 或 Agent 模式下可从候选中选定 Block ID，再加 `--block-id` 查询。文本每行显示一个 `变量名=值` 或 `IP=主机名`，JSON 仅包含目标部署标识、条数和所选配置。分享前请遮蔽凭据。
 
@@ -1449,6 +1460,18 @@ ml service host log-search SERVICE_ID --pod POD_NAME --cluster-name CLUSTER_NAME
 # 查看首页或指定页的部署信息
 ml service deployment list SERVICE_ID
 ml service deployment list SERVICE_ID --page 2 --page-size 20
+
+# 按集群展开 Block 详情
+ml service deployment block SERVICE_ID --infra-type container --cluster-name CLUSTER_NAME
+
+# 查看算子云化的 PredictLite 资源
+ml service deployment block SERVICE_ID --infra-type algo-container --block-id BLOCK_ID
+
+# 查看指定工作负载的部署 YAML
+ml service deployment yaml SERVICE_ID --infra-type container --block-id BLOCK_ID --workload-name WORKLOAD_NAME
+
+# 保存指定部署记录的 YAML 到本地
+ml service deployment yaml SERVICE_ID --infra-type composite-container --block-id BLOCK_ID --deploy-id DEPLOY_ID --file FILE_PATH
 
 # 查看指定部署的环境变量
 ml service deployment env SERVICE_ID --block-id BLOCK_ID
