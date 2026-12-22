@@ -60,7 +60,7 @@ ml lm-service group list LMS_ID --page-size 1 --agent
 ml lm-service group list LMS_ID --page 1 --page-size 200 --agent
 ```
 
-默认第 1 页，每页 10 条，最多 200 条。只有 `status` 严格等于 `Ready` 才正常。查全部异常分组时按[列表规则](lists.md)遍历每一页，在本地筛出其他状态（含空值和缺失）。保留分组、服务和大模型集群 ID。需要完整嵌套记录时改用 `-o json`，去掉 `--agent`。
+默认第 1 页，每页 10 条，最多 200 条。Group 列表非空时，在分页信息后提示可查看指定 Group 下的全部 Pod。只有 `status` 严格等于 `Ready` 才正常。查全部异常分组时按[列表规则](lists.md)遍历每一页，在本地筛出其他状态（含空值和缺失）。保留分组、服务和大模型集群 ID。需要完整嵌套记录时改用 `-o json`，去掉 `--agent`。
 
 ## 模型网关监控
 
@@ -84,7 +84,8 @@ ml lm-service metrics LMS_NAME LMS_VERSION --keep-history
 
 - 运行状态、IP、主机、角色、实例和 Group 归属查 Pod。仅 Pod 视图支持 `--status`，接受上述状态码、中文名称或“全部”。`--cluster-name` 是底层集群名称，Pod IP 可带端口。
 - 站点、区域、镜像、推理框架、Group 数和实例配比查部署列表。Group 数依次为正常、现有、预期。核对角色用 `roleInstanceRatio`。框架信息不可用时不要猜测。
-- 部署列表按 `columns` 展示 10 列。在实例数配比和创建时间之间保留“部署 YAML”列，优先取 `display.hasYaml`。`hasYaml` 为 true 时显示“可查看”，为 false 时显示 `-`。仅确认配置是否存在时直接使用列表结果，无需另查 [YAML 正文](#部署-yaml)。
+- 部署列表按 `columns` 展示 10 列。在实例数配比和创建时间之间保留“部署 YAML”列，优先取 `display.hasYaml`。`hasYaml` 为 true 时加粗显示 **可查看**，为 false 时显示 `-`。仅确认配置是否存在时直接使用列表结果，无需另查 [YAML 正文](#部署-yaml)。
+- 部署列表非空时，在分页信息后提示可查看指定部署下的全部 Pod。当页任一记录有 YAML 时合并提示，例如“**提示** 可继续查看部署 YAML 或指定部署下的全部 Pod。”没有 YAML 时只提示 Pod。不要自动执行后续查询。
 - 两个列表默认第 1 页，每页 10 条，最多 200 条。指定部署或分组 ID 查询 Pod 时默认每页 200 条。只问总数时保留筛选，加 `--page-size 1 --agent`，按服务列表的总数规则回答。
 
 ```powershell

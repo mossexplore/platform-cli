@@ -207,3 +207,43 @@ func TestServiceDeploymentPaging(t *testing.T) {
 		t.Fatal(out, stderr)
 	}
 }
+
+func TestDeploymentHintConditions(t *testing.T) {
+	for _, tc := range []struct {
+		name, records string
+		env, hosts    bool
+	}{
+		{"env", `[{"envs":[]},{"envs":[{}],"hostIpNames":[]}]`, true, false},
+		{"hosts", `[{"hostIpNames":[{}]},{"hostIpNames":[{}]}]`, false, true},
+		{"both", `[{"envs":[{}]},{"hostIpNames":[{}]}]`, true, true},
+		{"none", `[{},{"envs":[],"hostIpNames":[]}]`, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			paths := deploymentFixture(t, "list", func(w http.ResponseWriter, path string, _ map[string]any) {
+				if path != containerPrefix+"queryDetail" {
+					t.Error(path)
+				}
+				fmt.Fprintf(w, `{"result":{"code":0,"data":%s}}`, tc.records)
+			})
+			args := strings.Fields("service deployment list svc")
+			code, out, stderr := run(t, paths, args...)
+			want := "第 1 页 · 每页 10 条 · 本页返回 2 条\n"
+			if tc.env {
+				want += "\n[提示] 查看环境变量\n       ml service deployment env svc\n"
+			}
+			if tc.hosts {
+				want += "\n[提示] 查看主机映射\n       ml service deployment hosts svc\n"
+			}
+			want += "\n[提示] 查看 Block 详情\n       ml service deployment block svc --infra-type TYPE\n"
+			if code != 0 || stderr != "" || !strings.HasSuffix(out, want) || strings.Contains(out, "\x1b") {
+				t.Fatal(out, stderr)
+			}
+			for _, flags := range [][]string{{"--agent"}, {"-o", "json"}} {
+				code, out, stderr = run(t, paths, append(args, flags...)...)
+				if code != 0 || !json.Valid([]byte(out)) || strings.Contains(out, "[提示]") || strings.Contains(out, "\x1b") || stderr != "" {
+					t.Fatal(out, stderr)
+				}
+			}
+		})
+	}
+}

@@ -26,10 +26,7 @@ func lmDeploymentValue(row platform.Record, key string) string {
 	case "roleInstanceRatio":
 		return lmRoleCounts(row[key])
 	case "hasYaml":
-		if fieldText(row[key]) == "true" {
-			return "可查看"
-		}
-		return "-"
+		return deploymentYAMLAvailability.Label(fieldText(row[key]))
 	case "createTime":
 		return catalogValue(row, key)
 	}
@@ -90,7 +87,7 @@ func renderLMDeployments(cmd *cobra.Command, id string, p platform.Page, format 
 	if showID {
 		columns = append([]recordColumn{{"大模型集群 ID", "lmsClusterId"}}, columns...)
 	}
-	if err := renderRecordTable(out, columns, p.Items, lmDeploymentValue); err != nil {
+	if err := renderRecordTable(out, columns, p.Items, lmDeploymentValue, deploymentYAMLColors); err != nil {
 		return err
 	}
 	if len(p.Items) == 0 {
@@ -99,14 +96,13 @@ func renderLMDeployments(cmd *cobra.Command, id string, p platform.Page, format 
 	if err := writePageFooter(out, p.PageIndex, p.PageSize, len(p.Items), total); err != nil {
 		return err
 	}
-	if len(p.Items) > 0 {
-		if err := lmPodHint(cmd, id, showID, "大模型集群", "--lms-cluster-id LMS_CLUSTER_ID"); err != nil {
+	if anyYaml {
+		if err := output.WriteCommandHint(out, "查看部署 YAML", "ml lm-service deployment yaml "+quoteCommandArg(safeText(id))); err != nil {
 			return err
 		}
 	}
-	if anyYaml {
-		_, err := fmt.Fprintf(out, "提示：运行 \"ml lm-service deployment yaml %s\" 查看完整部署 YAML\n", id)
-		return err
+	if len(p.Items) > 0 {
+		return lmPodHint(cmd, id, showID, "查看指定部署下的全部 Pod", "大模型集群", "--lms-cluster-id LMS_CLUSTER_ID")
 	}
 	return nil
 }

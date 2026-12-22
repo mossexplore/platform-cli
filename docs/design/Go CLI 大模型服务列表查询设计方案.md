@@ -103,7 +103,7 @@ ml lm-service list -A --owner OWNER --service-type custom --agent
 
 框架详情复用资源模板的 POST /ai/backend/mep/scm/frameworkPkg/queryFrameworkPkgDetail，唯一请求字段 frameworkPkgId 取 inferFrameworkId。按本页非空 ID 去重，最多 4 个并发，保留列表顺序。拼接 result.data.name 和 version。空 ID 显示 -，一般查询失败显示“框架信息不可用”并汇总警告，认证、权限或取消错误终止。无持久缓存。
 
-表格只在当页存在 YAML 时显示一次查看提示。JSON 保留 finalYaml。Agent 只提供 hasYaml、定位 ID、原始数量和配比、框架及展示值，不返回完整 YAML。
+彩色终端将“可查看”显示为加粗绿色，`-` 保持默认颜色。当页存在 YAML 时，分页信息后先提示一次查看命令，再提示关联 Pod 和按需显示 ID。部署与 Group 表格共用橙色 [提示] 前缀，命令另起一行，与说明左对齐。JSON 保留 finalYaml。Agent 只提供 hasYaml、定位 ID、原始数量和配比、框架及展示值，不返回完整 YAML。
 
 ## 9. 查看与保存部署 YAML
 

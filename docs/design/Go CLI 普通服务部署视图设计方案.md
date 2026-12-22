@@ -10,6 +10,10 @@ ml service deployment env SERVICE_ID --block-id BLOCK_ID
 ml service deployment hosts SERVICE_ID --cluster-name CLUSTER_NAME
 ```
 
+### 配置列与操作提示
+
+表格中的“可查看”和正数环境变量、主机映射项数使用加粗绿色。0 项和缺失值保留默认颜色。分页后用 WriteHint 输出橙色 [提示]，WriteCommandHint 将命令单独一行与说明对齐。仅当页有对应内容时提示环境变量、主机映射或部署 YAML。部署列表非空时另提示 Block 详情，TYPE 由用户按实际部署方式替换。空结果的云原生说明和算子云化分片说明使用同一提示格式。JSON 和 Agent 不附加终端提示。
+
 ### 普通服务视图校验
 
 checkNuwaViews 默认关闭。按服务 ID 直接查询主机和部署视图，不额外查询服务列表或申请其权限。视图接口返回非零业务码时保留 code 和 des。仅开启开关后才按当前业务的云原生服务列表校验并拦截 nuwa。
@@ -20,7 +24,7 @@ Skill 已知普通服务为 nuwa 时直接说明主机视图和部署视图暂�
 
 POST `/ai/backend/mep/services/rtcContainer/queryDetail`，仅传 pageIndex、pageSize、serviceId、businessId（与请求头相同）。--page 从 1 开始，默认 1，--page-size 范围 1～200，默认 10。result.data 为部署数组，无 count。页脚显示页码、每页条数、本页返回条数。JSON 和 Agent 不提供 total。统计总数时按每页 200 条遍历至短页或空页，重复页或请求失败时不能推断总数。
 
-表格显示 14 列，首列为区域。blockId 仅作为 JSON 和 Agent 数据中的定位字段，不展示在列表表格中。非空表格页脚引导运行 env 或 hosts。缺失值用 -，数字 0 保留。
+表格显示 14 列，首列为区域。blockId 仅作为 JSON 和 Agent 数据中的定位字段，不展示在列表表格中。非空表格页脚提示 block，按当页实际配置引导运行 env 或 hosts。缺失值用 -，数字 0 保留。
 
 | 表头 | 来源与规则 |
 | --- | --- |

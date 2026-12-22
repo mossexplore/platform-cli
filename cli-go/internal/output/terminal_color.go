@@ -82,8 +82,14 @@ func WriteHint(out io.Writer, message string) error {
 	if colored {
 		prefix = paintANSI(prefix, semanticColors["orange"])
 	}
+	message = strings.ReplaceAll(message, "\n", "\n       ")
 	_, err := io.WriteString(out, "\n"+prefix+" "+message+"\n")
 	return err
+}
+
+// WriteCommandHint keeps the command on a separate line aligned with the description.
+func WriteCommandHint(out io.Writer, description, command string) error {
+	return WriteHint(out, description+"\n"+command)
 }
 
 // WriteErrorLine writes an error message in red when the terminal supports color.

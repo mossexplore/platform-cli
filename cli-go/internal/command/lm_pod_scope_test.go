@@ -147,7 +147,7 @@ func TestLMShowID(t *testing.T) {
 				args = append(args, "--show-id")
 			}
 			code, out, stderr := run(t, paths, args...)
-			if code != 0 || strings.Contains(out, id) != show || strings.Contains(out, "--show-id") == show || !strings.Contains(out, "pod list svc "+tc.flag) {
+			if code != 0 || strings.Contains(out, id) != show || strings.Contains(out, "--show-id") == show || !strings.Contains(out, "\n       ml lm-service pod list svc "+tc.flag) || strings.Contains(out, "[提示] 添加 --show-id") == show {
 				t.Fatal(out, stderr)
 			}
 			if show && !strings.Contains(out, "│ "+id+" │") {

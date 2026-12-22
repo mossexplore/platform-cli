@@ -3,6 +3,7 @@ package command
 import (
 	"encoding/json"
 	"fmt"
+	"strconv"
 
 	"github.com/mossexplore/platform-cli/cli-go/internal/output"
 	"github.com/mossexplore/platform-cli/cli-go/internal/platform"
@@ -10,6 +11,22 @@ import (
 )
 
 const deploymentPageLimit = 200
+
+var deploymentYAMLAvailability = EnumSpec{
+	{"true", "可查看", "green"},
+	{"false", "-", ""},
+}
+
+var deploymentYAMLColors = map[string]EnumSpec{"hasYaml": deploymentYAMLAvailability}
+
+func deploymentCountColor(row platform.Record, key string) string {
+	if key == "envCount" || key == "hostMappingCount" {
+		if n, err := strconv.Atoi(fieldText(row[key])); err == nil && n > 0 {
+			return "green"
+		}
+	}
+	return ""
+}
 
 var deploymentColumns = []recordColumn{
 	{"区域", "region"}, {"站点", "domain"}, {"集群名称", "clusterName"}, {"镜像", "image"}, {"规格", "resourceSpec"},
@@ -90,29 +107,47 @@ func newServiceDeploymentList(options Options, load loadConfig) *cobra.Command {
 		if frameworks+templates > 0 {
 			fmt.Fprintf(cmd.ErrOrStderr(), "[警告] %d 个推理框架、%d 个 YAML 模板的详情查询失败\n", frameworks, templates)
 		}
+		configs := []deploymentConfig{deploymentEnv, deploymentHosts}
+		available := make(map[string]bool)
 		for _, row := range rows {
-			_ = row.Put("envCount", deploymentConfigCount(row, "envs"))
-			_ = row.Put("hostMappingCount", deploymentConfigCount(row, "hostIpNames"))
+			for _, cfg := range configs {
+				n := deploymentConfigCount(row, cfg.array)
+				_ = row.Put(cfg.count, n)
+				if n != nil && *n > 0 {
+					available[cfg.count] = true
+				}
+			}
 		}
 		if agentMode(cmd) {
 			return renderDeploymentAgent(cmd, rows, *page, *size)
 		}
-		if err := renderRecordTable(out, deploymentColumns, rows, deploymentValue); err != nil {
+		headers, cells := recordTableRows(deploymentColumns, rows, deploymentValue)
+		if err := output.ColoredTable(out, headers, cells, func(i, j int) string {
+			return deploymentCountColor(rows[i], deploymentColumns[j].key)
+		}); err != nil {
 			return err
 		}
 		if len(rows) == 0 {
 			fmt.Fprintln(out, "暂无服务部署记录")
+		}
+		if _, err := fmt.Fprintf(out, "第 %d 页 · 每页 %d 条 · 本页返回 %d 条\n", *page, *size, len(rows)); err != nil {
+			return err
+		}
+		if len(rows) == 0 {
 			if *page == 1 {
-				fmt.Fprintln(out, "\n"+serviceViewEmptyHint("部署"))
+				return output.WriteHint(out, serviceViewEmptyHint("部署"))
+			}
+			return nil
+		}
+		id := quoteCommandArg(safeText(args[0]))
+		for _, cfg := range configs {
+			if available[cfg.count] {
+				if err := output.WriteCommandHint(out, "查看"+cfg.label, "ml service deployment "+cfg.command+" "+id); err != nil {
+					return err
+				}
 			}
 		}
-		fmt.Fprintf(out, "第 %d 页 · 每页 %d 条 · 本页返回 %d 条\n", *page, *size, len(rows))
-		if len(rows) > 0 {
-			for _, cfg := range []deploymentConfig{deploymentEnv, deploymentHosts} {
-				fmt.Fprintf(out, "提示：运行 \"ml service deployment %s %s\" 查看%s\n", cfg.command, args[0], cfg.label)
-			}
-		}
-		return nil
+		return output.WriteCommandHint(out, "查看 Block 详情", "ml service deployment block "+id+" --infra-type TYPE")
 	})
 	return cmd
 }

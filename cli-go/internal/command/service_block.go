@@ -120,10 +120,7 @@ func blockPage(cmd *cobra.Command, api *platform.API, block string, page, size i
 
 func blockValue(r platform.Record, key string) string {
 	if key == "hasYaml" {
-		if fieldText(r[key]) == "true" {
-			return "可查看"
-		}
-		return "-"
+		return deploymentYAMLAvailability.Label(fieldText(r[key]))
 	}
 	return serviceValue(r, key)
 }
@@ -170,18 +167,23 @@ func renderBlock(cmd *cobra.Command, rows []platform.Record, service, block, inf
 		items := agentRows(rows, cols, "blockId", "serviceId", "deployId")
 		return output.JSON(out, agentTableList(cols, rows, items, blockValue, fields, "paged", page, size, nil))
 	}
-	if err := renderRecordTable(out, cols, rows, blockValue); err != nil {
+	if err := renderRecordTable(out, cols, rows, blockValue, deploymentYAMLColors); err != nil {
 		return err
 	}
 	if len(rows) == 0 {
 		fmt.Fprintln(out, "暂无 Block 详情")
 	}
-	if algo {
-		fmt.Fprintln(out, "说明："+shardNote)
+	if _, err := fmt.Fprintf(out, "第 %d 页 · 每页 %d 条 · 本页返回 %d 条\n", page, size, len(rows)); err != nil {
+		return err
 	}
-	fmt.Fprintf(out, "第 %d 页 · 每页 %d 条 · 本页返回 %d 条\n", page, size, len(rows))
+	if algo {
+		if err := output.WriteHint(out, shardNote); err != nil {
+			return err
+		}
+	}
 	if anyYaml {
-		fmt.Fprintf(out, "提示：运行 \"ml service deployment yaml %s --infra-type %s --block-id %s\" 查看部署 YAML\n", service, infra, block)
+		command := fmt.Sprintf("ml service deployment yaml %s --infra-type %s --block-id %s", quoteCommandArg(safeText(service)), infra, quoteCommandArg(safeText(block)))
+		return output.WriteCommandHint(out, "查看部署 YAML", command)
 	}
 	return nil
 }

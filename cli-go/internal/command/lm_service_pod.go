@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/mossexplore/platform-cli/cli-go/internal/output"
 	"github.com/mossexplore/platform-cli/cli-go/internal/platform"
 	"github.com/spf13/cobra"
 )
@@ -176,13 +177,14 @@ func allLMPods(fetch func(int) (platform.Record, error), size int) ([]platform.R
 	}
 }
 
-func lmPodHint(cmd *cobra.Command, id string, showID bool, label, scope string) error {
+func lmPodHint(cmd *cobra.Command, id string, showID bool, description, label, scope string) error {
 	out := cmd.OutOrStdout()
-	if !showID {
-		if _, err := fmt.Fprintf(out, "提示：加 --show-id 查看%s ID\n", label); err != nil {
-			return err
-		}
+	command := fmt.Sprintf("ml lm-service pod list %s %s --all-pages", quoteCommandArg(safeText(id)), scope)
+	if err := output.WriteCommandHint(out, description, command); err != nil {
+		return err
 	}
-	_, err := fmt.Fprintf(out, "提示：运行 \"ml lm-service pod list %s %s --all-pages\" 查看关联的全部 Pod\n", id, scope)
-	return err
+	if !showID {
+		return output.WriteHint(out, "添加 --show-id 参数可显示"+label+" ID")
+	}
+	return nil
 }

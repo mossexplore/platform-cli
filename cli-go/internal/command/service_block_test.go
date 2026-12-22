@@ -27,7 +27,12 @@ func TestServiceBlock(t *testing.T) {
 		args := []string{"service", "deployment", "block", "svc", "--infra-type", infra, "--cluster-name", "az", "--page", "2"}
 		code, out, stderr := run(t, paths, args...)
 		algo := infra == "algo-container"
-		if code != 0 || strings.Contains(out, "private") || strings.Contains(out, shardNote) != algo || strings.Contains(out, "PredictLite") != algo || strings.Contains(out, "p@1,q@2,r") == algo || !strings.Contains(out, "2026-12-03 17:23:44") || !strings.Contains(out, "可查看") || !strings.Contains(out, "本页返回 2 条") {
+		option, _ := serviceInfraFilters.find(infra)
+		hint := "\n\n[提示] 查看部署 YAML\n       ml service deployment yaml svc --infra-type " + option.APICode + " --block-id b\n"
+		if !strings.HasSuffix(out, hint) {
+			t.Fatal(out)
+		}
+		if code != 0 || strings.Contains(out, "private") || strings.Contains(out, "\n\n[提示] "+shardNote) != algo || strings.Contains(out, "PredictLite") != algo || strings.Contains(out, "p@1,q@2,r") == algo || !strings.Contains(out, "2026-12-03 17:23:44") || !strings.Contains(out, "可查看") || !strings.Contains(out, "本页返回 2 条") {
 			t.Fatal(out, stderr)
 		}
 		a := compactResult(t, paths, append(args, "--agent")...)

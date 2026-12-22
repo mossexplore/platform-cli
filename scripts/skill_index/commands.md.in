@@ -115,7 +115,7 @@
 | `ml lm-service pod list LMS_ID [--lms-cluster-id LMS_CLUSTER_ID \| --lms-group-id LMS_GROUP_ID] [--status STATUS] [--cluster-name NAME] [--instance-name NAME] [--pod-ip IP] [--all-pages \| [--page N] [--page-size N]]` | [大模型 Pod 视图](lm-services.md#pod-与部署视图)，当前业务，指定部署或分组默认每页 200 条，可合并全部分页或查总数 | {{confirm}} | |
 | `ml lm-service pod log-search LMS_ID --pod POD_NAME --cluster-name CLUSTER_NAME [--type TYPE] [--list \| --file LOG_FILE [-k WORD] [-n N] [--search-order ORDER] [--grep-scope SCOPE] [--grep-line N]] --no-input` | [大模型 Pod 业务日志检索](lm-services.md#pod-业务日志检索)，默认 run，从末尾检索 200 行 | {{confirm}} | |
 | `ml lm-service pod log-stdout LMS_ID [--pod POD_NAME] [-c CONTAINER_NAME\|--list-containers] [--no-input] [-o text\|json]` | [大模型 Pod 标准输出日志](lm-services.md#pod-标准输出日志)，默认优先查询 `appcontainer`，可仅列出容器 | {{confirm}} | |
-| `ml lm-service deployment list LMS_ID [--show-id] [--page N] [--page-size N]` | [大模型部署视图](lm-services.md#pod-与部署视图)，显示部署 YAML 是否可查看，当前业务，每页最多 200 条，可查总数 | {{confirm}} | |
+| `ml lm-service deployment list LMS_ID [--show-id] [--page N] [--page-size N]` | [大模型部署视图](lm-services.md#pod-与部署视图)，可查看部署 YAML 和关联 Pod，当前业务，每页最多 200 条，可查总数 | {{confirm}} | |
 | `ml lm-service deployment yaml LMS_ID [--lms-cluster-id ID\|--lms-cluster-name NAME] [--file PATH] [--no-input] [-o text\|json]` | [查看部署 YAML](lm-services.md)，按大模型集群 ID 或完整名称定位 | {{confirm}} | 指定 `--file` 时新建本地文件，不覆盖 |
 | `ml service list [--name NAME] [--exact] [--model-name NAME] [--model-version VER] [--infra-type TYPE] [--page N] [--page-size N]` | 服务的 env 仅表示服务环境；列表支持 `-A`，`--exact` 精确查，每页最多 200 条，可查总数 | {{confirm}} | |
 | `ml service metrics MODEL_NAME [MODEL_VERSION] [-o html\|table\|json] [--keep-history]` | [近 24 小时监控](services.md#查看最近-24-小时的服务监控)，默认版本 `1.0.0`，`--agent` 返回完整响应 | {{confirm}} | 默认保存并打开 HTML。默认目录达 10 份时交互确认可删除全部历史报告，非交互报错。加 `--keep-history` 保留历史 |
@@ -125,8 +125,8 @@
 | `ml service host pod-event [SERVICE_ID] [--pod POD_NAME] [--cluster-name CLUSTER_NAME] [--no-input]` | 查询指定主机的 Pod 事件，支持 `SERVICE_ID` 或 `--pod --cluster-name` 双模式 | {{confirm}} | |
 | `ml service host log-stdout [SERVICE_ID] [--pod POD_NAME] [-c CONTAINER] [--no-input]` | 查询指定主机的标准输出日志，默认 `appcontainer` 并动态校验容器列表 | {{confirm}} | |
 | `ml service host log-search SERVICE_ID --type TYPE [--pod POD] [--cluster-name CLUSTER] [--list \| --file FILE [-k KEY] [-n 200]] --no-input` | 检索指定主机的业务日志文件列表或正文，`--type` 按 `algo`、`infer-python` 或 `rtc` 主机类型选择 | {{confirm}} | |
-| `ml service deployment list SERVICE_ID [--page N] [--page-size N]` | [服务部署视图](services.md#部署视图与配置)，已知云原生时跳过，每页最多 200 条，仅返回本页条数 | {{confirm}} | 原始 JSON 可能包含敏感配置 |
-| `ml service deployment block SERVICE_ID --infra-type TYPE [--block-id BLOCK_ID \| --cluster-name CLUSTER_NAME] [--page N] [--page-size N]` | [展开 Block 详情](services.md#部署视图与配置)，每页最多 200 条，仅返回当页条数 | {{confirm}} | 原始 JSON 可能包含敏感配置 |
+| `ml service deployment list SERVICE_ID [--page N] [--page-size N]` | [服务部署视图](services.md#部署视图与配置)，按当页内容提示环境变量、主机映射及 Block 详情，已知云原生时跳过，每页最多 200 条，仅返回本页条数 | {{confirm}} | 原始 JSON 可能包含敏感配置 |
+| `ml service deployment block SERVICE_ID --infra-type TYPE [--block-id BLOCK_ID \| --cluster-name CLUSTER_NAME] [--page N] [--page-size N]` | [展开 Block 详情](services.md#部署视图与配置)，显示部署 YAML 是否可查看，每页最多 200 条，仅返回当页条数 | {{confirm}} | 原始 JSON 可能包含敏感配置 |
 | `ml service deployment yaml SERVICE_ID --infra-type TYPE [--block-id BLOCK_ID \| --cluster-name CLUSTER_NAME] [--deploy-id DEPLOY_ID \| --workload-name NAME] [--file FILE_PATH]` | [查看部署 YAML](services.md#部署视图与配置)，按部署记录定位 | {{confirm}} | 配置须脱敏，`--file` 新建本地文件，不覆盖 |
 | `ml service deployment env SERVICE_ID [--block-id BLOCK_ID \| --cluster-name CLUSTER_NAME] [-o text\|json]` | [环境变量](services.md#部署视图与配置)，按 Block ID 或集群精确定位 | {{confirm}} | 配置须脱敏 |
 | `ml service deployment hosts SERVICE_ID [--block-id BLOCK_ID \| --cluster-name CLUSTER_NAME] [-o text\|json]` | [主机映射](services.md#部署视图与配置)，按 Block ID 或集群精确定位 | {{confirm}} | 配置须脱敏 |

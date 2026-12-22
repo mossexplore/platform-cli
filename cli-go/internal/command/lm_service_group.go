@@ -89,7 +89,7 @@ func renderLMGroups(cmd *cobra.Command, id string, p platform.Page, format strin
 		return err
 	}
 	if len(p.Items) > 0 {
-		return lmPodHint(cmd, id, showID, "分组", "--lms-group-id LMS_GROUP_ID")
+		return lmPodHint(cmd, id, showID, "查看指定 Group 下的全部 Pod", "分组", "--lms-group-id LMS_GROUP_ID")
 	}
 	return nil
 }

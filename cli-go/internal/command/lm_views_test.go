@@ -105,7 +105,7 @@ func TestLMViewDeployments(t *testing.T) {
  {"inferFrameworkId":"f","currentGroupReplicas":2,"finalYaml":""},{"inferFrameworkId":"bad","finalYaml":"  \n "},{}]}}`)
 	})
 	code, out, stderr := run(t, paths, "lm-service", "deployment", "list", "svc")
-	if code != 0 || calls.Load() != 2 || !strings.Contains(stderr, "1 个推理框架") || strings.Contains(out, "private") || strings.Count(out, "deployment yaml svc") != 1 || strings.Count(out, "可查看") != 1 {
+	if code != 0 || calls.Load() != 2 || !strings.Contains(stderr, "1 个推理框架") || strings.Contains(out, "private") || !strings.Contains(out, "共 12 条\n\n[提示] 查看部署 YAML\n       ml lm-service deployment yaml svc\n\n[提示] 查看指定部署下的全部 Pod") || strings.Count(out, "deployment yaml svc") != 1 || strings.Count(out, "可查看") != 1 {
 		t.Fatal(out, stderr)
 	}
 	for _, part := range []string{"0/2/4", "-/2/-", "6/1/3/1", "demo@2", "框架信息不可用", "共 12 条"} {

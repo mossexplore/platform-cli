@@ -148,7 +148,7 @@ func TestServiceViewEmptyHints(t *testing.T) {
 			saveState(t, paths, server.URL)
 			args := strings.Fields("service " + tc.view + " list svc " + tc.flags)
 			code, out, stderr := run(t, paths, args...)
-			if code != 0 || stderr != "" || !strings.Contains(out, "暂无服务"+label+"记录") || strings.Contains(out, "云原生") != tc.hint || strings.Contains(out, "ml service list") != tc.hint {
+			if code != 0 || stderr != "" || !strings.Contains(out, "暂无服务"+label+"记录") || strings.Contains(out, "云原生") != tc.hint || strings.Contains(out, "\n\n[提示] 云原生部署方式暂不支持"+label+"视图查询。\n       如需确认服务的部署方式，请运行 ml service list") != tc.hint || strings.Contains(out, "ml service deployment") {
 				t.Fatal(code, out, stderr)
 			}
 			for _, flags := range [][]string{{"-o", "json"}, {"--agent"}} {
