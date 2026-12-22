@@ -73,8 +73,13 @@ func TestServiceDeploymentList(t *testing.T) {
 		}
 	})
 	args := strings.Fields("service deployment list svc --page 2 --page-size 20")
-	code, out, stderr := run(t, paths, append(args, "--show-id")...)
-	for _, want := range []string{"│ 12d3da04-64b3-465e-b8e2-f042f7bb78c6 │", "repo tag", "7C57G", "python@v1", "yaml@v2", "2 项", "0 项", "0/6", "2026-12-03 17:23:44", "第 2 页 · 每页 20 条 · 本页返回 2 条", "deployment env svc", "deployment hosts svc"} {
+	code, out, stderr := run(t, paths, args...)
+	for _, hidden := range []string{"Block ID", "blockId", "--show-id", "12d3da04-64b3-465e-b8e2-f042f7bb78c6"} {
+		if strings.Contains(out, hidden) {
+			t.Fatal(hidden, out)
+		}
+	}
+	for _, want := range []string{"区域", "Block 名称", "repo tag", "7C57G", "python@v1", "yaml@v2", "2 项", "0 项", "0/6", "2026-12-03 17:23:44", "第 2 页 · 每页 20 条 · 本页返回 2 条", "deployment env svc", "deployment hosts svc"} {
 		if code != 0 || !strings.Contains(out, want) || strings.Contains(out, "a=b") {
 			t.Fatal(want, out, stderr)
 		}
@@ -88,7 +93,7 @@ func TestServiceDeploymentList(t *testing.T) {
 	}
 	row := a["items"].([]any)[0].(map[string]any)
 	display := row["display"].(map[string]any)
-	if len(a["columns"].([]any)) != 14 || a["total"] != nil || a["returnedCount"] != float64(2) || a["pagination"] != "paged" || row["envCount"] != float64(2) || row["hostMappingCount"] != float64(1) || display["framework"] != "python@v1" || display["yamlTemplate"] != "yaml@v2" || display["instanceCount"] != "0/6" {
+	if row["blockId"] != "12d3da04-64b3-465e-b8e2-f042f7bb78c6" || a["columns"].([]any)[0].(map[string]any)["key"] != "region" || len(a["columns"].([]any)) != 14 || a["total"] != nil || a["returnedCount"] != float64(2) || a["pagination"] != "paged" || row["envCount"] != float64(2) || row["hostMappingCount"] != float64(1) || display["framework"] != "python@v1" || display["yamlTemplate"] != "yaml@v2" || display["instanceCount"] != "0/6" {
 		t.Fatal(a)
 	}
 	code, out, stderr = run(t, paths, append(args, "-o", "json")...)

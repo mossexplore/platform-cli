@@ -52,7 +52,7 @@ ml service deployment env SERVICE_ID --block-id BLOCK_ID --agent
 ml service deployment hosts SERVICE_ID --cluster-name CLUSTER_NAME --agent
 ```
 
-- 用户说“查看部署情况”时按[列表规则](lists.md)展示当页完整 14 列表格，只有一行也展示。镜像、规格、框架、YAML 模板、实例数优先取 `display`。环境变量和主机映射仅显示条数。用 `blockId` 定位部署，人工查看可加 `--show-id`。
+- 用户说“查看部署情况”时按[列表规则](lists.md)展示当页完整 14 列表格，只有一行也展示。镜像、规格、框架、YAML 模板、实例数优先取 `display`。环境变量和主机映射仅显示条数。首列为区域，保留 Block 名称。`blockId` 仅用于定位部署，不加入列表表格。
 - 默认第 1 页，每页 10 条，最多 200 条。仅有 `returnedCount`，页脚显示页码、页长和当页条数。仅为统计总数时加 `--page-size 200` 逐页查询至短页或空页，汇总实际条数，满页时继续查下一页。重复 Block ID、分页失败或无法确认完整性时不报告总数。
 - 仅在用户要求对应配置时执行 `env` 或 `hosts`，不为读取单项配置请求完整部署 JSON。可省略定位条件或指定一个完整 Block ID 或集群名称。遇到 `DEPLOYMENT_AMBIGUOUS`，按 `error.candidates` 列表展示候选并等待选择，再传 `--block-id`，不默认选择首条。
 - 配置正文按 `items` 原序用多行代码块展示 `envKey=envValue` 或 `hostIp=hostName`，保留重复项、空值和等号。只展示所需内容，遮蔽密码、密钥、Token、签名链接等敏感信息。空数组说明该部署未配置相应内容。

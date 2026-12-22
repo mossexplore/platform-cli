@@ -127,7 +127,7 @@
 | `ml service host pod-event [SERVICE_ID] [--pod POD_NAME] [--cluster-name CLUSTER_NAME] [--no-input]` | 查询指定主机的 Pod 事件，支持 `SERVICE_ID` 或 `--pod --cluster-name` 双模式 | | |
 | `ml service host log-stdout [SERVICE_ID] [--pod POD_NAME] [-c CONTAINER] [--no-input]` | 查询指定主机的标准输出日志，默认 `appcontainer` 并动态校验容器列表 | | |
 | `ml service host log-search SERVICE_ID --type TYPE [--pod POD] [--cluster-name CLUSTER] [--list \| --file FILE [-k KEY] [-n 200]] --no-input` | 检索指定主机的业务日志文件列表或正文，`--type` 按 `algo`、`infer-python` 或 `rtc` 主机类型选择 | | |
-| `ml service deployment list SERVICE_ID [--show-id] [--page N] [--page-size N]` | [服务部署视图](services.md#部署视图与配置)，每页最多 200 条，仅返回本页条数 | | 原始 JSON 可能包含敏感配置 |
+| `ml service deployment list SERVICE_ID [--page N] [--page-size N]` | [服务部署视图](services.md#部署视图与配置)，每页最多 200 条，仅返回本页条数 | | 原始 JSON 可能包含敏感配置 |
 | `ml service deployment env SERVICE_ID [--block-id BLOCK_ID \| --cluster-name CLUSTER_NAME] [-o text\|json]` | [环境变量](services.md#部署视图与配置)，按 Block ID 或集群精确定位 | | 配置须脱敏 |
 | `ml service deployment hosts SERVICE_ID [--block-id BLOCK_ID \| --cluster-name CLUSTER_NAME] [-o text\|json]` | [主机映射](services.md#部署视图与配置)，按 Block ID 或集群精确定位 | | 配置须脱敏 |
 

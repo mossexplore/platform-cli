@@ -1326,7 +1326,7 @@ ml service host pod-event [SERVICE_ID] [--pod POD_NAME] [--cluster-name CLUSTER_
 ml service host log-stdout [SERVICE_ID] [--pod POD_NAME] [-c|--container CONTAINER_NAME] [--no-input] [-o text|json]
 ml service host log-search SERVICE_ID [--pod POD_NAME --cluster-name CLUSTER_NAME] [--type TYPE] [--file FILE_NAME] [-k TEXT] [-n N] [--list] [--no-input]
 ml service logs SERVICE_ID [--pod POD_NAME --cluster-name CLUSTER_NAME] [--type TYPE] [--file FILE_NAME] [-k TEXT] [-n N] [--list] [--no-input]
-ml service deployment list SERVICE_ID [--show-id] [--page N] [--page-size N] [-o table|json]
+ml service deployment list SERVICE_ID [--page N] [--page-size N] [-o table|json]
 ml service deployment env SERVICE_ID [--block-id BLOCK_ID | --cluster-name CLUSTER_NAME] [-o text|json]
 ml service deployment hosts SERVICE_ID [--block-id BLOCK_ID | --cluster-name CLUSTER_NAME] [-o text|json]
 ```
@@ -1344,7 +1344,7 @@ ml service deployment hosts SERVICE_ID [--block-id BLOCK_ID | --cluster-name CLU
 | `host log-stdout` | 仅 Go 客户端；可选 `SERVICE_ID`、`--pod POD_NAME`、`-c` / `--container CONTAINER_NAME`（默认 `appcontainer`）、`--no-input`；可选 `--output` / `-o`（`text` 或 `json`，默认 `text`） |
 | `host mock` | 必填 `SERVICE_ID` 和 `--pod-ip POD_IP`，按所传值查询主机视图；`--transmission-tag` 默认 `0`，仅支持 `0`、`1`，含义同 `mock`；可选 `--output` / `-o` |
 | `host list` | 必填 `SERVICE_ID`。Go CLI 支持 `--page`（从 1 开始，默认 1）和 `--page-size`（1 到 200，默认 10）。`--status` 接受 `0`（正常）、`1`（异常）、`2`（未发布）、`3`（已卸载）、`4`（不存在）或对应中文名称，默认全部。`--cluster-name` 按用户输入的集群名称筛选，默认全部集群。`--pod-ip IP` 按 Pod IP 筛选，传入时必须非空。可选 `--output` / `-o` |
-| `deployment list` | 必填 `SERVICE_ID`。`--show-id` 在表格首列显示 Block ID。`--page` 从 1 开始，默认 1。`--page-size` 为 1～200，默认 10。`-o` / `--output` 支持 table、json |
+| `deployment list` | 必填 `SERVICE_ID`。表格首列为区域，不展示 Block ID。`--page` 从 1 开始，默认 1。`--page-size` 为 1～200，默认 10。`-o` / `--output` 支持 table、json |
 | `deployment env`、`deployment hosts` | 必填 `SERVICE_ID`。可按 `--block-id` 或 `--cluster-name` 精确定位，两者互斥。`-o` / `--output` 支持 text（默认）、json |
 | `deployment` 下各命令 | `--agent` 返回紧凑 JSON，与 `-o` 互斥。`-h` / `--help` 查看帮助 |
 
@@ -1444,8 +1444,8 @@ ml service host log-search SERVICE_ID -k error -n 500
 ml service host log-search SERVICE_ID --list
 ml service host log-search SERVICE_ID --pod POD_NAME --cluster-name CLUSTER_NAME --type interface --file FILE_NAME --no-input
 ml service host log-search SERVICE_ID --pod POD_NAME --cluster-name CLUSTER_NAME --type interface_manager --list --no-input
-# 查看 Block ID 或指定页的部署信息
-ml service deployment list SERVICE_ID --show-id
+# 查看首页或指定页的部署信息
+ml service deployment list SERVICE_ID
 ml service deployment list SERVICE_ID --page 2 --page-size 20
 
 # 查看指定部署的环境变量

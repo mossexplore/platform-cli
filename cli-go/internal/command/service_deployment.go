@@ -64,9 +64,8 @@ func newServiceDeploymentList(options Options, load loadConfig) *cobra.Command {
 	cmd := &cobra.Command{
 		Use: "list SERVICE_ID", Short: "分页查询指定服务的部署视图", Args: positional(1),
 		Long:    "分页查询指定服务的部署视图。\n\n仅提供当页条数。表格只显示环境变量和主机映射的数量，使用 env 或 hosts 查看配置。原始 JSON 包含完整部署配置，可能含敏感信息。",
-		Example: "# 查看部署和 Block ID\nml service deployment list SERVICE_ID --show-id\n\n# 查询第 2 页部署记录\nml service deployment list SERVICE_ID --page 2 --page-size 20",
+		Example: "# 查看服务部署列表\nml service deployment list SERVICE_ID\n\n# 查询第 2 页部署记录\nml service deployment list SERVICE_ID --page 2 --page-size 20",
 	}
-	show := cmd.Flags().Bool("show-id", false, "在表格首列显示 Block ID")
 	page, size := pagination(cmd, 10, deploymentPageLimit)
 	outputFlag(cmd)
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
@@ -95,11 +94,7 @@ func newServiceDeploymentList(options Options, load loadConfig) *cobra.Command {
 		if agentMode(cmd) {
 			return renderDeploymentAgent(cmd, rows, *page, *size)
 		}
-		columns := deploymentColumns
-		if *show {
-			columns = append([]recordColumn{{"Block ID", "blockId"}}, columns...)
-		}
-		if err := renderRecordTable(out, columns, rows, deploymentValue); err != nil {
+		if err := renderRecordTable(out, deploymentColumns, rows, deploymentValue); err != nil {
 			return err
 		}
 		if len(rows) == 0 {
@@ -107,9 +102,6 @@ func newServiceDeploymentList(options Options, load loadConfig) *cobra.Command {
 		}
 		fmt.Fprintf(out, "第 %d 页 · 每页 %d 条 · 本页返回 %d 条\n", *page, *size, len(rows))
 		if len(rows) > 0 {
-			if !*show {
-				fmt.Fprintln(out, "提示：加 --show-id 查看 Block ID")
-			}
 			for _, cfg := range []deploymentConfig{deploymentEnv, deploymentHosts} {
 				fmt.Fprintf(out, "提示：运行 \"ml service deployment %s %s\" 查看%s\n", cfg.command, args[0], cfg.label)
 			}
