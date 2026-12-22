@@ -3,6 +3,7 @@ package command
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"maps"
 	"math"
 	"net/http"
@@ -288,30 +289,106 @@ func renderClusters(cmd *cobra.Command, items []platform.Record, enums map[strin
 		}
 		return output.JSON(out, agentTableList(clusterColumns, items, rows, value, fields, "paged", page, size, total))
 	}
-	rows := make([][]string, len(items))
-	colors := make([][]string, len(items))
-	for i, item := range items {
-		colors[i] = make([]string, len(clusterColumns))
-		for j, col := range clusterColumns {
-			if slices.Contains(clusterResources, col.key) {
-				usage := clusterUsage(item, col.key)
-				bar, color := usage.progress()
-				colors[i][j] = color
-				rows[i] = append(rows[i], strings.TrimSuffix(usage.ratio+"\n"+bar, "\n"))
-			} else {
-				rows[i] = append(rows[i], value(item, col.key))
-			}
-		}
-	}
-	if len(rows) == 0 {
+	if len(items) == 0 {
 		fmt.Fprintln(out, "暂无推理资源集群")
-	} else if err := output.LineColoredTable(out, columnTitles(clusterColumns), rows, func(i, j, line int) string {
-		if line != 1 {
-			return ""
-		}
-		return colors[i][j]
-	}, 3, 4, 5, 6); err != nil {
+	} else if err := writeClusterTable(out, items, value); err != nil {
 		return err
 	}
 	return writePageFooter(out, page, size, len(items), total)
+}
+
+type clusterValueFunc func(platform.Record, string) string
+
+func clusterLabels(item platform.Record, value clusterValueFunc) map[string]string {
+	labels := make(map[string]string, len(clusterColumns))
+	for _, col := range clusterColumns {
+		labels[col.key] = col.title + "：" + value(item, col.key)
+	}
+	return labels
+}
+
+func writeClusterTable(out io.Writer, items []platform.Record, value clusterValueFunc) error {
+	width := output.TerminalWidth(out)
+	if width < 140 {
+		for _, item := range items {
+			if err := writeClusterCard(out, width, item, value); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	columns := clusterColumns
+	// Reserve space for non-resource headers, borders and padding. At the
+	// breakpoints this leaves at least 18 cells per bar, including 100.00%.
+	resourceWidth := (width - 104) / 4
+	if width < 200 {
+		columns = []recordColumn{{"集群名称与详情", "details"}, {"集群属性", "attributes"}}
+		for _, col := range clusterColumns {
+			if slices.Contains(clusterResources, col.key) {
+				columns = append(columns, col)
+			}
+		}
+		resourceWidth = (width - 68) / 4
+	}
+	var fixed []int
+	for j, col := range columns {
+		if slices.Contains(clusterResources, col.key) {
+			fixed = append(fixed, j)
+		}
+	}
+	rows := make([][]string, len(items))
+	type accent struct {
+		start int
+		color string
+	}
+	colors := make([][]accent, len(items))
+	for i, item := range items {
+		rows[i] = make([]string, len(columns))
+		colors[i] = make([]accent, len(columns))
+		var labels map[string]string
+		if width < 200 {
+			labels = clusterLabels(item, value)
+		}
+		for j, col := range columns {
+			switch col.key {
+			case "details":
+				rows[i][j] = value(item, "clusterName") + "\n" + strings.Join([]string{labels["domainName"], labels["description"], labels["createTime"], labels["updateTime"]}, "\n")
+			case "attributes":
+				rows[i][j] = strings.Join([]string{labels["env"], labels["cceType"], labels["region"], labels["used"], labels["providerType"]}, "\n")
+			case "cpu", "gpu", "npu", "memory":
+				usage := clusterUsage(item, col.key)
+				ratio := output.WrapCell(usage.ratio, resourceWidth)
+				rows[i][j] = ratio
+				if bar, color := usage.progress(); bar != "" {
+					colors[i][j] = accent{strings.Count(ratio, "\n") + 1, color}
+					rows[i][j] += "\n" + output.WrapCell(bar, resourceWidth)
+				}
+			default:
+				rows[i][j] = value(item, col.key)
+			}
+		}
+	}
+	return output.LineColoredTable(out, columnTitles(columns), rows, func(i, j, line int) string {
+		a := colors[i][j]
+		if line >= a.start {
+			return a.color
+		}
+		return ""
+	}, fixed...)
+}
+
+func writeClusterCard(out io.Writer, width int, item platform.Record, value clusterValueFunc) error {
+	labels := clusterLabels(item, value)
+	lines := []output.CardLine{
+		{Text: labels["clusterName"]},
+		{Text: labels["env"] + "    " + labels["cceType"]},
+		{Text: labels["region"] + "    " + labels["providerType"] + "    " + labels["used"]},
+		{Text: labels["domainName"]}, {},
+	}
+	for _, key := range clusterResources {
+		bar, color := clusterUsage(item, key).progress()
+		lines = append(lines, output.CardLine{Text: labels[key], Progress: bar, Color: color})
+	}
+	lines = append(lines, output.CardLine{}, output.CardLine{Text: labels["description"]}, output.CardLine{Text: labels["createTime"]}, output.CardLine{Text: labels["updateTime"]})
+	return output.Card(out, width, lines)
 }

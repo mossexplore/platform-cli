@@ -9,8 +9,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mattn/go-runewidth"
 	"github.com/mossexplore/platform-cli/cli-go/internal/localstate"
 	"github.com/mossexplore/platform-cli/cli-go/internal/platform"
+	"github.com/spf13/cobra"
 )
 
 func clusterPaths(t *testing.T, url string) localstate.Paths {
@@ -115,5 +117,68 @@ func TestClusterConfigValidation(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "mep_resource_cluster.env") {
 			t.Fatal(mapping, err)
 		}
+	}
+}
+
+func TestClusterAdaptiveLayout(t *testing.T) {
+	item := platform.Record{}
+	longName := strings.Repeat("推理集群A", 15)
+	longDescription := strings.Repeat("完整描述B", 40)
+	longSite := strings.Repeat("site.example.", 7)
+	number := "123456789.12345678901234567890123456789"
+	for k, v := range map[string]any{"clusterName": longName, "description": longDescription, "domainName": longSite, "region": "north", "env": "prod", "used": 1, "providerType": 1, "cceType": 1, "createTime": 1656661012000, "updateTime": 1796107623000} {
+		if err := item.Put(k, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, key := range clusterResources {
+		_ = item.Put(key+"UseTotal", number)
+		_ = item.Put(key+"LimitTotal", number)
+	}
+	for _, width := range []int{40, 80, 120, 139, 140, 160, 199, 200, 220, 360} {
+		t.Run(fmt.Sprint(width), func(t *testing.T) {
+			t.Setenv("COLUMNS", fmt.Sprint(width))
+			var buf strings.Builder
+			cmd := &cobra.Command{}
+			cmd.SetOut(&buf)
+			if err := renderClusters(cmd, []platform.Record{item, item}, clusterEnums(localstate.MEPResourceCluster{}), 1, 10, nil); err != nil {
+				t.Fatal(err)
+			}
+			text := buf.String()
+			n := 1
+			if width >= 200 {
+				n = 14
+			} else if width >= 140 {
+				n = 6
+			}
+			cols := make([]string, n)
+			for _, line := range strings.Split(text, "\n") {
+				if w := runewidth.StringWidth(line); w > width {
+					t.Fatalf("%d > %d: %s", w, width, line)
+				}
+				if !strings.HasPrefix(line, "│") {
+					continue
+				}
+				parts := strings.Split(strings.TrimSuffix(strings.TrimPrefix(line, "│"), "│"), "│")
+				if len(parts) != n {
+					t.Fatal(line)
+				}
+				for i, part := range parts {
+					cols[i] += strings.TrimSpace(part)
+				}
+			}
+			body := strings.Join(cols, "|")
+			for _, want := range []string{longName, longSite, longDescription, "north", "prod", "CCE-标准", "三方算力", "是", "2022-07-01", "15:36:52", "2026-12-01", "14:47:03"} {
+				if strings.Count(body, want) != 2 {
+					t.Fatalf("lost %q in %s", want, text)
+				}
+			}
+			if strings.Count(body, number+"/"+number) != 8 || strings.Count(text, "100.00%") != 8 || strings.Contains(text, "\x1b") {
+				t.Fatal(text)
+			}
+			if width < 140 && strings.Count(text, "┌") != 2 {
+				t.Fatal(text)
+			}
+		})
 	}
 }
