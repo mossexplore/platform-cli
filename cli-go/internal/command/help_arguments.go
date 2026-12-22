@@ -15,7 +15,7 @@ var argumentSpecs = map[string]map[string]argumentSpec{
 	"algorithm clone":             {"source_id": {description: "源算法仓 ID"}},
 	"algorithm download":          {"algorithm_id": {description: "算法仓 ID"}},
 	"business":                    {"tenant_id": {description: "目标租户 ID，传入时切换当前业务，省略时显示帮助信息"}},
-	"business use":                {"tenant_id": {description: "目标租户 ID（与 --tenant 互斥），省略且未指定 --tenant 时进入交互选择"}},
+	"business use":                {"tenant": {description: "租户 ID 或名称（与 --tenant 互斥），省略且未指定 --tenant 时进入交互选择"}},
 	"data-task dependency down":   {"task_id": {description: "数据任务 ID"}},
 	"data-task dependency up":     {"task_id": {description: "数据任务 ID"}},
 	"data-task detail":            {"task_id": {description: "数据任务 ID"}},

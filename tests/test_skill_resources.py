@@ -192,6 +192,18 @@ def test_windows_discovery_only_returns_path(session_guides):
     assert not re.search(r"&|Start-Process|Invoke-Expression|\bcontext\b|\bauth status\b|^\s*ml(?:\.exe)?\s", script, re.I | re.M)
 
 
+def test_direct_tenant_switch_in_published_skill(session_guides):
+    entry, session = session_guides["SKILL"], session_guides["session"]
+    for guide in (entry, session):
+        assert "ml business use TENANT --agent" in guide
+        assert "error.candidates" in guide and "等用户选择" in guide
+        for code in ("TENANT_AMBIGUOUS", "TENANT_CONFIRM_REQUIRED", "TENANT_NOT_FOUND"):
+            assert code in guide
+        assert "切换业务前先查目录" not in guide
+    assert "ml business use --tenant TENANT_ID --department DEPARTMENT_ID --agent" in session
+    assert "ml business use TENANT" in session_guides["commands"]
+
+
 def test_business_selection_by_scope(session_guides):
     entry, session = session_guides["SKILL"], session_guides["session"]
     recovery = next(line for line in entry.splitlines() if "BUSINESS_NOT_BOUND" in line)

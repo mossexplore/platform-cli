@@ -43,7 +43,7 @@ ml                                              WiseRec 平台命令行工具
 │   ├── list                                    列出当前环境可见的部门、租户和团队目录
 │   ├── refresh                                 打开 Edge 刷新当前环境的业务目录
 │   ├── show                                    查看当前租户或团队上下文
-│   └── use                                     交互式或通过 ID 切换租户和团队
+│   └── use                                     按租户名称或 ID 切换租户和团队
 ├── env                                         查看与切换运行环境
 │   ├── connect                                 连接登录环境并复用有效登录态
 │   ├── list                                    列出默认可见和已授权的运行环境
@@ -549,7 +549,7 @@ ml auth status
 ml business TENANT_ID
 ml business list
 ml business show
-ml business use [OPTIONS] [TENANT_ID]
+ml business use [OPTIONS] [TENANT]
 ml business refresh
 ```
 
@@ -557,15 +557,21 @@ ml business refresh
 
 | 选项 | 用途 |
 | --- | --- |
-| `TENANT_ID` | 直接选择租户的完整 ID，可从 `ml business list` 查询 |
-| `--tenant ID` | 在 `business use` 中指定租户，与位置参数 `TENANT_ID` 二选一 |
-| `--team ID` | 在指定租户内选择团队，需指定租户 ID |
-| `--department ID` | 同名租户有歧义时指定部门，需指定租户 ID |
-| `--search 关键词` | 按部门名称或 ID 的部分内容筛选交互列表，仅在未指定租户 ID 时使用 |
+| `TENANT` | 租户 ID 或名称，含空格时加引号，不能与 `--tenant` 同用 |
+| `TENANT_ID`、`--tenant ID` | 快捷命令 `ml business TENANT_ID` 和 `ml business use --tenant ID` 严格按完整 ID 切换 |
+| `--team ID` | 选择租户内可用的团队，传团队 ID 或标识，须指定租户 |
+| `--department ID` | 限定部门，适用于同名或重复 ID，须指定租户 |
+| `--search 关键词` | 按部门名称或 ID 筛选交互列表，仅在未指定租户时使用 |
+| `--agent` | 输出紧凑 JSON，切换时须指定租户，有歧义时返回候选 |
+| `-h`、`--help` | 显示帮助 |
 
 ### 6.3 说明
 
-登录当前环境后，执行 `ml business use TENANT_ID`、`ml business use --tenant TENANT_ID` 或 `ml business TENANT_ID` 可直接切换到租户级业务，无需交互确认。租户 ID 有歧义时，用 `ml business use --tenant TENANT_ID --department DEPARTMENT_ID` 指定部门。选择团队时，使用 `ml business use --tenant TENANT_ID --team TEAM_ID`。
+登录当前环境后，直接执行 `ml business use TENANT`。完整 ID 和名称区分大小写，唯一精确匹配时直接切换。默认选择租户级业务，即使当前处于同一租户的团队也会切回租户级。目标已选中时保留现状。
+
+同名、跨部门重复 ID 或一个租户的 ID 与另一个租户的名称冲突时，请根据部门和租户 ID 选择。没有精确匹配时按 ID 或名称查找包含输入内容的候选，忽略大小写。即使只有一个部分匹配，也须输入序号确认。输入 `q` 取消。未匹配或未确认时保留原选择。
+
+非交互调用返回候选后退出。用 `--tenant` 和 `--department` 确认目标，指定团队时保留 `--team`。Agent 成功结果中的 `switched` 表示已切换，`already_selected` 表示已选中。遇到歧义或部分匹配时从 `error.candidates` 读取候选。
 
 单独运行 `business use` 会引导选择部门、租户和团队。输入序号选择，`b` 返回，`q` 取消，核对后输入 `y` 保存。`--search` 筛选部门。取消时保留原选择。使用 `show` 核对选择，`refresh` 刷新目录。在多会话隔离模式下，业务切换只更新当前会话在当前环境下的选择。
 
@@ -576,9 +582,10 @@ ml business list
 ml business TENANT_ID
 ml business use
 ml business use --search 云平台
+ml business use "TENANT_NAME"
 ml business use TENANT_ID
-ml business use --tenant TENANT_ID
-ml business use --tenant mep --team team-a
+ml business use --tenant TENANT_ID --department DEPARTMENT_ID
+ml business use --tenant TENANT_ID --team TEAM_ID
 ml business show
 ml business refresh
 ```

@@ -83,7 +83,8 @@ HTTP 403：服务端拒绝命令
 | `ENV_NOT_BOUND`、`ENV_NOT_FOUND` | 用 `ml env list --agent` 展示候选，用户明确选择后连接。DSH 新会话不回退全局环境 |
 | `ENV_AMBIGUOUS` | 编号列出 `error.candidates` 的环境名、标识、管理台和状态，等用户确认后用精确标识连接 |
 | `AUTH_REQUIRED`、`AUTH_EXPIRED` | 当前环境执行 `ml env connect --agent`。若 `error.refreshRequired=true`，平台已拒绝缓存凭据，改用 `ml login --agent` |
-| `BUSINESS_NOT_BOUND`、`ready=false` 或目标业务不同 | 需要业务时用 `ml business list --agent` 查候选，按[业务选择与恢复](references/session.md#业务选择与恢复)区分租户级和团队级。恢复时匹配原维度和 `businessId`，有歧义先请用户选择。核对切换结果后再继续 |
+| `BUSINESS_NOT_BOUND`、`ready=false` 或目标业务不同 | 明确切换租户时直接用 `ml business use TENANT --agent`。未给目标、恢复选择或需定位团队时用 `ml business list --agent` 查候选，按[业务选择与恢复](references/session.md#业务选择与恢复)区分租户级和团队级。恢复时匹配原维度和 `businessId`，有歧义先请用户选择。核对切换结果后再继续 |
+| `TENANT_AMBIGUOUS`、`TENANT_CONFIRM_REQUIRED`、`TENANT_NOT_FOUND` | 按[租户切换规则](references/session.md#业务选择与恢复)处理，保持原业务，禁止猜测目标 |
 | `NETWORK_ERROR` | 按[故障排查](references/troubleshooting.md)处理，禁止因此登录或切换环境 |
 
 ## 默认调用与回复
@@ -127,10 +128,13 @@ HTTP 403：服务端拒绝命令
 
 ## 常用命令
 
-切换业务前先查目录，有歧义等用户选择。只执行目标对应的切换命令，核对返回的 ID。
+**快速切换租户**。用户说“切换到 XX 租户”时，直接执行一次 `ml business use TENANT --agent`，把用户给出的名称、简称或 ID 作为单个参数。切换本地业务不前置 `context`、`auth status`、`business list` 或 `business show`。成功后核对返回的名称、ID 和选择维度，不追加查询。后续平台写操作仍按规定预检。
+
+遇到 `TENANT_AMBIGUOUS` 或 `TENANT_CONFIRM_REQUIRED`，用 `error.candidates` 展示编号、部门及租户名称和 ID，等用户选择，单个模糊候选也须确认。按[业务选择与恢复](references/session.md#业务选择与恢复)使用明确 ID 切换。`TENANT_NOT_FOUND` 时提示核对输入，不自动拉取目录或刷新。以下示例按需选一。
 
 ```powershell
-ml business list --agent
+ml business use TENANT --agent                            # 租户名称或 ID
+ml business list --agent                                  # 需要定位团队或恢复选择
 ml business TENANT_ID --agent                              # 租户级
 ml business use --tenant TENANT_ID --team TEAM_ID --agent  # 团队级
 ```

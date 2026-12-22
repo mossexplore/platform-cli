@@ -83,39 +83,57 @@ func (p Paths) Logout(profile Profile, all, forget bool) error {
 }
 
 func (p Paths) SelectBusiness(profile Profile, creds Credentials, department, tenant, team string) (BusinessEntry, error) {
+	entry, _, err := p.SwitchBusiness(profile, creds, department, tenant, team, false)
+	return entry, err
+}
+
+var errAlreadySelected = errors.New("当前业务已选中")
+
+// SwitchBusiness resolves the target under the state lock and reports whether the selection changed.
+func (p Paths) SwitchBusiness(profile Profile, creds Credentials, department, tenant, team string, matchName bool) (BusinessEntry, bool, error) {
 	if err := p.ValidateSession(); err != nil {
-		return BusinessEntry{}, err
+		return BusinessEntry{}, false, err
 	}
 	unlock, err := p.LockState()
 	if err != nil {
-		return BusinessEntry{}, err
+		return BusinessEntry{}, false, err
 	}
 	defer unlock()
 	cfg, err := LoadConfig(p)
 	if err != nil {
-		return BusinessEntry{}, err
+		return BusinessEntry{}, false, err
 	}
 	if cfg.Current != profile.Name || cfg.Profile().Origin() != profile.Origin() {
-		return BusinessEntry{}, errors.New("选择期间当前环境已变化，请重新选择")
+		return BusinessEntry{}, false, errors.New("选择期间当前环境已变化，请重新选择")
 	}
 	latest, err := p.LoadCredentials(profile, time.Now())
 	if err != nil {
-		return BusinessEntry{}, err
+		return BusinessEntry{}, false, err
 	}
 	if latest.StateID != creds.StateID || latest.Username != creds.Username {
-		return BusinessEntry{}, errors.New("选择期间登录账号或业务目录已变化，请重新选择")
+		return BusinessEntry{}, false, errors.New("选择期间登录账号或业务目录已变化，请重新选择")
 	}
 	var file businessFile
 	if err := readJSON(p.Business(), &file); err != nil {
-		return BusinessEntry{}, err
+		return BusinessEntry{}, false, err
 	}
 	entry, err := file.entry(latest, false)
 	if err != nil {
-		return BusinessEntry{}, err
+		return BusinessEntry{}, false, err
+	}
+	if matchName {
+		target, err := matchTenant(entry.Catalog, department, tenant)
+		if err != nil {
+			return BusinessEntry{}, false, err
+		}
+		department, tenant = target.DepartmentID, target.TenantID
 	}
 	selection, err := chooseBusiness(entry.Catalog, department, tenant, team)
 	if err != nil {
-		return BusinessEntry{}, err
+		return BusinessEntry{}, false, err
+	}
+	if !p.IsSessionIsolated() && entry.Selected == selection {
+		return entry, false, nil
 	}
 	entry.Selected = selection
 	if p.IsSessionIsolated() {
@@ -123,17 +141,24 @@ func (p Paths) SelectBusiness(profile Profile, creds Credentials, department, te
 			if state.Current != profile.Name {
 				return errors.New("选择期间当前环境已变化，请重新选择")
 			}
+			if current, ok := state.Selections[profile.Name]; ok && current.matchesAccount(latest) && current.toSelection() == selection {
+				return errAlreadySelected
+			}
 			if state.Selections == nil {
 				state.Selections = make(map[string]SessionSelection)
 			}
 			state.Selections[profile.Name] = sessionSelectionFrom(latest, selection)
 			return nil
 		})
-		return entry, err
+		if errors.Is(err, errAlreadySelected) {
+			return entry, false, nil
+		}
+		return entry, err == nil, err
 	}
 	entry.Origin = latest.Origin
 	file.Profiles[profile.Name] = entry
-	return entry, writeState(p.Business(), file)
+	err = writeState(p.Business(), file)
+	return entry, err == nil, err
 }
 
 func chooseBusiness(catalog []Department, department, tenant, team string) (Selection, error) {

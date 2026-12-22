@@ -19,26 +19,27 @@ func newBusiness(options Options, load loadConfig) *cobra.Command {
 	group := &cobra.Command{
 		Use:   "business [TENANT_ID]",
 		Short: "管理部门、租户和团队",
-		Long:  "管理当前环境的部门、租户和团队上下文。直接传入 TENANT_ID 时切换当前业务，等同于 ml business use。",
+		Long:  "管理当前环境的部门、租户和团队上下文。直接传入 TENANT_ID 时切换当前业务，仅按 ID 匹配。按名称切换请用 ml business use。",
 		Args:  optionalPositional(1),
 	}
 	list := &cobra.Command{Use: "list", Short: "列出当前环境可见的部门、租户和团队目录", Args: positional(0)}
 	show := &cobra.Command{Use: "show", Short: "查看当前租户或团队上下文", Args: positional(0)}
 	use := &cobra.Command{
-		Use:   "use [TENANT_ID]",
-		Short: "交互式或通过 ID 切换租户和团队",
-		Example: "# 在交互终端中按提示选择租户或团队\nml business use\n\n" +
-			"# 按租户 ID 直接切换业务\nml business use --tenant TENANT_ID\n\n" +
-			"# 切换到指定租户下的团队\nml business use --tenant TENANT_ID --team TEAM_ID",
+		Use:   "use [TENANT]",
+		Short: "按租户名称或 ID 切换租户和团队",
+		Long:  "按租户名称或 ID 切换当前业务。\n\n完整名称或 ID 唯一匹配时直接切换到租户级，指定 --team 时选择团队。多个精确匹配或仅部分匹配时，交互终端可输入序号选择，输入 q 取消。Agent 模式返回候选，不自动切换。\n\n省略租户时交互选择部门、租户和团队。Agent 模式须指定租户。",
+		Example: "# 按租户名称切换\nml business use TENANT_NAME\n\n" +
+			"# 按部门和租户 ID 确认候选\nml business use --tenant TENANT_ID --department DEPARTMENT_ID\n\n" +
+			"# 切换到指定团队\nml business use --tenant TENANT_ID --team TEAM_ID",
 		Args: optionalPositional(1),
 	}
-	tenant := use.Flags().String("tenant", "", "目标租户 ID，可从 ml business list 获取（与位置参数 TENANT_ID 互斥）")
+	tenant := use.Flags().String("tenant", "", "严格按租户 ID 匹配（与位置参数 TENANT 互斥）")
 	team := use.Flags().String("team", "", "团队 ID 或团队标识，可从 ml business list 获取（须同时指定租户）")
-	dept := use.Flags().String("department", "", "部门 ID，用于消除重复租户 ID 歧义（须同时指定租户）")
-	search := use.Flags().String("search", "", "交互选择列表的部门名称或 ID 过滤关键词，仅交互模式可用（与租户 ID 互斥）")
+	dept := use.Flags().String("department", "", "部门 ID，用于限定租户匹配范围（须同时指定租户）")
+	search := use.Flags().String("search", "", "交互选择列表的部门名称或 ID 过滤关键词，仅在未指定租户时可用")
 	refresh := &cobra.Command{Use: "refresh", Short: "打开 Edge 刷新当前环境的业务目录", Args: positional(0)}
 	list.RunE = func(cmd *cobra.Command, _ []string) error {
-		_, _, _, entry, err := currentBusiness(load, false)
+		_, _, _, entry, err := currentBusiness(load)
 		if err != nil {
 			return err
 		}
@@ -85,21 +86,32 @@ func newBusiness(options Options, load loadConfig) *cobra.Command {
 		return nil
 	}
 	show.RunE = func(cmd *cobra.Command, _ []string) error {
-		paths, _, creds, entry, err := currentBusiness(load, false)
+		paths, _, creds, entry, err := currentBusiness(load)
 		if err != nil {
 			return err
 		}
 		if _, err := paths.SelectedBusiness(creds); err != nil {
 			return err
 		}
-		return printBusiness(cmd, entry)
+		return printBusiness(cmd, entry, "")
 	}
 	selectBusiness := func(cmd *cobra.Command, tenantID string, direct bool) error {
-		paths, cfg, creds, entry, err := currentBusiness(load, true)
+		paths, cfg, creds, err := businessCredentials(load, true)
 		if err != nil {
 			return err
 		}
 		department, teamID := *dept, *team
+		if cmd == use {
+			for _, flag := range []string{"department", "team", "tenant"} {
+				val, _ := cmd.Flags().GetString(flag)
+				if cmd.Flags().Changed(flag) && strings.TrimSpace(val) == "" {
+					return usageError{fmt.Errorf("--%s 不能为空白", flag)}
+				}
+			}
+		}
+		if agentMode(cmd) && !direct {
+			return usageError{errors.New("Agent 模式请指定租户 ID 或名称")}
+		}
 		if cmd.Flags().Changed("search") && (direct || strings.TrimSpace(*search) == "") {
 			return usageError{errors.New("--search 须包含关键词且仅用于交互选择")}
 		}
@@ -107,26 +119,52 @@ func newBusiness(options Options, load loadConfig) *cobra.Command {
 			if cmd.Flags().Changed("team") || cmd.Flags().Changed("department") {
 				return usageError{errors.New("请通过位置参数或 --tenant 指定租户")}
 			}
+			entry, err := paths.BusinessEntry(creds)
+			if err != nil {
+				return err
+			}
 			selection, err := selectInteractive(cmd, entry.Catalog, strings.ToLower(strings.TrimSpace(*search)))
 			if err != nil {
 				return err
 			}
 			if selection.TenantID == "" {
-				if agentMode(cmd) {
-					return agentResult(cmd, map[string]string{"status": "cancelled"})
-				}
 				_, err := fmt.Fprintln(cmd.ErrOrStderr(), "已取消业务切换")
 				return err
 			}
 			department, tenantID, teamID = selection.DepartmentID, selection.TenantID, selection.TeamID
 		}
-		entry, err = paths.SelectBusiness(cfg.Profile(), creds, department, tenantID, teamID)
+		matchName := cmd == use && direct && !cmd.Flags().Changed("tenant")
+		entry, changed, err := paths.SwitchBusiness(cfg.Profile(), creds, department, tenantID, teamID, matchName)
+		var match *localstate.TenantMatchError
+		if w, ok := cmd.OutOrStdout().(*output.AgentWriter); ok {
+			w.Environment = cfg.Current
+		}
+		if errors.As(err, &match) && len(match.Candidates) > 0 && !agentMode(cmd) {
+			target, chooseErr := chooseTenant(cmd, match, fromTerminal(cmd))
+			if chooseErr != nil {
+				return chooseErr
+			}
+			if target == nil {
+				fmt.Fprintln(cmd.ErrOrStderr(), "已取消业务切换")
+				return nil
+			}
+			entry, changed, err = paths.SwitchBusiness(cfg.Profile(), creds, target.DepartmentID, target.TenantID, teamID, false)
+		}
 		if err != nil {
 			return err
 		}
-		fmt.Fprintln(cmd.ErrOrStderr(), "[成功] 当前业务上下文已切换：")
-		if err := printBusiness(cmd, entry); err != nil {
+		status := "switched"
+		if changed {
+			fmt.Fprintln(cmd.ErrOrStderr(), "[成功] 当前业务上下文已切换：")
+		} else {
+			status = "already_selected"
+			fmt.Fprintln(cmd.ErrOrStderr(), "[成功] 当前已选中目标业务")
+		}
+		if err := printBusiness(cmd, entry, status); err != nil {
 			return err
+		}
+		if !changed {
+			return nil
 		}
 		startAutoPing(cmd, paths, cfg, options.Version, true)
 		maintainSessionFiles(paths)
@@ -168,19 +206,26 @@ func newBusiness(options Options, load loadConfig) *cobra.Command {
 	return group
 }
 
-func currentBusiness(load loadConfig, live bool) (localstate.Paths, localstate.Config, localstate.Credentials, localstate.BusinessEntry, error) {
+func businessCredentials(load loadConfig, live bool) (localstate.Paths, localstate.Config, localstate.Credentials, error) {
 	paths, cfg, err := load()
 	if err != nil {
-		return paths, cfg, localstate.Credentials{}, localstate.BusinessEntry{}, err
+		return paths, cfg, localstate.Credentials{}, err
 	}
 	profile, err := cfg.RequireProfile()
 	if err != nil {
-		return paths, cfg, localstate.Credentials{}, localstate.BusinessEntry{}, err
+		return paths, cfg, localstate.Credentials{}, err
 	}
-	creds, err := paths.CredentialsFor(profile)
+	var creds localstate.Credentials
 	if live {
 		creds, err = paths.LoadCredentials(profile, time.Now())
+	} else {
+		creds, err = paths.CredentialsFor(profile)
 	}
+	return paths, cfg, creds, err
+}
+
+func currentBusiness(load loadConfig) (localstate.Paths, localstate.Config, localstate.Credentials, localstate.BusinessEntry, error) {
+	paths, cfg, creds, err := businessCredentials(load, false)
 	if err != nil {
 		return paths, cfg, creds, localstate.BusinessEntry{}, err
 	}
@@ -188,18 +233,63 @@ func currentBusiness(load loadConfig, live bool) (localstate.Paths, localstate.C
 	return paths, cfg, creds, entry, err
 }
 
-func printBusiness(cmd *cobra.Command, entry localstate.BusinessEntry) error {
+func chooseTenant(cmd *cobra.Command, match *localstate.TenantMatchError, interactive bool) (*localstate.TenantCandidate, error) {
+	out := cmd.ErrOrStderr()
+	var rows [][]string
+	for i, c := range match.Candidates {
+		rows = append(rows, []string{strconv.Itoa(i + 1), c.DepartmentName, c.DepartmentID, c.TenantName, c.TenantID})
+	}
+	if err := output.Table(out, []string{"序号", "部门", "部门 ID", "租户", "租户 ID"}, rows); err != nil {
+		return nil, err
+	}
+	if !interactive {
+		return nil, match
+	}
+	fmt.Fprintln(out, match.Error())
+	input := bufio.NewReader(cmd.InOrStdin())
+	for {
+		fmt.Fprint(out, "请输入租户序号（q 取消） ")
+		line, err := input.ReadString('\n')
+		if err == io.EOF {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		line = strings.TrimSpace(line)
+		if strings.EqualFold(line, "q") {
+			return nil, nil
+		}
+		n, err := strconv.Atoi(line)
+		if err == nil && n >= 1 && n <= len(rows) {
+			return &match.Candidates[n-1], nil
+		}
+		fmt.Fprintln(out, "租户序号无效")
+	}
+}
+
+func printBusiness(cmd *cobra.Command, entry localstate.BusinessEntry, status string) error {
 	sel := entry.Selected
 	department, tenant, team := businessSelectionNames(entry)
+	if agentMode(cmd) {
+		if status == "" {
+			return agentResult(cmd, sel)
+		}
+		return agentResult(cmd, struct {
+			localstate.Selection
+			Status     string `json:"status"`
+			Department string `json:"department"`
+			Tenant     string `json:"tenant"`
+			Team       string `json:"team"`
+		}{sel, status, department, tenant, team})
+	}
 	dimension := "tenant"
 	if sel.TeamID != "" {
 		team, dimension = labelOrID(team, sel.TeamID), "team"
 	} else {
 		team = "-"
 	}
-	if agentMode(cmd) {
-		return agentResult(cmd, sel)
-	}
+
 	fields := output.Fields{{Key: "type（选择维度）", Value: dimension}, {Key: "department（部门）", Value: labelOrID(department, sel.DepartmentID)},
 		{Key: "tenant（租户）", Value: labelOrID(tenant, sel.TenantID)}, {Key: "team（团队）", Value: team}, {Key: "businessId", Value: sel.BusinessID}}
 	return fields.Table(cmd.OutOrStdout())

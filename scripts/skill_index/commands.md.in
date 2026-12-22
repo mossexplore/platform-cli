@@ -25,7 +25,7 @@
 | `ml auth ping tick --capabilities` / `ml auth ping tick --json` | 检查插件调度协议、确认协议及 Windows 确认通道或由宿主执行单次探活；结果含状态及已知的环境、续期时间和请求 ID，Agent 不调用 `--json` | {{confirm}} | `--json` 可能续期当前会话 |
 | `ml access status [--diagnose]` | 检查 CLI 访问授权 | {{confirm}} | 诊断信息写入 stderr，隐藏权限服务地址 |
 | `ml business list` / `ml business show` | 业务目录与当前选择 / 当前选择的 ID。核对名称用 `ml context` 或对照目录 | {{confirm}} | |
-| `ml business TENANT_ID` / `ml business use TENANT_ID` / `ml business use --tenant TENANT_ID` | 选择租户级业务，`businessId` 为租户 ID。按[业务选择与恢复](session.md#业务选择与恢复)消歧，核对切换返回的 ID | {{confirm}} | 本地业务选择 |
+| `ml business use TENANT` / `ml business TENANT_ID` / `ml business use --tenant TENANT_ID` | 直接按名称或 ID 切换，不前置查目录。后两种严格按 ID，`businessId` 为租户 ID。按[业务选择与恢复](session.md#业务选择与恢复)消歧，核对切换返回的 ID | {{confirm}} | 本地业务选择 |
 | `ml business use --tenant TENANT_ID --team TEAM_ID` | 选择可用团队，核对返回的 `businessId` 与目录中团队的业务 ID 一致。两种维度均可在 `use` 中加 `--department DEPARTMENT_ID` 指定部门 | {{confirm}} | 本地业务选择 |
 | `ml business refresh` | 打开 Edge 刷新业务目录 | {{confirm}} | 本地配置 |
 | `ml user info` | 当前账号 | {{confirm}} | |

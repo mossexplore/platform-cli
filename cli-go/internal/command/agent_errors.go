@@ -21,6 +21,7 @@ func writeAgentError(cmd *cobra.Command, err error) {
 	var policy *platform.ConfirmationError
 	var confirm *confirmationError
 	var match *matchError
+	var tenant *localstate.TenantMatchError
 	var deployments ambiguousLMDeployments
 	var target *lmLogTargetError
 	detail := map[string]any{"message": err.Error(), "environment": w.Environment, "retryable": false}
@@ -35,6 +36,8 @@ func writeAgentError(cmd *cobra.Command, err error) {
 	case errors.As(err, &deployments):
 		detail["code"] = "DEPLOYMENT_AMBIGUOUS"
 		detail["candidates"] = deployments
+	case errors.As(err, &tenant):
+		detail["code"], detail["query"], detail["candidates"] = tenant.Code, tenant.Query, tenant.Candidates
 	case errors.As(err, &match):
 		detail["code"] = "ENV_NOT_FOUND"
 		if len(match.candidates) > 0 {

@@ -14,15 +14,19 @@
 
 普通只读查询沿用当前业务。用户指定目标时，已有信息足以确认一致就直接继续。需要核对当前选择时，`ml business show --agent` 返回 `department_id`、`tenant_id`、`team_id`、`businessId`，不返回名称。核对名称用 `ml context --agent` 的“当前租户”“当前团队”，或按 ID 对照业务目录。
 
-需要切换或恢复时，先用 `ml business list --agent` 查看当前环境的目录和 `selected`。目录缺失或失效时用 `ml business refresh --agent` 刷新后重查（打开 Edge，超时至少 600 秒）。权限拒绝（含 HTTP 403）或人工确认失败立即停止，禁止换业务重试。
+明确要求切换租户时，直接将用户提供的租户 ID 或名称作为单个参数执行 `ml business use TENANT --agent`，不前置查询。完整名称或 ID 唯一匹配时直接切换，未指定团队时选择租户级。返回 `switched` 表示已切换，`already_selected` 表示原本已选中。不要无参数调用 `ml business use --agent`。
+
+仅在未指定目标、需要定位团队或恢复原选择时，按需用 `ml business list --agent` 查看当前环境的目录和 `selected`。目录缺失或失效时用 `ml business refresh --agent` 刷新后重查（打开 Edge，超时至少 600 秒）。权限拒绝（含 HTTP 403）或人工确认失败立即停止，禁止换业务重试。
 
 | 目标 | 选择方式 | 预期结果 |
 | --- | --- | --- |
-| 明确选择租户级 | `ml business TENANT_ID --agent` 或 `ml business use TENANT_ID --agent` | `team_id` 为空，`businessId` 等于租户 ID |
+| 明确选择租户级 | `ml business TENANT_ID --agent` 或 `ml business use TENANT --agent` | `team_id` 为空，`businessId` 等于租户 ID |
 | 指定团队 | `ml business use --tenant TENANT_ID --team TEAM_ID --agent`，使用该租户下 `status=available` 且有业务 ID 的团队，传团队的 `id` | `team_id` 等于团队 ID，`businessId` 等于该团队的 `businessId` |
 
 - 恢复上次业务时，在同一环境和账号下匹配原选择维度、部门、租户、团队和 `businessId`。原团队不可用时不退回租户级。跨租户定位后按目标记录的 `businessId` 匹配目录，不把业务 ID 直接当作租户或团队 ID。
-- 只给出租户名称且存在多个业务范围、原选择无法确认或候选不唯一时，列出必要的候选及业务 ID，等用户选择。租户 ID 在多个部门重复时，使用 `ml business use --tenant TENANT_ID --department DEPARTMENT_ID --agent`，团队级再加 `--team TEAM_ID`。
+- `TENANT_AMBIGUOUS` 表示精确命中多个业务范围，`TENANT_CONFIRM_REQUIRED` 表示仅部分匹配。按 `error.candidates` 原顺序用表格列出序号、部门名称和 ID、租户名称和 ID，说明原选择未变。即使仅一个部分匹配也等用户选择。不要额外查询完整目录。
+- 用户确认后，将序号映射回先前候选，执行 `ml business use --tenant TENANT_ID --department DEPARTMENT_ID --agent`，团队级保留 `--team TEAM_ID`。仅在当前环境、账号和会话未变时复用候选。环境或账号变化时重新定位，不能沿用旧序号。
+- `TENANT_NOT_FOUND` 时提示核对名称或 ID，不自动刷新或更换环境。用户明确给出严格 ID 时可以用 `--tenant`，不会匹配名称。
 - 切换成功后直接核对返回的四个 ID 与目标是否一致，无需重复执行 `show`。字段缺失或不一致时停止后续业务操作，说明差异。切换成功仅表示本地选择已更新。
 
 ## 定位 CLI
