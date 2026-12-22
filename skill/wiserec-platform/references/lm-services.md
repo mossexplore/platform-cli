@@ -84,6 +84,7 @@ ml lm-service metrics LMS_NAME LMS_VERSION --keep-history
 
 - 运行状态、IP、主机、角色、实例和 Group 归属查 Pod。仅 Pod 视图支持 `--status`，接受上述状态码、中文名称或“全部”。`--cluster-name` 是底层集群名称，Pod IP 可带端口。
 - 站点、区域、镜像、推理框架、Group 数和实例配比查部署列表。Group 数依次为正常、现有、预期。核对角色用 `roleInstanceRatio`。框架信息不可用时不要猜测。
+- 部署列表按 `columns` 展示 10 列。在实例数配比和创建时间之间保留“部署 YAML”列，优先取 `display.hasYaml`。`hasYaml` 为 true 时显示“可查看”，为 false 时显示 `-`。仅确认配置是否存在时直接使用列表结果，无需另查 [YAML 正文](#部署-yaml)。
 - 两个列表默认第 1 页，每页 10 条，最多 200 条。指定部署或分组 ID 查询 Pod 时默认每页 200 条。只问总数时保留筛选，加 `--page-size 1 --agent`，按服务列表的总数规则回答。
 
 ```powershell

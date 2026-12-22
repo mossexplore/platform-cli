@@ -102,10 +102,10 @@ func TestLMViewDeployments(t *testing.T) {
 		}
 		fmt.Fprint(w, `{"result":{"code":0,"count":12,"lmsClusterList":[
  {"lmsClusterId":"id","inferFrameworkId":"f","finalYaml":"private","roleInstanceRatio":{"z":6,"b":1,"a":3,"x":1},"readyGroupCount":0,"expectedGroupReplicas":4,"currentGroupReplicas":2},
- {"inferFrameworkId":"f","currentGroupReplicas":2},{"inferFrameworkId":"bad"},{}]}}`)
+ {"inferFrameworkId":"f","currentGroupReplicas":2,"finalYaml":""},{"inferFrameworkId":"bad","finalYaml":"  \n "},{}]}}`)
 	})
 	code, out, stderr := run(t, paths, "lm-service", "deployment", "list", "svc")
-	if code != 0 || calls.Load() != 2 || !strings.Contains(stderr, "1 个推理框架") || strings.Contains(out, "private") || strings.Count(out, "deployment yaml svc") != 1 {
+	if code != 0 || calls.Load() != 2 || !strings.Contains(stderr, "1 个推理框架") || strings.Contains(out, "private") || strings.Count(out, "deployment yaml svc") != 1 || strings.Count(out, "可查看") != 1 {
 		t.Fatal(out, stderr)
 	}
 	for _, part := range []string{"0/2/4", "-/2/-", "6/1/3/1", "demo@2", "框架信息不可用", "共 12 条"} {
@@ -115,11 +115,46 @@ func TestLMViewDeployments(t *testing.T) {
 	}
 	a := compactResult(t, paths, "lm-service", "deployment", "list", "svc", "--agent")
 	r := a["items"].([]any)[0].(map[string]any)
-	if len(a["columns"].([]any)) != 9 || r["hasYaml"] != true || r["finalYaml"] != nil || r["lmsClusterId"] != "id" || r["framework"] != "demo@2" || r["display"].(map[string]any)["groupCount"] != "0/2/4" {
+	cols := a["columns"].([]any)
+	if len(cols) != 10 || cols[8].(map[string]any)["key"] != "hasYaml" || cols[8].(map[string]any)["title"] != "部署 YAML" || cols[9].(map[string]any)["key"] != "createTime" {
+		t.Fatal(cols)
+	}
+	for i, item := range a["items"].([]any) {
+		row := item.(map[string]any)
+		want := "-"
+		if i == 0 {
+			want = "可查看"
+		}
+		if row["hasYaml"] != (i == 0) || row["display"].(map[string]any)["hasYaml"] != want || row["finalYaml"] != nil {
+			t.Fatal(row)
+		}
+	}
+	if r["hasYaml"] != true || r["finalYaml"] != nil || r["lmsClusterId"] != "id" || r["framework"] != "demo@2" || r["display"].(map[string]any)["groupCount"] != "0/2/4" {
 		t.Fatal(a)
 	}
 	code, out, _ = run(t, paths, "lm-service", "deployment", "list", "svc", "-o", "json")
-	if code != 0 || !strings.Contains(out, "private") || !strings.Contains(out, "demo@2") {
+	if code != 0 || !strings.Contains(out, "private") || strings.Contains(out, "hasYaml") || !strings.Contains(out, "demo@2") {
+		t.Fatal(out)
+	}
+}
+
+func TestLMViewEmptyYAMLColumn(t *testing.T) {
+	var calls atomic.Int32
+	paths := lmViewServer(t, "deployment list", func(w http.ResponseWriter, _ string, _ map[string]any) {
+		calls.Add(1)
+		fmt.Fprint(w, `{"result":{"code":0,"count":1,"lmsClusterList":[{"lmsClusterId":"id","finalYaml":"  "}]}}`)
+	})
+	code, out, stderr := run(t, paths, "lm-service", "deployment", "list", "svc", "--show-id")
+	if code != 0 || calls.Load() != 1 || strings.Contains(out, "deployment yaml svc") || strings.Contains(out, "可查看") {
+		t.Fatal(out, stderr)
+	}
+	var lines [][]string
+	for _, line := range strings.Split(strings.ReplaceAll(out, "┃", "│"), "\n") {
+		if strings.HasPrefix(line, "│") {
+			lines = append(lines, strings.Split(strings.Trim(line, "│"), "│"))
+		}
+	}
+	if len(lines) != 2 || len(lines[0]) != 11 || len(lines[1]) != 11 || strings.TrimSpace(lines[0][9]) != "部署 YAML" || strings.TrimSpace(lines[1][9]) != "-" {
 		t.Fatal(out)
 	}
 }

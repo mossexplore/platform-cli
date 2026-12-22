@@ -98,6 +98,7 @@ ml lm-service list -A --owner OWNER --service-type custom --agent
 | 推理框架 | inferFrameworkId 关联的 name@version |
 | Group 数（正常/现有/预期） | readyGroupCount/currentGroupReplicas/expectedGroupReplicas，保留零，缺项填 -，全缺显示 - |
 | 实例数配比 | roleInstanceRatio 按第 3 节角色顺序规则拼接 |
+| 部署 YAML | finalYaml 去除首尾空白后非空时显示“可查看”，空值或缺失显示 `-`。Agent 的 hasYaml 保留布尔值，display.hasYaml 提供展示值 |
 | 创建时间 | createTime |
 
 框架详情复用资源模板的 POST /ai/backend/mep/scm/frameworkPkg/queryFrameworkPkgDetail，唯一请求字段 frameworkPkgId 取 inferFrameworkId。按本页非空 ID 去重，最多 4 个并发，保留列表顺序。拼接 result.data.name 和 version。空 ID 显示 -，一般查询失败显示“框架信息不可用”并汇总警告，认证、权限或取消错误终止。无持久缓存。

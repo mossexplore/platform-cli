@@ -12,7 +12,7 @@ import (
 var lmDeploymentColumns = []recordColumn{
 	{"大模型集群名称", "lmsClusterName"}, {"集群名称", "cceClusterName"}, {"站点", "domainName"}, {"区域", "region"},
 	{"镜像", "imageMessage"}, {"推理框架", "framework"}, {"Group 数（正常/现有/预期）", "groupCount"},
-	{"实例数配比", "roleInstanceRatio"}, {"创建时间", "createTime"},
+	{"实例数配比", "roleInstanceRatio"}, {"部署 YAML", "hasYaml"}, {"创建时间", "createTime"},
 }
 
 func lmDeploymentValue(row platform.Record, key string) string {
@@ -25,6 +25,11 @@ func lmDeploymentValue(row platform.Record, key string) string {
 		return strings.Join(counts, "/")
 	case "roleInstanceRatio":
 		return lmRoleCounts(row[key])
+	case "hasYaml":
+		if fieldText(row[key]) == "true" {
+			return "可查看"
+		}
+		return "-"
 	case "createTime":
 		return catalogValue(row, key)
 	}
@@ -34,7 +39,7 @@ func lmDeploymentValue(row platform.Record, key string) string {
 func newLMDeployment(options Options, load loadConfig) *cobra.Command {
 	group := &cobra.Command{Use: "deployment", Short: "查询大模型服务的部署信息"}
 	list := &cobra.Command{Use: "list LMS_ID", Args: positional(1), Short: "分页查询大模型服务的部署视图",
-		Long:    "分页查询大模型服务的部署视图。\n\n使用 ml lm-service deployment yaml 查看指定部署的完整 YAML。",
+		Long:    "分页查询大模型服务的部署视图。\n\n“部署 YAML”列显示“可查看”时，使用 ml lm-service deployment yaml 查看完整配置。",
 		Example: "# 查询大模型服务的部署信息\nml lm-service deployment list LMS_ID\n\n# 显示大模型集群 ID 以查询关联 Pod\nml lm-service deployment list LMS_ID --show-id"}
 	list.Flags().Bool("show-id", false, "在表格首列显示大模型集群 ID")
 	page, size := pagination(list, 10, 200)
@@ -63,18 +68,22 @@ func newLMDeployment(options Options, load loadConfig) *cobra.Command {
 func renderLMDeployments(cmd *cobra.Command, id string, p platform.Page, format string) error {
 	out := cmd.OutOrStdout()
 	total := checkedPageTotal(&p.Count, p.PageIndex, p.PageSize, len(p.Items))
+	if format == "json" && !agentMode(cmd) {
+		return output.JSON(out, map[string]any{"items": p.Items, "pageIndex": p.PageIndex, "pageSize": p.PageSize, "total": p.Count})
+	}
+	anyYaml := false
+	for _, row := range p.Items {
+		hasYaml := hasLMYaml(row)
+		_ = row.Put("hasYaml", hasYaml)
+		anyYaml = anyYaml || hasYaml
+	}
 	if agentMode(cmd) {
 		extra := []recordColumn{{"大模型服务 ID", "lmsId"}, {"大模型集群 ID", "lmsClusterId"}, {"集群 ID", "cceClusterId"}, {"推理框架 ID", "inferFrameworkId"},
-			{"正常 Group 数", "readyGroupCount"}, {"现有 Group 数", "currentGroupReplicas"}, {"预期 Group 数", "expectedGroupReplicas"}, {"有部署 YAML", "hasYaml"}}
+			{"正常 Group 数", "readyGroupCount"}, {"现有 Group 数", "currentGroupReplicas"}, {"预期 Group 数", "expectedGroupReplicas"}}
 		rows := agentRows(p.Items, lmDeploymentColumns, columnKeys(extra)...)
-		for i, r := range rows {
-			_ = r.Put("hasYaml", hasLMYaml(p.Items[i]))
-		}
 		fields := agentFields(lmDeploymentColumns, agentFields(extra, nil))
+		fields["hasYaml"] = "是否有部署 YAML"
 		return output.JSON(out, agentTableList(lmDeploymentColumns, p.Items, rows, lmDeploymentValue, fields, "paged", p.PageIndex, p.PageSize, total))
-	}
-	if format == "json" {
-		return output.JSON(out, map[string]any{"items": p.Items, "pageIndex": p.PageIndex, "pageSize": p.PageSize, "total": p.Count})
 	}
 	showID, _ := cmd.Flags().GetBool("show-id")
 	columns := lmDeploymentColumns
@@ -95,11 +104,9 @@ func renderLMDeployments(cmd *cobra.Command, id string, p platform.Page, format 
 			return err
 		}
 	}
-	for _, r := range p.Items {
-		if hasLMYaml(r) {
-			_, err := fmt.Fprintf(out, "提示：运行 \"ml lm-service deployment yaml %s\" 查看完整部署 YAML\n", id)
-			return err
-		}
+	if anyYaml {
+		_, err := fmt.Fprintf(out, "提示：运行 \"ml lm-service deployment yaml %s\" 查看完整部署 YAML\n", id)
+		return err
 	}
 	return nil
 }
