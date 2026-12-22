@@ -101,7 +101,7 @@ func (q clusterList) render(cmd *cobra.Command, items []platform.Record, page, s
 		switch {
 		case width < 120 || (width < 140 && q.name != "pv"):
 			err = q.cards(out, width, items)
-		case q.name == "assign" && width < 320:
+		case q.name == "assign" && width < 320 || q.name == "team" && width < 280:
 			err = q.assignmentSections(out, width, items)
 		default:
 			err = q.table(out, width, items)
@@ -116,8 +116,18 @@ func (q clusterList) render(cmd *cobra.Command, items []platform.Record, page, s
 func (q clusterList) cards(out io.Writer, width int, items []platform.Record) error {
 	for _, item := range items {
 		var lines []output.CardLine
+		if q.name == "team" {
+			team := "团队：" + q.value(item, "teamId")
+			if strings.Contains(output.WrapCell(team, width-4), "\n") {
+				team = "团队：\n" + q.value(item, "teamId")
+			}
+			lines = append(lines, output.CardLine{Text: team}, output.CardLine{Text: "是否使用公共资源：" + q.value(item, q.statusKey), Color: q.statuses.Color(fieldText(item[q.statusKey]))})
+		}
 		for _, col := range q.columns {
-			if q.name == "assign" {
+			if q.name == "team" && (col.key == "teamId" || col.key == q.statusKey) {
+				continue
+			}
+			if q.name == "assign" || q.name == "team" {
 				switch col.key {
 				case "cpuUsagePercent":
 					lines = append(lines, output.CardLine{}, output.CardLine{Text: "普通配额"})
@@ -158,13 +168,20 @@ func progressCell(usage clusterResource, width int) clusterCell {
 }
 
 func renderClusterCells(out io.Writer, headers []string, data [][]clusterCell, fixed ...int) error {
+	return drawClusterCells(out, headers, data, false, fixed...)
+}
+func drawClusterCells(out io.Writer, headers []string, data [][]clusterCell, firstID bool, fixed ...int) error {
 	rows := make([][]string, len(data))
 	for i, row := range data {
 		for _, cell := range row {
 			rows[i] = append(rows[i], cell.text)
 		}
 	}
-	return output.LineColoredTable(out, headers, rows, func(i, j, line int) string {
+	table := output.LineColoredTable
+	if firstID {
+		table = output.LineColoredIDTable
+	}
+	return table(out, headers, rows, func(i, j, line int) string {
 		cell := data[i][j]
 		if line == cell.colorStart || (!cell.singleLine && line > cell.colorStart) {
 			return cell.color
@@ -183,6 +200,8 @@ func (q clusterList) table(out io.Writer, width int, items []platform.Record) er
 		resourceWidth = (width - 50) / 5
 	} else if q.name == "assign" {
 		resourceWidth = (width - 176) / 8
+	} else if q.name == "team" {
+		resourceWidth = (width - 132) / 8
 	}
 	var fixed []int
 	for j, col := range columns {
@@ -211,12 +230,15 @@ func (q clusterList) table(out io.Writer, width int, items []platform.Record) er
 			data[i] = append(data[i], cell)
 		}
 	}
-	return renderClusterCells(out, columnTitles(columns), data, fixed...)
+	return drawClusterCells(out, columnTitles(columns), data, q.name == "team", fixed...)
 }
 
 func (q clusterList) assignmentSections(out io.Writer, width int, items []platform.Record) error {
 	for _, item := range items {
 		heading := "业务编码：" + q.value(item, "businessId") + "    创建时间：" + q.value(item, "createTime")
+		if q.name == "team" {
+			heading = "团队：" + q.value(item, "teamId") + "    是否使用公共资源：" + q.value(item, q.statusKey) + "\n创建时间：" + q.value(item, "createTime") + "    更新时间：" + q.value(item, "updateTime")
+		}
 		if _, err := fmt.Fprintln(out, output.WrapCell(heading, width)); err != nil {
 			return err
 		}
@@ -226,6 +248,9 @@ func (q clusterList) assignmentSections(out io.Writer, width int, items []platfo
 		}
 		if err := renderClusterCells(out, []string{"配额类型", "CPU配额", "GPU配额", "NPU配额", "内存配额"}, data, 1, 2, 3, 4); err != nil {
 			return err
+		}
+		if q.name == "team" {
+			continue
 		}
 		registry := [][]string{
 			{"msg", q.value(item, "registryAddress"), q.value(item, "registryGroup"), q.value(item, "registryUsername")},

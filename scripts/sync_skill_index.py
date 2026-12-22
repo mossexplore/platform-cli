@@ -132,6 +132,14 @@ def go_cli_tree(contract_path=CONTRACT):
             *(click.Option(["--" + flag], multiple=flag == "host") for flag in filters),
             click.Option(["--page"]), click.Option(["--page-size"]), click.Option(["--output", "-o"]),
         ]))
+    for name in ("team", "service", "lm-service"):
+        group = click.Group(name)
+        clusters.commands["assign"].add_command(group)
+        params = [click.Argument(["cluster_name"]), click.Argument(["business_id"])]
+        if name != "team":
+            params.append(click.Option(["--team-id"]))
+        params.extend([click.Option(["--page"]), click.Option(["--page-size"]), click.Option(["--output", "-o"])])
+        group.add_command(click.Command("list", params=params))
     lm_service = click.Group("lm-service")
     root.add_command(lm_service)
     for group in (root.commands["service"], lm_service):

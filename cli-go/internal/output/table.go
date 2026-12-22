@@ -31,11 +31,20 @@ func ColoredTable(out io.Writer, headers []string, rows [][]string, cellColor fu
 
 // LineColoredTable applies a semantic color to individual lines of a multiline cell.
 func LineColoredTable(out io.Writer, headers []string, rows [][]string, color func(row, column, line int) string, unwrapped ...int) error {
+	return lineColoredTable(out, headers, rows, color, false, unwrapped)
+}
+
+// LineColoredIDTable keeps the first ID at 36 cells even when its title omits "ID".
+func LineColoredIDTable(out io.Writer, headers []string, rows [][]string, color func(row, column, line int) string, unwrapped ...int) error {
+	return lineColoredTable(out, headers, rows, color, true, unwrapped)
+}
+
+func lineColoredTable(out io.Writer, headers []string, rows [][]string, color func(row, column, line int) string, firstID bool, unwrapped []int) error {
 	enabled, restore := terminalColor(out)
 	if restore != nil {
 		defer restore()
 	}
-	style := tableStyle{unwrappedColumns: unwrapped, measure: progressCells}
+	style := tableStyle{unwrappedColumns: unwrapped, measure: progressCells, firstID: firstID}
 	if enabled {
 		style.lineColor = color
 	}
@@ -85,13 +94,13 @@ func HighlightedTable(out io.Writer, headers []string, rows [][]string, selected
 }
 
 type tableStyle struct {
-	measure           *runewidth.Condition
-	header, highlight string
-	selected          int
-	flexibleID        bool
-	unwrappedColumns  []int
-	cellColor         func(row, column int) string
-	lineColor         func(row, column, line int) string
+	measure             *runewidth.Condition
+	header, highlight   string
+	selected            int
+	firstID, flexibleID bool
+	unwrappedColumns    []int
+	cellColor           func(row, column int) string
+	lineColor           func(row, column, line int) string
 }
 
 func terminalWidth(out io.Writer) int {
@@ -119,7 +128,7 @@ func tableText(headers []string, rows [][]string, limit int, style tableStyle) s
 		return "\n"
 	}
 	measure := style.cellWidths()
-	table := textTable{widths: tableWidths(headers, rows, limit, style), keepFirst: idColumn(headers[0]), wrap: measure.Wrap, measure: measure}
+	table := textTable{widths: tableWidths(headers, rows, limit, style), keepFirst: style.firstID || idColumn(headers[0]), wrap: measure.Wrap, measure: measure}
 	table.border("┏", "┳", "┓", "━")
 	table.row(headers, "┃", style.header, nil)
 	table.border("┡", "╇", "┩", "━")
@@ -205,7 +214,7 @@ func tableWidths(headers []string, rows [][]string, limit int, style tableStyle)
 			}
 		}
 	}
-	if idColumn(headers[0]) {
+	if style.firstID || idColumn(headers[0]) {
 		if style.flexibleID {
 			widths[0] = max(36, widths[0])
 		} else {

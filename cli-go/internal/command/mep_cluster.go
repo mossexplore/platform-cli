@@ -130,7 +130,7 @@ func newMEPCluster(options Options, load loadConfig) *cobra.Command {
 		// Use the same profile snapshot for filter codes and authorization.
 		snapshot := func() (localstate.Paths, localstate.Config, error) { return paths, cfg, nil }
 		return authorized(options, snapshot, func(cmd *cobra.Command, _ []string, api *platform.API, format string) error {
-			return queryClusterPage(cmd, api, format, "queryClusterList", "clusters", body, *page, *size, func(items []platform.Record, total *int) error {
+			return queryClusterPage(cmd, api, format, clusterPrefix+"queryClusterList", "clusters", body, *page, *size, func(items []platform.Record, total *int) error {
 				return renderClusters(cmd, items, enums, *page, *size, total)
 			})
 		})(cmd, args)
@@ -160,7 +160,7 @@ func normalizeClusterHosts(hosts *[]string) error {
 }
 
 func queryClusterPage(cmd *cobra.Command, api *platform.API, format, route, key string, body map[string]any, page, size int, render func([]platform.Record, *int) error) error {
-	raw, err := api.JSON(cmd.Context(), http.MethodPost, clusterPrefix+route, nil, body)
+	raw, err := api.JSON(cmd.Context(), http.MethodPost, route, nil, body)
 	if err != nil {
 		return err
 	}
@@ -236,6 +236,18 @@ func (r clusterResource) progress() (string, string) {
 		}
 		return "N/A", "gray"
 	}
+	color := usageColor(pct)
+	units := int(math.Round(min(pct, 100) * 0.8))
+	whole := units / 8
+	bar := strings.Repeat("█", whole)
+	if part := units % 8; part > 0 {
+		bar += string([]rune(" ▏▎▍▌▋▊▉")[part])
+		whole++
+	}
+	return fmt.Sprintf("%s%s %.2f%%", bar, strings.Repeat("░", 10-whole), pct), color
+}
+
+func usageColor(pct float64) string {
 	color := "gray"
 	switch {
 	case pct > 90:
@@ -245,14 +257,7 @@ func (r clusterResource) progress() (string, string) {
 	case pct > 0:
 		color = "green"
 	}
-	units := int(math.Round(min(pct, 100) * 0.8))
-	whole := units / 8
-	bar := strings.Repeat("█", whole)
-	if part := units % 8; part > 0 {
-		bar += string([]rune(" ▏▎▍▌▋▊▉")[part])
-		whole++
-	}
-	return fmt.Sprintf("%s%s %.2f%%", bar, strings.Repeat("░", 10-whole), pct), color
+	return color
 }
 
 var clusterResources = []string{"cpu", "gpu", "npu", "memory"}

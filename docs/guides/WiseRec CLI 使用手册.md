@@ -185,7 +185,13 @@ ml                                              WiseRec 平台命令行工具
 │       └── log-stdout                          查询大模型服务 Pod 的标准输出日志
 ├── mep-cluster                                 查询推理资源集群
 │   ├── assign                                  查询集群资源分配
-│   │   └── list                                分页查询集群资源分配列表
+│   │   ├── list                                分页查询集群资源分配列表
+│   │   ├── lm-service                          查询租户大模型服务资源占用
+│   │   │   └── list                            分页查询租户大模型服务资源占用列表
+│   │   ├── service                             查询租户服务资源占用
+│   │   │   └── list                            分页查询租户服务资源占用列表
+│   │   └── team                                查询团队资源配额
+│   │       └── list                            分页查询团队资源配额列表
 │   ├── list                                    分页查询推理资源集群列表
 │   ├── node                                    查询集群主机节点
 │   │   └── list                                分页查询集群主机节点列表
@@ -2016,6 +2022,108 @@ CPU、GPU、NPU 和内存按实际使用量/已占用量/已分配总额展示�
 ```sh
 ml mep-cluster assign list CLUSTER_NAME
 ml mep-cluster assign list CLUSTER_NAME --business-id BUSINESS_ID --agent
+```
+
+## 团队资源配额查询
+
+### 命令格式
+
+```text
+ml mep-cluster assign team list [OPTIONS] CLUSTER_NAME BUSINESS_ID
+```
+
+### 参数与选项
+
+| 参数或选项 | 用途 |
+| --- | --- |
+| `CLUSTER_NAME` | 必填，取自 `ml mep-cluster list` 的集群名称 |
+| `BUSINESS_ID` | 必填，取自该集群 `ml mep-cluster assign list` 的业务编码 |
+| `--page N`、`--page-size N` | 默认第 1 页，每页 10 条，每页可设为 1 至 200 条 |
+| `-o`、`--output` | table 表格或 json 完整响应，默认沿用当前环境配置 |
+| `--agent` | 输出紧凑 JSON，与 `-o` 互斥 |
+| `-h`、`--help` | 查看帮助 |
+
+### 说明
+
+登录并选定业务后查询。目标租户必须在权限范围内，查询不会切换当前业务。
+
+每行显示团队 ID、普通和弹性 CPU、GPU、NPU、内存配额、是否允许使用公共资源，以及北京时间的创建和更新时间。每项显示已用量/配额及使用率。0/0 表示没有额度，Agent 使用率为 null。公共资源标志只说明使用权限。
+
+280 列起显示完整表格，140 至 279 列按团队分区比较普通和弹性配额，更窄时按团队显示卡片。
+
+### 示例
+
+```sh
+ml mep-cluster assign team list CLUSTER_NAME BUSINESS_ID
+ml mep-cluster assign team list CLUSTER_NAME BUSINESS_ID --page-size 200 --agent
+```
+
+## 租户服务资源占用查询
+
+### 命令格式
+
+```text
+ml mep-cluster assign service list [OPTIONS] CLUSTER_NAME BUSINESS_ID
+```
+
+### 参数与选项
+
+| 参数或选项 | 用途 |
+| --- | --- |
+| `CLUSTER_NAME` | 必填，取自 `ml mep-cluster list` 的集群名称 |
+| `BUSINESS_ID` | 必填，取自该集群 `ml mep-cluster assign list` 的业务编码 |
+| `--team-id TEAM_ID` | 团队 ID，取自 `ml mep-cluster assign team list`，省略时查询该租户下的可见服务 |
+| `--page N`、`--page-size N` | 默认第 1 页，每页 10 条，每页可设为 1 至 200 条 |
+| `-o`、`--output` | table 表格或 json 完整响应，默认沿用当前环境配置 |
+| `--agent` | 输出紧凑 JSON，与 `-o` 互斥 |
+| `-h`、`--help` | 查看帮助 |
+
+### 说明
+
+登录并选定业务后查询。目标租户必须在权限范围内，查询不会切换当前业务。
+
+查看服务名称、版本、环境、实例数、部署方式、CPU、GPU、NPU、内存占用量及各项最近 24 小时最大使用率。使用率保留两位小数，短横线表示无监控数据。Agent 保留服务 ID、原始比例和数值百分比，无数据时百分比为 null。
+
+200 列起显示完整表格，120 至 199 列合并服务信息，每项资源上方是占用量，下方是峰值使用率。更窄时按服务显示卡片。
+
+### 示例
+
+```sh
+ml mep-cluster assign service list CLUSTER_NAME BUSINESS_ID
+ml mep-cluster assign service list CLUSTER_NAME BUSINESS_ID --team-id TEAM_ID --agent
+```
+
+## 租户大模型服务资源占用查询
+
+### 命令格式
+
+```text
+ml mep-cluster assign lm-service list [OPTIONS] CLUSTER_NAME BUSINESS_ID
+```
+
+### 参数与选项
+
+| 参数或选项 | 用途 |
+| --- | --- |
+| `CLUSTER_NAME` | 必填，取自 `ml mep-cluster list` 的集群名称 |
+| `BUSINESS_ID` | 必填，取自该集群 `ml mep-cluster assign list` 的业务编码 |
+| `--team-id TEAM_ID` | 团队 ID，取自 `ml mep-cluster assign team list`，省略时查询该租户下的可见服务 |
+| `--page N`、`--page-size N` | 默认第 1 页，每页 10 条，每页可设为 1 至 200 条 |
+| `-o`、`--output` | table 表格或 json 完整响应，默认沿用当前环境配置 |
+| `--agent` | 输出紧凑 JSON，与 `-o` 互斥 |
+| `-h`、`--help` | 查看帮助 |
+
+### 说明
+
+登录并选定业务后查询。目标租户必须在权限范围内，查询不会切换当前业务。
+
+列表显示服务名称、版本、实例数、部署方式以及 CPU、GPU、NPU 和内存占用量。占用量不能用于推断硬件使用率。Agent 额外保留大模型服务 ID。终端不足 120 列时按服务显示卡片。
+
+### 示例
+
+```sh
+ml mep-cluster assign lm-service list CLUSTER_NAME BUSINESS_ID
+ml mep-cluster assign lm-service list CLUSTER_NAME BUSINESS_ID --team-id TEAM_ID --agent
 ```
 
 ## 集群持久卷查询

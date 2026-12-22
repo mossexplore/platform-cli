@@ -61,7 +61,7 @@ func (q clusterList) build(options Options, load loadConfig, list *cobra.Command
 		return nil
 	}
 	list.RunE = authorized(options, load, func(cmd *cobra.Command, _ []string, api *platform.API, format string) error {
-		return queryClusterPage(cmd, api, format, q.route, q.key, body, *page, *size, func(items []platform.Record, total *int) error {
+		return queryClusterPage(cmd, api, format, clusterPrefix+q.route, q.key, body, *page, *size, func(items []platform.Record, total *int) error {
 			return q.render(cmd, items, *page, *size, total)
 		})
 	})
@@ -144,11 +144,11 @@ ml mep-cluster node list CLUSTER_NAME --host HOST_A --host HOST_B --agent`}
 	})
 }
 
-func newClusterAssignments(options Options, load loadConfig) *cobra.Command {
-	q := clusterList{name: "assign", title: "资源分配", route: "queryAssignList", key: "assignInfo",
-		extras:  map[string]string{"assignId": "分配 ID", "clusterId": "集群 ID", "updateTime": "更新时间"},
-		columns: []recordColumn{{"业务编码", "businessId"}}}
+func (q *clusterList) addQuotas() {
 	for _, elastic := range []bool{false, true} {
+		if elastic && q.name == "team" {
+			q.columns = append(q.columns, recordColumn{"是否使用公共资源", "isAllowPublic"})
+		}
 		for _, f := range []struct{ key, prefix, title string }{{"cpu", "cpu", "CPU"}, {"gpu", "gpu", "GPU"}, {"npu", "npu", "NPU"}, {"memory", "mem", "内存"}} {
 			key, prefix, title := f.key, f.prefix, f.title+"配额"
 			if elastic {
@@ -156,10 +156,21 @@ func newClusterAssignments(options Options, load loadConfig) *cobra.Command {
 				prefix = "elastic" + strings.ToUpper(prefix[:1]) + prefix[1:]
 				title += "（弹性）"
 			}
-			q.resources = append(q.resources, resourceSpec{key, title, prefix + "UsageNum", prefix + "Occupy", prefix + "Quota"})
+			occupied := ""
+			if q.name == "assign" {
+				occupied = prefix + "Occupy"
+			}
+			q.resources = append(q.resources, resourceSpec{key, title, prefix + "UsageNum", occupied, prefix + "Quota"})
 			q.columns = append(q.columns, recordColumn{title, key + "UsagePercent"})
 		}
 	}
+}
+
+func newClusterAssignments(options Options, load loadConfig) *cobra.Command {
+	q := clusterList{name: "assign", title: "资源分配", route: "queryAssignList", key: "assignInfo",
+		extras:  map[string]string{"assignId": "分配 ID", "clusterId": "集群 ID", "updateTime": "更新时间"},
+		columns: []recordColumn{{"业务编码", "businessId"}}}
+	q.addQuotas()
 	q.columns = append(q.columns, []recordColumn{
 		{"msg 服务注册地址", "registryAddress"}, {"msg 服务注册 group", "registryGroup"}, {"msg 服务注册用户", "registryUsername"},
 		{"role 服务注册地址", "roleRegistryAddress"}, {"role 服务注册 group", "roleRegistryGroup"}, {"role 服务注册用户", "roleRegistryUsername"},
@@ -173,7 +184,7 @@ ml mep-cluster assign list CLUSTER_NAME
 ml mep-cluster assign list CLUSTER_NAME --business-id BUSINESS_ID --agent`}
 	business := list.Flags().String("business-id", "", "租户编码")
 	setOptionHelp(list, "business-id", "租户编码")
-	return q.build(options, load, list, func(body map[string]any) error {
+	group := q.build(options, load, list, func(body map[string]any) error {
 		body["businessId"] = nil
 		if list.Flags().Changed("business-id") {
 			id := strings.TrimSpace(*business)
@@ -184,6 +195,8 @@ ml mep-cluster assign list CLUSTER_NAME --business-id BUSINESS_ID --agent`}
 		}
 		return nil
 	})
+	group.AddCommand(newTenantQuery(options, load, "team"), newTenantQuery(options, load, "service"), newTenantQuery(options, load, "lm-service"))
+	return group
 }
 
 func newClusterPVs(options Options, load loadConfig) *cobra.Command {

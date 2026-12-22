@@ -98,3 +98,31 @@ Agent 保留 clusterId、枚举编码、字段映射、分页和四组原始容�
 ### 共同展示与验证
 
 复用集群进度条及中文终端单格测宽逻辑。原始数值精度完整保留，长字段换行。无有效总量的 Agent 百分比为 null。时间统一为北京时间。测试覆盖接口字段、默认值、租户隔离、互斥与依赖、主机参数迁移、各布局边界、原始 JSON 额外字段、Agent 映射及零容量。
+
+## 分配租户下的团队与服务
+
+三个只读命令都使用两个必填位置参数 CLUSTER_NAME BUSINESS_ID。前者取集群列表中的 clusterName，后者取该集群分配记录中的 businessId。请求体使用指定租户，请求头 businessid 始终来自当前环境 business.json 的 selected.businessId。查询不切换当前业务。沿用登录、权限和审计流程、分页（默认第 1 页，每页 10 条，上限 200）、--help、--agent 及 -o table|json。原始 JSON 保留额外字段，Agent 保留标识、枚举映射及数值百分比。
+
+| ml mep-cluster assign 下的命令 | POST 路径 | result 列表字段 |
+| --- | --- | --- |
+| team list | /ai/backend/mep/systemManager/cluster/queryClusterResourceQuotaList | resourceQuotas |
+| service list | /ai/backend/mep/services/rtcContainer/queryResourceMonitorService | serviceUsages |
+| lm-service list | /ai/backend/mep/services/rtcContainer/queryResourceMonitorService | lmsUsages |
+
+### 团队资源配额
+
+请求体含 pageIndex、pageSize、clusterName、businessId。按团队、普通 CPU/GPU/NPU/内存配额、是否使用公共资源、弹性 CPU/GPU/NPU/内存配额、创建时间、更新时间排列。teamId 为首列 ID，固定宽度 36。时间转换为北京时间。isAllowPublic 兼容字符串和布尔值，true 为是，false 为否，未知编码保留原值。
+
+普通与弹性配额均展示 UsageNum/Quota，进度条按实际使用量除以对应配额计算，沿用集群颜色、两位小数及零容量规则。弹性内存取 elasticMemUsageNum/elasticMemQuota。Agent 提供 quotaId、clusterId、clusterName、businessId、teamId、使用量、配额及八项 UsagePercent。280 列起使用 12 列表格，140 至 279 列按团队并排比较四种资源的普通与弹性额度，更窄时使用卡片。
+
+### 服务资源占用
+
+两种服务查询都支持 --team-id，省略时传 teamId 为 null。大模型服务固定传 deployFrom 为 lms，普通服务省略该字段。result.count 为服务总数，普通服务行内 count 和大模型服务行内 totalInstanceNum 为实例数。部署方式分别复用 service list 和 lm-service list 的枚举。
+
+普通服务依次展示服务名称、版本、环境、实例数、部署方式、CPU、GPU、NPU、内存占用量和四项最近 24 小时最大使用率。环境按当前登录环境的集群映射转换，未知值保留。cpuUsage、gpuUsage、npuUsage、memUsage 为比例，0.18 显示为 18.00%，-1 或缺失值显示短横线。百分比沿用集群颜色，无进度条。Agent 保留 serviceId、原始比例及 cpuMaxUsagePercent24h 等数值字段，无有效监控数据时为 null。200 列起显示 13 列，120 至 199 列合并服务信息，资源列按占用量及峰值上下排列，更窄时使用卡片。
+
+大模型服务展示 lmsName、lmsVersion、totalInstanceNum、infraType 和四种资源占用量，Agent 另保留 lmsId。120 列起显示 8 列，更窄时使用卡片。不从占用量推算监控使用率。
+
+### 验收
+
+核对两种身份、团队筛选、两种服务的请求差异和总数、公共资源布尔值、弹性内存分母、监控缺失值、完整 ID、中文终端宽度、原始 JSON、Agent 数据类型和命令帮助。

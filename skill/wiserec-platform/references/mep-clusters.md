@@ -25,7 +25,7 @@ ml mep-cluster list --page 1 --page-size 200 --agent
 
 ## 从集群名称继续查询
 
-三个命令均从集群列表读取 `clusterName`，名称不唯一时先向用户确认。默认使用 `--agent`，与 `-o` 互斥。以下均为只读查询，按 `total` 逐页获取全部记录，不改变当前业务。
+后续命令均从集群列表读取 `clusterName`，名称不唯一时先向用户确认。默认使用 `--agent`，与 `-o` 互斥。以下均为只读查询，按 `total` 逐页获取全部记录，不改变当前业务。
 
 ### 主机节点
 
@@ -47,6 +47,30 @@ ml mep-cluster assign list CLUSTER_NAME --business-id BUSINESS_ID --agent
 租户编码只过滤可见记录。普通资源前缀为 cpu、gpu、npu、mem，弹性资源为 elasticCpu、elasticGpu、elasticNpu、elasticMem。每项展示实际使用量（UsageNum）/已占用量（Occupy）/已分配总额（Quota）。Occupy 为团队获配额度加上未分配团队实际用量。使用率按 UsageNum 除以 Quota 计算，已占用比例按 Occupy 除以 Quota 计算。内存使用率字段为 memoryUsagePercent 和 elasticMemoryUsagePercent。零总额时百分比为 null。普通和弹性分开报告。
 
 例如 1112.0/2530.0/2530 的实际使用率为 43.95%，已占用比例为 100%。总额减去实际使用量为 1418，但尚未占用的额度是 Quota 减 Occupy，即 0。
+
+### 团队资源配额
+
+```powershell
+ml mep-cluster assign list CLUSTER_NAME --agent
+ml mep-cluster assign team list CLUSTER_NAME BUSINESS_ID --page-size 200 --agent
+```
+
+先从目标集群分配记录取 `businessId`，与 `clusterName` 一起传入。WiseRec 和 MLOps 均提供命令入口，需接口可用且已授权。三个租户详情查询均为只读，不切换当前业务。
+
+普通和弹性配额分别按 UsageNum/Quota 展示，团队仅有两段。使用率字段与租户配额查询同名，弹性内存分母为 elasticMemQuota。检查 CPU 紧张团队时排除无有效额度的记录，再按 cpuUsagePercent 降序排列。isAllowPublic 表示公共资源使用权限，不代表实际用量。团队配额与租户配额不可重复累加。
+
+### 租户服务资源占用
+
+```powershell
+ml mep-cluster assign service list CLUSTER_NAME BUSINESS_ID --agent
+ml mep-cluster assign service list CLUSTER_NAME BUSINESS_ID --team-id TEAM_ID --agent
+ml mep-cluster assign lm-service list CLUSTER_NAME BUSINESS_ID --team-id TEAM_ID --agent
+```
+
+两种服务均可传团队配额列表的 teamId，不传时查询租户下的可见服务。默认每页 10 条，最大 200 条，按 total 继续翻页。普通服务行内 count 和大模型服务行内 totalInstanceNum 是实例数。
+
+- 普通服务保留 serviceId 和四种资源占用量。cpuMaxUsagePercent24h、gpuMaxUsagePercent24h、npuMaxUsagePercent24h、memoryMaxUsagePercent24h 是最近 24 小时最大使用率，原始比例 0.18 对应数值 18。原始值 -1 的派生字段为 null。筛选低使用率服务时排除 null，按占用量和峰值综合分析，不能将峰值当作实时或平均负载。
+- 大模型服务保留 lmsId、实例数和四项占用量。按 npuOccupy 等字段做数值排序，不从占用量推算使用率。进一步查看服务详情前需确认当前业务有访问权限。
 
 ### 持久卷
 
