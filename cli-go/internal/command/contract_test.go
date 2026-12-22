@@ -24,6 +24,7 @@ func TestPythonCommandContract(t *testing.T) {
 		"train history logs show":       true,
 		"model-build ct exec logs show": true,
 		"auth ping tick":                true, "train dependency up": true, "train dependency down": true,
+		"lm-service detail": true, "lm-service group list": true,
 		"lm-service pod log-search": true, "lm-service pod log-stdout": true, "lm-service pod list": true, "lm-service deployment list": true, "lm-service deployment yaml": true,
 		"lm-service list": true, "lm-service metrics": true, "model trace": true, "service metrics": true, "data-task list": true, "data-task detail": true,
 		"data-task dependency up": true, "data-task dependency down": true,

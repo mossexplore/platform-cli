@@ -1,4 +1,4 @@
-# 大模型服务、Pod 与部署视图
+# 大模型服务概览、监控、Group、Pod 与部署视图
 
 大模型服务通常指部署 DeepSeek、Qwen 等开源大模型形成的推理服务。用户只说“服务”或“Qwen 服务”时，按[普通服务](services.md)查询。明确说“Qwen 大模型服务”时按模型名称查，明确说“服务名为 Qwen 的大模型服务”时按服务名称查。不要在两个模块之间复用 ID。
 
@@ -26,6 +26,34 @@ ml lm-service list -A --owner OWNER --service-type custom --agent
 默认第 1 页，每页 10 条，最多 200 条。只问总数时，保留查询范围和筛选条件，用 `--page-size 1 --agent` 查询，读取顶层 `total`（对应接口 `result.count`，表示符合条件的全部服务数，含 0）。`returnedCount` 仅表示当页实际返回条数。缺少 `total` 时说明总数未知，不用当页条数推算。
 
 按[列表展示规则](lists.md)使用 columns 和 display，保留 lmsId 与 businessId。服务和 Pod 状态共用 0（正常）、1（异常）、2（未发布）、3（已卸载）、4（不存在）。角色实例数和角色 Pod 数分别按返回顺序用 / 分隔。核对具体角色时读取 roleInstanceNumInfo 和 rolePodNumInfo 的原始键值。需要表格以外的完整记录时改用 `-o json`，去掉 `--agent`。
+
+## 服务概览
+
+WiseRec 和 WiseMLOps 均支持。登录并选择服务所属业务，使用当前业务的 `lmsId`。概览与 Group 视图均只读，均不传 `-A`。已知 ID 时可直接查询。
+
+```powershell
+# 查询模型、角色、每个 Group 的实例数及每个实例的 Pod 数
+ml lm-service detail LMS_ID --agent
+
+# 获取完整详情
+ml lm-service detail LMS_ID -o json
+```
+
+一次返回全部角色配置，保留同名模型的不同角色。以 `returnedCount` 统计配置条数，顶层 `trafficAccessPoint` 指示流量接入角色（如有）。角色的 `modelVersion` 与服务版本 `lmsVersion` 分开使用。实际运行数量查服务列表或 Pod 视图。
+
+## Group 视图
+
+WiseRec 和 WiseMLOps 均支持。登录并选择服务所属业务。若已知 `lmsType=fusion`，告知用户融合部署不支持 Group 视图，引导查看 Pod 或部署视图。仅有 ID 时直接查，不能从空列表推断部署类型。
+
+```powershell
+# 只查分组总数，读取 total
+ml lm-service group list LMS_ID --page-size 1 --agent
+
+# 按页检查异常分组
+ml lm-service group list LMS_ID --page 1 --page-size 200 --agent
+```
+
+默认第 1 页，每页 10 条，最多 200 条。只有 `status` 严格等于 `Ready` 才正常。查全部异常分组时按[列表规则](lists.md)遍历每一页，在本地筛出其他状态（含空值和缺失）。保留分组、服务和大模型集群 ID。需要完整嵌套记录时改用 `-o json`，去掉 `--agent`。
 
 ## 模型网关监控
 

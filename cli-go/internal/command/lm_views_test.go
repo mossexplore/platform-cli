@@ -38,11 +38,17 @@ func lmViewServer(t *testing.T, action string, handler func(http.ResponseWriter,
 		} else {
 			path := "/ai/backend/mep/services/lmsmgr/queryLMSClusterList"
 			size := 4
-			if action == "pod list" {
+			switch action {
+			case "detail":
+				path = "/ai/backend/mep/services/lmsmgr/queryLMSDetail"
+				size = 2
+			case "group list":
+				path = "/ai/backend/mep/services/lmsmgr/queryLMSGroupList"
+			case "pod list":
 				path = "/ai/backend/mep/services/lmsmgr/queryLMSPodList"
 				size = 10
 			}
-			if r.URL.Path != path || len(body) != size || body["businessId"] != "business-real" || body["lmsId"] != "svc" || body["pageSize"] != float64(10) {
+			if r.URL.Path != path || len(body) != size || body["businessId"] != "business-real" || body["lmsId"] != "svc" || (action != "detail" && action != "group list" && body["pageSize"] != float64(10)) {
 				t.Errorf("request %s %v", r.URL.Path, body)
 			}
 		}
@@ -257,5 +263,112 @@ func TestLMViewSingleYAML(t *testing.T) {
 	code, out, stderr := run(t, paths, "lm-service", "deployment", "yaml", "svc", "--no-input")
 	if code != 0 || out != "kind: Pod\nmetadata:\n  name: example" {
 		t.Fatal(code, out, stderr)
+	}
+}
+
+func TestLMGroupList(t *testing.T) {
+	var calls atomic.Int32
+	paths := lmViewServer(t, "group list", func(w http.ResponseWriter, _ string, b map[string]any) {
+		page, size := 1, 10
+		if calls.Add(1) == 2 {
+			page, size = 2, 200
+		}
+		if b["pageIndex"] != float64(page) || b["pageSize"] != float64(size) {
+			t.Error(b)
+		}
+		fmt.Fprint(w, `{"result":{"code":0,"count":298,"lmsGroupList":[{
+            "lmsGroupName":"g1","lmsClusterName":"lm-cluster","cceClusterName":"cce",
+            "lmsGroupId":"gid","lmsId":"svc","lmsClusterId":"cid",
+            "lmsPodList":[{"extra":true}],"status":"Ready",
+            "createTime":"2026-09-08T06:54:36.000+00:00","updateTime":"2026-09-08T09:54:36+02:00"},{"status":"Unknown"},{"status":null},{}]}}`)
+	})
+	code, out, stderr := run(t, paths, "lm-service", "group", "list", "svc")
+	for _, part := range []string{"g1", "lm-cluster", "cce", "正常", "异常", "2026-09-08 14:54:36", "2026-09-08 15:54:36", "共 298 条"} {
+		if code != 0 || !strings.Contains(out, part) {
+			t.Fatal(out, stderr)
+		}
+	}
+	a := compactResult(t, paths, "lm-service", "group", "list", "svc", "--page", "2", "--page-size", "200", "--agent")
+	items := a["items"].([]any)
+	first := items[0].(map[string]any)
+	if a["pagination"] != "paged" || a["total"] != float64(298) || a["returnedCount"] != float64(4) ||
+		len(a["columns"].([]any)) != 6 || first["lmsGroupId"] != "gid" || first["lmsClusterId"] != "cid" ||
+		first["lmsId"] != "svc" || first["lmsPodList"] != nil || items[1].(map[string]any)["status"] != "Unknown" ||
+		!strings.Contains(a["fields"].(map[string]any)["status"].(string), "其他=异常") {
+		t.Fatal(a)
+	}
+	for i, item := range items {
+		want := "异常"
+		if i == 0 {
+			want = "正常"
+		}
+		if item.(map[string]any)["display"].(map[string]any)["status"] != want {
+			t.Fatal(item)
+		}
+	}
+	code, out, stderr = run(t, paths, "lm-service", "group", "list", "svc", "-o", "json")
+	if code != 0 || !strings.Contains(out, `"extra": true`) {
+		t.Fatal(out, stderr)
+	}
+	for _, flags := range []string{"--page 0", "--page-size 201", "-A", "--agent -o json"} {
+		if code, _, _ := run(t, paths, strings.Fields("lm-service group list svc "+flags)...); code != 2 || calls.Load() != 3 {
+			t.Fatal(flags, code, calls.Load())
+		}
+	}
+	for _, s := range []string{"Ready", "ready", " Ready", "Unknown", ""} {
+		row := platform.Record{}
+		_ = row.Put("status", s)
+		want := "orange"
+		if s == "Ready" {
+			want = "green"
+		}
+		if lmGroupStatus(row).Color != want {
+			t.Error(s)
+		}
+	}
+}
+
+func TestLMDetail(t *testing.T) {
+	paths := lmViewServer(t, "detail", func(w http.ResponseWriter, _ string, b map[string]any) {
+		fmt.Fprint(w, `{"meta":{"uuid":"keep"},"result":{"code":0,"count":1,"lmsDetail":{"trafficAccessPoint":"prompt","lmsDetailInfo":[{
+            "modelName":"same","modelVersion":"v1","modelType":"pt-workflow","roleType":"prompt",
+            "replicasPerGroup":0,"replicasPerInstance":1,"roleIndex":0,
+            "modelId":"mid","businessId":"biz","lmsDeployItemId":"did","extra":true},{
+            "modelName":"same","roleType":"decoder"}]}}}`)
+	})
+	code, out, stderr := run(t, paths, "lm-service", "detail", "svc")
+	if code != 0 || strings.Count(out, "same") != 2 || !strings.Contains(out, "pt-workflow") || !strings.Contains(out, "decoder") || strings.Contains(out, "第 1 页") {
+		t.Fatal(out, stderr)
+	}
+	a := compactResult(t, paths, "lm-service", "detail", "svc", "--agent")
+	first := a["items"].([]any)[0].(map[string]any)
+	if a["pagination"] != "unpaged" || a["total"] != nil || a["returnedCount"] != float64(2) ||
+		a["trafficAccessPoint"] != "prompt" || len(a["columns"].([]any)) != 6 || first["replicasPerGroup"] != float64(0) ||
+		first["roleIndex"] != float64(0) || first["modelId"] != "mid" || first["lmsDeployItemId"] != "did" ||
+		first["businessId"] != "biz" || first["extra"] != nil {
+		t.Fatal(a)
+	}
+	code, out, stderr = run(t, paths, "lm-service", "detail", "svc", "-o", "json")
+	if code != 0 || !strings.Contains(out, `"extra": true`) || !strings.Contains(out, `"uuid": "keep"`) {
+		t.Fatal(out, stderr)
+	}
+}
+
+func TestLMGroupAndDetailEmptyOrError(t *testing.T) {
+	for _, tc := range []struct {
+		action, body, want string
+		failed             bool
+	}{
+		{"group list", `{"code":0,"count":0,"lmsGroupList":[]}`, "暂无大模型服务分组记录", false},
+		{"group list", `{"code":1,"des":"融合部署不支持分组"}`, "融合部署不支持 Group 视图", true},
+		{"group list", `{"code":1,"des":"failure"}`, "服务端未确认成功", true},
+		{"detail", `{"code":0,"lmsDetail":{"lmsDetailInfo":[]}}`, "暂无大模型服务概览信息", false},
+		{"detail", `{"code":0,"lmsDetail":{}}`, "lmsDetailInfo", true},
+	} {
+		paths := lmViewServer(t, tc.action, func(w http.ResponseWriter, _ string, b map[string]any) { fmt.Fprintf(w, `{"result":%s}`, tc.body) })
+		code, out, stderr := run(t, paths, strings.Fields("lm-service "+tc.action+" svc")...)
+		if (code != 0) != tc.failed || !strings.Contains(out+stderr, tc.want) {
+			t.Fatal(tc, code, out, stderr)
+		}
 	}
 }

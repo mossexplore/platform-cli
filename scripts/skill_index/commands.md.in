@@ -109,6 +109,8 @@
 | `ml resource template list [--name NAME] [--env ENV] [--page N] [--page-size N]` / `detail RESOURCE_TEMPLATE_ID` | 资源模板；列表支持 `-A`，每页最多 200 条，可查总数 | {{confirm}} | |
 | `ml deployment template list [--name NAME] [--env ENV] [--page N] [--page-size N]` / `detail DEPLOY_TEMPLATE_ID` | 部署模板；列表支持 `-A`，每页最多 200 条，可查总数 | {{confirm}} | |
 | `ml lm-service list [--name NAME] [--model-name NAME] [--service-type TYPE] [--service-version VER] [--infra-type TYPE] [--inference-type TYPE] [--owner OWNER] [--page N] [--page-size N]` | 明确查询[大模型服务](lm-services.md)时使用，支持 `-A`，不自动跨租户，每页最多 200 条，可查总数 | {{confirm}} | |
+| `ml lm-service detail LMS_ID` | [大模型服务概览](lm-services.md#服务概览)，查询当前业务的模型、角色与实例配置，不分页 | {{confirm}} | |
+| `ml lm-service group list LMS_ID [--page N] [--page-size N]` | [Group 视图](lm-services.md#group-视图)，仅当前业务的非融合部署，每页最多 200 条，可查总数 | {{confirm}} | |
 | `ml lm-service metrics LMS_NAME [LMS_VERSION] [-o html\|table\|json] [--keep-history]` | [模型网关监控](lm-services.md#模型网关监控)，按服务名称和版本查询近 24 小时，默认版本 `1.0.0`，`--agent` 返回完整响应 | {{confirm}} | 默认保存并打开 HTML。与普通服务共享历史目录，达到 10 份时加 `--keep-history` 可跳过清理 |
 | `ml lm-service pod list LMS_ID [--status STATUS] [--cluster-name NAME] [--instance-name NAME] [--pod-ip IP] [--page N] [--page-size N]` | [大模型 Pod 视图](lm-services.md)，当前业务，每页最多 200 条，可查总数 | {{confirm}} | |
 | `ml lm-service pod log-search LMS_ID --pod POD_NAME --cluster-name CLUSTER_NAME [--type TYPE] [--list \| --file LOG_FILE [-k WORD] [-n N] [--search-order ORDER] [--grep-scope SCOPE] [--grep-line N]] --no-input` | [大模型 Pod 业务日志检索](lm-services.md#pod-业务日志检索)，默认 run，从末尾检索 200 行 | {{confirm}} | |

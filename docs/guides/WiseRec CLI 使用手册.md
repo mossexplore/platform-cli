@@ -170,6 +170,9 @@ ml                                              WiseRec 平台命令行工具
 │   ├── deployment                              查询大模型服务的部署信息
 │   │   ├── list                                分页查询大模型服务的部署视图
 │   │   └── yaml                                查看大模型服务的部署 YAML
+│   ├── detail                                  查看大模型服务概览
+│   ├── group                                   查询大模型服务的分组信息
+│   │   └── list                                分页查询大模型服务的 Group 视图
 │   ├── list                                    分页查询当前业务下的大模型服务列表
 │   ├── metrics                                 查看大模型服务的模型网关最近 24 小时的监控指标
 │   └── pod                                     查询大模型服务的 Pod 信息
@@ -1043,6 +1046,39 @@ ml lm-service list --model-name MODEL_NAME --infra-type nuwa --inference-type on
 ml lm-service list -A --owner OWNER --service-type custom --agent
 ```
 
+## 大模型服务概览
+
+### 命令格式
+
+```text
+ml lm-service detail [OPTIONS] LMS_ID
+```
+
+### 参数与选项
+
+| 参数或选项 | 说明 |
+| --- | --- |
+| `LMS_ID` | 必填，从 `ml lm-service list` 获取的大模型服务 ID |
+| `-o`、`--output` | 默认 table（表格），可选 json（完整详情） |
+| `--agent` | 输出紧凑 JSON，与 `-o` 互斥 |
+| `-h`、`--help` | 显示帮助 |
+
+### 说明
+
+登录目标环境并选择服务所属业务。概览一次展示全部角色配置，每行包含模型名称、模型版本、角色、模型类型、每个 Group 的实例数和每个实例的 Pod 数。同一模型可承担多个角色。实际运行情况请查 Pod 视图。
+
+`--agent` 的 `returnedCount` 表示角色配置条数，`trafficAccessPoint` 表示服务的流量接入角色（如有）。
+
+### 示例
+
+```powershell
+# 查看服务关联的模型与角色
+ml lm-service detail LMS_ID
+
+# 查看完整服务详情
+ml lm-service detail LMS_ID -o json
+```
+
 ## 大模型服务的模型网关监控
 
 ### 命令格式
@@ -1079,12 +1115,13 @@ ml lm-service metrics LMS_NAME LMS_VERSION -o table
 ml lm-service metrics LMS_NAME LMS_VERSION --agent
 ```
 
-## 大模型服务的 Pod 与部署视图
+## 大模型服务的 Pod、Group 与部署视图
 
 ### 命令格式
 
 ```text
 ml lm-service pod list [OPTIONS] LMS_ID
+ml lm-service group list [OPTIONS] LMS_ID
 ml lm-service deployment list [OPTIONS] LMS_ID
 ```
 
@@ -1102,7 +1139,9 @@ ml lm-service deployment list [OPTIONS] LMS_ID
 
 ### 说明
 
-登录目标环境并选择服务所属业务。两个视图只查询当前业务。跨租户查到服务后，先切换到对应业务。页脚和 `total` 表示符合条件的全部 Pod 数或部署记录数，`--agent` 的 `returnedCount` 为当页条数。
+登录目标环境并选择服务所属业务。三个视图只查询当前业务。跨租户查到服务后，先切换到对应业务。页脚和 `total` 表示符合条件的全部 Pod 数、分组数或部署记录数，`--agent` 的 `returnedCount` 为当页条数。
+
+Group 视图仅适用于非融合部署。表格展示分组名称、大模型集群名称、集群名称、状态及北京时间的创建和更新时间。只有 `Ready` 显示绿色“正常”，其他状态显示橙色“异常”。空列表表示当前页暂无分组记录。用 `-o json` 查看完整记录，`--agent` 保留分组和集群 ID，省略嵌套的 Pod 列表。
 
 Pod 视图显示 Pod 与主机 IP、所属实例、Group、角色、规格、状态和集群。部署视图显示集群、站点、区域、镜像和推理框架。Group 数按正常、现有、预期的顺序显示，实例数配比按返回的角色顺序显示，均用 `/` 分隔。创建与修改时间按北京时间显示。部署列表的 `--agent` 用 `hasYaml` 指示是否有配置。
 
@@ -1114,6 +1153,12 @@ ml lm-service pod list LMS_ID --cluster-name CLUSTER_NAME --status 异常
 
 # 查询指定实例的 Pod
 ml lm-service pod list LMS_ID --instance-name INSTANCE_NAME --pod-ip POD_IP
+
+# 查看分组状态
+ml lm-service group list LMS_ID
+
+# 查询分组总数，读取 total
+ml lm-service group list LMS_ID --page-size 1 --agent
 
 # 查看部署记录及大模型集群 ID
 ml lm-service deployment list LMS_ID --agent

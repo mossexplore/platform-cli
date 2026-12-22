@@ -108,11 +108,16 @@ def go_cli_tree(contract_path=CONTRACT):
         click.Option(["--owner"]), click.Option(["--page"]), click.Option(["--page-size"]),
         click.Option(["--output", "-o"]), click.Option(["--all-business", "-A"], is_flag=True),
     ]))
+    lm_service.add_command(click.Command("detail", params=[
+        click.Argument(["lms_id"]), click.Option(["--output", "-o"]),
+    ]))
+    lm_group = click.Group("group")
+    lm_service.add_command(lm_group)
     pod = click.Group("pod")
     deployment = click.Group("deployment")
     lm_service.add_command(pod)
     lm_service.add_command(deployment)
-    for group in (pod, deployment):
+    for group in (pod, lm_group, deployment):
         params = [click.Argument(["lms_id"]), click.Option(["--page"]), click.Option(["--page-size"]),
                   click.Option(["--output", "-o"])]
         if group is pod:

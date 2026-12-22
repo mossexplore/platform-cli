@@ -81,7 +81,7 @@ func newLMService(options Options, load loadConfig) *cobra.Command {
 	list.Example = "# 按服务名称查询大模型服务\nml lm-service list --name SERVICE_NAME\n\n" +
 		"# 查询指定模型的云原生在线推理服务\nml lm-service list --model-name MODEL_NAME --infra-type nuwa --inference-type online\n\n" +
 		"# 跨租户查询指定归属者的自定义部署服务\nml lm-service list -A --owner OWNER --service-type custom --agent"
-	group.AddCommand(list, newLMServiceMetrics(options, load), newLMPod(options, load), newLMDeployment(options, load))
+	group.AddCommand(list, newLMDetail(options, load), newLMGroup(options, load), newLMServiceMetrics(options, load), newLMPod(options, load), newLMDeployment(options, load))
 	return group
 }
 

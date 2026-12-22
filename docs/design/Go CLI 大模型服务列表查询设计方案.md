@@ -227,3 +227,43 @@ ml lm-service metrics LMS_NAME LMS_VERSION --agent
 ```
 
 验证参数、鉴权次数、请求头和五字段请求体、时间跨度、空数据、JSON 保真、表格与报告标识、普通服务回归。同步命令树、帮助、手册和 Skill。
+
+## 14. Group 视图
+
+`ml lm-service group list LMS_ID` 与 Pod、部署视图平级。仅非融合部署支持。Skill 已知 lmsType 为 fusion 时提示改查 Pod 或部署视图。仅有服务 ID 时直接查询，不遍历服务列表。服务端明确说明融合部署不支持时给出指引，成功空列表仅提示暂无分组记录，其他错误沿用通用处理。
+
+本节和第 15 节均适用于 WiseRec 和 WiseMLOps，独立鉴权。LMS_ID 必填，取自当前业务下的 lmsId。使用当前环境 api_endpoint，POST 请求头 businessid 和请求体 businessId 均取该具体环境 business.json 中的 selected.businessId。跨租户命中后先切换业务，不提供 -A。支持 -o/--output table|json（默认 table）、--agent 和 -h/--help，--agent 与 -o 互斥。
+
+POST `/ai/backend/mep/services/lmsmgr/queryLMSGroupList`，请求体仅含 lmsId、businessId、pageIndex 和 pageSize。--page 默认为 1，至少为 1。--page-size 默认为 10，范围 1～200。result.count 为全部分组总数，沿用现有分页可信度校验。查询全部异常分组时遍历所有页后按原始状态判断。
+
+按 result.lmsGroupList 顺序展示。
+
+| 分组名称 | 大模型集群名称 | 集群名称 | 状态 | 创建时间 | 更新时间 |
+| --- | --- | --- | --- | --- | --- |
+| lmsGroupName | lmsClusterName | cceClusterName | status | createTime | updateTime |
+
+时间按北京时间展示。仅严格匹配 Ready 显示绿色“正常”，其余含缺失及空值显示橙色“异常”。局部归一化后用 EnumSpec 统一驱动文案、颜色与 Agent 映射，保留原始状态。JSON 返回 items、pageIndex、pageSize、total，保留完整分组记录。Agent 使用 paged 协议，保留 columns、fields、items、display、lmsGroupId、lmsId、lmsClusterId 和实际 returnedCount，不展开 lmsPodList。
+
+```powershell
+ml lm-service group list LMS_ID
+ml lm-service group list LMS_ID --page 2 --page-size 50
+ml lm-service group list LMS_ID --page-size 1 --agent
+```
+
+## 15. 服务概览
+
+`ml lm-service detail LMS_ID` 一次 POST 至 `/ai/backend/mep/services/lmsmgr/queryLMSDetail`，请求体仅含 lmsId 和 businessId。无需列表权限，不分页。按 result.lmsDetail.lmsDetailInfo 原序展示全部角色配置，同名模型不去重，保留零值，缺项显示 -，空数组提示暂无大模型服务概览信息。
+
+| 模型名称 | 模型版本 | 角色 | 模型类型 | 每个 Group 实例数 | 每个实例 Pod 数 |
+| --- | --- | --- | --- | --- | --- |
+| modelName | modelVersion | roleType | modelType | replicasPerGroup | replicasPerInstance |
+
+JSON 保留完整接口响应。Agent 使用 unpaged 协议，returnedCount 取数组实际长度，不用外层 count 推算角色总数。额外保留 lmsDeployItemId、businessId、modelId、roleIndex 和顶层 trafficAccessPoint。区分模型版本与服务版本，实例及 Pod 配置与运行数量分别查询。
+
+```powershell
+ml lm-service detail LMS_ID
+ml lm-service detail LMS_ID -o json
+ml lm-service detail LMS_ID --agent
+```
+
+两节验证独立权限、业务与请求体、参数边界、分页总数、状态和颜色、时间转换、融合部署与空结果、多角色与零值、JSON 保真及 Agent 投影。同步手册、Skill 和命令树，检查 80 列及宽终端帮助和现有命令回归。
