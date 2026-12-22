@@ -184,7 +184,13 @@ ml                                              WiseRec 平台命令行工具
 │       ├── log-search                          检索大模型服务 Pod 的业务日志文件
 │       └── log-stdout                          查询大模型服务 Pod 的标准输出日志
 ├── mep-cluster                                 查询推理资源集群
-│   └── list                                    分页查询推理资源集群列表
+│   ├── assign                                  查询集群资源分配
+│   │   └── list                                分页查询集群资源分配列表
+│   ├── list                                    分页查询推理资源集群列表
+│   ├── node                                    查询集群主机节点
+│   │   └── list                                分页查询集群主机节点列表
+│   └── pv                                      查询集群持久卷
+│       └── list                                分页查询集群持久卷列表
 ├── featureset                                  查询与导出特征集
 │   ├── model                                   查询与导出模型特征集
 │   │   ├── config                              查询模型特征集配置
@@ -1917,7 +1923,7 @@ ml mep-cluster list [OPTIONS]
 | --- | --- |
 | `--name NAME` | 集群名称 |
 | `--region REGION`、`--env ENV` | 区域、集群环境，接受当前登录环境配置的名称或编码 |
-| `--host HOST` | 主机地址，可重复指定或用英文逗号分隔，自动去重 |
+| `--host HOST` | 每次指定一个主机地址，多台主机重复指定 `--host`，按顺序去重，不接受逗号列表 |
 | `--provider-type TYPE` | 自有算力（0）或三方算力（1），可传名称或编码 |
 | `--page N`、`--page-size N` | 从第 1 页开始，默认每页 10 条，每页可设为 1 至 200 条 |
 | `-o`、`--output` | table 表格或 json 完整响应，默认沿用当前环境输出设置 |
@@ -1940,6 +1946,105 @@ CPU、GPU、NPU 和内存均显示已占用量/总量、进度条和百分比。
 ml mep-cluster list --help
 ml mep-cluster list --name CLUSTER_NAME --region REGION --env ENV --provider-type 自有算力
 ml mep-cluster list --host HOST_A --host HOST_B --page-size 200 --agent
+```
+
+## 集群主机节点查询
+
+### 命令格式
+
+```text
+ml mep-cluster node list [OPTIONS] CLUSTER_NAME
+```
+
+### 参数与选项
+
+| 参数或选项 | 用途 |
+| --- | --- |
+| `CLUSTER_NAME` | 必填，取自 `ml mep-cluster list` 的集群名称 |
+| `--schedule STATUS` | 可以调度（0、启用）或禁止调度（1、禁止） |
+| `--service-name NAME`、`--service-version VERSION` | 普通服务名称和版本，指定版本时须提供名称 |
+| `--lm-service-name NAME`、`--lm-service-version VERSION` | 大模型服务名称和版本，指定版本时须提供名称 |
+| `--host HOST` | 每次指定一个主机地址，多台主机重复指定，按顺序去重，不接受逗号列表 |
+| `--page N`、`--page-size N` | 默认第 1 页，每页 10 条，允许 1 至 200 条 |
+| `-o`、`--output` | table 表格或 json 完整响应，默认沿用当前环境配置 |
+| `--agent` | 输出紧凑 JSON，与 `-o` 互斥 |
+| `-h`、`--help` | 查看帮助 |
+
+### 说明
+
+登录并选定业务后，查询指定集群的节点。普通服务名称与大模型服务名称互斥。表格显示主机地址、CPU、GPU、NPU、内存及 Pod 的已用量/总量和使用率、调度状态及北京时间。启用表示可以调度，禁止表示禁止调度。资源空值按 0 处理，0/0 表示没有容量。Agent 输出保留节点标识，总量为零时使用率为 null。
+
+180 列起显示完整表格，140 至 179 列合并主机信息，更窄时按主机展示卡片。
+
+### 示例
+
+```sh
+ml mep-cluster node list CLUSTER_NAME --schedule 可以调度 --host HOST_A --host HOST_B
+ml mep-cluster node list CLUSTER_NAME --service-name SERVICE_NAME --service-version SERVICE_VERSION
+ml mep-cluster node list CLUSTER_NAME --lm-service-name LMS_NAME --lm-service-version LMS_VERSION --agent
+```
+
+## 集群资源分配查询
+
+### 命令格式
+
+```text
+ml mep-cluster assign list [OPTIONS] CLUSTER_NAME
+```
+
+### 参数与选项
+
+| 参数或选项 | 用途 |
+| --- | --- |
+| `CLUSTER_NAME` | 必填，取自 `ml mep-cluster list` 的集群名称 |
+| `--business-id BUSINESS_ID` | 目标租户编码，省略时查询权限范围内的分配记录 |
+| `--page N`、`--page-size N` | 默认第 1 页，每页 10 条，允许 1 至 200 条 |
+| `-o`、`--output` | table 表格或 json 完整响应，默认沿用当前环境配置 |
+| `--agent` | 输出紧凑 JSON，与 `-o` 互斥 |
+| `-h`、`--help` | 查看帮助 |
+
+### 说明
+
+登录并选定业务后查询。`--business-id` 只筛选记录，不切换当前业务。每条记录包含业务编码、普通和弹性配额、msg 与 role 的注册地址、注册 group、注册用户及创建时间。
+
+CPU、GPU、NPU 和内存按实际使用量/已占用量/已分配总额展示。已占用量包含团队获配额度和未分配团队的实际用量。进度条按实际使用量除以已分配总额计算，不能据此推断可继续分配的额度。Agent 分别提供两类配额的使用率，总额为零时为 null。
+
+320 列起显示完整表格，140 至 319 列按业务分区对比配额及注册信息，更窄时按业务展示卡片。
+
+### 示例
+
+```sh
+ml mep-cluster assign list CLUSTER_NAME
+ml mep-cluster assign list CLUSTER_NAME --business-id BUSINESS_ID --agent
+```
+
+## 集群持久卷查询
+
+### 命令格式
+
+```text
+ml mep-cluster pv list [OPTIONS] CLUSTER_NAME
+```
+
+### 参数与选项
+
+| 参数或选项 | 用途 |
+| --- | --- |
+| `CLUSTER_NAME` | 必填，取自 `ml mep-cluster list` 的集群名称 |
+| `--page N`、`--page-size N` | 默认第 1 页，每页 10 条，允许 1 至 200 条 |
+| `-o`、`--output` | table 表格或 json 完整响应，默认沿用当前环境配置 |
+| `--agent` | 输出紧凑 JSON，与 `-o` 互斥 |
+| `-h`、`--help` | 查看帮助 |
+
+### 说明
+
+登录并选定业务后查询持久卷（PV）。列表显示名称、容量、访问模式、回收策略、状态、PVC、存储类和 SFS 标识。保留容量单位和原始状态，Bound 表示已绑定。终端不足 120 列时按卷展示卡片。
+
+### 示例
+
+```sh
+ml mep-cluster pv list CLUSTER_NAME
+ml mep-cluster pv list CLUSTER_NAME --page 2 --page-size 50 --agent
 ```
 
 ## 22. 资源模板查询

@@ -26,6 +26,7 @@ func TestPythonCommandContract(t *testing.T) {
 		"auth ping tick":                true, "train dependency up": true, "train dependency down": true,
 		"service deployment block": true, "service deployment yaml": true,
 		"service deployment env": true, "service deployment hosts": true,
+		"mep-cluster node list": true, "mep-cluster assign list": true, "mep-cluster pv list": true,
 		"mep-cluster list": true, "lm-service detail": true, "lm-service group list": true,
 		"lm-service pod log-search": true, "lm-service pod log-stdout": true, "lm-service pod list": true, "lm-service deployment list": true, "lm-service deployment yaml": true,
 		"lm-service list": true, "lm-service metrics": true, "model trace": true, "service metrics": true, "data-task list": true, "data-task detail": true,

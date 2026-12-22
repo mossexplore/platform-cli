@@ -17,7 +17,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-const clusterRoute = "/ai/backend/mep/systemManager/cluster/queryClusterList"
+const clusterPrefix = "/ai/backend/mep/systemManager/cluster/"
 
 var clusterColumns = []recordColumn{
 	{"集群名称", "clusterName"}, {"环境", "env"}, {"集群类型", "cceType"},
@@ -55,12 +55,12 @@ func newMEPCluster(options Options, load loadConfig) *cobra.Command {
 	group := &cobra.Command{Use: "mep-cluster", Short: "查询推理资源集群"}
 	list := &cobra.Command{Use: "list", Short: "分页查询推理资源集群列表",
 		Example: "# 查询当前环境的推理资源集群\nml mep-cluster list\n\n# 按区域和环境查询自有算力\nml mep-cluster list --region REGION --env ENV --provider-type 自有算力\n\n# 查询多台主机所在的集群\nml mep-cluster list --host HOST_A --host HOST_B --agent"}
-	group.AddCommand(list)
+	group.AddCommand(list, newClusterNodes(options, load), newClusterAssignments(options, load), newClusterPVs(options, load))
 	flags := list.Flags()
 	name := flags.String("name", "", "集群名称")
 	flags.String("region", "", "区域")
 	flags.String("env", "", "集群环境")
-	hosts := flags.StringArray("host", nil, "主机地址，可重复指定或用英文逗号分隔")
+	hosts := clusterHostFlag(list)
 	flags.String("provider-type", "", "算力类型")
 	page, size := pagination(list, 10, 200)
 	outputFlag(list)
@@ -90,22 +90,7 @@ func newMEPCluster(options Options, load loadConfig) *cobra.Command {
 		if err := validatePagination(*page, *size, 200); err != nil {
 			return err
 		}
-		seen := map[string]bool{}
-		var addresses []string
-		for _, entry := range *hosts {
-			for _, host := range strings.Split(entry, ",") {
-				host = strings.TrimSpace(host)
-				if host == "" || strings.Contains(host, "@") {
-					return usageError{fmt.Errorf("--host 不能含空地址或 @，多个地址请重复指定或用英文逗号分隔")}
-				}
-				if !seen[host] {
-					addresses = append(addresses, host)
-					seen[host] = true
-				}
-			}
-		}
-		*hosts = addresses
-		return nil
+		return normalizeClusterHosts(hosts)
 	}
 	list.RunE = func(cmd *cobra.Command, args []string) error {
 		paths, cfg, err := load()
@@ -145,29 +130,56 @@ func newMEPCluster(options Options, load loadConfig) *cobra.Command {
 		// Use the same profile snapshot for filter codes and authorization.
 		snapshot := func() (localstate.Paths, localstate.Config, error) { return paths, cfg, nil }
 		return authorized(options, snapshot, func(cmd *cobra.Command, _ []string, api *platform.API, format string) error {
-			raw, err := api.JSON(cmd.Context(), http.MethodPost, clusterRoute, nil, body)
-			if err != nil {
-				return err
-			}
-			var envelope platform.Record
-			if json.Unmarshal(raw, &envelope) != nil {
-				return fmt.Errorf("推理资源集群响应无效")
-			}
-			result := envelope.Object("result")
-			if fieldText(result["code"]) != "0" {
-				return fmt.Errorf("查询推理资源集群失败，服务端未确认成功")
-			}
-			items, err := responseRecords(result, "clusters")
-			if err != nil {
-				return err
-			}
-			if format == "json" && !agentMode(cmd) {
-				return output.JSON(cmd.OutOrStdout(), raw)
-			}
-			return renderClusters(cmd, items, enums, *page, *size, validPageTotal(result["count"], *page, *size, len(items)))
+			return queryClusterPage(cmd, api, format, "queryClusterList", "clusters", body, *page, *size, func(items []platform.Record, total *int) error {
+				return renderClusters(cmd, items, enums, *page, *size, total)
+			})
 		})(cmd, args)
 	}
 	return group
+}
+
+func clusterHostFlag(cmd *cobra.Command) *[]string {
+	return cmd.Flags().StringArray("host", nil, "主机地址，可重复指定")
+}
+
+func normalizeClusterHosts(hosts *[]string) error {
+	seen := map[string]bool{}
+	var addresses []string
+	for _, entry := range *hosts {
+		host := strings.TrimSpace(entry)
+		if host == "" || strings.ContainsAny(entry, ",，@\r\n") || strings.ContainsAny(host, " \t") {
+			return usageError{fmt.Errorf("每个 --host 只能指定一个主机地址，查询多个地址请重复指定 --host")}
+		}
+		if !seen[host] {
+			addresses = append(addresses, host)
+			seen[host] = true
+		}
+	}
+	*hosts = addresses
+	return nil
+}
+
+func queryClusterPage(cmd *cobra.Command, api *platform.API, format, route, key string, body map[string]any, page, size int, render func([]platform.Record, *int) error) error {
+	raw, err := api.JSON(cmd.Context(), http.MethodPost, clusterPrefix+route, nil, body)
+	if err != nil {
+		return err
+	}
+	var envelope platform.Record
+	if json.Unmarshal(raw, &envelope) != nil {
+		return fmt.Errorf("%s响应无效", cmd.Short)
+	}
+	result := envelope.Object("result")
+	if fieldText(result["code"]) != "0" {
+		return fmt.Errorf("%s失败，服务端未确认成功", cmd.Short)
+	}
+	items, err := responseRecords(result, key)
+	if err != nil {
+		return err
+	}
+	if format == "json" && !agentMode(cmd) {
+		return output.JSON(cmd.OutOrStdout(), raw)
+	}
+	return render(items, validPageTotal(result["count"], page, size, len(items)))
 }
 
 type clusterResource struct {
@@ -178,6 +190,10 @@ type clusterResource struct {
 
 func clusterUsage(row platform.Record, key string) clusterResource {
 	used, limit := fieldText(row[key+"UseTotal"]), fieldText(row[key+"LimitTotal"])
+	return resourceUsage(used, limit)
+}
+
+func resourceUsage(used, limit string) clusterResource {
 	r := clusterResource{ratio: used + "/" + limit}
 	if used == "-" && limit == "-" {
 		r.ratio = "-"
@@ -197,6 +213,17 @@ func clusterUsage(row platform.Record, key string) clusterResource {
 		r.percent = &pct
 	}
 	return r
+}
+
+func (r clusterResource) roundedPercent() *float64 {
+	if r.percent == nil {
+		return nil
+	}
+	rounded := math.Round(*r.percent*100) / 100
+	if math.IsInf(rounded, 0) {
+		return r.percent
+	}
+	return &rounded
 }
 
 func (r clusterResource) progress() (string, string) {
@@ -270,15 +297,7 @@ func renderClusters(cmd *cobra.Command, items []platform.Record, enums map[strin
 		rows := agentRows(items, nil, keys...)
 		for _, row := range rows {
 			for _, key := range clusterResources {
-				var pct *float64
-				if raw := clusterUsage(row, key).percent; raw != nil {
-					rounded := math.Round(*raw*100) / 100
-					if !math.IsInf(rounded, 0) {
-						pct = &rounded
-					} else {
-						pct = raw
-					}
-				}
+				pct := clusterUsage(row, key).roundedPercent()
 				if err := row.Put(key+"UsagePercent", pct); err != nil {
 					return err
 				}
@@ -336,15 +355,9 @@ func writeClusterTable(out io.Writer, items []platform.Record, value clusterValu
 			fixed = append(fixed, j)
 		}
 	}
-	rows := make([][]string, len(items))
-	type accent struct {
-		start int
-		color string
-	}
-	colors := make([][]accent, len(items))
+	rows := make([][]clusterCell, len(items))
 	for i, item := range items {
-		rows[i] = make([]string, len(columns))
-		colors[i] = make([]accent, len(columns))
+		rows[i] = make([]clusterCell, len(columns))
 		var labels map[string]string
 		if width < 200 {
 			labels = clusterLabels(item, value)
@@ -352,29 +365,17 @@ func writeClusterTable(out io.Writer, items []platform.Record, value clusterValu
 		for j, col := range columns {
 			switch col.key {
 			case "details":
-				rows[i][j] = value(item, "clusterName") + "\n" + strings.Join([]string{labels["domainName"], labels["description"], labels["createTime"], labels["updateTime"]}, "\n")
+				rows[i][j].text = value(item, "clusterName") + "\n" + strings.Join([]string{labels["domainName"], labels["description"], labels["createTime"], labels["updateTime"]}, "\n")
 			case "attributes":
-				rows[i][j] = strings.Join([]string{labels["env"], labels["cceType"], labels["region"], labels["used"], labels["providerType"]}, "\n")
+				rows[i][j].text = strings.Join([]string{labels["env"], labels["cceType"], labels["region"], labels["used"], labels["providerType"]}, "\n")
 			case "cpu", "gpu", "npu", "memory":
-				usage := clusterUsage(item, col.key)
-				ratio := output.WrapCell(usage.ratio, resourceWidth)
-				rows[i][j] = ratio
-				if bar, color := usage.progress(); bar != "" {
-					colors[i][j] = accent{strings.Count(ratio, "\n") + 1, color}
-					rows[i][j] += "\n" + output.WrapCell(bar, resourceWidth)
-				}
+				rows[i][j] = progressCell(clusterUsage(item, col.key), resourceWidth)
 			default:
-				rows[i][j] = value(item, col.key)
+				rows[i][j].text = value(item, col.key)
 			}
 		}
 	}
-	return output.LineColoredTable(out, columnTitles(columns), rows, func(i, j, line int) string {
-		a := colors[i][j]
-		if line >= a.start {
-			return a.color
-		}
-		return ""
-	}, fixed...)
+	return renderClusterCells(out, columnTitles(columns), rows, fixed...)
 }
 
 func writeClusterCard(out io.Writer, width int, item platform.Record, value clusterValueFunc) error {

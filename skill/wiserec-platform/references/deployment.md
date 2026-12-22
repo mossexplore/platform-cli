@@ -2,30 +2,7 @@
 
 默认使用 `--agent`（不与 `-o json` 同传），无需预先执行 `--help`。
 
-## 推理资源集群
-
-WiseRec 和 MLOps 均提供入口，需管理台支持、登录并选定业务。只读查询，不跨租户。区域和集群环境可传名称或编码，未知时用 `ml mep-cluster list --help` 查看当前登录环境的枚举。若未配置则省略对应选项，不猜编码。`--env` 不切换登录环境。算力可传自有算力（0）或三方算力（1）。主机地址可重复或用英文逗号分隔，CLI 自动去重并用 @ 拼接。
-
-```powershell
-ml mep-cluster list --region REGION --env ENV --provider-type 自有算力 --agent
-ml mep-cluster list --host HOST_A --host HOST_B --agent
-ml mep-cluster list --page 1 --page-size 200 --agent
-```
-
-默认第 1 页、每页 10 条，最多 200 条。统计全部集群时按 `total` 继续翻页。读取 `items` 中的 `clusterId` 和原始枚举，按 `fields` 解读，选择启用集群时检查 `used=1`。
-
-| 资源 | 已占用量 | 总量 | 占用率（%） |
-| --- | --- | --- | --- |
-| CPU | cpuUseTotal | cpuLimitTotal | cpuUsagePercent |
-| GPU | gpuUseTotal | gpuLimitTotal | gpuUsagePercent |
-| NPU | npuUseTotal | npuLimitTotal | npuUsagePercent |
-| 内存 | memoryUseTotal | memoryLimitTotal | memoryUsagePercent |
-
-表格的斜线左侧是已占用量，右侧是总量。例如 CPU 的 15119.69/15574.65 表示已占用 15119.69 C，总量 15574.65 C，剩余 454.96 C，占用率 97.08%。终端达到 200 列时展示 14 列表格，140 至 199 列时合并展示集群信息，少于 140 列时每个集群显示为一张卡片。四项资源均有进度条，长数值会换行。终端按单格显示进度条字符，自动分析时直接读取 Agent 数值字段。Agent 直接读取数值百分比，容量字符串先转数值再计算。
-
-- 剩余量为总量减已占用量。寻找空闲 GPU 时同时要求总量大于零、剩余量大于零。表格 0/0 表示没有容量，Agent 占用率为 null 时不参与占用率排序。
-- 筛选高占用集群时按相应占用率降序。汇总同一种资源时用有效记录的已占用量之和除以总量之和，再乘 100%，避免直接平均百分比。
-- 容量占用不能推断实时硬件负载。实际可部署性还取决于规格和调度条件。
+查询资源容量、节点、租户配额及持久卷时参见[推理资源集群](mep-clusters.md)。
 
 ## 标准部署最短链路
 

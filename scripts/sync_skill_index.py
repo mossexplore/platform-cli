@@ -120,6 +120,18 @@ def go_cli_tree(contract_path=CONTRACT):
         click.Option(["--host"], multiple=True), click.Option(["--provider-type"]),
         click.Option(["--page"]), click.Option(["--page-size"]), click.Option(["--output", "-o"]),
     ]))
+    for name, filters in {
+        "node": ["schedule", "service-name", "service-version", "lm-service-name", "lm-service-version", "host"],
+        "assign": ["business-id"],
+        "pv": [],
+    }.items():
+        group = click.Group(name)
+        clusters.add_command(group)
+        group.add_command(click.Command("list", params=[
+            click.Argument(["cluster_name"]),
+            *(click.Option(["--" + flag], multiple=flag == "host") for flag in filters),
+            click.Option(["--page"]), click.Option(["--page-size"]), click.Option(["--output", "-o"]),
+        ]))
     lm_service = click.Group("lm-service")
     root.add_command(lm_service)
     for group in (root.commands["service"], lm_service):

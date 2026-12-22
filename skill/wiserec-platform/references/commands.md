@@ -108,7 +108,10 @@
 | `ml model source MODEL_ID [--train-task]` | 按模型 ID 查询输出版本及关联训练任务 | | |
 | `ml model trace MODEL_NAME [MODEL_VERSION] [-o json]` | 按模型名称和版本汇总来源、训练详情及任务上下游依赖 | | |
 | `ml model deploy MODEL_ID --template DEPLOY_TEMPLATE_ID [--dry-run] [--service-timeout MS] [--execute-limit N]` | 部署为服务，先 `--dry-run` 预览 | 是 | 创建服务 |
-| `ml mep-cluster list [--name NAME] [--region REGION] [--env ENV] [--host HOST] [--provider-type TYPE] [--page N] [--page-size N]` | [推理资源集群](deployment.md#推理资源集群)，当前业务，主机可重复，每页最多 200 条，可查总数 | | |
+| `ml mep-cluster list [--name NAME] [--region REGION] [--env ENV] [--host HOST] [--provider-type TYPE] [--page N] [--page-size N]` | [推理资源集群](mep-clusters.md)，当前业务，主机可重复，每页最多 200 条，可查总数 | | |
+| `ml mep-cluster node list CLUSTER_NAME [--schedule STATUS] [--service-name NAME] [--service-version VERSION] [--lm-service-name NAME] [--lm-service-version VERSION] [--host HOST] [--page N] [--page-size N]` | [主机节点](mep-clusters.md#主机节点)，服务名称互斥，版本需对应名称，主机可重复 | | |
+| `ml mep-cluster assign list CLUSTER_NAME [--business-id BUSINESS_ID] [--page N] [--page-size N]` | [资源分配](mep-clusters.md#资源分配)，筛选租户不切换业务 | | |
+| `ml mep-cluster pv list CLUSTER_NAME [--page N] [--page-size N]` | [持久卷](mep-clusters.md#持久卷)，查看容量与绑定状态 | | |
 | `ml resource template list [--name NAME] [--env ENV] [--page N] [--page-size N]` / `detail RESOURCE_TEMPLATE_ID` | 资源模板；列表支持 `-A`，每页最多 200 条，可查总数 | | |
 | `ml deployment template list [--name NAME] [--env ENV] [--page N] [--page-size N]` / `detail DEPLOY_TEMPLATE_ID` | 部署模板；列表支持 `-A`，每页最多 200 条，可查总数 | | |
 | `ml lm-service list [--name NAME] [--model-name NAME] [--service-type TYPE] [--service-version VER] [--infra-type TYPE] [--inference-type TYPE] [--owner OWNER] [--page N] [--page-size N]` | 明确查询[大模型服务](lm-services.md)时使用，支持 `-A`，不自动跨租户，每页最多 200 条，可查总数 | | |

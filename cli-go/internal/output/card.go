@@ -33,13 +33,13 @@ func Card(out io.Writer, width int, lines []CardLine) error {
 			continue
 		}
 		text := cleanCell(line.Text)
-		if line.Progress == "" {
-			t.row([]string{text}, "│", "", nil)
-			continue
-		}
 		color := ""
 		if enabled {
 			color = semanticColors[line.Color]
+		}
+		if line.Progress == "" {
+			t.row([]string{text}, "│", color, nil)
+			continue
 		}
 		// Align bars on the right when possible, otherwise give them their own line.
 		progress := cleanCell(line.Progress)

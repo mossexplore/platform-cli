@@ -89,7 +89,7 @@ func TestClusterList(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "extra") {
 		t.Fatal(out, stderr)
 	}
-	v := compactResult(t, p, strings.Fields("mep-cluster list --agent --page-size 200 --page 2 --name demo --region 华北 --env prod --provider-type 自有算力 --host a,b --host b --host c")...)
+	v := compactResult(t, p, strings.Fields("mep-cluster list --agent --page-size 200 --page 2 --name demo --region 华北 --env prod --provider-type 自有算力 --host a --host b --host b --host c")...)
 	row := v["items"].([]any)[0].(map[string]any)
 	gpu, ok := row["gpuUsagePercent"]
 	if !ok || gpu != nil || row["cpuUsagePercent"] != 97.08 || row["memoryUsagePercent"] != 85.32 || row["clusterId"] != "id" || v["total"] != float64(205) || strings.Contains(fmt.Sprint(row), "█") || !strings.Contains(fmt.Sprint(v["fields"]), "north=华北") {
