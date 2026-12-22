@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+
+	"github.com/mattn/go-runewidth"
 )
 
 func TestTableHighlightColorsWrappedCellsAndLeavesBordersPlain(t *testing.T) {
@@ -123,5 +125,42 @@ func TestLineColoredTable(t *testing.T) {
 	var buf bytes.Buffer
 	if err := LineColoredTable(&buf, headers, rows, color, 0); err != nil || strings.Contains(buf.String(), "\x1b") {
 		t.Fatal(err, buf.String())
+	}
+}
+
+func TestProgressLayoutUnderCJKLocale(t *testing.T) {
+	original := cells
+	defer func() { cells = original }()
+	cells = &runewidth.Condition{EastAsianWidth: true, StrictEmojiNeutral: true}
+	terminal := runewidth.Condition{StrictEmojiNeutral: true}
+	t.Setenv("COLUMNS", "340")
+	headers := []string{"集群名称", "环境", "集群类型", "CPU占比", "GPU占比", "NPU占比", "内存占比", "区域"}
+	rows := [][]string{{"demo", "默认环境（北京）", "CCE-Turbo", "15119.69/15574.65\n█████████▊ 97.08%", "0.0/0.0\n░░░░░░░░░░ 0.00%", "0.0/0.0\n░░░░░░░░░░ 0.00%", "49957.16/58553.57\n████████▌░ 85.32%", "北京二"}}
+	var buf bytes.Buffer
+	if err := LineColoredTable(&buf, headers, rows, nil, 3, 4, 5, 6); err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(buf.String(), "\n")
+	values, bars := strings.Split(lines[3], "│"), strings.Split(lines[4], "│")
+	if len(values) != len(headers)+2 || len(bars) != len(values) {
+		t.Fatal(buf.String())
+	}
+	for i, part := range values {
+		if terminal.StringWidth(part) != terminal.StringWidth(bars[i]) {
+			t.Fatalf("misaligned column %d:\n%s", i, buf.String())
+		}
+	}
+	bar := "█████████▊ 97.08%"
+	if WrapCell(bar, 17) != bar {
+		t.Fatal("progress split across lines")
+	}
+	buf.Reset()
+	if err := Card(&buf, 80, []CardLine{{Text: "CPU占比：15119.69/15574.65", Progress: bar}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(strings.TrimSuffix(buf.String(), "\n"), "\n") {
+		if terminal.StringWidth(line) != 80 {
+			t.Fatal(line)
+		}
 	}
 }

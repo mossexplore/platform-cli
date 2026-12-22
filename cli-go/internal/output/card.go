@@ -11,7 +11,7 @@ func TerminalWidth(out io.Writer) int { return terminalWidth(out) }
 // WrapCell folds long values before measuring a column that must keep its
 // progress bar on a separate line.
 func WrapCell(value string, width int) string {
-	return cells.Wrap(cleanCell(value), max(2, width))
+	return progressCells.Wrap(cleanCell(value), max(2, width))
 }
 
 type CardLine struct {
@@ -25,7 +25,7 @@ func Card(out io.Writer, width int, lines []CardLine) error {
 	if restore != nil {
 		defer restore()
 	}
-	t := textTable{widths: []int{max(2, width-4)}, wrap: cells.Wrap}
+	t := textTable{measure: progressCells, widths: []int{max(2, width-4)}, wrap: progressCells.Wrap}
 	t.border("┌", "", "┐", "─")
 	for _, line := range lines {
 		if line.Text == "" {
@@ -43,7 +43,7 @@ func Card(out io.Writer, width int, lines []CardLine) error {
 		}
 		// Align bars on the right when possible, otherwise give them their own line.
 		progress := cleanCell(line.Progress)
-		gap := t.widths[0] - cells.StringWidth(text) - cells.StringWidth(progress)
+		gap := t.widths[0] - progressCells.StringWidth(text) - progressCells.StringWidth(progress)
 		if gap >= 2 && !strings.ContainsAny(text+progress, "\n") {
 			t.text.WriteString("│ " + text + strings.Repeat(" ", gap) + paintANSI(progress, color) + " │\n")
 		} else {

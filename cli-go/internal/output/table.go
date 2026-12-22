@@ -13,6 +13,10 @@ import (
 
 var cells = runewidth.NewCondition()
 
+// Progress bars and box borders occupy one cell per glyph in the target
+// terminals. A CJK locale can otherwise count █ and ▊ twice but ░ only once.
+var progressCells = &runewidth.Condition{StrictEmojiNeutral: true}
+
 // Table renders a text table, keeping each line in the specified columns intact.
 func Table(out io.Writer, headers []string, rows [][]string, unwrappedColumns ...int) error {
 	style := tableStyle{unwrappedColumns: unwrappedColumns}
@@ -31,7 +35,7 @@ func LineColoredTable(out io.Writer, headers []string, rows [][]string, color fu
 	if restore != nil {
 		defer restore()
 	}
-	style := tableStyle{unwrappedColumns: unwrapped}
+	style := tableStyle{unwrappedColumns: unwrapped, measure: progressCells}
 	if enabled {
 		style.lineColor = color
 	}
@@ -81,6 +85,7 @@ func HighlightedTable(out io.Writer, headers []string, rows [][]string, selected
 }
 
 type tableStyle struct {
+	measure           *runewidth.Condition
 	header, highlight string
 	selected          int
 	flexibleID        bool
@@ -102,11 +107,19 @@ func terminalWidth(out io.Writer) int {
 	return limit
 }
 
+func (s tableStyle) cellWidths() *runewidth.Condition {
+	if s.measure != nil {
+		return s.measure
+	}
+	return cells
+}
+
 func tableText(headers []string, rows [][]string, limit int, style tableStyle) string {
 	if len(headers) == 0 {
 		return "\n"
 	}
-	table := textTable{widths: tableWidths(headers, rows, limit, style), keepFirst: idColumn(headers[0]), wrap: cells.Wrap}
+	measure := style.cellWidths()
+	table := textTable{widths: tableWidths(headers, rows, limit, style), keepFirst: idColumn(headers[0]), wrap: measure.Wrap, measure: measure}
 	table.border("┏", "┳", "┓", "━")
 	table.row(headers, "┃", style.header, nil)
 	table.border("┡", "╇", "┩", "━")
@@ -129,6 +142,7 @@ func tableText(headers []string, rows [][]string, limit int, style tableStyle) s
 }
 
 type textTable struct {
+	measure   *runewidth.Condition
 	text      strings.Builder
 	widths    []int
 	keepFirst bool
@@ -164,7 +178,7 @@ func (t *textTable) row(row []string, bar, color string, cellColor func(int, int
 			if line < len(column) {
 				value = column[line]
 			}
-			padding := strings.Repeat(" ", max(0, t.widths[i]-cells.StringWidth(value)))
+			padding := strings.Repeat(" ", max(0, t.widths[i]-t.measure.StringWidth(value)))
 			paint := color
 			if cellColor != nil && value != "" {
 				paint = cellColor(i, line)
@@ -177,16 +191,17 @@ func (t *textTable) row(row []string, bar, color string, cellColor func(int, int
 }
 
 func tableWidths(headers []string, rows [][]string, limit int, style tableStyle) []int {
+	measure := style.cellWidths()
 	widths := make([]int, len(headers))
 	minimums := make([]int, len(headers))
 	for i, header := range headers {
-		minimums[i] = max(2, cells.StringWidth(cleanCell(header)))
+		minimums[i] = max(2, measure.StringWidth(cleanCell(header)))
 		widths[i] = minimums[i]
 	}
 	for _, row := range rows {
 		for i, value := range row {
 			for _, line := range strings.Split(cleanCell(value), "\n") {
-				widths[i] = max(widths[i], cells.StringWidth(line))
+				widths[i] = max(widths[i], measure.StringWidth(line))
 			}
 		}
 	}

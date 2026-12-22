@@ -23,7 +23,7 @@ func Grid(out io.Writer, entries []string, columns int) error {
 			widths[index]++
 		}
 	}
-	grid := textTable{widths: widths, wrap: wrapGridCell}
+	grid := textTable{measure: cells, widths: widths, wrap: wrapGridCell}
 	grid.border("┌", "┬", "┐", "─")
 	for offset := 0; offset < len(entries); offset += columns {
 		if offset > 0 {

@@ -151,9 +151,13 @@ func TestClusterAdaptiveLayout(t *testing.T) {
 			} else if width >= 140 {
 				n = 6
 			}
+			// Measure as a terminal rendering blocks and borders in single cells,
+			// independently of the process locale used by the renderer.
+			terminal := runewidth.Condition{StrictEmojiNeutral: true}
+			widths := make([]int, n)
 			cols := make([]string, n)
 			for _, line := range strings.Split(text, "\n") {
-				if w := runewidth.StringWidth(line); w > width {
+				if w := terminal.StringWidth(line); w > width {
 					t.Fatalf("%d > %d: %s", w, width, line)
 				}
 				if !strings.HasPrefix(line, "│") {
@@ -164,6 +168,11 @@ func TestClusterAdaptiveLayout(t *testing.T) {
 					t.Fatal(line)
 				}
 				for i, part := range parts {
+					w := terminal.StringWidth(part)
+					if widths[i] != 0 && widths[i] != w {
+						t.Fatalf("column %d changed width from %d to %d: %s", i+1, widths[i], w, line)
+					}
+					widths[i] = w
 					cols[i] += strings.TrimSpace(part)
 				}
 			}
