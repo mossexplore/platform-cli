@@ -140,7 +140,7 @@ func newService(options Options, load loadConfig) *cobra.Command {
 		}
 		view.Long += "\n\n" + nuwaViewMessage + "。查询视图需要服务列表权限。"
 	}
-	group.AddCommand(list, host, deploy, newServiceMock(options, load, false), newServiceMetrics(options, load))
+	group.AddCommand(list, newServiceDetail(options, load), host, deploy, newServiceMock(options, load, false), newServiceMetrics(options, load))
 	return group
 }
 

@@ -18,6 +18,8 @@
 
 ## 定位服务与主机
 
+仅在需要普通服务基本信息完整响应时使用 `ml service detail SERVICE_ID -o json`，不要同时传 `--agent`。WiseRec 和 WiseMLOps 均支持，须登录并选择服务所属业务。只读查询，不触发 Mock。回复时仅摘取必要字段并脱敏。
+
 按部署方式查询普通服务时使用 `--infra-type`，支持 `container`（云化）、`algo-container`（算子云化）、`composite-container`（组合服务云化）、`nuwa`（云原生）及对应中文名称。列表在服务环境后展示部署方式，优先使用 `display.infraType`。服务环境 `env` 和部署方式 `infraType` 是独立字段。
 
 - `service list` 和 `service host list` 每页最多 200 条。各列表按 `columns` 渲染。

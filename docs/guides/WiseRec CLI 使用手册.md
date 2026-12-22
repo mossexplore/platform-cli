@@ -161,6 +161,7 @@ ml                                              WiseRec 平台命令行工具
 │   │   ├── hosts                               查看指定部署的主机映射
 │   │   ├── list                                分页查询指定服务的部署视图
 │   │   └── yaml                                查看指定部署的部署 YAML
+│   ├── detail                                  查询服务基本信息
 │   ├── host                                    查询、测试与诊断服务主机
 │   │   ├── list                                分页查询指定服务的主机视图
 │   │   ├── log-search                          检索指定服务主机的业务日志文件
@@ -1320,6 +1321,7 @@ ml lm-service deployment yaml LMS_ID --lms-cluster-id LMS_CLUSTER_ID --file FILE
 
 ```text
 ml service list [--all-business] [OPTIONS]
+ml service detail SERVICE_ID [-o table|json]
 ml service metrics MODEL_NAME [MODEL_VERSION] [-o html|table|json] [--keep-history]
 ml service mock SERVICE_ID [--request-sample-file PATH] [--transmission-tag 0|1] [-o table|json]
 ml service host list SERVICE_ID [--status STATUS] [--cluster-name CLUSTER_NAME] [--pod-ip IP] [--page N] [--page-size N] [-o table|json]
@@ -1340,6 +1342,7 @@ ml service deployment hosts SERVICE_ID [--block-id BLOCK_ID | --cluster-name CLU
 | 命令 | 主要参数与选项 |
 | --- | --- |
 | `list` | `--page`、`--page-size`（1 至 200，默认 10）。可用 `--name`、`--exact`（按名称精确查询，须与 `--name` 一起使用）、`--model-name`、`--model-version`、`--infra-type` 筛选。可选 `--output` / `-o` |
+| `detail` | 必填服务 ID，`-o` / `--output` 支持 table、json。`--agent` 输出紧凑 JSON，与 `-o` 互斥 |
 | `list --infra-type` | 部署方式，支持 `container`（云化）、`algo-container`（算子云化）、`composite-container`（组合服务云化）、`nuwa`（云原生）及对应中文名称。表格按中文展示 |
 | `metrics` | 必填模型名称 `MODEL_NAME`，可选模型版本 `MODEL_VERSION`，默认 `1.0.0`。`--output` / `-o` 支持 `html`（默认）、`table`、`json`。`--agent` 以紧凑 JSON 输出完整接口响应。`--keep-history` 仅用于 HTML 输出，达到 10 份时保留历史并继续生成 |
 | `mock` | 必填 `SERVICE_ID`；`--transmission-tag` 默认 `0`，表示不调用透传接口，设为 `1` 表示调用透传接口，仅支持这两个整数；`--output` / `-o` 支持 `table`、`json`，默认沿用当前环境输出配置 |
@@ -1355,6 +1358,8 @@ ml service deployment hosts SERVICE_ID [--block-id BLOCK_ID | --cluster-name CLU
 | `deployment yaml` | 可选 `--deploy-id` 或 `--workload-name` 精确指定部署记录 ID 或工作负载、PredictLite 资源的完整名称，两者互斥。`-o` 支持 text（默认）、json。`--file` 指定本地保存路径 |
 | `deployment env`、`deployment hosts` | 必填 `SERVICE_ID`。可按 `--block-id` 或 `--cluster-name` 精确定位，两者互斥。`-o` / `--output` 支持 text（默认）、json |
 | `deployment` 下各命令 | `--agent` 返回紧凑 JSON，与 `-o` 互斥。`-h` / `--help` 查看帮助 |
+
+登录并选定服务所属业务后，使用 `detail` 查看服务基本信息。表格展示服务名称和版本，`-o json` 输出完整响应，可能含敏感信息，请妥善保管。查询不会触发 Mock 测试。
 
 Go CLI 的服务列表支持 `--all-business` / `-A`，默认查询当前业务。跨租户查询需先登录、选定业务，并具有超级管理员或超级管理员只读权限。
 
@@ -1431,6 +1436,9 @@ ml service list --infra-type nuwa
 ml service list -A --name SERVICE_NAME
 ml service list --name demo --model-name model --model-version MODEL_VERSION
 ml service list --page 2 --page-size 20 -o json
+
+# 查看服务基本信息的完整响应
+ml service detail SERVICE_ID -o json
 ml service metrics MODEL_NAME
 ml service metrics MODEL_NAME MODEL_VERSION --keep-history
 ml service metrics MODEL_NAME MODEL_VERSION -o table

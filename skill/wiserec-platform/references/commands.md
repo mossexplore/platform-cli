@@ -120,6 +120,7 @@
 | `ml lm-service deployment list LMS_ID [--show-id] [--page N] [--page-size N]` | [大模型部署视图](lm-services.md)，当前业务，每页最多 200 条，可查总数 | | |
 | `ml lm-service deployment yaml LMS_ID [--lms-cluster-id ID\|--lms-cluster-name NAME] [--file PATH] [--no-input] [-o text\|json]` | [查看部署 YAML](lm-services.md)，按大模型集群 ID 或完整名称定位 | | 指定 `--file` 时新建本地文件，不覆盖 |
 | `ml service list [--name NAME] [--exact] [--model-name NAME] [--model-version VER] [--infra-type TYPE] [--page N] [--page-size N]` | 服务的 env 仅表示服务环境；列表支持 `-A`，`--exact` 精确查，每页最多 200 条，可查总数 | | |
+| `ml service detail SERVICE_ID -o json` | [查看服务基本信息完整响应](services.md#定位服务与主机)，不触发 Mock | | 完整响应须脱敏 |
 | `ml service metrics MODEL_NAME [MODEL_VERSION] [-o html\|table\|json] [--keep-history]` | [近 24 小时监控](services.md#查看最近-24-小时的服务监控)，默认版本 `1.0.0`，`--agent` 返回完整响应 | | 默认保存并打开 HTML。默认目录达 10 份时交互确认可删除全部历史报告，非交互报错。加 `--keep-history` 保留历史 |
 | `ml service mock SERVICE_ID [--request-sample-file PATH] [--transmission-tag 0\|1]` | 使用文档或 JSON 文件样例测试服务，默认不调用透传接口，非零整数响应码仅警告 | | 写（无内置确认）：调用一次服务 |
 | `ml service host list SERVICE_ID [--status STATUS] [--cluster-name CLUSTER_NAME] [--pod-ip IP] [--page N] [--page-size N]` | 按状态、集群或 Pod IP 查主机，云原生暂不支持，每页最多 200 条，可查总数 | | |
