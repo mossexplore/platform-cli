@@ -85,6 +85,7 @@ HTTP 403：服务端拒绝命令
 | `AUTH_REQUIRED`、`AUTH_EXPIRED` | 当前环境执行 `ml env connect --agent`。若 `error.refreshRequired=true`，平台已拒绝缓存凭据，改用 `ml login --agent` |
 | `BUSINESS_NOT_BOUND`、`ready=false` 或目标业务不同 | 明确切换租户时直接用 `ml business use TENANT --agent`。未给目标、恢复选择或需定位团队时用 `ml business list --agent` 查候选，按[业务选择与恢复](references/session.md#业务选择与恢复)区分租户级和团队级。恢复时匹配原维度和 `businessId`，有歧义先请用户选择。核对切换结果后再继续 |
 | `TENANT_AMBIGUOUS`、`TENANT_CONFIRM_REQUIRED`、`TENANT_NOT_FOUND` | 按[租户切换规则](references/session.md#业务选择与恢复)处理，保持原业务，禁止猜测目标 |
+| `DEPLOYMENT_AMBIGUOUS` | 展示候选，等待用户选择。普通服务用 Block ID，大模型部署用大模型集群 ID |
 | `NETWORK_ERROR` | 按[故障排查](references/troubleshooting.md)处理，禁止因此登录或切换环境 |
 
 ## 默认调用与回复
@@ -99,7 +100,7 @@ HTTP 403：服务端拒绝命令
 ### 回复
 
 - **所有业务模块按最终查询结果类型展示**。最终结果为非空列表时，必须按[列表展示规则](references/lists.md)用 `columns` 和 `display` 生成完整 Markdown 表格。即使用户没说“列表”、命令名不含 `list` 或只返回一条，也要展示表格。分页展示当页全部记录，非分页或合并全部分页时展示全部返回记录。可补充结论，不能用摘要代替表格。
-- **按用户要求调整**。只问数量时直接回答数量，指定字段或格式时按要求展示。仅用于定位目标的中间查询不展示表格。日志正文、YAML 和监控图表按专项规则呈现。
+- **按用户要求调整**。只问数量时直接回答数量，指定字段或格式时按要求展示。仅用于定位目标的中间查询不展示表格。日志正文、YAML、[部署环境变量和主机映射](references/services.md#部署视图与配置)及监控图表按专项规则呈现。
 - **其他成功结果**只给结论和必要依据。默认不回显命令、JSON、终端输出或中间结果。查无记录、查到失败任务或日志含报错也属于查询成功。保留必要的确认与合规提示。
 - **标明范围与时间**：必要时注明业务、目标 ID 和范围，区分登录环境与服务环境。时间用北京时间 `YYYY-MM-DD HH:mm:ss`。
 - **仅报错时展示原文**：只有 CLI 执行报错或权限拒绝时，用代码块展示脱敏后的错误原文，保留实际错误码、消息和相关 stderr。
@@ -177,6 +178,6 @@ ml model-build ct list --name NAME --agent
 | 失败、阻塞、依赖与多节点日志诊断 | [model-build-diagnosis.md](references/model-build-diagnosis.md) |
 | 模型查询与溯源、资源/部署模板、模型部署、组件包查询与导入 | [deployment.md](references/deployment.md) |
 | 大模型服务列表、服务概览、模型网关监控、按部署或 Group 查询全部 Pod、业务日志检索、容器与标准输出日志、集群部署、推理框架、角色配比和部署 YAML | [lm-services.md](references/lm-services.md) |
-| 服务与主机查询、24 小时服务监控与 HTML 报告、mock 测试、Pod 事件、标准输出与业务日志检索 | [services.md](references/services.md) |
+| 服务与主机查询、部署视图、环境变量、主机映射、24 小时服务监控与 HTML 报告、mock 测试、Pod 事件、标准输出与业务日志检索 | [services.md](references/services.md) |
 | 数据任务、数据集文件、特征任务详情与日志、特征集导出、质量监控 | [data.md](references/data.md) |
 | Web Studio、Jupyter 文件读写、exec、Notebook | [jupyter.md](references/jupyter.md) |

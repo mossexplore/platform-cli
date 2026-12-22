@@ -93,13 +93,6 @@ func newService(options Options, load loadConfig) *cobra.Command {
 			{"主机IP", "hostIp"}, {"规格", "spec"}, {"状态", "health_status"}, {"最大并发数", "execute_limit"}, {"超时时间(ms)", "service_timeout"},
 			{"CPU", "cpuUsage"}, {"GPU", "gpuUsage"}, {"内存", "memUsage"}, {"NPU", "npuUsage"}, {"创建时间", "create_time"}, {"更新时间", "update_time"}},
 	}
-	deployList := catalogQuery{route: prefix + "rtcContainer/queryDetail", command: "list SERVICE_ID", summary: "查询指定服务的部署视图", args: 1,
-		body: func(_ map[string]any, _ *cobra.Command, args []string, api *platform.API) (any, error) {
-			return map[string]any{"pageIndex": 1, "pageSize": 10, "serviceId": args[0], "businessId": api.BusinessID()}, nil
-		}, items: "data", total: "count", totalJSON: "total", optionalTotal: true, empty: "暂无服务部署记录", value: serviceValue,
-		columns: []recordColumn{{"blockId", "blockId"}, {"区域", "region"}, {"站点", "domain"}, {"集群名称", "clusterName"},
-			{"镜像", "image"}, {"规格", "resourceSpec"}, {"推理框架", "framework"}, {"yaml模板", "yamlId"}, {"创建时间", "createTime"}, {"更新时间", "updateTime"}},
-	}
 	hostListCommand := hostList.build(options, load)
 	statusValues := make([]string, 0, len(serviceHostStatuses))
 	for _, status := range serviceHostStatuses {
@@ -109,7 +102,7 @@ func newService(options Options, load loadConfig) *cobra.Command {
 	hostListCommand.Flags().String("cluster-name", "", "集群名称")
 	setOptionHelp(hostListCommand, "status", "主机状态（支持状态码或中文，传“全部”不过滤）", statusValues...)
 	host.AddCommand(hostListCommand, newServiceMock(options, load, true), newServiceLogs(options, load), newServiceHostPodEvent(options, load), newServiceHostLogStdout(options, load))
-	deploy.AddCommand(deployList.build(options, load))
+	deploy.AddCommand(newServiceDeploymentList(options, load), newDeploymentConfig(options, load, deploymentEnv), newDeploymentConfig(options, load, deploymentHosts))
 	group.AddCommand(list, host, deploy, newServiceMock(options, load, false), newServiceMetrics(options, load))
 	return group
 }
@@ -118,8 +111,6 @@ func serviceValue(record platform.Record, key string) string {
 	switch key {
 	case "image":
 		return combinedFields(record, " ", "imageName", "imageVersion")
-	case "framework":
-		return combinedFields(record, "@", "wiseEyeName", "wiseEyeVersion")
 	case "resourceSpec":
 		spec := ""
 		for _, part := range []struct{ key, unit string }{{"cpuLimit", "C"}, {"memoryLimit", "G"}, {"gpuLimit", "GPU"}, {"npuLimit", "NPU"}} {

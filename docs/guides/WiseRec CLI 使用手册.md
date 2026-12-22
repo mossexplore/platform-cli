@@ -156,7 +156,9 @@ ml                                              WiseRec 平台命令行工具
 │   └── list                                    分页查询当前业务下的数据集
 ├── service                                     查询服务、监控指标、模拟调用与主机诊断
 │   ├── deployment                              查询服务部署视图
-│   │   └── list                                查询指定服务的部署视图
+│   │   ├── env                                 查看指定部署的环境变量
+│   │   ├── hosts                               查看指定部署的主机映射
+│   │   └── list                                分页查询指定服务的部署视图
 │   ├── host                                    查询、测试与诊断服务主机
 │   │   ├── list                                分页查询指定服务的主机视图
 │   │   ├── log-search                          检索指定服务主机的业务日志文件
@@ -1324,7 +1326,9 @@ ml service host pod-event [SERVICE_ID] [--pod POD_NAME] [--cluster-name CLUSTER_
 ml service host log-stdout [SERVICE_ID] [--pod POD_NAME] [-c|--container CONTAINER_NAME] [--no-input] [-o text|json]
 ml service host log-search SERVICE_ID [--pod POD_NAME --cluster-name CLUSTER_NAME] [--type TYPE] [--file FILE_NAME] [-k TEXT] [-n N] [--list] [--no-input]
 ml service logs SERVICE_ID [--pod POD_NAME --cluster-name CLUSTER_NAME] [--type TYPE] [--file FILE_NAME] [-k TEXT] [-n N] [--list] [--no-input]
-ml service deployment list SERVICE_ID [-o table|json]
+ml service deployment list SERVICE_ID [--show-id] [--page N] [--page-size N] [-o table|json]
+ml service deployment env SERVICE_ID [--block-id BLOCK_ID | --cluster-name CLUSTER_NAME] [-o text|json]
+ml service deployment hosts SERVICE_ID [--block-id BLOCK_ID | --cluster-name CLUSTER_NAME] [-o text|json]
 ```
 
 ### 13.2 参数与选项
@@ -1340,7 +1344,9 @@ ml service deployment list SERVICE_ID [-o table|json]
 | `host log-stdout` | 仅 Go 客户端；可选 `SERVICE_ID`、`--pod POD_NAME`、`-c` / `--container CONTAINER_NAME`（默认 `appcontainer`）、`--no-input`；可选 `--output` / `-o`（`text` 或 `json`，默认 `text`） |
 | `host mock` | 必填 `SERVICE_ID` 和 `--pod-ip POD_IP`，按所传值查询主机视图；`--transmission-tag` 默认 `0`，仅支持 `0`、`1`，含义同 `mock`；可选 `--output` / `-o` |
 | `host list` | 必填 `SERVICE_ID`。Go CLI 支持 `--page`（从 1 开始，默认 1）和 `--page-size`（1 到 200，默认 10）。`--status` 接受 `0`（正常）、`1`（异常）、`2`（未发布）、`3`（已卸载）、`4`（不存在）或对应中文名称，默认全部。`--cluster-name` 按用户输入的集群名称筛选，默认全部集群。`--pod-ip IP` 按 Pod IP 筛选，传入时必须非空。可选 `--output` / `-o` |
-| `deployment list` | 必填 `SERVICE_ID`；可选 `--output` / `-o` |
+| `deployment list` | 必填 `SERVICE_ID`。`--show-id` 在表格首列显示 Block ID。`--page` 从 1 开始，默认 1。`--page-size` 为 1～200，默认 10。`-o` / `--output` 支持 table、json |
+| `deployment env`、`deployment hosts` | 必填 `SERVICE_ID`。可按 `--block-id` 或 `--cluster-name` 精确定位，两者互斥。`-o` / `--output` 支持 text（默认）、json |
+| `deployment` 下各命令 | `--agent` 返回紧凑 JSON，与 `-o` 互斥。`-h` / `--help` 查看帮助 |
 
 Go CLI 的服务列表支持 `--all-business` / `-A`，默认查询当前业务。跨租户查询需先登录、选定业务，并具有超级管理员或超级管理员只读权限。
 
@@ -1362,7 +1368,11 @@ WiseRec 和 MLOps 环境均支持本章全部命令，参数及操作方式相�
 
 可使用 `-o table` 查看逐点数据。`-o json` 和 `--agent` 均输出完整接口响应，采样点位于 `result.data`，保留原始字段、顺序、时间和数值。空值也按接口原样输出。这三种方式都在终端输出，适用于无需生成本地报告的查询。
 
-先登录并选择业务，从 `list` 获取服务 ID。服务列表默认每页 10 条，部署详情显示第一页 10 条。`host list` 查询指定页，表格显示页码、每页条数和匹配总数。`-o json` 提供 `pageIndex`、`pageSize`、`total` 和当页 `items`，需要部署 ID 时可查看主机记录中的 `deployId`。表格中的 `podIP` 优先以单行显示完整的 `IP:端口`，便于复制。时间按北京时间显示。
+先登录并选择业务，从 `list` 获取服务 ID。服务列表默认每页 10 条。`host list` 查询指定页，表格显示页码、每页条数和匹配总数。`-o json` 提供 `pageIndex`、`pageSize`、`total` 和当页 `items`，需要部署 ID 时可查看主机记录中的 `deployId`。表格中的 `podIP` 优先以单行显示完整的 `IP:端口`，便于复制。时间按北京时间显示。
+
+部署视图只查询当前业务。表格展示部署位置、镜像、规格、推理框架、YAML 模板、Block 名称、环境变量和主机映射条数、描述、实例数和北京时间。框架和模板按名称与版本组合显示。实例数按配置数/可用数显示。页脚仅显示页码、每页条数和本页返回条数，不提供总数。原始 `-o json` 保留完整部署记录，可能包含敏感配置，请妥善保管。
+
+使用 `deployment env` 查看环境变量，使用 `deployment hosts` 查看容器内的主机映射。只有一个匹配部署时直接显示，多条时在交互终端输入序号。非交互、JSON 或 Agent 模式下可从候选中选定 Block ID，再加 `--block-id` 查询。文本每行显示一个 `变量名=值` 或 `IP=主机名`，JSON 仅包含目标部署标识、条数和所选配置。分享前请遮蔽凭据。
 
 主机状态、集群名称和 Pod IP 筛选可一起使用。`--status` 传 `全部` 或空字符串时查询所有状态。查询结果最多显示所设置的每页条数。超出末页时列表为空。主机测试命令 `host mock` 也使用所传 `--pod-ip` 查询主机视图。
 
@@ -1434,7 +1444,15 @@ ml service host log-search SERVICE_ID -k error -n 500
 ml service host log-search SERVICE_ID --list
 ml service host log-search SERVICE_ID --pod POD_NAME --cluster-name CLUSTER_NAME --type interface --file FILE_NAME --no-input
 ml service host log-search SERVICE_ID --pod POD_NAME --cluster-name CLUSTER_NAME --type interface_manager --list --no-input
-ml service deployment list SERVICE_ID -o json
+# 查看 Block ID 或指定页的部署信息
+ml service deployment list SERVICE_ID --show-id
+ml service deployment list SERVICE_ID --page 2 --page-size 20
+
+# 查看指定部署的环境变量
+ml service deployment env SERVICE_ID --block-id BLOCK_ID
+
+# 查看指定集群的主机映射
+ml service deployment hosts SERVICE_ID --cluster-name CLUSTER_NAME
 ```
 
 ## 14. 数据集

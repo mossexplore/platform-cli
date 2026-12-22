@@ -189,7 +189,7 @@ func TestAgentQueryWorkflow(t *testing.T) {
 	}{
 		{"dataset list --page 2", fmt.Sprintf(`{"result":{"code":0,"totalSize":21,"data":[{"dataSetId":"ds","description":%q,"fileSize":0,"modifyTime":"2026-09-08T06:54:36.000+00:00","ignored":"noise"}]}}`, desc), "paged", float64(21)},
 		{"service host list svc --page 2 --page-size 12", string(hostPage), "paged", float64(23)},
-		{"service deployment list svc", `{"result":{"code":0,"data":[{"blockId":"b1","imageName":"repo","imageVersion":"tag","cpuLimit":0,"image":"unused","resourceSpec":"unused","framework":"unused"}]}}`, "fixedFirstPage", nil},
+		{"service deployment list svc", `{"result":{"code":0,"data":[{"blockId":"b1","imageName":"repo","imageVersion":"tag","cpuLimit":0,"image":"unused","resourceSpec":"unused","framework":"unused"}]}}`, "paged", nil},
 		{"train history list task", `{"result":{"code":0,"count":1,"jobs":[{"jobId":"job","status":"LACK_RESOURCE","jobType":"dps-train","roleJobInfo":[{"roleJobId":"a","status":"COMPLETED","sysParam":"{\"plogUploadSuccess\":\"1\"}"},{"roleJobId":"b","sysParam":"{}"}]}]}}`, "paged", float64(1)},
 	} {
 		t.Run(tc.args, func(t *testing.T) {

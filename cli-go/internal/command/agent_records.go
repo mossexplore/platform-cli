@@ -148,17 +148,6 @@ func agentHistory(record platform.Record, projected platform.Record) error {
 func agentCatalogProjection(q catalogQuery, records []platform.Record, all bool) ([]platform.Record, map[string]string) {
 	extra := map[string]string{}
 	columns := append(slices.Clone(q.columns), q.fields...)
-	if strings.HasSuffix(q.route, "rtcContainer/queryDetail") {
-		columns = slices.DeleteFunc(slices.Clone(columns), func(col recordColumn) bool {
-			return col.key == "image" || col.key == "resourceSpec" || col.key == "framework"
-		})
-		extra = map[string]string{
-			"imageName": "镜像名称", "imageVersion": "镜像版本",
-			"wiseEyeName": "组件名称", "wiseEyeVersion": "组件版本",
-			"cpuLimit": "CPU 上限", "memoryLimit": "内存上限",
-			"gpuLimit": "GPU 上限", "npuLimit": "NPU 上限",
-		}
-	}
 	if all {
 		extra["businessId"] = "业务 ID"
 	}

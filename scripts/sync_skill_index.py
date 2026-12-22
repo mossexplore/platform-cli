@@ -31,6 +31,8 @@ def go_cli_tree(contract_path=CONTRACT):
         # These service host list options are only available in Go.
         if path == ["service", "host", "list"]:
             options += ["--page", "--page-size", "--status", "--cluster-name"]
+        if path == ["service", "deployment", "list"]:
+            options += ["--page", "--page-size", "--show-id"]
         group = root
         for segment in path[:-1]:
             child = group.commands.get(segment)
@@ -40,6 +42,12 @@ def go_cli_tree(contract_path=CONTRACT):
             group = child
         params = [click.Option([opt], is_flag=True) for opt in options if opt.startswith("-")]
         group.add_command(click.Command(path[-1], params=params))
+    service_deployment = root.commands["service"].commands["deployment"]
+    for action in ("env", "hosts"):
+        service_deployment.add_command(click.Command(action, params=[
+            click.Argument(["service_id"]), click.Option(["--block-id"]),
+            click.Option(["--cluster-name"]), click.Option(["--output", "-o"]),
+        ]))
     root.commands["env"].add_command(click.Command("connect", params=[click.Argument(["name"], required=False)]))
     history_logs = root.commands["train"].commands["history"].commands["logs"]
     history_logs.add_command(click.Command("show", params=[

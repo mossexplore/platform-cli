@@ -23,6 +23,7 @@ func writeAgentError(cmd *cobra.Command, err error) {
 	var match *matchError
 	var tenant *localstate.TenantMatchError
 	var deployments ambiguousLMDeployments
+	var blocks ambiguousServiceDeployments
 	var target *lmLogTargetError
 	detail := map[string]any{"message": err.Error(), "environment": w.Environment, "retryable": false}
 	switch {
@@ -33,6 +34,9 @@ func writeAgentError(cmd *cobra.Command, err error) {
 	case errors.As(err, &target):
 		detail["code"] = target.code
 		detail["candidates"] = target.candidates
+	case errors.As(err, &blocks):
+		detail["code"] = "DEPLOYMENT_AMBIGUOUS"
+		detail["candidates"] = blocks
 	case errors.As(err, &deployments):
 		detail["code"] = "DEPLOYMENT_AMBIGUOUS"
 		detail["candidates"] = deployments
