@@ -49,7 +49,7 @@ func TestClusterSubLists(t *testing.T) {
 		values                      []string
 	}{
 		{"node", "queryNodeList", "clusterNodes", node, "--host a --host b --host a --schedule 可以调度 --service-name s --service-version v",
-			map[string]any{"nodeHost": "a\nb", "forbiddenSchedule": float64(0), "serviceName": "s", "serviceVersion": "v"},
+			map[string]any{"hostIp": "a@b", "nodeHost": "a\nb", "forbiddenSchedule": float64(0), "serviceName": "s", "serviceVersion": "v"},
 			map[string]any{"nodeId": "node-id", "cpuUsagePercent": 24.8, "gpuUsagePercent": nil, "npuUsagePercent": 57.14, "memoryUsagePercent": 11.73, "podUsagePercent": float64(20), "gpu": float64(0), "createTime": "2025-08-28 20:02:14"},
 			[]string{"1.1.1.1", "禁止", "0.0/0", "24.80%", "57.14%", "11.73%", "20.00%", "2026-11-08 09:14:03"}},
 		{"assign", "queryAssignList", "assignInfo", assign, "--business-id tenant",
@@ -88,6 +88,7 @@ func TestClusterSubLists(t *testing.T) {
 				}
 				if body["pageIndex"] == float64(3) {
 					want["pageIndex"] = float64(3)
+					want["hostIp"], want["nodeHost"] = "1.1.1.1", "1.1.1.1"
 					want["lmsServiceName"], want["lmsServiceVersion"], want["forbiddenSchedule"] = "lm", "ver", float64(1)
 				}
 				if !reflect.DeepEqual(body, want) {
@@ -100,7 +101,7 @@ func TestClusterSubLists(t *testing.T) {
 			saveState(t, p, server.URL)
 			args := []string{"mep-cluster", tc.name, "list", "demo"}
 			if tc.name == "node" {
-				v := compactResult(t, p, append(args, "--page", "3", "--lm-service-name", "lm", "--lm-service-version", "ver", "--schedule", "禁止", "--agent")...)
+				v := compactResult(t, p, append(args, "--page", "3", "--host", " 1.1.1.1 ", "--lm-service-name", "lm", "--lm-service-version", "ver", "--schedule", "禁止", "--agent")...)
 				if !strings.Contains(fmt.Sprint(v["fields"]), "1=禁止") {
 					t.Fatal(v)
 				}

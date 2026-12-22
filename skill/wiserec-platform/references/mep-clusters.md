@@ -36,7 +36,7 @@ ml mep-cluster node list CLUSTER_NAME --service-name SERVICE_NAME --service-vers
 ml mep-cluster node list CLUSTER_NAME --lm-service-name LMS_NAME --lm-service-version LMS_VERSION --agent
 ```
 
-普通服务和大模型服务名称互斥，版本须与同类型名称一起传。`forbiddenSchedule` 的 0 表示可以调度，1 表示禁止调度。节点容量读取 cpuUse/cpu、gpuUse/gpu、npuUse/npu、memUse/memory、podUse/pods。数值空值按 0 处理。判断可用 NPU 节点时检查允许调度、NPU 总量大于已用量且 Pod 有剩余容量，结果仍需调度条件确认。
+节点查询由 CLI 自动生成两种地址格式，传参时每个 `--host` 只跟一个地址，不带 `@` 或换行符。普通服务和大模型服务名称互斥，版本须与同类型名称一起传。`forbiddenSchedule` 的 0 表示可以调度，1 表示禁止调度。节点容量读取 cpuUse/cpu、gpuUse/gpu、npuUse/npu、memUse/memory、podUse/pods。数值空值按 0 处理。判断可用 NPU 节点时检查允许调度、NPU 总量大于已用量且 Pod 有剩余容量，结果仍需调度条件确认。
 
 ### 资源分配
 

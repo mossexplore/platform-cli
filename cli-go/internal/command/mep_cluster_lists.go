@@ -115,7 +115,9 @@ ml mep-cluster node list CLUSTER_NAME --host HOST_A --host HOST_B --agent`}
 		if err := normalizeClusterHosts(hosts); err != nil {
 			return err
 		}
-		body["hostIp"], body["labelSelector"], body["nodeHost"] = "", "", strings.Join(*hosts, "\n")
+		body["hostIp"] = strings.Join(*hosts, "@")
+		body["nodeHost"] = strings.Join(*hosts, "\n")
+		body["labelSelector"] = ""
 		body[q.statusKey] = nil
 		if flags.Changed("schedule") {
 			option, ok := scheduleOptions.find(strings.TrimSpace(*schedule))

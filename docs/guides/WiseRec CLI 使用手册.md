@@ -1970,7 +1970,7 @@ ml mep-cluster node list [OPTIONS] CLUSTER_NAME
 | `--schedule STATUS` | 可以调度（0、启用）或禁止调度（1、禁止） |
 | `--service-name NAME`、`--service-version VERSION` | 普通服务名称和版本，指定版本时须提供名称 |
 | `--lm-service-name NAME`、`--lm-service-version VERSION` | 大模型服务名称和版本，指定版本时须提供名称 |
-| `--host HOST` | 每次指定一个主机地址，多台主机重复指定，按顺序去重，不接受逗号列表 |
+| `--host HOST` | 每次指定一个主机地址，多台主机重复指定 `--host`，按顺序去重，无需手动拼接地址 |
 | `--page N`、`--page-size N` | 默认第 1 页，每页 10 条，允许 1 至 200 条 |
 | `-o`、`--output` | table 表格或 json 完整响应，默认沿用当前环境配置 |
 | `--agent` | 输出紧凑 JSON，与 `-o` 互斥 |
