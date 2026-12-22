@@ -28,11 +28,13 @@ def go_cli_tree(contract_path=CONTRACT):
             options += ["--level", "-l", "--search", "-s"]
         if path == ["train", "list"]:
             options += ["--status", "--task-id", "--job-id", "--sort-field", "--sort-order"]
-        # These service host list options are only available in Go.
+        # These service options are only available in Go.
+        if path == ["service", "list"]:
+            options += ["--infra-type"]
         if path == ["service", "host", "list"]:
             options += ["--page", "--page-size", "--status", "--cluster-name"]
         if path == ["service", "deployment", "list"]:
-            options += ["--page", "--page-size", "--show-id"]
+            options += ["--page", "--page-size"]
         group = root
         for segment in path[:-1]:
             child = group.commands.get(segment)

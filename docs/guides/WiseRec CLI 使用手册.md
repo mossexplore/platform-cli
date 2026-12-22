@@ -1335,7 +1335,8 @@ ml service deployment hosts SERVICE_ID [--block-id BLOCK_ID | --cluster-name CLU
 
 | 命令 | 主要参数与选项 |
 | --- | --- |
-| `list` | `--page`、`--page-size`（1 至 200，默认 10）。可用 `--name`、`--exact`（按名称精确查询，须与 `--name` 一起使用）、`--model-name`、`--model-version` 筛选。可选 `--output` / `-o` |
+| `list` | `--page`、`--page-size`（1 至 200，默认 10）。可用 `--name`、`--exact`（按名称精确查询，须与 `--name` 一起使用）、`--model-name`、`--model-version`、`--infra-type` 筛选。可选 `--output` / `-o` |
+| `list --infra-type` | 部署方式，支持 `container`（云化）、`algo-container`（算子云化）、`composite-container`（组合服务云化）、`nuwa`（云原生）及对应中文名称。表格按中文展示 |
 | `metrics` | 必填模型名称 `MODEL_NAME`，可选模型版本 `MODEL_VERSION`，默认 `1.0.0`。`--output` / `-o` 支持 `html`（默认）、`table`、`json`。`--agent` 以紧凑 JSON 输出完整接口响应。`--keep-history` 仅用于 HTML 输出，达到 10 份时保留历史并继续生成 |
 | `mock` | 必填 `SERVICE_ID`；`--transmission-tag` 默认 `0`，表示不调用透传接口，设为 `1` 表示调用透传接口，仅支持这两个整数；`--output` / `-o` 支持 `table`、`json`，默认沿用当前环境输出配置 |
 | `mock`、`host mock` | 可选 `--request-sample-file PATH` 读取本地 UTF-8 JSON 文件，兼容 BOM；不传则使用服务文档中的请求样例 |
@@ -1413,6 +1414,7 @@ Go 客户端新增 `ml service host pod-event` 与 `ml service host log-stdout`�
 ml service --help
 ml service host mock --help
 ml service list --agent
+ml service list --infra-type nuwa
 ml service list -A --name SERVICE_NAME
 ml service list --name demo --model-name model --model-version MODEL_VERSION
 ml service list --page 2 --page-size 20 -o json

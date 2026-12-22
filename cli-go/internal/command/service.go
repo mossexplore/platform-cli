@@ -13,6 +13,21 @@ import (
 
 var serviceStatuses = EnumSpec{{Code: "0", Label: "正常"}, {Code: "1", Label: "异常"}}
 
+var serviceInfraTypes = EnumSpec{
+	{"container", "云化", ""},
+	{"algo-container", "算子云化", ""},
+	{"composite-container", "组合服务云化", ""},
+	{"nuwa", "云原生", ""},
+}
+
+var serviceInfraFilters = func() filterOptions {
+	options := serviceInfraTypes.filters("container", "algo-container", "composite-container", "nuwa")
+	for i, option := range options {
+		options[i].Aliases = []string{option.Label}
+	}
+	return options
+}()
+
 var serviceHostStatuses = EnumSpec{
 	{"0", "正常", "green"},
 	{"1", "异常", "red"},
@@ -60,15 +75,26 @@ func newService(options Options, load loadConfig) *cobra.Command {
 					body[key] = value
 				}
 			}
+			if cmd.Flags().Changed("infra-type") {
+				value, _ := cmd.Flags().GetString("infra-type")
+				filter, ok := serviceInfraFilters.find(strings.TrimSpace(value))
+				if !ok {
+					return nil, usageError{fmt.Errorf("--infra-type 不支持 %q，请运行 ml service list --help 查看可选值", value)}
+				}
+				body["infraType"] = filter.APICode
+			}
 			body["clusterBusinessId"] = api.BusinessID()
 			return withBusiness(body, cmd, nil, api)
 		}, items: "services", total: "count", totalJSON: "total", empty: "暂无服务记录", value: serviceValue,
-		enums: map[string]EnumSpec{"status": serviceStatuses},
+		enums: map[string]EnumSpec{"status": serviceStatuses, "infraType": serviceInfraTypes},
 		columns: []recordColumn{{"服务 ID", "serviceId"}, {"服务名称", "serviceName"}, {"服务版本", "serviceVersion"},
-			{"服务环境", "env"}, {"状态", "status"}, {"服务实例", "instance"}, {"模型名称", "modelName"}, {"归属者", "owner"}},
+			{"服务环境", "env"}, {"部署方式", "infraType"}, {"状态", "status"}, {"服务实例", "instance"}, {"模型名称", "modelName"}, {"归属者", "owner"}},
 	}.build(options, load)
+	list.Flags().String("infra-type", "", "")
+	setOptionHelp(list, "infra-type", "部署方式（支持编码或中文名称）", serviceInfraFilters.labeledInputs()...)
 	list.Example = "# 按完整服务名称精确查询\nml service list --name SERVICE_NAME --exact\n\n" +
-		"# 按模型名称和版本筛选服务\nml service list --model-name MODEL_NAME --model-version 1.0.0"
+		"# 按模型名称和版本筛选服务\nml service list --model-name MODEL_NAME --model-version MODEL_VERSION\n\n" +
+		"# 查询云原生服务\nml service list --infra-type nuwa"
 	hostList := catalogQuery{route: prefix + "rtcContainer/queryServiceHostList", command: "list SERVICE_ID", summary: "分页查询指定服务的主机视图", args: 1, paged: true, checkPageTotal: true, maxPage: 200,
 		fullListFallback: true,
 		strings:          []string{"pod-ip"}, assign: map[string]string{"pod-ip": "hostIp"},
@@ -140,6 +166,8 @@ func serviceValue(record platform.Record, key string) string {
 				return fmt.Sprintf("%.2f%%", num*100)
 			}
 		}
+	case "infraType":
+		return serviceInfraTypes.Label(value)
 	case "status":
 		return serviceStatuses.Label(value)
 	case "health_status":

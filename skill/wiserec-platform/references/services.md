@@ -16,12 +16,15 @@
 
 ## 定位服务与主机
 
+按部署方式查询普通服务时使用 `--infra-type`，支持 `container`（云化）、`algo-container`（算子云化）、`composite-container`（组合服务云化）、`nuwa`（云原生）及对应中文名称。列表在服务环境后展示部署方式，优先使用 `display.infraType`。服务环境 `env` 和部署方式 `infraType` 是独立字段。
+
 - `service list` 和 `service host list` 每页最多 200 条。各列表按 `columns` 渲染。
 - 服务列表使用 `-A` 前按[查询范围与名称定位](../SKILL.md#查询范围与名称定位)核对范围和权限。跨租户时末列为业务编码，查主机前按记录的 `businessId` 核对或切换业务。
 - 部署列表从 `display` 读取组合后的镜像、资源规格和框架文案。状态优先使用 `display.status`，缺少时保留 `status` 原值。
 
 ```powershell
 ml service list --agent
+ml service list --infra-type algo-container --agent
 ml service list --name SERVICE_NAME --exact --agent
 ml service host list SERVICE_ID --agent
 # 用户明确要求第 2 页、每页 50 条时使用
