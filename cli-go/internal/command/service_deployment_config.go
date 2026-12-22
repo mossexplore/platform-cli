@@ -63,6 +63,9 @@ func (ambiguousServiceDeployments) Error() string {
 }
 
 func findDeployment(cmd *cobra.Command, api *platform.API, service, id, cluster string, cfg deploymentConfig, interactive bool) (platform.Record, error) {
+	if err := checkServiceView(cmd, api, service); err != nil {
+		return nil, err
+	}
 	var matches []platform.Record
 	seen := map[string]bool{}
 	for page := 1; ; page++ {

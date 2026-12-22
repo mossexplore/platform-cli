@@ -71,7 +71,16 @@ func relatedQueries(cmd *cobra.Command, command string) []string {
 		return []string{strings.TrimSuffix(command, " logs show") + " detail", "train history logs show"}
 	case "model trace":
 		return []string{"model list", "model source", "train detail", "train dependency up", "train dependency down"}
-	case "service metrics":
+	case "service host pod-event":
+		if !cmd.Flags().Changed("cluster-name") {
+			return []string{"service list"}
+		}
+	case "service host log-stdout":
+		if !cmd.Flags().Changed("pod") {
+			return []string{"service list"}
+		}
+	case "service metrics", "service host list", "service host mock", "service host log-search",
+		"service deployment list", "service deployment block", "service deployment yaml", "service deployment env", "service deployment hosts":
 		return []string{"service list"}
 	}
 	return nil

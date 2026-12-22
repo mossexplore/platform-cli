@@ -72,6 +72,9 @@ func newServiceDeploymentList(options Options, load loadConfig) *cobra.Command {
 		if err := validatePagination(*page, *size, deploymentPageLimit); err != nil {
 			return err
 		}
+		if err := checkServiceView(cmd, api, args[0]); err != nil {
+			return err
+		}
 		rows, err := serviceDeploymentPage(cmd, api, args[0], *page, *size)
 		if err != nil {
 			return err

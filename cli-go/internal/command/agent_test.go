@@ -199,6 +199,9 @@ func TestAgentQueryWorkflow(t *testing.T) {
 					fmt.Fprint(w, allowPreview(r))
 					return
 				}
+				if strings.HasPrefix(tc.args, "service ") && serveOtherNuwaService(t, w, r) {
+					return
+				}
 				if strings.HasSuffix(r.URL.Path, "/modelTrain/list") {
 					fmt.Fprint(w, `{"result":{"code":0,"data":{"count":1,"taskInfos":[{"taskId":"task","taskName":"demo","taskType":"dps-train","businessId":"business-real"}]}}}`)
 					return

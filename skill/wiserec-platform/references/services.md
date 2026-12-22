@@ -4,13 +4,15 @@
 
 以下查询与操作默认使用 `--agent`（不与 `-o json` 同传）；仅在需要原始完整字段（如 `nodeId`、`deployId`、`mockResponseRaw`）时去掉 `--agent` 改用 `-o json`。
 
+**普通服务视图限制**。已知目标服务的 `infraType=nuwa`，或 CLI 返回 `NUWA_VIEW_UNSUPPORTED` 时，直接告知用户“云原生（nuwa）服务暂不支持查询主机视图或部署视图，请等待后续开放。”不要继续调用 `host list`、依赖主机视图定位的操作或 `deployment` 下的任何命令，不改传其他部署方式。混合查询逐个判断，继续处理其他服务。服务列表仍可用 `ml service list --infra-type nuwa --agent`。仅有服务 ID 时由 CLI 核对，无需另行遍历列表。查询视图需要当前业务的服务列表权限。直接指定完整 Pod 信息且不查询主机视图的事件和标准输出查询保持原行为。
+
 **登录环境与服务环境**。直接查询服务。登录环境取顶层 `context.environment`。例如登录环境为 `mirror`，记录的 `env=production` 仅表示服务环境。
 
 - 只查服务时直接回答。继续查主机时在原登录环境使用该记录的 `serviceId`。
 - 禁止据此运行 `ml env list`、`ml env use`、`ml env connect` 或 `ml login`。监控环境歧义按原错误报告。
 
 **高频最短链路**：
-- **定位 Pod**。先用 `ml service list --name NAME --exact --agent` 取得服务 ID，再用 `ml service host list SERVICE_ID --agent` 取 `nodeName`、`clusterName`。
+- **定位 Pod**。先用 `ml service list --name NAME --exact --agent` 取得服务 ID 和部署方式，排除云原生后再用 `ml service host list SERVICE_ID --agent` 取 `nodeName`、`clusterName`。
 - **查事件**用 `ml service host pod-event --pod POD_NAME --cluster-name CLUSTER_NAME --agent`。**查标准输出**用 `ml service host log-stdout --pod POD_NAME --agent`。
 - **业务日志检索**：先 `--type TYPE --list --no-input --agent` 取文件名 → 再 `--type TYPE --file FILE_NAME -k KEY -n 200 --no-input --agent` 查正文
 

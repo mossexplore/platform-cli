@@ -17,10 +17,13 @@ func TestServiceHostPodEventTableAndJSON(t *testing.T) {
 			var hostCalls, eventCalls atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				assertBusinessHeader(t, r)
+				if serveOtherNuwaService(t, w, r) {
+					return
+				}
 				switch path.Base(r.URL.Path) {
 				case "check":
 					command, _ := readRequest(t, r)["command"].(string)
-					if command != "ml service host list" && command != "ml service host pod-event" {
+					if command != "ml service list" && command != "ml service host list" && command != "ml service host pod-event" {
 						t.Errorf("unexpected admission command: %s", command)
 					}
 					fmt.Fprint(w, allowPreview(r))
@@ -100,9 +103,12 @@ func TestServiceHostPodEventTableAndJSON(t *testing.T) {
 func TestServiceHostPodEventEmptyAndServicePodLookup(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assertBusinessHeader(t, r)
+		if serveOtherNuwaService(t, w, r) {
+			return
+		}
 		switch path.Base(r.URL.Path) {
 		case "check":
-			assertAccess(t, w, r, "ml service host pod-event")
+			assertServiceViewAccess(t, w, r, "ml service host pod-event")
 		case "queryServiceHostList":
 			fmt.Fprint(w, `{"result":{"code":0,"count":2,"data":[{"nodeName":"pod-a","clusterName":"cluster-a"},{"nodeName":"pod-b","clusterName":"cluster-b"}]}}`)
 		case "queryPodEvent":
@@ -142,9 +148,12 @@ func TestServiceHostLogStdoutDynamicContainers(t *testing.T) {
 			var containers []string
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				assertBusinessHeader(t, r)
+				if serveOtherNuwaService(t, w, r) {
+					return
+				}
 				switch path.Base(r.URL.Path) {
 				case "check":
-					assertAccess(t, w, r, "ml service host log-stdout")
+					assertServiceViewAccess(t, w, r, "ml service host log-stdout")
 				case "queryServiceHostList":
 					fmt.Fprint(w, `{"result":{"code":0,"count":1,"data":[{"nodeName":"test001","clusterName":"cluster-a"}]}}`)
 				case "queryPodLog":
@@ -279,9 +288,12 @@ func TestServiceLogsRemovedAndTreeUpdated(t *testing.T) {
 func TestServiceHostListHidesDeployIDInTableAndKeepsInJSON(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assertBusinessHeader(t, r)
+		if serveOtherNuwaService(t, w, r) {
+			return
+		}
 		switch path.Base(r.URL.Path) {
 		case "check":
-			assertAccess(t, w, r, "ml service host list")
+			assertServiceViewAccess(t, w, r, "ml service host list")
 		case "queryServiceHostList":
 			fmt.Fprint(w, `{"result":{"code":0,"count":1,"data":[{"deployId":"dep-123456","clusterName":"cluster-a","nodeName":"pod-a","nodeHost":"10.0.0.1:8080","hostIp":"10.0.0.2","spec":"2C4G","health_status":"0"}]}}`)
 		default:
@@ -335,9 +347,12 @@ func TestServiceHostListStatusPresentation(t *testing.T) {
 	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assertBusinessHeader(t, r)
+		if serveOtherNuwaService(t, w, r) {
+			return
+		}
 		switch path.Base(r.URL.Path) {
 		case "check":
-			assertAccess(t, w, r, "ml service host list")
+			assertServiceViewAccess(t, w, r, "ml service host list")
 		case "queryServiceHostList":
 			if err := json.NewEncoder(w).Encode(map[string]any{
 				"result": map[string]any{"code": 0, "count": len(hosts), "data": hosts},
@@ -427,9 +442,12 @@ func TestServiceHostListPagination(t *testing.T) {
 			var hostCalls atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				assertBusinessHeader(t, r)
+				if serveOtherNuwaService(t, w, r) {
+					return
+				}
 				switch path.Base(r.URL.Path) {
 				case "check":
-					assertAccess(t, w, r, "ml service host list")
+					assertServiceViewAccess(t, w, r, "ml service host list")
 				case "queryServiceHostList":
 					hostCalls.Add(1)
 					body := readRequest(t, r)
@@ -474,9 +492,12 @@ func TestServiceHostListPaginatesFullResponse(t *testing.T) {
 	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assertBusinessHeader(t, r)
+		if serveOtherNuwaService(t, w, r) {
+			return
+		}
 		switch path.Base(r.URL.Path) {
 		case "check":
-			assertAccess(t, w, r, "ml service host list")
+			assertServiceViewAccess(t, w, r, "ml service host list")
 		case "queryServiceHostList":
 			if err := json.NewEncoder(w).Encode(map[string]any{
 				"result": map[string]any{"code": 0, "count": total, "data": hosts},

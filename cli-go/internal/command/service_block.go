@@ -33,7 +33,7 @@ func newServiceBlock(options Options, load loadConfig, yaml bool) *cobra.Command
 	f := cmd.Flags()
 	infra := f.String("infra-type", "", "")
 	_ = cmd.MarkFlagRequired("infra-type")
-	setOptionHelp(cmd, "infra-type", "服务部署方式（支持中文名称，暂不支持云原生）", blockInfraFilters.labeledInputs()...)
+	setOptionHelp(cmd, "infra-type", "服务部署方式（支持中文名称）", blockInfraFilters.labeledInputs()...)
 	id := f.String("block-id", "", "部署 Block ID，按完整 ID 匹配")
 	cluster := f.String("cluster-name", "", "集群名称，按完整名称匹配")
 	cmd.MarkFlagsMutuallyExclusive("block-id", "cluster-name")
@@ -48,9 +48,12 @@ func newServiceBlock(options Options, load loadConfig, yaml bool) *cobra.Command
 	}
 	outputFlag(cmd)
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
+		if option, ok := serviceInfraFilters.find(strings.TrimSpace(*infra)); ok && option.APICode == "nuwa" {
+			return errNuwaView
+		}
 		filter, ok := blockInfraFilters.find(strings.TrimSpace(*infra))
 		if !ok {
-			return usageError{fmt.Errorf("--infra-type 不支持 %q，暂不支持云原生，请运行 %s --help 查看可选值", *infra, cmd.CommandPath())}
+			return usageError{fmt.Errorf("--infra-type 不支持 %q，请运行 %s --help 查看可选值", *infra, cmd.CommandPath())}
 		}
 		for _, flag := range []string{"block-id", "cluster-name", "deploy-id", "workload-name", "file"} {
 			if f.Changed(flag) && strings.TrimSpace(f.Lookup(flag).Value.String()) == "" {

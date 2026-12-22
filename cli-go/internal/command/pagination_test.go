@@ -180,6 +180,9 @@ func TestListTotalsByPlatform(t *testing.T) {
 						fmt.Fprint(w, allowPreview(r))
 						return
 					}
+					if strings.HasPrefix(tc.args, "service host list ") && serveOtherNuwaService(t, w, r) {
+						return
+					}
 					if tc.rows == "wiseEyeSoftwarePackageInfoList" && r.URL.Path != cloudEyePrefix+"queryCloudEyePackages" {
 						serveCloudEyeFixture(t, w, r, "")
 						return

@@ -24,10 +24,13 @@ func deploymentFixture(t *testing.T, action string, reply func(http.ResponseWrit
 	t.Setenv("COLUMNS", "400")
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/access/check") {
-			assertAccess(t, w, r, "ml service deployment "+action)
+			assertServiceViewAccess(t, w, r, "ml service deployment "+action)
 			return
 		}
 		assertBusinessHeader(t, r)
+		if serveOtherNuwaService(t, w, r) {
+			return
+		}
 		body := readRequest(t, r)
 		if r.Method != "POST" {
 			t.Error(r.Method)

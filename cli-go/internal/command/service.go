@@ -112,6 +112,9 @@ func newService(options Options, load loadConfig) *cobra.Command {
 				return nil, usageError{fmt.Errorf("--status 不支持 %q，请运行 ml service host list --help 查看可选值", status)}
 			}
 			cluster, _ := cmd.Flags().GetString("cluster-name")
+			if err := checkServiceView(cmd, api, args[0]); err != nil {
+				return nil, err
+			}
 			body["status"], body["clusterName"] = filter.APICode, strings.TrimSpace(cluster)
 			body["serviceId"], body["businessId"], body["hostIp"] = args[0], api.BusinessID(), ip
 			return body, nil
@@ -131,6 +134,12 @@ func newService(options Options, load loadConfig) *cobra.Command {
 	setOptionHelp(hostListCommand, "status", "主机状态（支持状态码或中文，传“全部”不过滤）", statusValues...)
 	host.AddCommand(hostListCommand, newServiceMock(options, load, true), newServiceLogs(options, load), newServiceHostPodEvent(options, load), newServiceHostLogStdout(options, load))
 	deploy.AddCommand(newServiceDeploymentList(options, load), newServiceBlock(options, load, false), newServiceBlock(options, load, true), newDeploymentConfig(options, load, deploymentEnv), newDeploymentConfig(options, load, deploymentHosts))
+	for _, view := range append(deploy.Commands(), host.Commands()...) {
+		if view.Long == "" {
+			view.Long = view.Short + "。"
+		}
+		view.Long += "\n\n" + nuwaViewMessage + "。查询视图需要服务列表权限。"
+	}
 	group.AddCommand(list, host, deploy, newServiceMock(options, load, false), newServiceMetrics(options, load))
 	return group
 }

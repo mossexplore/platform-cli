@@ -46,9 +46,12 @@ func TestServiceMockAcceptsDocumentSamples(t *testing.T) {
 			var calls atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				assertBusinessHeader(t, r)
+				if serveOtherNuwaService(t, w, r) {
+					return
+				}
 				switch path.Base(r.URL.Path) {
 				case "check":
-					assertAccess(t, w, r, command)
+					assertServiceViewAccess(t, w, r, command)
 				case "queryServiceHostList":
 					fmt.Fprint(w, `{"result":{"code":0,"count":1,"data":[{"nodeId":"node","nodeHost":"10.0.0.1:1234"}]}}`)
 				case "queryServiceBaseInfoDetail":

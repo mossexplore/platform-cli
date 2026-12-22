@@ -27,6 +27,11 @@ func servicePost(cmd *cobra.Command, api *platform.API, path string, body any) (
 }
 
 func serviceHosts(cmd *cobra.Command, api *platform.API, id, ip string, page int) ([]platform.Record, int, error) {
+	if page == 1 {
+		if err := checkServiceView(cmd, api, id); err != nil {
+			return nil, 0, err
+		}
+	}
 	record, err := servicePost(cmd, api, containerPrefix+"queryServiceHostList", map[string]any{
 		"businessId": api.BusinessID(), "serviceId": id, "status": "", "hostIp": ip, "clusterName": "",
 		"preheatStatus": "ALL", "quotaType": nil, "pageIndex": page, "pageSize": 10,

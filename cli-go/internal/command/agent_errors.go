@@ -28,6 +28,8 @@ func writeAgentError(cmd *cobra.Command, err error) {
 	var target *lmLogTargetError
 	detail := map[string]any{"message": err.Error(), "environment": w.Environment, "retryable": false}
 	switch {
+	case errors.Is(err, errNuwaView):
+		detail["code"] = "NUWA_VIEW_UNSUPPORTED"
 	case errors.As(err, &policy):
 		detail["code"] = policy.Code
 	case errors.As(err, &confirm):

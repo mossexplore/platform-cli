@@ -72,10 +72,13 @@ func TestServiceLogSearchRequestTypes(t *testing.T) {
 			var listCalls, contentCalls atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				assertBusinessHeader(t, r)
+				if serveOtherNuwaService(t, w, r) {
+					return
+				}
 				action := path.Base(r.URL.Path)
 				switch action {
 				case "check":
-					assertAccess(t, w, r, "ml service host log-search")
+					assertServiceViewAccess(t, w, r, "ml service host log-search")
 				case "queryServiceHostList":
 					body := readRequest(t, r)
 					if body["pageIndex"] == float64(1) {
