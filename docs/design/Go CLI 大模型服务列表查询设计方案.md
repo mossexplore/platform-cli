@@ -199,3 +199,31 @@ ml lm-service pod log-search LMS_ID --pod POD_NAME --cluster-name CLUSTER_NAME -
 ```
 
 验证七种日志类别、默认值和多关键词、跨页定位与同名 Pod、文件选择、权限失败、空响应、正文保真、Agent 输出及普通服务回归。核对手册、Skill、命令树、80 列与宽终端帮助。
+
+## 13. 模型网关监控
+
+`ml lm-service metrics LMS_NAME [LMS_VERSION]` 查询当前业务下指定大模型服务最近 24 小时的模型网关监控。WiseRec 和 WiseMLOps 均按当前命令授权。名称必填，去除首尾空格后不能为空。版本省略或为空时默认 `1.0.0`。参数来自大模型服务列表的服务名称和服务版本，已知目标时直接查询。无需列表权限，不接受跨租户、环境或时间范围选项。
+
+向 `/ai/backend/mep/monitor/queryServiceMonitorInfo` 发送 POST，请求头 businessid 使用 business.json 中当前具体环境的 selected.businessId。请求体仅含以下字段。
+
+| 字段 | 值 |
+| --- | --- |
+| modelName | LMS_NAME，取自 lmsName |
+| modelVersion | LMS_VERSION，取自 lmsVersion |
+| env | 固定字符串 lms |
+| endTime | 当前 Unix 毫秒时间戳 |
+| beginTime | endTime 减 86400000 |
+
+普通服务保留列表鉴权和环境定位。两种命令共享监控请求、响应解析与展示。按 result.data 的 staticTime 升序展示北京时间，沿用请求总数、成功率、请求成功数、请求失败数、平均请求长度、平均响应长度、平均时延、最大并行数、最大 QPS、P95 耗时、P99 耗时和 Top 错误码。成功率转百分比，无请求时单独标记，错误码按类别展示。
+
+- `-o/--output html` 为默认方式，生成带有“模型网关监控”标题、文件名前缀 metrics_lms_ 的联动图表并尝试打开。与普通服务共用 D:\tmp\cli_service_metrics，默认目录内 HTML 达 10 个时列出工具生成的两类报告，两次确认后清理，非交互模式报错。`--keep-history` 跳过清理。目录不可用时回退到当前目录且不清理。
+- `-o table` 仅输出表格。HTML 和表格模式无数据时提示并退出，不写文件。
+- `-o json` 保留完整响应。`--agent` 与 `-o` 互斥，输出带 context 的紧凑 JSON，保留原始采样点和扩展字段。
+
+```powershell
+ml lm-service metrics LMS_NAME --keep-history
+ml lm-service metrics LMS_NAME LMS_VERSION -o table
+ml lm-service metrics LMS_NAME LMS_VERSION --agent
+```
+
+验证参数、鉴权次数、请求头和五字段请求体、时间跨度、空数据、JSON 保真、表格与报告标识、普通服务回归。同步命令树、帮助、手册和 Skill。

@@ -25,7 +25,7 @@ func saveServiceMonitorReport(cmd *cobra.Command, target serviceMonitorTarget, w
 	if !strings.EqualFold(filepath.Dir(path), metricsreport.DirectoryPath) {
 		fmt.Fprintln(cmd.ErrOrStderr(), "[提示] 默认报告目录不可用，已改存到当前目录")
 	}
-	if _, err := fmt.Fprintln(cmd.OutOrStdout(), "已生成服务监控报告："+path); err != nil {
+	if _, err := fmt.Fprintln(cmd.OutOrStdout(), "已生成"+report.Title()+"报告："+path); err != nil {
 		return err
 	}
 	if err := metricsreport.Open(path); err != nil {

@@ -108,6 +108,10 @@ func positional(count int) cobra.PositionalArgs {
 }
 
 func outputFlag(cmd *cobra.Command) {
+	if cmd.Annotations["html_output"] == "true" {
+		cmd.Flags().StringP("output", "o", "html", "输出格式为 html、table 或 json")
+		return
+	}
 	if cmd.Annotations["text_output"] == "true" {
 		cmd.Flags().StringP("output", "o", "text", "输出格式为 text 或 json")
 		return

@@ -130,7 +130,11 @@ func (dir directory) save(ctx context.Context, report Report, now time.Time, opt
 	if err := temp.Close(); err != nil {
 		return "", fmt.Errorf("关闭监控报告临时文件失败：%w", err)
 	}
-	base := fmt.Sprintf("metrics_%s_%s_%s", filenamePart(report.Model), filenamePart(report.Version), now.Format("20060102-150405"))
+	prefix := "metrics_"
+	if report.Environment == "lms" {
+		prefix += "lms_"
+	}
+	base := fmt.Sprintf("%s%s_%s_%s", prefix, filenamePart(report.Model), filenamePart(report.Version), now.Format("20060102-150405"))
 	for suffix := 1; ; suffix++ {
 		name := base
 		if suffix > 1 {

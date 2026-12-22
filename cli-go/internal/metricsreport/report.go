@@ -17,6 +17,13 @@ type Report struct {
 	Panels      []Panel `json:"panels"`
 }
 
+func (r Report) Title() string {
+	if r.Environment == "lms" {
+		return "大模型服务模型网关监控"
+	}
+	return "服务监控"
+}
+
 type Panel struct {
 	Label      string     `json:"label"`
 	Unit       string     `json:"unit"`
@@ -46,7 +53,8 @@ func render(out io.Writer, report Report) error {
 	}
 	// json.Marshal escapes HTML control characters in the data. The renderer is a bundled asset.
 	return dashboard.Execute(out, struct {
+		Title  string
 		Data   template.JS
 		Script template.JS
-	}{Data: template.JS(data), Script: template.JS(renderer)})
+	}{Title: report.Title(), Data: template.JS(data), Script: template.JS(renderer)})
 }

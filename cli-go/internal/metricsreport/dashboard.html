@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>WiseRec · 服务监控</title>
+<title>WiseRec · {{.Title}}</title>
 <style>
   :root { color-scheme: dark; font: 14px system-ui, "Microsoft YaHei", sans-serif; background: #07101f; color: #e9f1ff; }
   * { box-sizing: border-box; }
@@ -31,7 +31,7 @@
 <body>
 <main>
   <header>
-    <h1>服务监控</h1>
+    <h1>{{.Title}}</h1>
     <div id="target"></div>
     <p id="context"></p>
   </header>

@@ -98,9 +98,10 @@ def go_cli_tree(contract_path=CONTRACT):
         click.Option(["--name"]), click.Option(["--type"]), click.Option(["--creator"]), click.Option(["--updater"]),
         click.Option(["--page"]), click.Option(["--page-size"]), click.Option(["--output", "-o"]),
     ]))
-    root.commands["service"].add_command(click.Command("metrics", params=[click.Option(["--output", "-o"]), click.Option(["--keep-history"], is_flag=True)]))
     lm_service = click.Group("lm-service")
     root.add_command(lm_service)
+    for group in (root.commands["service"], lm_service):
+        group.add_command(click.Command("metrics", params=[click.Option(["--output", "-o"]), click.Option(["--keep-history"], is_flag=True)]))
     lm_service.add_command(click.Command("list", params=[
         click.Option(["--name"]), click.Option(["--model-name"]), click.Option(["--service-type"]),
         click.Option(["--service-version"]), click.Option(["--infra-type"]), click.Option(["--inference-type"]),

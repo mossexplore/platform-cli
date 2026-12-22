@@ -114,6 +114,10 @@ var argumentSpecs = map[string]map[string]argumentSpec{
 	"service host log-stdout":              {"service_id": {description: "服务 ID，省略时须通过 --pod 指定目标 Pod"}},
 	"service host mock":                    {"service_id": {description: "服务 ID"}},
 	"service host pod-event":               {"service_id": {description: "服务 ID，省略时须同时指定 --pod 和 --cluster-name"}},
+	"lm-service metrics": {
+		"lms_name":    {description: "大模型服务名称"},
+		"lms_version": {description: "大模型服务版本，省略时使用 " + serviceMonitorDefaultVersion},
+	},
 	"service metrics": {
 		"model_name":    {description: "要查询监控的模型名称"},
 		"model_version": {description: "要查询监控的模型版本，省略时使用 " + serviceMonitorDefaultVersion},

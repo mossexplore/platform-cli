@@ -49,7 +49,7 @@ ml service metrics MODEL_NAME MODEL_VERSION -o json
 - `--agent` 以紧凑 JSON 输出完整接口响应，`-o json` 则使用缩进。全部采样点位于 `result.data`，保留接口返回的字段、顺序、时间、比例值和空值。需要逐点表格时用 `-o table`，时间按北京时间显示。
 - **生成报告**。Windows 上用 `ml service metrics MODEL_NAME [MODEL_VERSION] -o html`，保存后自动打开浏览器。优先写入 `D:\tmp\cli_service_metrics`。该目录不可用时改存当前目录，跳过历史清理。
 - **保留历史**。默认目录 HTML 达到 10 个时，非交互调用会报错。用户希望保留历史时加 `--keep-history` 生成新报告。
-- **清理风险**。交互终端会列出本工具生成的历史报告。用户确认继续并输入 `DELETE` 后会全部删除，Agent 不得代为确认。
+- **清理风险**。交互终端会列出本工具在共享目录生成的普通服务和[模型网关](lm-services.md#模型网关监控)历史报告。用户确认继续并输入 `DELETE` 后会全部删除，Agent 不得代为确认。
 - 生成报告后告知用户实际保存路径。报告页头含服务名称、版本和查询时间范围，图表细节由用户在浏览器中查看。
 
 ## 服务与主机 Mock 测试

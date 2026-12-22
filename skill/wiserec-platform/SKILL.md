@@ -108,7 +108,7 @@ HTTP 403：服务端拒绝命令
 
 ## 查询范围与名称定位
 
-**区分普通服务与大模型服务**。大模型服务通常指 DeepSeek、Qwen 等开源大模型的推理服务。只说“服务”时用 `ml service list`，即使名称含 Qwen 或 DeepSeek 也不自动切换。明确提到大模型或上下文已定位大模型服务时才用 [`ml lm-service list --agent`](references/lm-services.md)。两类服务的 ID 不混用。大模型服务不支持 `--exact`，未命中不自动切换模块或跨租户，仅在用户明确要求全租户并通过预检后加 `-A`。
+**区分普通服务与大模型服务**。大模型服务通常指 DeepSeek、Qwen 等开源大模型的推理服务。只说“服务”时用 `ml service list`，即使名称含 Qwen 或 DeepSeek 也不自动切换。明确提到大模型或上下文已定位大模型服务时才用 [`ml lm-service list --agent`](references/lm-services.md)。两类服务的 ID 不混用。明确查询大模型服务的模型网关监控时用 [`ml lm-service metrics LMS_NAME [LMS_VERSION] --agent`](references/lm-services.md#模型网关监控)，传服务名称和服务版本。大模型服务不支持 `--exact`，未命中不自动切换模块或跨租户，仅在用户明确要求全租户并通过预检后加 `-A`。
 
 - **用户限定租户、团队或业务时**（包括“只查当前租户”），所有查询和兜底均限于指定范围，禁止加 `-A`。明确要求全租户时，直接按下方跨租户规则查询。其余查询默认使用当前业务。
 - **跨租户查询**（含自动兜底）仅限支持 `-A` 的命令。即使已知角色，也须先完成[按需认证与登录](#按需认证与登录)中的两项检查。仅当环境、账号和业务符合目标、登录有效且 `role` 为“超级管理员”或“超级管理员（只读）”时才可加 `-A`。角色未知或不符时不扩大范围，不将当前业务结果当作全租户结果。
@@ -171,7 +171,7 @@ ml model-build ct list --name NAME --agent
 | 执行记录选择、链路展示、运行耗时和节点日志 | [model-build-execution.md](references/model-build-execution.md) |
 | 失败、阻塞、依赖与多节点日志诊断 | [model-build-diagnosis.md](references/model-build-diagnosis.md) |
 | 模型查询与溯源、资源/部署模板、模型部署、组件包查询与导入 | [deployment.md](references/deployment.md) |
-| 大模型服务列表、Pod、业务日志检索、容器与标准输出日志、集群部署、推理框架、角色配比和部署 YAML | [lm-services.md](references/lm-services.md) |
+| 大模型服务列表、模型网关监控、Pod、业务日志检索、容器与标准输出日志、集群部署、推理框架、角色配比和部署 YAML | [lm-services.md](references/lm-services.md) |
 | 服务与主机查询、24 小时服务监控与 HTML 报告、mock 测试、Pod 事件、标准输出与业务日志检索 | [services.md](references/services.md) |
 | 数据任务、数据集文件、特征任务详情与日志、特征集导出、质量监控 | [data.md](references/data.md) |
 | Web Studio、Jupyter 文件读写、exec、Notebook | [jupyter.md](references/jupyter.md) |

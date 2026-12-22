@@ -27,6 +27,22 @@ ml lm-service list -A --owner OWNER --service-type custom --agent
 
 按[列表展示规则](lists.md)使用 columns 和 display，保留 lmsId 与 businessId。服务和 Pod 状态共用 0（正常）、1（异常）、2（未发布）、3（已卸载）、4（不存在）。角色实例数和角色 Pod 数分别按返回顺序用 / 分隔。核对具体角色时读取 roleInstanceNumInfo 和 rolePodNumInfo 的原始键值。需要表格以外的完整记录时改用 `-o json`，去掉 `--agent`。
 
+## 模型网关监控
+
+WiseRec 和 WiseMLOps 均支持。登录并选择服务所属业务，需要 `lm-service metrics` 权限，仅查当前业务。已知服务名称和版本时直接查询。否则先从列表核对 `lmsName` 和 `lmsVersion`，不要传模型名称或服务 ID。省略版本默认 `1.0.0`，多版本时先明确目标。
+
+```powershell
+# 查询最近 24 小时的原始采样点
+ml lm-service metrics LMS_NAME LMS_VERSION --agent
+
+# 用户要求生成并打开报告时保留历史
+ml lm-service metrics LMS_NAME LMS_VERSION --keep-history
+```
+
+从 `result.data` 读取 12 项指标。仅汇总不重叠时段的请求数，整体成功率用成功数之和除以请求总数之和。无请求时单独说明。不要平均各点 P99 或把最大 QPS 当作每秒 Token 数。`-o table` 按北京时间展示，`-o json` 保留完整响应，两者均与 `--agent` 互斥。
+
+默认生成 HTML 并尝试打开。与普通服务共用报告目录，默认目录 HTML 达 10 个时非交互调用报错，交互清理会在两次确认后删除两类历史报告。不得代为确认删除。目录不可用时回退到当前目录且跳过清理。
+
 ## Pod 与部署视图
 
 仅说“服务的 Pod”时按普通服务查主机。明确查询大模型或上下文已定位到大模型服务时，使用其 `lmsId`。跨租户命中须先按[业务选择与恢复](session.md#业务选择与恢复)核对或切换业务。以下命令仅查当前业务，均不传 `-A`。

@@ -30,25 +30,48 @@ type serviceMonitorRange struct {
 	End   time.Time
 }
 
+type monitorCommandSpec struct {
+	group, nameArg, versionArg string
+	subject, title             string
+	resolve                    func(context.Context, *platform.API, string, string) (serviceMonitorTarget, error)
+}
+
 func newServiceMetrics(options Options, load loadConfig) *cobra.Command {
+	return newMonitorCommand(options, load, monitorCommandSpec{
+		group: "service", nameArg: "MODEL_NAME", versionArg: "MODEL_VERSION",
+		subject: "模型", title: "模型服务", resolve: findServiceMonitorTarget,
+	})
+}
+
+func newLMServiceMetrics(options Options, load loadConfig) *cobra.Command {
+	return newMonitorCommand(options, load, monitorCommandSpec{
+		group: "lm-service", nameArg: "LMS_NAME", versionArg: "LMS_VERSION",
+		subject: "大模型服务", title: "大模型服务的模型网关",
+		resolve: func(_ context.Context, _ *platform.API, name, version string) (serviceMonitorTarget, error) {
+			return serviceMonitorTarget{ModelName: name, ModelVersion: version, Env: "lms"}, nil
+		},
+	})
+}
+
+func newMonitorCommand(options Options, load loadConfig, spec monitorCommandSpec) *cobra.Command {
+	example := "ml " + spec.group + " metrics " + spec.nameArg
 	cmd := &cobra.Command{
-		Use:   "metrics MODEL_NAME [MODEL_VERSION]",
-		Short: "查看模型服务最近 24 小时的监控指标",
-		Long: "查询模型服务最近 24 小时的请求数、成功率与时延，默认生成 HTML 报告并自动打开。\n\n" +
+		Use:   "metrics " + spec.nameArg + " [" + spec.versionArg + "]",
+		Short: "查看" + spec.title + "最近 24 小时的监控指标",
+		Long: "查询" + spec.title + "最近 24 小时的请求数、成功率与时延，默认生成 HTML 报告并自动打开。\n\n" +
 			"报告默认保存至 " + metricsreport.DirectoryPath + "，目录不可用时回退至当前目录且不触发清理。\n\n" +
-			"注意：默认目录中 HTML 文件达到 10 个时，交互终端会列出全部本工具生成的历史报告并在两次确认后删除；" +
-			"非交互模式直接报错。加 --keep-history 可跳过清理。",
+			"默认目录中 HTML 文件达到 10 个时，交互终端会列出本工具生成的普通服务和模型网关历史报告，两次确认后删除。非交互模式直接报错。加 --keep-history 可跳过清理。",
 		Annotations: map[string]string{"html_output": "true"},
-		Example: "# 生成默认版本（1.0.0）最近 24 小时监控 HTML 报告\nml service metrics MODEL_NAME\n\n" +
-			"# 以表格输出指定版本的监控指标\nml service metrics MODEL_NAME MODEL_VERSION -o table",
+		Example: "# 生成默认版本最近 24 小时的监控报告\n" + example + " --keep-history\n\n" +
+			"# 以表格输出指定版本的监控指标\n" + example + " " + spec.versionArg + " -o table",
 		Args: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 || strings.TrimSpace(args[0]) == "" {
-				return usageError{errors.New("模型名称不能为空")}
+				return usageError{errors.New(spec.subject + "名称不能为空")}
 			}
 			return maximumArgs(2)(cmd, args)
 		},
 	}
-	cmd.Flags().StringP("output", "o", "html", "输出格式为 html、table 或 json")
+	outputFlag(cmd)
 	keepHistory := cmd.Flags().Bool("keep-history", false, "跳过默认目录历史报告清理并继续生成（仅 HTML 输出生效）")
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
 		name, version := strings.TrimSpace(args[0]), serviceMonitorDefaultVersion
@@ -56,10 +79,7 @@ func newServiceMetrics(options Options, load loadConfig) *cobra.Command {
 			version = strings.TrimSpace(args[1])
 		}
 		ctx := cmd.Context()
-		if err := api.RequireRelatedCommand(ctx, "service list"); err != nil {
-			return fmt.Errorf("查询服务列表失败：%w", err)
-		}
-		target, err := findServiceMonitorTarget(ctx, api, name, version)
+		target, err := spec.resolve(ctx, api, name, version)
 		if err != nil {
 			return err
 		}
@@ -95,6 +115,9 @@ func newServiceMetrics(options Options, load loadConfig) *cobra.Command {
 
 func findServiceMonitorTarget(ctx context.Context, api *platform.API, name, version string) (serviceMonitorTarget, error) {
 	var empty serviceMonitorTarget
+	if err := api.RequireRelatedCommand(ctx, "service list"); err != nil {
+		return empty, fmt.Errorf("查询服务列表失败：%w", err)
+	}
 	request := serviceListDefaults()
 	request["modelName"], request["modelVersion"] = name, version
 	request["serviceName"], request["businessId"], request["clusterBusinessId"] = nil, api.BusinessID(), api.BusinessID()

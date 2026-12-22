@@ -212,3 +212,18 @@ func testDirectory(t *testing.T) directory {
 		},
 	}
 }
+
+func TestGatewayReport(t *testing.T) {
+	dir := testDirectory(t)
+	path, err := dir.save(context.Background(), Report{Model: "gateway", Version: "1.0.0", Environment: "lms"}, time.Now(), SaveOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(filepath.Base(path), "metrics_lms_gateway_") || !reportName.MatchString(filepath.Base(path)) || !bytes.Contains(data, []byte("<h1>大模型服务模型网关监控</h1>")) {
+		t.Fatalf("unexpected gateway report %s", path)
+	}
+}

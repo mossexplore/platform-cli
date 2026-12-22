@@ -170,3 +170,59 @@ func TestServiceMetricsReportKeepsAllSamplesInAllTwelvePanels(t *testing.T) {
 		}
 	}
 }
+
+func TestLMServiceMetrics(t *testing.T) {
+	for _, tc := range []struct {
+		name, flags, version, data string
+		want                       []string
+	}{
+		{"agent", "--agent", "1.0.0", monitorFixture, []string{`"context":`, `"extra":"keep"`, `"successRate":0.9`}},
+		{"table", "2.0 -o table", "2.0", monitorFixture, []string{"北京时间", "无请求", "502"}},
+		{"json", "2.1 -o json", "2.1", monitorFixture, []string{`"extra": "keep"`, `"successRate": 0.9`}},
+		{"empty", "--keep-history", "1.0.0", "[]", []string{"该时间范围暂无监控数据"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var access, monitor atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				assertBusinessHeader(t, r)
+				switch r.URL.Path {
+				case "/cli-permission/api/v1/access/check":
+					access.Add(1)
+					assertAccess(t, w, r, "ml lm-service metrics")
+				case serviceMonitorPath:
+					monitor.Add(1)
+					req := readRequest(t, r)
+					end, _ := req["endTime"].(float64)
+					if r.Method != "POST" || len(req) != 5 || req["modelName"] != "gateway" || req["modelVersion"] != tc.version || req["env"] != "lms" || req["beginTime"] != end-86400000 || time.Since(time.UnixMilli(int64(end))).Abs() > time.Minute {
+						t.Errorf("unexpected request %v", req)
+					}
+					fmt.Fprintf(w, `{"result":{"code":0,"data":%s}}`, tc.data)
+				default:
+					t.Errorf("unexpected path %s", r.URL.Path)
+					http.NotFound(w, r)
+				}
+			}))
+			defer server.Close()
+			paths := fixtureConfig(t, t.TempDir(), server.URL, server.URL, false, "mlops", "")
+			saveState(t, paths, server.URL)
+			code, out, stderr := run(t, paths, strings.Fields("lm-service metrics gateway "+tc.flags)...)
+			if code != 0 || access.Load() != 1 || monitor.Load() != 1 {
+				t.Fatalf("code=%d access=%d monitor=%d %s", code, access.Load(), monitor.Load(), stderr)
+			}
+			for _, want := range tc.want {
+				if !strings.Contains(out, want) {
+					t.Fatalf("missing %s in %s", want, out)
+				}
+			}
+		})
+	}
+}
+
+func TestLMServiceMetricsInvalidArgs(t *testing.T) {
+	paths := fixtureConfig(t, t.TempDir(), "http://unused", "http://unused", false, "mlops", "")
+	for _, args := range [][]string{nil, {" "}, {"a", "b", "c"}, {"a", "-A"}, {"a", "--env", "dev"}, {"a", "--agent", "-o", "json"}} {
+		if code, _, _ := run(t, paths, append([]string{"lm-service", "metrics"}, args...)...); code != 2 {
+			t.Errorf("args %v returned %d, want usage error", args, code)
+		}
+	}
+}

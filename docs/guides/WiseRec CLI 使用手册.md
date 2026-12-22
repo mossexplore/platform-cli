@@ -171,6 +171,7 @@ ml                                              WiseRec 平台命令行工具
 │   │   ├── list                                分页查询大模型服务的部署视图
 │   │   └── yaml                                查看大模型服务的部署 YAML
 │   ├── list                                    分页查询当前业务下的大模型服务列表
+│   ├── metrics                                 查看大模型服务的模型网关最近 24 小时的监控指标
 │   └── pod                                     查询大模型服务的 Pod 信息
 │       ├── list                                分页查询大模型服务的 Pod 视图
 │       ├── log-search                          检索大模型服务 Pod 的业务日志文件
@@ -1042,6 +1043,42 @@ ml lm-service list --model-name MODEL_NAME --infra-type nuwa --inference-type on
 ml lm-service list -A --owner OWNER --service-type custom --agent
 ```
 
+## 大模型服务的模型网关监控
+
+### 命令格式
+
+```text
+ml lm-service metrics [OPTIONS] LMS_NAME [LMS_VERSION]
+```
+
+### 参数与选项
+
+| 参数与选项 | 说明 |
+| --- | --- |
+| `LMS_NAME` | 必填，取自 `ml lm-service list` 的服务名称 |
+| `LMS_VERSION` | 服务版本，省略时默认 `1.0.0` |
+| `--keep-history` | 跳过历史报告清理，仅对 HTML 生效 |
+| `-o`、`--output` | 输出格式，可选 `html`（默认）、`table`、`json` |
+| `--agent` | 输出紧凑 JSON，与 `-o` 互斥 |
+| `-h`、`--help` | 查看帮助 |
+
+### 说明
+
+登录并选择服务所属业务后，按服务名称和服务版本查询最近 24 小时的请求总数、成功率、时延等 12 项指标。仅查当前业务。表格和报告按北京时间展示，无数据时只显示提示。JSON 保留原始采样点。
+
+默认保存并打开 HTML 报告。与普通服务共用 `D:\tmp\cli_service_metrics`，目录不可用时改存当前目录并跳过清理。默认目录内 HTML 达到 10 个时，交互终端列出两类历史报告，输入 `y` 和 `DELETE` 两次确认后删除列出的报告。非交互模式会报错，可加 `--keep-history` 保留历史并继续生成。
+
+### 示例
+
+```powershell
+# 生成默认服务版本的报告并保留历史
+ml lm-service metrics LMS_NAME --keep-history
+
+# 查看指定服务版本的表格或原始数据
+ml lm-service metrics LMS_NAME LMS_VERSION -o table
+ml lm-service metrics LMS_NAME LMS_VERSION --agent
+```
+
 ## 大模型服务的 Pod 与部署视图
 
 ### 命令格式
@@ -1256,7 +1293,7 @@ WiseRec 和 MLOps 环境均支持本章全部命令，参数及操作方式相�
 
 报告页头显示服务名称、服务版本和查询起止时间，工具栏标注统计粒度。成功率的纵轴可显示小数，其他数值图使用整数刻度。整万数缩写为「万」，例如 240,000 显示为 24 万。每张数值图显示当前可见时间范围内的最大值和最小值，悬停显示单个采样点的原始数值。
 
-默认目录中 HTML 文件达到 10 个时，交互终端会列出全部本工具生成的历史报告，经 `y` 和输入 `DELETE` 两次确认后全部删除（不会删除非本工具生成的普通 `.html` 文件）；非交互模式直接报错。若想保留全部历史并跳过清理，可加 `--keep-history` 直接生成新报告。
+默认目录中 HTML 文件达到 10 个时，交互终端会列出本工具生成的普通服务和模型网关历史报告，经 `y` 和输入 `DELETE` 两次确认后全部删除（不会删除非本工具生成的普通 `.html` 文件）；非交互模式直接报错。若想保留全部历史并跳过清理，可加 `--keep-history` 直接生成新报告。
 
 可使用 `-o table` 查看逐点数据。`-o json` 和 `--agent` 均输出完整接口响应，采样点位于 `result.data`，保留原始字段、顺序、时间和数值。空值也按接口原样输出。这三种方式都在终端输出，适用于无需生成本地报告的查询。
 
