@@ -31,7 +31,7 @@ ml data-task list -A --agent
 
 ## 数据集
 
-用户要看数据集或文件列表时按 `columns` 展示。若 `_truncated` 标记描述已截断，向用户说明，只有需要完整描述时才改查 `-o json`。
+数据集或文件查询的最终结果为列表时，按[列表展示规则](lists.md)和 `columns` 展示完整表格。若 `_truncated` 标记描述已截断，向用户说明，只有需要完整描述时才改查 `-o json`。
 
 ```powershell
 ml dataset list --name DATASET_NAME --exact --agent
