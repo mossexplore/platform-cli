@@ -315,10 +315,10 @@ func TestLMGroupList(t *testing.T) {
             "lmsGroupName":"g1","lmsClusterName":"lm-cluster","cceClusterName":"cce",
             "lmsGroupId":"gid","lmsId":"svc","lmsClusterId":"cid",
             "lmsPodList":[{"extra":true}],"status":"Ready",
-            "createTime":"2026-09-08T06:54:36.000+00:00","updateTime":"2026-09-08T09:54:36+02:00"},{"status":"Unknown"},{"status":null},{}]}}`)
+            "createTime":"2026-09-08T06:54:36.000+00:00","updateTime":"2026-09-08T09:54:36+02:00"},{"status":"Unknown"},{"status":"Updating"},{"status":"Terminating"},{"status":null},{},{"status":"Future"}]}}`)
 	})
 	code, out, stderr := run(t, paths, "lm-service", "group", "list", "svc")
-	for _, part := range []string{"g1", "lm-cluster", "cce", "正常", "异常", "2026-09-08 14:54:36", "2026-09-08 15:54:36", "共 298 条"} {
+	for _, part := range []string{"g1", "lm-cluster", "cce", "正常", "更新中", "停止中", "未知", "2026-09-08 14:54:36", "2026-09-08 15:54:36", "共 298 条"} {
 		if code != 0 || !strings.Contains(out, part) {
 			t.Fatal(out, stderr)
 		}
@@ -326,23 +326,23 @@ func TestLMGroupList(t *testing.T) {
 	a := compactResult(t, paths, "lm-service", "group", "list", "svc", "--page", "2", "--page-size", "200", "--agent")
 	items := a["items"].([]any)
 	first := items[0].(map[string]any)
-	if a["pagination"] != "paged" || a["total"] != float64(298) || a["returnedCount"] != float64(4) ||
+	if a["pagination"] != "paged" || a["total"] != float64(298) || a["returnedCount"] != float64(7) ||
 		len(a["columns"].([]any)) != 6 || first["lmsGroupId"] != "gid" || first["lmsClusterId"] != "cid" ||
 		first["lmsId"] != "svc" || first["lmsPodList"] != nil || items[1].(map[string]any)["status"] != "Unknown" ||
-		!strings.Contains(a["fields"].(map[string]any)["status"].(string), "其他=异常") {
+		a["fields"].(map[string]any)["status"] != "状态（Updating=更新中, Ready=正常, Terminating=停止中, Unknown=未知）" {
 		t.Fatal(a)
 	}
-	for i, item := range items {
-		want := "异常"
-		if i == 0 {
-			want = "正常"
-		}
+	if items[6].(map[string]any)["status"] != "Future" {
+		t.Fatal(items[6])
+	}
+	for i, want := range []string{"正常", "未知", "更新中", "停止中", "未知", "未知", "未知"} {
+		item := items[i]
 		if item.(map[string]any)["display"].(map[string]any)["status"] != want {
 			t.Fatal(item)
 		}
 	}
 	code, out, stderr = run(t, paths, "lm-service", "group", "list", "svc", "-o", "json")
-	if code != 0 || !strings.Contains(out, `"extra": true`) {
+	if code != 0 || !strings.Contains(out, `"extra": true`) || !strings.Contains(out, `"status": "Updating"`) {
 		t.Fatal(out, stderr)
 	}
 	for _, flags := range []string{"--page 0", "--page-size 201", "-A", "--agent -o json"} {
@@ -350,15 +350,14 @@ func TestLMGroupList(t *testing.T) {
 			t.Fatal(flags, code, calls.Load())
 		}
 	}
-	for _, s := range []string{"Ready", "ready", " Ready", "Unknown", ""} {
+	for _, tc := range []struct{ code, color string }{
+		{"Updating", "orange"}, {"Ready", "green"}, {"Terminating", "blue"}, {"Unknown", "gray"},
+		{"ready", "gray"}, {" Ready", "gray"}, {"", "gray"},
+	} {
 		row := platform.Record{}
-		_ = row.Put("status", s)
-		want := "orange"
-		if s == "Ready" {
-			want = "green"
-		}
-		if lmGroupStatus(row).Color != want {
-			t.Error(s)
+		_ = row.Put("status", tc.code)
+		if got := lmGroupStatus(row).Color; got != tc.color {
+			t.Errorf("%q: got %s, want %s", tc.code, got, tc.color)
 		}
 	}
 }

@@ -115,6 +115,8 @@ HTTP 403：服务端拒绝命令
 
 普通服务已知为云原生（`infraType=nuwa`）时，直接说明暂不支持主机视图和部署视图，不调用对应命令。仅有服务 ID 时直接查目标视图，按[视图空结果规则](references/services.md#主机视图和部署视图的空结果)解释，不额外查服务列表。
 
+大模型服务已知为云原生（`infraType=nuwa`）时，直接说明暂不支持[部署视图](references/lm-services.md#pod-与部署视图)，跳过部署列表及部署 YAML 查询。Pod 和 Group 视图仍按各自规则处理。
+
 **区分普通服务与大模型服务**。大模型服务通常指 DeepSeek、Qwen 等开源大模型的推理服务。只说“服务”时用 `ml service list`，即使名称含 Qwen 或 DeepSeek 也不自动切换。普通服务按[部署方式](references/services.md#定位服务与主机)查询时用 `ml service list --infra-type TYPE --agent`。明确提到大模型或上下文已定位大模型服务时才用 [`ml lm-service list --agent`](references/lm-services.md)。两类服务的 ID 不混用。明确查询大模型服务的模型网关监控时用 [`ml lm-service metrics LMS_NAME [LMS_VERSION] --agent`](references/lm-services.md#模型网关监控)，传服务名称和服务版本。大模型服务不支持 `--exact`，未命中不自动切换模块或跨租户，仅在用户明确要求全租户并通过预检后加 `-A`。
 
 - **用户限定租户、团队或业务时**（包括“只查当前租户”），所有查询和兜底均限于指定范围，禁止加 `-A`。明确要求全租户时，直接按下方跨租户规则查询。其余查询默认使用当前业务。
@@ -181,7 +183,7 @@ ml model-build ct list --name NAME --agent
 | 执行记录选择、链路展示、运行耗时和节点日志 | [model-build-execution.md](references/model-build-execution.md) |
 | 失败、阻塞、依赖与多节点日志诊断 | [model-build-diagnosis.md](references/model-build-diagnosis.md) |
 | 模型查询与溯源、资源/部署模板、模型部署、组件包查询与导入 | [deployment.md](references/deployment.md) |
-| 大模型服务列表、服务概览、模型网关监控、按部署或 Group 查询全部 Pod、业务日志检索、容器与标准输出日志、集群部署、推理框架、角色配比、部署 YAML 可用性与正文 | [lm-services.md](references/lm-services.md) |
+| 大模型服务列表、服务概览、模型网关监控、Group 状态、按部署或 Group 查询全部 Pod、业务日志检索、容器与标准输出日志、集群部署、推理框架、角色配比、部署 YAML 可用性与正文 | [lm-services.md](references/lm-services.md) |
 | 服务与主机查询、部署视图、Block 详情、部署 YAML、环境变量、主机映射、24 小时服务监控与 HTML 报告、mock 测试、Pod 事件、标准输出与业务日志检索 | [services.md](references/services.md) |
 | 数据任务、数据集文件、特征任务详情与日志、特征集导出、质量监控 | [data.md](references/data.md) |
 | Web Studio、Jupyter 文件读写、exec、Notebook | [jupyter.md](references/jupyter.md) |

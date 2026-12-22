@@ -50,17 +50,17 @@ ml lm-service detail LMS_ID -o json
 
 ## Group 视图
 
-WiseRec 和 WiseMLOps 均支持。登录并选择服务所属业务。若已知 `lmsType=fusion`，告知用户融合部署不支持 Group 视图，引导查看 Pod 或部署视图。仅有 ID 时直接查，不能从空列表推断部署类型。
+WiseRec 和 WiseMLOps 均支持。登录并选择服务所属业务。若已知 `lmsType=fusion`，告知用户融合部署不支持 Group 视图，引导查看 Pod 视图。仅在部署方式允许时推荐部署视图。仅有 ID 时直接查，不能从空列表推断部署类型。
 
 ```powershell
 # 只查分组总数，读取 total
 ml lm-service group list LMS_ID --page-size 1 --agent
 
-# 按页检查异常分组
+# 按页检查分组状态
 ml lm-service group list LMS_ID --page 1 --page-size 200 --agent
 ```
 
-默认第 1 页，每页 10 条，最多 200 条。Group 列表非空时，在分页信息后提示可查看指定 Group 下的全部 Pod。只有 `status` 严格等于 `Ready` 才正常。查全部异常分组时按[列表规则](lists.md)遍历每一页，在本地筛出其他状态（含空值和缺失）。保留分组、服务和大模型集群 ID。需要完整嵌套记录时改用 `-o json`，去掉 `--agent`。
+默认第 1 页，每页 10 条，最多 200 条。Group 列表非空时，在分页信息后提示可查看指定 Group 下的全部 Pod。优先按 `display.status` 展示分组状态。`Updating` 为更新中，`Ready` 为正常，`Terminating` 为停止中，`Unknown`、空值、缺失和未识别值为未知。不要将所有非 Ready 状态都判为异常。查指定状态的全部分组时按[列表规则](lists.md)逐页查询，在本地筛选。保留分组、服务和大模型集群 ID。需要完整嵌套记录时改用 `-o json`，去掉 `--agent`。
 
 ## 模型网关监控
 
@@ -82,6 +82,8 @@ ml lm-service metrics LMS_NAME LMS_VERSION --keep-history
 
 仅说“服务的 Pod”时按普通服务查主机。明确查询大模型或上下文已定位到大模型服务时，使用其 `lmsId`。跨租户命中须先按[业务选择与恢复](session.md#业务选择与恢复)核对或切换业务。以下命令仅查当前业务，均不传 `-A`。
 
+- 已从用户或大模型服务列表确认 `infraType=nuwa` 时，直接答复“该大模型服务采用云原生部署方式，当前暂不支持查询部署视图，请等待后续开放。”跳过 `ml lm-service deployment list` 和依赖该视图的 YAML 查询与保存。多个服务逐个判断。Pod 视图仍可查询，Group 视图按 `lmsType` 判断。
+- 仅有 `lmsId` 且部署方式未知时，直接查部署视图，不额外查询或遍历服务列表。首页为空且总数为 0 时，说明未查到部署记录，并提醒云原生暂不支持部署视图。不能据此推断部署方式或断定没有运行实例。后续页为空时只说明分页情况，查询失败时保留错误码和脱敏后的描述。
 - 运行状态、IP、主机、角色、实例和 Group 归属查 Pod。仅 Pod 视图支持 `--status`，接受上述状态码、中文名称或“全部”。`--cluster-name` 是底层集群名称，Pod IP 可带端口。
 - 站点、区域、镜像、推理框架、Group 数和实例配比查部署列表。Group 数依次为正常、现有、预期。核对角色用 `roleInstanceRatio`。框架信息不可用时不要猜测。
 - 部署列表按 `columns` 展示 10 列。在实例数配比和创建时间之间保留“部署 YAML”列，优先取 `display.hasYaml`。`hasYaml` 为 true 时加粗显示 **可查看**，为 false 时显示 `-`。仅确认配置是否存在时直接使用列表结果，无需另查 [YAML 正文](#部署-yaml)。
@@ -95,7 +97,7 @@ ml lm-service pod list LMS_ID --cluster-name CLUSTER_NAME --status 1 --agent
 # 按实例名称与 Pod IP 查询
 ml lm-service pod list LMS_ID --instance-name INSTANCE_NAME --pod-ip POD_IP --agent
 
-# 查看部署及配置可用性
+# 查看部署及配置可用性，已知云原生时跳过
 ml lm-service deployment list LMS_ID --agent
 
 # 查询指定部署的全部异常 Pod
@@ -150,7 +152,7 @@ Agent 不等待输入。遇到 `POD_AMBIGUOUS` 时可用 Pod 列表翻页核对�
 
 ## 部署 YAML
 
-列表优先用 `--agent` 读取 `hasYaml` 和 `lmsClusterId`。仅在用户要求查看、分析或保存配置时取完整 YAML。部署列表的 `-o json` 包含完整配置，避免无关读取。可用 `--lms-cluster-name` 匹配完整大模型集群名称，不能与 `--lms-cluster-id` 同传。多条匹配时请用户选择，再传大模型集群 ID，不能用底层 `cceClusterId` 替代。Agent 不交互。配置可能含敏感信息，回答时仅摘取必要字段并脱敏。
+已知云原生时按[部署视图规则](#pod-与部署视图)说明限制，不调用以下命令。其他情况下，列表优先用 `--agent` 读取 `hasYaml` 和 `lmsClusterId`。仅在用户要求查看、分析或保存配置时取完整 YAML。部署列表的 `-o json` 包含完整配置，避免无关读取。可用 `--lms-cluster-name` 匹配完整大模型集群名称，不能与 `--lms-cluster-id` 同传。多条匹配时请用户选择，再传大模型集群 ID，不能用底层 `cceClusterId` 替代。Agent 不交互。配置可能含敏感信息，回答时仅摘取必要字段并脱敏。
 
 ```powershell
 # 查看指定部署

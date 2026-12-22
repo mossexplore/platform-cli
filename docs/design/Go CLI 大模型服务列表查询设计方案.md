@@ -235,7 +235,7 @@ ml lm-service metrics LMS_NAME LMS_VERSION --agent
 
 本节和第 15 节均适用于 WiseRec 和 WiseMLOps，独立鉴权。LMS_ID 必填，取自当前业务下的 lmsId。使用当前环境 api_endpoint，POST 请求头 businessid 和请求体 businessId 均取该具体环境 business.json 中的 selected.businessId。跨租户命中后先切换业务，不提供 -A。支持 -o/--output table|json（默认 table）、--agent 和 -h/--help，--agent 与 -o 互斥。
 
-POST `/ai/backend/mep/services/lmsmgr/queryLMSGroupList`，请求体仅含 lmsId、businessId、pageIndex 和 pageSize。--page 默认为 1，至少为 1。--page-size 默认为 10，范围 1～200。result.count 为全部分组总数，沿用现有分页可信度校验。查询全部异常分组时遍历所有页后按原始状态判断。
+POST `/ai/backend/mep/services/lmsmgr/queryLMSGroupList`，请求体仅含 lmsId、businessId、pageIndex 和 pageSize。--page 默认为 1，至少为 1。--page-size 默认为 10，范围 1～200。result.count 为全部分组总数，沿用现有分页可信度校验。按指定状态查询全部分组时遍历所有页后按原始状态判断。
 
 按 result.lmsGroupList 顺序展示。
 
@@ -243,7 +243,7 @@ POST `/ai/backend/mep/services/lmsmgr/queryLMSGroupList`，请求体仅含 lmsId
 | --- | --- | --- | --- | --- | --- |
 | lmsGroupName | lmsClusterName | cceClusterName | status | createTime | updateTime |
 
-时间按北京时间展示。仅严格匹配 Ready 显示绿色“正常”，其余含缺失及空值显示橙色“异常”。局部归一化后用 EnumSpec 统一驱动文案、颜色与 Agent 映射，保留原始状态。JSON 返回 items、pageIndex、pageSize、total，保留完整分组记录。Agent 使用 paged 协议，保留 columns、fields、items、display、lmsGroupId、lmsId、lmsClusterId 和实际 returnedCount，不展开 lmsPodList。
+时间按北京时间展示。`Updating` 显示橙色“更新中”，`Ready` 显示绿色“正常”，`Terminating` 显示蓝色“停止中”，`Unknown` 显示灰色“未知”。空值、缺失或未识别的状态也显示灰色“未知”。局部归一化后用 EnumSpec 统一驱动文案、颜色与 Agent 映射，保留原始状态。JSON 返回 items、pageIndex、pageSize、total，保留完整分组记录。Agent 使用 paged 协议，保留 columns、fields、items、display、lmsGroupId、lmsId、lmsClusterId 和实际 returnedCount，不展开 lmsPodList。
 
 ```powershell
 ml lm-service group list LMS_ID

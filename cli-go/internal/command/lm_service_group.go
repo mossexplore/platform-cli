@@ -14,14 +14,17 @@ var lmGroupColumns = []recordColumn{
 }
 
 var lmGroupStatuses = EnumSpec{
-	{"Ready", "正常", "green"}, {"其他", "异常", "orange"},
+	{"Updating", "更新中", "orange"},
+	{"Ready", "正常", "green"},
+	{"Terminating", "停止中", "blue"},
+	{"Unknown", "未知", "gray"},
 }
 
 func lmGroupStatus(row platform.Record) EnumOption {
-	if row.Text("status") == "Ready" {
-		return lmGroupStatuses.option("Ready")
+	if status := lmGroupStatuses.option(row.Text("status")); status.Code != "" {
+		return status
 	}
-	return lmGroupStatuses.option("其他")
+	return lmGroupStatuses.option("Unknown")
 }
 
 func lmGroupValue(row platform.Record, key string) string {
