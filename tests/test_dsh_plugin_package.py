@@ -70,7 +70,7 @@ class BundleTests(unittest.TestCase):
     def test_install_docs_and_summary_are_consistent_across_packages(self):
         readme_path = self.plugin / "INSTALL.md"
         readme = readme_path.read_bytes()
-        _, notice, features, details = readme.decode("utf-8").split("\n\n", 3)
+        _, notice, features, details = readme_path.read_text(encoding="utf-8").split("\n\n", 3)
         self.assertIn("## 核心功能", details)
         self.assertIn("## 版本更新记录", details)
         self.assertIn("申请使用权限，审批通过后即可使用", notice)
