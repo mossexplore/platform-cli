@@ -160,7 +160,7 @@ func agentCatalogProjection(q catalogQuery, records []platform.Record, all bool)
 	if q.route == publishVersionRoute {
 		// Explicit null indicates full training. Missing fields have no known mode.
 		for i, record := range records {
-			for _, key := range []string{"fullData", "exportType", "uploadStatus"} {
+			for _, key := range []string{"dependVersion", "exportType", "uploadStatus", "status"} {
 				if raw, ok := record[key]; ok {
 					rows[i][key] = raw
 				}

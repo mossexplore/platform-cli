@@ -26,7 +26,8 @@ ml model-publish list --updater USER --agent
 ml model-publish version list OUTPUT_ID --agent
 ```
 
-- status 为 0、1、2 分别表示未发布、已发布、训练失败。训练成功或 uploadStatus 为 0（上传完成）均不能证明已发布。其他上传状态表示异常。
-- exportType 为 stream 表示流式，其他值含 null 表示批式。fullData 为 null 表示全量，非 null 含 false、0 表示增量，字段缺失时训练模式未知。
+- status 为 0、1、2 分别表示未发布、已发布、训练失败。其他值显示未知。训练成功或上传完成均不能证明已发布。
+- uploadStatus 为 0、1、2、3、4 分别表示完成、上传中、上传失败、待处理、取消，其他值显示未知。
+- exportType 为 stream 表示流式，其他值含 null 表示批式。dependVersion 为 null 表示全量，非 null 含 false、0 表示增量，字段缺失时训练模式未知。
 - modelVersion 是版本名称，versionId 是输出版本 ID。不要把返回的第一条直接当成最新版本。
 - 两个列表都默认第 1 页、每页 10 条，--page-size 最大 200。用户要求全部时按 total 和返回条数继续翻页，再汇总结论。

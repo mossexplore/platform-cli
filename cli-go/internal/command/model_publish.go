@@ -12,10 +12,15 @@ const publishPrefix = "/ai/backend/mtp/offlinemodel/"
 const publishVersionRoute = publishPrefix + "version/queryList"
 
 var publishEnums = map[string]EnumSpec{
-	"exportType":   {{"stream", "流式", ""}, {enumOther, "批式", ""}},
-	"uploadStatus": {{"0", "完成", "green"}, {enumOther, "异常", "orange"}},
-	"status":       {{"0", "未发布", ""}, {"1", "已发布", ""}, {"2", "训练失败", ""}},
-	"fullData":     {{"null", "全量", ""}, {"非 null", "增量", ""}},
+	"exportType": {{"stream", "流式", ""}, {enumOther, "批式", ""}},
+	"uploadStatus": {
+		{"0", "完成", "green"}, {"1", "上传中", "blue"}, {"2", "上传失败", "red"},
+		{"3", "待处理", "orange"}, {"4", "取消", "gray"}, {enumOther, "未知", "gray"},
+	},
+	"status": {
+		{"0", "未发布", "yellow"}, {"1", "已发布", "green"}, {"2", "训练失败", "red"}, {enumOther, "未知", "gray"},
+	},
+	"dependVersion": {{"null", "全量", ""}, {"非 null", "增量", ""}},
 }
 
 func newModelPublish(options Options, load loadConfig) *cobra.Command {
@@ -49,7 +54,7 @@ ml model-publish list --updater USER -A`
 			body["modelId"], body["allStatus"] = args[0], true
 			return withBusiness(body, cmd, args, api)
 		},
-		columns: []recordColumn{{"输出名称", "modelName"}, {"模型版本", "modelVersion"}, {"创建时间", "createTime"}, {"导出方式", "exportType"}, {"上传状态", "uploadStatus"}, {"状态", "status"}, {"训练模式", "fullData"}, {"大小", "fileSize"}, {"来源", "source"}, {"存储桶", "bucketName"}},
+		columns: []recordColumn{{"输出名称", "modelName"}, {"模型版本", "modelVersion"}, {"创建时间", "createTime"}, {"导出方式", "exportType"}, {"上传状态", "uploadStatus"}, {"状态", "status"}, {"训练模式", "dependVersion"}, {"大小", "fileSize"}, {"来源", "source"}, {"存储桶", "bucketName"}},
 		fields:  []recordColumn{{"输出版本 ID", "versionId"}, {"输出 ID", "modelId"}, {"业务编码", "businessId"}},
 		enums:   publishEnums, value: publishVersionValue,
 	}.build(options, load)
@@ -90,18 +95,13 @@ func publishVersionValue(record platform.Record, key string) string {
 	}
 	raw := record[key]
 	code := fieldText(raw)
-	switch key {
-	case "fullData":
+	if key == "dependVersion" {
 		if len(raw) == 0 {
 			return "-"
 		}
 		code = "非 null"
 		if string(raw) == "null" {
 			code = "null"
-		}
-	case "status":
-		if code != "-" && spec.option(code).Label == "" {
-			return "未知（" + code + "）"
 		}
 	}
 	return spec.Label(code)

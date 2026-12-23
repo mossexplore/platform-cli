@@ -50,12 +50,12 @@ POST /ai/backend/mtp/offlinemodel/version/queryList。使用输出列表的 mode
 
 | 输出名称 | 模型版本 | 创建时间 | 导出方式 | 上传状态 | 状态 | 训练模式 | 大小 | 来源 | 存储桶 |
 |---|---|---|---|---|---|---|---|---|---|
-| modelName | modelVersion | createTime | exportType | uploadStatus | status | fullData | fileSize | source | bucketName |
+| modelName | modelVersion | createTime | exportType | uploadStatus | status | dependVersion | fileSize | source | bucketName |
 
 - exportType 为 stream 显示流式，其余含 null 显示批式。
-- uploadStatus 为 0 显示绿色完成，其余显示橙色异常。
-- status 为 0、1、2 分别显示未发布、已发布、训练失败，未知码保留原值并标注未知。
-- fullData 为 null 显示全量，非 null 含 false 和 0 显示增量，缺失显示横线。
+- uploadStatus 为 0、1、2、3、4 分别显示完成（绿色）、上传中（蓝色）、上传失败（红色）、待处理（橙色）、取消（灰色），其他值显示未知（灰色）。
+- status 为 0、1、2 分别显示未发布（黄色）、已发布（绿色）、训练失败（红色），其他值显示未知（灰色）。Agent 和 JSON 保留原始状态码。
+- dependVersion 为 null 显示全量，非 null 含 false 和 0 显示增量，缺失显示横线。
 - Agent 另保留 versionId、modelId、businessId。空表提示「暂无输出版本」。
 
 ## 验收
