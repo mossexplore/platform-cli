@@ -60,7 +60,9 @@ func TestPythonCommandContract(t *testing.T) {
 			t.Errorf("missing command %q", path)
 			continue
 		}
-		if wiseRecOnly(cmd) != (manager == "wiserec") {
+		// Go supports both consoles for the historical WiseRec-only algorithm commands.
+		wantWiseRecOnly := manager == "wiserec" && pieces[0] != "algorithm"
+		if wiseRecOnly(cmd) != wantWiseRecOnly {
 			t.Errorf("incorrect MLOps support for %q", path)
 		}
 		flags := map[string]bool{}

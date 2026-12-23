@@ -136,7 +136,7 @@ ml sample-task execution list TASK_ID --include-history --agent
 
 ## 算法仓
 
-仅 WiseRec 支持。`algorithm list` 每页最多 100 条。
+WiseRec 和 MLOps 均支持查询、下载与克隆。登录并选择业务后，从 `algorithm list` 获取算法仓 ID。每页最多 100 条，仅列表支持 `-A`。
 
 ```powershell
 ml algorithm list --name NAME --exact --agent
@@ -144,7 +144,8 @@ ml algorithm download ALGORITHM_ID --file 'D:\download\algo.zip' --agent
 ml algorithm clone ALGORITHM_ID --name NEW_NAME --version VERSION --yes --agent
 ```
 
-- `download` 父目录须已存在且不覆盖同名文件，不泄露签名链接；`clone` 授权后加 `--yes`。
+- `download` 父目录须已存在且不覆盖同名文件，不泄露签名链接。
+- `clone` 会创建算法仓，授权后可加 `--yes` 跳过普通提示，仍需遵守环境要求的人工确认。
 
 ## 训练看板（MTP Swanboard）
 

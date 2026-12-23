@@ -1,6 +1,5 @@
 
- 按指定名称和版本克隆算法仓（默认需确认，--yes 仅跳过普通提示）。仅 wiserec 管
- 理台可用。
+ 按指定名称和版本克隆算法仓（默认需确认，--yes 仅跳过普通提示）。
 
  Usage: ml algorithm clone [OPTIONS] SOURCE_ID
 

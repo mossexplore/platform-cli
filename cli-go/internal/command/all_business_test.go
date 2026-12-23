@@ -26,6 +26,7 @@ func TestAllBusinessListRequests(t *testing.T) {
 		{"train list", "wiserec", "/ai/backend/modelDev/modelTrain/list", `"data":{"count":1,"taskInfos":[` + row + `]}`, true},
 		{"train list", "mlops", "/ai/backend/mtp/traintask/queryList", `"count":1,"taskInfos":[` + row + `]`, false},
 		{"algorithm list", "wiserec", "/ai/backend/modelDev/algorithmWarehouse/list", `"data":{"total":1,"list":[` + row + `]}`, true},
+		{"algorithm list", "mlops", "/ai/backend/modelDev/algorithmWarehouse/list", `"data":{"total":1,"list":[` + row + `]}`, true},
 		{"deployment template list", "mlops", "/ai/backend/mep/scm/deploytemplate/queryList", `"count":1,"deployTemplates":[` + row + `]`, false},
 		{"resource template list", "mlops", "/ai/backend/mep/resourcetemp/queryList", `"count":1,"resourceTemplateInfoList":[` + row + `]`, false},
 		{"webstudio list", "mlops", "/ai/backend/webstudio/dataExplorer/queryEnvList", `"count":1,"envs":[` + row + `]`, false},
@@ -135,7 +136,7 @@ func TestAllBusinessLegacyCredentials(t *testing.T) {
 }
 
 func TestAllBusinessTreeVisibility(t *testing.T) {
-	for manager, want := range map[string]int{"wiserec": 14, "mlops": 11} {
+	for manager, want := range map[string]int{"wiserec": 14, "mlops": 12} {
 		paths := fixtureConfig(t, t.TempDir(), "https://preview.example.test", "", false, manager, "")
 		saveState(t, paths, "https://preview.example.test")
 		for _, enable := range []bool{false, true} {

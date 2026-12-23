@@ -1013,21 +1013,21 @@ Go CLI 的算法仓列表支持 `--all-business` / `-A`，默认查询当前业�
 
 ### 12.3 说明
 
-算法仓仅支持 WiseRec。全租户列表的表格追加业务编码。
+WiseRec 和 MLOps 均支持算法仓查询、下载与克隆。先登录并选择业务，再从列表获取算法仓 ID。跨租户查询时表格追加业务编码。
 
-算法仓查询、下载与克隆仅在 WiseRec 环境可用。先登录、选择业务，再从列表获取算法仓 ID。下载保存为 ZIP，同名文件自动编号。`--file` 的父目录须存在。下载地址可能含临时签名，请勿公开分享。
+下载保存为 ZIP，同名文件自动编号。`--file` 的父目录须存在。下载地址可能含临时签名，请勿公开分享。
 
 Go 客户端下载算法仓 ZIP 时，代理设置与训练日志下载相同。优先使用 `HTTPS_PROXY`，其次使用 `ALL_PROXY`，并按 `NO_PROXY` 绕过代理。没有环境代理配置时，Windows 和 macOS 读取手动配置的系统 HTTPS 代理。仅用 PAC 的环境可在当前终端设置 `HTTPS_PROXY` 后重试。
 
-克隆默认预览创建内容并询问确认，成功后显示结果及返回的新 ID。
+克隆默认预览创建内容并询问确认，成功后显示结果及返回的新 ID。`--yes` 仅跳过普通确认，不能跳过环境要求的人工确认。
 
 ### 12.4 示例
 
 ```bash
 ml algorithm list -A --name ALGORITHM_NAME
-ml algorithm list --name mnist --page 1
+ml algorithm list --name ALGORITHM_NAME --exact --page 1
 ml algorithm download ALGORITHM_ID --file ./mnist.zip
-ml algorithm clone SOURCE_ID --name mnist_copy --version VERSION
+ml algorithm clone SOURCE_ID --name NEW_NAME --version VERSION
 ```
 
 ## 大模型服务列表

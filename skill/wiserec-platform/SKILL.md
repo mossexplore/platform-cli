@@ -17,7 +17,7 @@ metadata:
 | 术语 | 含义 |
 | --- | --- |
 | 登录环境 | `ml env` 管理的平台环境，决定请求发往哪个平台。资源字段中的 `env`、`envId`、`clusterName` 不是登录环境 |
-| 管理台 | WiseRec 或 WiseMLOps（简称 MLOps）。模型构建、算法仓等命令仅 WiseRec 支持 |
+| 管理台 | WiseRec 或 WiseMLOps（简称 MLOps）。两者均支持算法仓，模型构建仅 WiseRec 支持 |
 | 业务 | 当前选择的租户或团队。租户级的 `businessId` 等于租户 ID，团队级等于该团队的 `businessId` |
 | 跨租户 | 支持的列表加 `-A`（`--all-business`），仅超级管理员或超级管理员（只读）可用 |
 | DSH | DeepSeek Harness，接入 CLI 的 Agent 宿主。其插件负责登录保活、会话标题和人工确认卡片 |
