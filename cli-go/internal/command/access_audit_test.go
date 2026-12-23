@@ -40,8 +40,8 @@ func TestAccessStatusDiagnosticsHideServiceAddress(t *testing.T) {
 	}
 }
 
-func TestAccessAuditMasksConfigArgument(t *testing.T) {
-	config := `--customize-config={"token":"` + strings.Repeat("fixture-value", 6000) + `"}`
+func TestAccessAuditPreservesConfigArgument(t *testing.T) {
+	config := `--customize-config={"token":"fixture-value"}`
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assertBusinessHeader(t, r)
 		if r.URL.Path != "/cli-permission/api/v1/access/check" {
@@ -50,9 +50,9 @@ func TestAccessAuditMasksConfigArgument(t *testing.T) {
 			return
 		}
 		body := readRequest(t, r)
-		want := "ml train config update task " + quoteCommandArg("--customize-config=[REDACTED]")
+		want := "ml train config update task " + quoteCommandArg(config)
 		if body["command"] != "ml train config update" || body["full_command"] != want {
-			t.Errorf("unexpected audit fields: command=%v, sensitive argument masked=%t", body["command"], body["full_command"] == want)
+			t.Errorf("unexpected audit fields: command=%v, config preserved=%t", body["command"], body["full_command"] == want)
 		}
 		fmt.Fprintln(w, `{"allowed":false}`)
 	}))
@@ -62,6 +62,22 @@ func TestAccessAuditMasksConfigArgument(t *testing.T) {
 	code, out, stderr := run(t, paths, "train", "config", "update", "task", config)
 	if code != 1 || out != "" || !strings.Contains(stderr, "未获授权") {
 		t.Fatalf("unexpected result: %d %s %s", code, out, stderr)
+	}
+}
+
+func TestAccessAuditCommandLength(t *testing.T) {
+	for _, n := range []int{16383, 16384, 16385} {
+		arg := strings.Repeat("😀", n-6) + " "
+		want := "ml " + quoteCommandArg(arg)
+		if len([]rune(want)) != n {
+			t.Fatal("unexpected fixture length")
+		}
+		if n > 16384 {
+			want = string([]rune(want)[:16376]) + "...[已截断]"
+		}
+		if accessAuditCommand([]string{arg}) != want {
+			t.Errorf("incorrect audit text for %d code points", n)
+		}
 	}
 }
 

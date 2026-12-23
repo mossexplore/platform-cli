@@ -1,7 +1,6 @@
 """Action-scoped shared Wiki admission tickets."""
 import hashlib
 import hmac
-import re
 import time
 import uuid
 from urllib.parse import quote
@@ -9,14 +8,6 @@ from urllib.parse import quote
 ACTIONS = {'ml kb list': 'kb_list', 'ml kb page list': 'kb_page_list',
            'ml kb search': 'kb_search', 'ml kb page show': 'kb_page_show',
            'ml kb file list': 'kb_file_list', 'ml kb file download': 'kb_file_download'}
-
-
-def audit_command(value):
-    # Free-form text cannot reliably be scrubbed once a credential label occurs.
-    match = re.search(r'(?i)cookie|csrf|authorization|token|password|secret|api[-_ ]?key|密钥|密码', value)
-    if match:
-        value = value[:match.start()] + '[已脱敏]'
-    return ' '.join(value.split())[:256]
 
 
 def issue(settings, username, environment, action):

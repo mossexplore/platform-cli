@@ -86,6 +86,12 @@ def recorded_check(body, request, businessid, source='client'):
         return check_once(body, request, businessid, source)
 
 
+def audit_command(value: str) -> str:
+    limit = 16384
+    suffix = '...[已截断]'
+    return value if len(value) <= limit else value[:limit - len(suffix)] + suffix
+
+
 def check_once(body, request, businessid, source):
     body.command = ' '.join(body.command.split())
     info = metadata(request)
@@ -105,9 +111,8 @@ def check_once(body, request, businessid, source):
         # trusted only under the documented gateway authentication contract.
         # MySQL DATETIME has second precision and may round fractional seconds
         # into the next second, outside the dashboard's current time window.
-        audit = '' if protocol2 else body.full_command
+        audit = audit_command(body.full_command)
         if body.command in kb_ticket.ACTIONS:
-            audit = kb_ticket.audit_command(audit)
             if result['allowed'] and source == 'client' and (
                     not result.get('require_confirm') or result.get('reason') == 'CONFIRM_APPROVED'):
                 ticket = kb_ticket.issue(request.app.state.settings, body.username, body.environment,

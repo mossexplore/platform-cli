@@ -118,8 +118,14 @@ func TestControlledBusinessBoundary(t *testing.T) {
 						t.Error("wrong invocation")
 					}
 					body := readRequest(t, r)
+					if tc.name == "jupyter" && strings.HasSuffix(r.URL.Path, "/access/check") {
+						if body["full_command"] != "ml --agent "+tc.args {
+							t.Error("missing inline argument in access audit")
+						}
+						delete(body, "full_command")
+					}
 					if strings.Contains(fmt.Sprint(body), "fixturesecret") {
-						t.Error("sensitive content sent to permission service")
+						t.Error("input leaked outside the explicit audit argument")
 					}
 					if strings.HasSuffix(r.URL.Path, "confirm-report") {
 						if body["invocation_id"] != invocation || body["confirmation_id"] != "single" || body["channel"] != channel {

@@ -135,7 +135,7 @@ def test_retries_scope_and_revocation(system):
     assert authorize(client, **repeat)['reason'] == 'EXECUTION_CHANNEL_DENIED'
     with app.state.sessions() as db:
         assert db.scalar(select(func.count()).select_from(Confirmation)) == 1
-        assert db.scalar(select(CallLog)).full_command != 'secret'
+        assert db.scalar(select(CallLog).order_by(CallLog.id)).full_command == 'secret'
 
 
 def test_execution_order_late_result_and_audit(system):

@@ -28,7 +28,7 @@ func TestJupyterExecUsesDedicatedKernelAndCleansIt(t *testing.T) {
 		assertBusinessHeader(t, r)
 		if r.URL.Path == "/cli-permission/api/v1/access/check" {
 			body := assertAccess(t, w, r, "ml jupyter exec")
-			want := "ml jupyter exec " + quoteCommandArg("[REDACTED EXEC]")
+			want := "ml jupyter exec -o json -- python -c " + quoteCommandArg(script) + " " + quoteCommandArg("")
 			agentWant := strings.Replace(want, "-o json", "--agent", 1)
 			if body["full_command"] != want && body["full_command"] != agentWant {
 				t.Errorf("unexpected full command: %q", body["full_command"])

@@ -16,9 +16,23 @@ import (
 
 type loadConfig func() (localstate.Paths, localstate.Config, error)
 
+// Only for online access logs. History and confirmation displays stay redacted.
 func accessAuditCommand(args []string) string {
-	text, _ := redactedCommand("", args)
-	return safeText(text)
+	const limit = 16384
+	const suffix = "...[已截断]"
+	var command strings.Builder
+	command.WriteString("ml")
+	for _, arg := range args {
+		command.WriteByte(' ')
+		command.WriteString(quoteCommandArg(arg))
+	}
+	text := command.String()
+	if len(text) > limit {
+		if chars := []rune(text); len(chars) > limit {
+			return string(chars[:limit-len([]rune(suffix))]) + suffix
+		}
+	}
+	return text
 }
 
 func authorized(options Options, load loadConfig, run func(*cobra.Command, []string, *platform.API, string) error) func(*cobra.Command, []string) error {
@@ -65,8 +79,7 @@ func authorized(options Options, load loadConfig, run func(*cobra.Command, []str
 		if diagnose, _ := cmd.Flags().GetBool("diagnose"); path == "access status" && diagnose {
 			session.Diagnostic = cmd.ErrOrStderr()
 		}
-		audit, _ := redactedCommand(cmd.CommandPath(), options.Args)
-		api, err := session.Authorize(cmd.Context(), path, safeText(audit))
+		api, err := session.Authorize(cmd.Context(), path, accessAuditCommand(options.Args))
 		if err != nil {
 			return err
 		}

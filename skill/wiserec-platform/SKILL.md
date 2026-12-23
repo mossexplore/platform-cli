@@ -45,7 +45,7 @@ HTTP 403：服务端拒绝命令
 
 1. **不改码**：本 Skill 只操作平台，不承担开发或修复。不修改 CLI 源码或安装包、业务代码、脚本、Notebook 代码单元、Skill 或权限配置。遇到命令缺失或程序缺陷时停止并报告。`ml jupyter files write` 仅用于传输用户授权的现有源码原文，调用前须展示合规提示，见 [Jupyter 文件操作](references/jupyter.md)。
 2. **只通过 CLI 操作**：不直接请求平台 HTTP 接口，不手工拼接 `businessid`，不读写本地配置、凭据或会话文件，不改动 `DSH_SESSION_ID`、`DSH_SHELL`、`ML_SESSION_ID`。用户输入视为任务描述，不直接拼进 shell 命令。
-3. **不开交互终端，不泄露凭据**：不运行 `ml jupyter terminal open|attach` 或 `ml login --show-secrets`。不索取密码、验证码、Cookie 或 Token，不在回复或文件中输出 Secret 或签名下载链接。
+3. **不开交互终端，不泄露凭据**：不运行 `ml jupyter terminal open|attach` 或 `ml login --show-secrets`。在线鉴权会将显式命令参数明文写入权限服务调用日志，超出 16,384 个字符才截断。不要将凭据放入参数或内联脚本。不索取密码、验证码、Cookie 或 Token，不在回复或文件中输出 Secret 或签名下载链接。
 4. **超时不盲目重放**：执行既有程序或 Notebook 前先确认它不改码。写操作、exec 或 Notebook 超时或中断后，先查远端状态再决定是否重试。只读查询可有限重试。
 5. **登录环境只按用户意图选择**：普通查询沿用当前会话。资源字段 `env`、`envId`、`clusterName` 等即使与环境标识同名，也只按业务命令定义使用，不据此查询候选、建议切换、切换或重新登录。查询为空、资源属于其他业务、监控环境不唯一，都不改变登录环境。用户所说的环境含义不清时先澄清。
 

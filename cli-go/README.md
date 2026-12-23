@@ -182,7 +182,7 @@ ml auth status
 ml business show
 ```
 
-如需切换业务，执行 `ml business use --tenant TENANT_ID`。Go 业务命令需要启用在线权限校验，并配置可访问的权限服务。需要企业 CA 时，由出包人员在构建配置中设置 `access_control.ca_source` 与 `ca_file`。权限服务收到 Go 的独立版本，请按实际准入规则验证环境。
+如需切换业务，执行 `ml business use --tenant TENANT_ID`。Go 业务命令需要启用在线权限校验，并配置可访问的权限服务。在线鉴权会将显式参数（含密码、Token 和内联脚本）以明文记入调用日志，超过 16,384 个字符时截断。请避免通过命令行传入凭据。需要企业 CA 时，由出包人员在构建配置中设置 `access_control.ca_source` 与 `ca_file`。权限服务收到 Go 的独立版本，请按实际准入规则验证环境。
 
 ## DeepSeek Harness 保活
 

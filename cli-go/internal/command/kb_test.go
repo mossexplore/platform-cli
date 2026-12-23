@@ -71,6 +71,10 @@ func TestKBReadUsesOneAdmission(t *testing.T) {
 				body := `{"items":[]}`
 				switch r.Host {
 				case "permission.test":
+					audit := readRequest(t, r)
+					if audit["full_command"] != "ml kb search "+quoteCommandArg("查询")+" -o json" {
+						t.Error("missing complete search command")
+					}
 					ticket := ""
 					if mode != "legacy" {
 						ticket = `,"kb_ticket":{"ticket_id":"fixture","sig":"signed","action":"kb_search","username":"preview-user","environment":"preview","ak":"test","exp":1800000000}`

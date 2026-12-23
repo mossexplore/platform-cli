@@ -172,7 +172,7 @@ func safeText(s string) string {
 	return b.String()
 }
 func displayCommandParts(args []string) []string {
-	// Inline program text is never part of a card or long-lived log.
+	// Keep inline program text off confirmation cards, independently of access logging.
 	args = append([]string(nil), args...)
 	for n, v := range args {
 		if key, script, ok := strings.Cut(v, "="); ok && strings.EqualFold(key, "--command") {

@@ -125,11 +125,28 @@ def test_full_command_is_stored_and_escaped(system):
     command = f"ml jupyter exec -- python -c '{script}'"
     assert check(client, command='ml jupyter exec', full_command=command).json()['allowed']
     with app.state.sessions() as db:
-        assert db.scalar(select(CallLog)).full_command == command
+        assert db.scalar(select(CallLog)).full_command == command[:16376] + '...[已截断]'
     login(client)
     html = client.get('/cli-permission/admin/calls').text
     assert '<h3>完整命令</h3>' in html and 'data-copy-call=' in html
     assert '&lt;script&gt;' in html and '<script>alert(1)</script>' not in html
+
+
+def test_protocol2_command_length_and_whitespace(system):
+    app, client, _ = system
+    prefix = 'ml kb search "token=demo  密码=示例" --kb '
+    expected = []
+    for size in (16383, 16384, 16385):
+        value = prefix + '😀' * (size - len(prefix))
+        result = client.post('/cli-permission/api/v1/access/check',
+            headers={'businessid': 'selected', 'x-cli-protocol-version': '2'},
+            json={'username': 'alice', 'environment': 'prod', 'platform_origin': 'https://platform.example.com',
+                  'command': 'ml kb search', 'full_command': value})
+        assert result.json()['protocol'] == '2'
+        expected.append(value if size <= 16384 else value[:16376] + '...[已截断]')
+    assert check(client, command='ml kb search', full_command=expected[-1]).status_code == 200
+    with app.state.sessions() as db:
+        assert db.scalars(select(CallLog.full_command).order_by(CallLog.id)).all() == expected + [expected[-1]]
 
 
 def test_schema_13_upgrade_preserves_existing_call_logs(system):

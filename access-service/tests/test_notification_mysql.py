@@ -102,6 +102,6 @@ def test_mysql_schema_13_upgrade_keeps_old_logs_and_stores_complete_commands():
             assert db.get(SchemaVersion, SCHEMA_VERSION)
             assert db.get(CallLog, old.id).full_command == old_text
             query = select(CallLog.full_command).where(CallLog.actor == 'mysql-audit-full').order_by(CallLog.id.desc())
-            assert db.scalar(query.limit(1)) == new_text
+            assert db.scalar(query.limit(1)) == new_text[:16376] + '...[已截断]'
     finally:
         engine.dispose()

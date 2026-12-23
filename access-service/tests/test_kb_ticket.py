@@ -22,6 +22,9 @@ def test_gateway_vector():
 
 
 @pytest.mark.parametrize('command,action', [
+    ('ml kb list', 'kb_list'),
+    ('ml kb search', 'kb_search'),
+    ('ml kb page list', 'kb_page_list'),
     ('ml kb page show', 'kb_page_show'),
     ('ml kb file list', 'kb_file_list'),
     ('ml kb file download', 'kb_file_download'),
@@ -31,13 +34,16 @@ def test_ticket_and_audit_follow_command_policy(system, command, action, parent_
     app, client, _ = system
     config = app.state.settings
     config.kb_ticket_ak, config.kb_ticket_sk = 'test', 's' * 32
-    allowed = check(client, command=command, full_command=command + ' token=hidden').json()
+    full = command + ' token=fixture  ' + '测试' * 150
+    allowed = check(client, command=command, full_command=full).json()
     ticket = allowed['kb_ticket']
     assert allowed['allowed'] and ticket['action'] == action
     with app.state.sessions() as db:
         log = db.scalars(select(CallLog)).one()
         assert json.loads(log.version_decision)['kb_ticket_id'] == ticket['ticket_id']
-        assert 'hidden' not in log.full_command
+        assert log.full_command == full
     assert save(app, client, login(client), ['ml kb' if parent_ban else command]).status_code == 303
-    denied = check(client, command=command).json()
+    denied = check(client, command=command, full_command=full).json()
+    with app.state.sessions() as db:
+        assert db.scalar(select(CallLog.full_command).where(CallLog.allowed.is_(False))) == full
     assert denied['reason'] == 'COMMAND_DISABLED' and 'kb_ticket' not in denied
