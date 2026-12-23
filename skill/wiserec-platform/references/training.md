@@ -136,7 +136,7 @@ ml sample-task execution list TASK_ID --include-history --agent
 
 ## 算法仓
 
-WiseRec 和 MLOps 均支持查询、下载与克隆。登录并选择业务后，从 `algorithm list` 获取算法仓 ID。每页最多 100 条，仅列表支持 `-A`。
+算法仓查询、下载与克隆仅支持 WiseRec。当前管理台为 MLOps 时，说明平台限制，不调用算法仓命令。登录并选择业务后，从 `algorithm list` 获取算法仓 ID。每页最多 100 条，仅列表支持 `-A`。
 
 ```powershell
 ml algorithm list --name NAME --exact --agent

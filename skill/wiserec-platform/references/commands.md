@@ -5,7 +5,7 @@
 本表列出全部命令的签名、确认方式与副作用，用于直接按签名调用。调用约定、确认授权和回复规范以 [主 Skill](../SKILL.md) 为准，权限拒绝或人工确认失败时按[核心红线](../SKILL.md#核心红线)立即停止。
 
 - **调用**：业务与查询命令按签名加 `--agent` 调用，不预先执行 `--help`。`jupyter exec` 须把 `--agent` 放在 `--` 之前；`auth ping tick` 是宿主协议，Agent 不调用 `--json`。
-- **平台**：WiseRec 和 MLOps 均支持 `train`、`feature-task` 和 `algorithm`，`model-build` 仅 WiseRec 支持。
+- **平台**：WiseRec 和 MLOps 均支持 `train` 和 `feature-task`，`algorithm` 与 `model-build` 仅 WiseRec 支持。
 - **跨租户**：用途中标明支持 `-A` 的列表可加 `--all-business`。用户限定租户、团队或业务时禁止加 `-A`；明确查全租户或自动兜底时，先依次执行 `ml context --agent` 和 `ml auth status --agent` 核实超级管理员或超级管理员（只读）权限，详见[查询范围与名称定位](../SKILL.md#查询范围与名称定位)。
 - **列表与名称**：普通浏览只查默认一页，见[列表与分页](lists.md)。仅签名含 `--exact` 的列表支持精确查询，见[名称定位](lists.md#名称定位顺序)。
 - **确认列**：“是”表示 CLI 内置确认，用户授权具体目标后传 `--yes`。环境强制确认不在表中体现，查询也可能触发。“副作用”列含写操作的命令，即使无内置确认也须先核对授权、执行后核验。

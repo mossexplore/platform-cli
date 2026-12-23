@@ -15,10 +15,10 @@ import (
 )
 
 func newAlgorithm(options Options, load loadConfig) *cobra.Command {
-	group := &cobra.Command{Use: "algorithm", Short: "查询、下载与克隆算法仓"}
+	group := &cobra.Command{Use: "algorithm", Short: "查询、下载与克隆算法仓", Annotations: map[string]string{"platform": "wiserec"}}
 	const prefix = "/ai/backend/modelDev/algorithmWarehouse/"
 	fixed := defaultFields("updater creator visualTag algorithmVersion region algorithmPurpose enableFlag teamId", "beginTime endTime", "tagsList noticeTime")
-	list := catalogQuery{route: prefix + "list", command: "list", summary: "分页查询当前业务的算法仓", paged: true, checkPageTotal: true, maxPage: 100, allowAllBusiness: true, exactName: "算法仓", appendBusinessColumn: true,
+	list := catalogQuery{route: prefix + "list", command: "list", summary: "分页查询当前业务的算法仓", paged: true, checkPageTotal: true, maxPage: 100, wiseref: true, allowAllBusiness: true, exactName: "算法仓", appendBusinessColumn: true,
 		strings: []string{"name", "bucket-name"}, fixed: fixed, assign: map[string]string{"name": "algorithmName", "bucket-name": "bucketName"},
 		body: func(body map[string]any, cmd *cobra.Command, _ []string, api *platform.API) (any, error) {
 			setListBusiness(body, cmd, api.BusinessID())
@@ -30,7 +30,7 @@ func newAlgorithm(options Options, load loadConfig) *cobra.Command {
 	download := &cobra.Command{
 		Use: "download ALGORITHM_ID", Short: "下载算法仓文件",
 		Long: "下载指定算法仓文件到本地。",
-		Args: positional(1),
+		Args: positional(1), Annotations: map[string]string{"platform": "wiserec"},
 	}
 	file := download.Flags().String("file", "", "本地保存路径，父目录须已存在，省略时保存到当前目录并自动命名")
 	setOptionType(download, "file", "PATH")
@@ -63,7 +63,7 @@ func newAlgorithm(options Options, load loadConfig) *cobra.Command {
 		Long: "按指定名称和版本克隆算法仓（默认需确认，--yes 仅跳过普通提示）。",
 		Example: "# 交互确认后克隆算法仓\nml algorithm clone SOURCE_ID --name NEW_NAME --version NEW_VERSION\n\n" +
 			"# 已获授权后跳过普通克隆提示\nml algorithm clone SOURCE_ID --name NEW_NAME --version NEW_VERSION --yes",
-		Args: positional(1),
+		Args: positional(1), Annotations: map[string]string{"platform": "wiserec"},
 	}
 	name := clone.Flags().String("name", "", "克隆后的新算法仓名称")
 	version := clone.Flags().String("version", "", "克隆后的新算法仓版本")

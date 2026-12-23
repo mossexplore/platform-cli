@@ -12,7 +12,7 @@ import (
 	"github.com/mossexplore/platform-cli/cli-go/internal/localstate"
 )
 
-func TestAlgorithmMLOps(t *testing.T) {
+func TestAlgorithmWiseRec(t *testing.T) {
 	t.Setenv("NO_PROXY", "127.0.0.1,localhost")
 	files := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/algo.zip" || r.Header.Get("Cookie") != "" || r.Header.Get("businessid") != "" {
@@ -46,7 +46,7 @@ func TestAlgorithmMLOps(t *testing.T) {
 	}))
 	defer server.Close()
 	// Only the local test profile uses the self-signed fixture server.
-	config := fmt.Sprintf(`{"current":"preview","profiles":[{"name":"preview","api_endpoint":%q,"platform_type":"mlops","verify_ssl":false}],"access_control":{"url":%q}}`, server.URL, server.URL)
+	config := fmt.Sprintf(`{"current":"preview","profiles":[{"name":"preview","api_endpoint":%q,"platform_type":"wiserec","verify_ssl":false}],"access_control":{"url":%q}}`, server.URL, server.URL)
 	paths, err := localstate.NewPaths(t.TempDir(), []byte(config))
 	if err != nil {
 		t.Fatal(err)
@@ -64,5 +64,25 @@ func TestAlgorithmMLOps(t *testing.T) {
 	result := compactResult(t, paths, "algorithm", "clone", "source", "--name", "copy", "--version", "version", "--yes", "--agent")
 	if result["id"] != "new-id" || result["sourceId"] != "source" {
 		t.Fatal(result)
+	}
+}
+
+func TestAlgorithmRejectedOnMLOps(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("unexpected request on MLOps: %s", r.URL.Path)
+	}))
+	defer server.Close()
+	paths := fixtureConfig(t, t.TempDir(), server.URL, server.URL, false, "mlops", "")
+	saveState(t, paths, server.URL)
+	code, tree, stderr := run(t, paths, "tree", "-l", "0")
+	if code != 0 || strings.Contains(tree, "── algorithm ") {
+		t.Fatal(tree, stderr)
+	}
+	for _, args := range []string{"list", "list -A", "download source", "clone source --name copy --version version --yes"} {
+		cmd := strings.Fields("algorithm " + args)
+		code, _, stderr := run(t, paths, cmd...)
+		if code == 0 || !strings.Contains(stderr, "管理台 mlops 不支持命令 ml algorithm "+cmd[1]) {
+			t.Errorf("%s: %d %s", args, code, stderr)
+		}
 	}
 }
