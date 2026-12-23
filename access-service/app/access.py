@@ -3,27 +3,30 @@ import secrets
 from . import kb_ticket
 from .confirmations import confirmation_check, report_confirmation
 from .command_policy import policy_snapshot, known_command, is_denied, confirmation_commands
-from fastapi import APIRouter, Header, Request, HTTPException
+from fastapi import APIRouter, Header, Request, HTTPException, Query
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select, or_
 from sqlalchemy.exc import IntegrityError
 from .models import Environment, User, Grant, CallLog, now
 from .security import origin
-from .version_policy import metadata, evaluate_version
+from .version_policy import metadata, evaluate_version, latest_version
 
 router = APIRouter()
 router.post('/api/v1/access/confirm-report')(report_confirmation)
 
 
-class Check(BaseModel):
+class ClientScope(BaseModel):
+    username: str = Field(strict=True, min_length=1, max_length=128, pattern=r'\S')
+    environment: str = Field(min_length=1, max_length=64)
+    platform_origin: str = Field(min_length=1, max_length=512)
+
+
+class Check(ClientScope):
     execution_channel: str = Field(default='unknown', strict=True, max_length=16)
     confirmation_id: str | None = Field(default=None, min_length=1, max_length=40)
     grant_revision: int | None = Field(default=None, strict=True, ge=0)
     policy_revision: int | None = Field(default=None, strict=True, ge=0)
-    username: str = Field(strict=True, min_length=1, max_length=128, pattern=r'\S')
-    environment: str = Field(min_length=1, max_length=64)
-    platform_origin: str = Field(min_length=1, max_length=512)
     full_command: str = Field(default='', strict=True)
     command: str = Field(default='unknown', min_length=1, max_length=128, pattern=r'^[a-zA-Z0-9 _-]+$')
 
@@ -126,21 +129,47 @@ def check_once(body, request, businessid, source):
     return result
 
 
-def evaluate_access(db, body, request, businessid, source, decision, protocol2):
+def environment_grant(db, body):
     environment = db.scalar(select(Environment).where(Environment.name == body.environment))
     if not environment or environment.name != body.environment or not environment.enabled:
-        return denied('ENVIRONMENT_DISABLED', '当前环境未启用权限访问')
+        return None, None, denied('ENVIRONMENT_DISABLED', '当前环境未启用权限访问')
     expected_origin = environment.platform_origin
     if origin(body.platform_origin) != expected_origin:
-        return denied('ENVIRONMENT_MISMATCH', '环境与平台地址不匹配')
+        return None, None, denied('ENVIRONMENT_MISMATCH', '环境与平台地址不匹配')
     user = db.scalar(select(User).where(User.username == body.username))
     if not user or user.username != body.username or not user.enabled:
-        return denied('USER_DISABLED', '当前账号未获授权或已停用，请联系管理员')
+        return None, None, denied('USER_DISABLED', '当前账号未获授权或已停用，请联系管理员')
     grant = db.scalar(select(Grant).where(Grant.user_id == user.id, Grant.environment_id == environment.id))
     if not grant or not grant.enabled:
-        return denied('NOT_GRANTED', '当前账号未获当前环境授权，请联系管理员')
+        return None, None, denied('NOT_GRANTED', '当前账号未获当前环境授权，请联系管理员')
     if grant.expires_at and grant.expires_at <= now():
-        return denied('GRANT_EXPIRED', '当前环境的使用授权已过期，请联系管理员')
+        return None, None, denied('GRANT_EXPIRED', '当前环境的使用授权已过期，请联系管理员')
+    return environment, grant, None
+
+
+@router.get('/api/cli/version/latest')
+def cli_latest(request: Request, body: ClientScope = Query(),
+               businessid: str = Header(min_length=1, max_length=256)):
+    # Client-reported identity, as in access/check. Never authorize a platform request here.
+    info = metadata(request)
+    if not info['valid'] or info['source'] != 'reported' or info['protocol'] not in ('1', '2'):
+        raise HTTPException(400, '客户端版本或协议无效')
+    info['protocol_valid'] = True
+    with request.app.state.sessions() as db:
+        _, _, error = environment_grant(db, body)
+        if error:
+            raise HTTPException(403, error['message'])
+        try:
+            result = latest_version(db, body.environment, businessid, body.username, info)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        return JSONResponse(result, headers={'Cache-Control': 'no-store'})
+
+
+def evaluate_access(db, body, request, businessid, source, decision, protocol2):
+    environment, grant, error = environment_grant(db, body)
+    if error:
+        return error
     policy = policy_snapshot(environment, extended=protocol2)
     confirm = confirmation_commands(environment)
     if (policy['deny'] or confirm) and not known_command(body.command):

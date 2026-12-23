@@ -1,6 +1,6 @@
 ---
 name: wiserec-platform
-description: 用 WiseRec CLI（ml）在 WiseRec 或 WiseMLOps 登录、切换业务、查询、部署和排障。支持训练任务与日志、训练看板、离线实验、Trial 与持续训练、算法仓、模型发布与输出版本、模型、模板和组件包。也用于大模型服务、Pod 业务日志检索、标准输出和部署 YAML 查询、服务监控、Pod 事件、Mock 测试、数据任务、样本任务、特征任务、数据集、特征集、质量监控、Web Studio、Jupyter、内网 Wiki 阅读和 wiki-cli 管理。
+description: 用 WiseRec CLI（ml）在 WiseRec 或 WiseMLOps 登录、切换业务、查询、部署和排障。支持检查 CLI 更新、升级或强制重装 CLI，也支持训练任务与日志、训练看板、离线实验、Trial 与持续训练、算法仓、模型发布与输出版本、模型、模板和组件包。也用于大模型服务、Pod 业务日志检索、标准输出和部署 YAML 查询、服务监控、Pod 事件、Mock 测试、数据任务、样本任务、特征任务、数据集、特征集、质量监控、Web Studio、Jupyter、内网 Wiki 阅读和 wiki-cli 管理。
 metadata:
   category: domain-ai
   granularity: functional
@@ -63,6 +63,8 @@ HTTP 403：服务端拒绝命令
 > 将在 `product` 环境以账号 `USER` 启动业务 `BUSINESS_ID` 下的训练任务 `TASK_ID`，沿用任务当前配置。确认启动吗？
 
 ## 首次调用与任务分流
+
+- **升级 CLI**。用户明确说“帮我升级 CLI”时运行 `ml upgrade --agent`，明确要求强制升级或重装才加 `--force`，仅检查更新用 `ml upgrade --check --agent`。按[升级 CLI](references/session.md#升级-cli)等待任务并复核。此本机维护流程允许只读轮询该命令返回的任务状态文件，安装由用户亲自确认。禁止代点协议、编辑安装文件或重放原业务命令。权限拒绝后必须先停止，等用户另行指示。
 
 - **定位 CLI**：Windows 首次调用按[定位 CLI](references/session.md#定位-cli)依次查 PATH、MSI 注册表、默认目录。只获取路径，不执行预检。找不到时停止，请用户检查安装或提供便携包路径。后续复用绝对路径，勿在 Skill 安装目录保存用户文件。
 - **内网文档链接**：用户直接给出内网文档链接时，按[内网 Wiki 原文](references/wiki.md)用 `ml wiki get "URL" --agent` 读取，无需平台登录或绑定业务。仅 `not_authenticated` 时自动发起一次 Wiki 登录。安装、重装须确认，退出须用户明确要求。Wiki 操作不触发平台登录或退出。

@@ -28,7 +28,9 @@ function Get-PackageVersion([string] $Path) {
     try {
         $db = $installer.GetType().InvokeMember('OpenDatabase', 'InvokeMethod', $null, $installer, @($Path, 0))
         try {
-            if ((Get-MsiProperty $db 'UpgradeCode') -ne $upgradeCode) {
+            if ((Get-MsiProperty $db 'UpgradeCode') -ne $upgradeCode -or
+                (Get-MsiProperty $db 'Manufacturer') -ne 'WiseRec' -or
+                (Get-MsiProperty $db 'ProductName') -ne 'WiseRec CLI') {
                 throw 'MSI 产品不匹配，预期为 WiseRec CLI。'
             }
             $summary = $db.GetType().InvokeMember('SummaryInformation', 'GetProperty', $null, $db, @(0))
@@ -53,6 +55,37 @@ function ConvertTo-ComparableVersion([string] $Version) {
     return [version] $Version
 }
 
+$stateFile = $env:WISECLI_UPGRADE_STATE
+$msiExit = $null
+$installed = $null
+function Write-UpgradeState([string] $Status, [string] $Message = '') {
+    if (-not $stateFile -or $mode -ne 'install') { return }
+    $state = @{
+        task_id = [IO.Path]::GetFileNameWithoutExtension($stateFile).Substring(8)
+        current_version = $env:WISECLI_UPGRADE_CURRENT
+        recommended_version = $env:WISECLI_UPGRADE_RECOMMENDED
+        force = $env:WISECLI_UPGRADE_FORCE -eq 'true'
+        status = $Status
+        updated_at = [DateTime]::UtcNow.AddHours(8).ToString('yyyy-MM-dd HH:mm:ss')
+        msi_exit_code = $msiExit
+        message = $Message
+    }
+    if ($installed -match '^ml ([0-9.]+)$') { $state.actual_version = $Matches[1] }
+    if ($Status -eq 'failed' -and (Test-Path -LiteralPath $log)) { $state.log = $log }
+    $tmp = $stateFile + '.tmp'
+    [IO.File]::WriteAllText($tmp, ($state | ConvertTo-Json -Compress))
+    # Readers can hold a short-lived sharing lock while polling the previous state.
+    for ($attempt = 0; ; $attempt++) {
+        try {
+            [IO.File]::Replace($tmp, $stateFile, [System.Management.Automation.Language.NullString]::Value)
+            break
+        } catch [IO.IOException] {
+            if ($attempt -ge 10) { throw }
+            Start-Sleep -Milliseconds 100
+        }
+    }
+}
+
 $log = Join-Path (Split-Path -Parent $package) 'install.log'
 $upgradeLock = $null
 $packageLock = $null
@@ -74,11 +107,16 @@ try {
     $targetText = Get-PackageVersion $package
     $target = ConvertTo-ComparableVersion $targetText
     $current = ConvertTo-ComparableVersion $env:WISECLI_UPGRADE_CURRENT
-    if ($target -le $current) { throw '升级包版本必须高于当前版本。' }
-    foreach ($required in @($env:WISECLI_UPGRADE_MINIMUM, $env:WISECLI_UPGRADE_RECOMMENDED)) {
-        if ($required -and $target -lt (ConvertTo-ComparableVersion $required)) {
-            throw "升级包版本 $targetText 未达到准入策略要求的 $required。"
-        }
+    if ($target -lt $current -or ($target -eq $current -and $env:WISECLI_UPGRADE_FORCE -ne 'true')) {
+        throw '禁止降级，同版本重装请使用 ml upgrade --force。'
+    }
+    if ($env:WISECLI_UPGRADE_RECOMMENDED -and $target -ne (ConvertTo-ComparableVersion $env:WISECLI_UPGRADE_RECOMMENDED)) {
+        throw '安装包与推荐版本不一致。'
+    }
+    if ($stateFile -and -not [Environment]::UserInteractive -and $mode -eq 'verify') { throw '请在 Windows 交互桌面运行升级。' }
+    $minimum = $env:WISECLI_UPGRADE_MINIMUM
+    if ($minimum -and $target -lt (ConvertTo-ComparableVersion $minimum)) {
+        throw "升级包版本 $targetText 未达到准入策略要求的 $minimum。"
     }
     $packageName = "wiserec-cli-${targetText}-windows-x64.msi"
     if ($mode -eq 'verify') {
@@ -103,26 +141,40 @@ try {
 
     [Console]::Error.WriteLine("[信息] 请在 WiseRec Go CLI $targetText 安装窗口中确认使用规范。")
     $msiexec = Join-Path ([Environment]::SystemDirectory) 'msiexec.exe'
-    $process = Start-Process -FilePath $msiexec -Wait -PassThru -ArgumentList @(
+    $process = Start-Process -FilePath $msiexec -PassThru -ArgumentList @(
         '/i', ('"' + $package + '"'), '/qf', '/norestart', '/L*v', ('"' + $log + '"'))
-    switch ($process.ExitCode) {
+    # Retain a handle so Windows PowerShell can read ExitCode after WaitForExit.
+    $null = $process.Handle
+    try { Write-UpgradeState 'waiting_install' } finally { $process.WaitForExit() }
+    $msiExit = $process.ExitCode
+    switch ($msiExit) {
         0 {
+            Write-UpgradeState 'checking_version'
             $installed = & $exe --version
             if ($LASTEXITCODE -ne 0 -or $installed -ne "ml $targetText") {
                 throw 'Windows Installer 已退出，但无法确认新版本。'
             }
-            [Console]::Error.WriteLine("[成功] 已升级到 $targetText，请重新执行原命令。")
+            $defaultExe = (Get-Command ml.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+            if ($defaultExe -ine $exe) { throw "已安装到 $exe，但默认命令指向 $defaultExe，请用 where.exe ml 检查 PATH。" }
+            $actual = & ml.exe --version
+            if ($LASTEXITCODE -ne 0 -or $actual -ne $installed) { throw '当前终端默认版本不匹配，请检查 PATH。' }
+            Write-UpgradeState 'success'
+            if ($current -eq $target) { [Console]::Error.WriteLine("[成功] 已重新安装 $targetText。") }
+            else { [Console]::Error.WriteLine("[成功] 已升级到 $targetText。") }
         }
         3010 {
+            Write-UpgradeState 'restart_required'
             [Console]::Error.WriteLine("[提示] 已安装 $targetText，请重启 Windows 后重新执行原命令。")
         }
         1602 {
+            Write-UpgradeState 'canceled'
             [Console]::Error.WriteLine('[信息] 已取消安装升级包。')
         }
         default { throw "Windows Installer 退出码为 $($process.ExitCode)。" }
     }
     Remove-Item -LiteralPath $log -ErrorAction SilentlyContinue
 } catch {
+    Write-UpgradeState 'failed' $_.Exception.Message
     [Console]::Error.WriteLine("[错误] $($_.Exception.Message)")
     if (Test-Path -LiteralPath $log) { [Console]::Error.WriteLine("安装日志：$log") }
     exit 1

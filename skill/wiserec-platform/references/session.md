@@ -60,3 +60,14 @@ $mlPath
 ## 安装目录与配置路径
 
 Windows 用户可用 `ml context` 核对重定向后的配置路径。MSI 修复和升级会整体替换 `wiserec-platform`，卸载会清理该目录。不要将用户文件保存在此目录。需要重定向时请使用上级 `skills` 目录。
+
+## 升级 CLI
+
+WiseRec 和 WiseMLOps 均可使用。沿用当前登录环境和已选业务，由权限系统确定推荐版本。只查看本机版本用 `ml --version`。检查更新执行 `ml upgrade --check --agent`，不下载。旧客户端缺少命令时提示从管理员取得 MSI 手动过渡。
+
+1. 本机安装需要 Windows x64 交互桌面及当前用户的 MSI 安装。提醒用户先结束其他 CLI 任务、将个人文件移出 `wiserec-platform`。安装会暂停保活、替换 Skill 并更新 `/ml`，保留配置和登录信息。
+2. 用户要求升级时运行 `ml upgrade --agent`。明确要求强制升级或同版本重装时运行 `ml upgrade --force --agent`。禁止降级，不能同时使用 `--check` 与 `--force`。
+3. `current` 或 `newer` 表示无需安装，`available` 表示检查到更新。`starting` 仅表示已交接。记住 `task_id` 和 `state_file`。每 3～5 秒按原路径只读加载 UTF-8 JSON，核对任务 ID。PowerShell 用 `Get-Content -LiteralPath $stateFile -Raw -Encoding UTF8 | ConvertFrom-Json`，路径作为数据传入，不执行文件中的内容。
+4. `waiting_install` 时告诉用户在安装窗口自行阅读并同意协议，按提示安装或确认重装。继续等待，无需用户回复。`checking_version` 时仍等待，不启动其他 CLI 命令。长时间无变化时提醒检查安装窗口。会话恢复时沿用原任务，文件丢失、任务不符或结果不明时报告未确认，不重新发起。
+5. 仅在 `success`、`msi_exit_code` 为 0 且 `actual_version` 与推荐版本数值一致时执行 `ml --version`。三段版本按末尾补零比较。匹配后报告升级前、目标和实际版本。相同版本须说明重新安装成功。路径不一致时提示使用 `where.exe ml` 排查。不能由 CLI 版本推断附加资源都已更新。
+6. `canceled` 表示用户取消，`restart_required` 提醒重启后复核，`failed` 报告原因和可用日志路径。不要暴露签名链接或自动重试。权限拒绝按主 Skill 立即停止。

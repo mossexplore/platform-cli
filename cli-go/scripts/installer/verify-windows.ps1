@@ -59,7 +59,7 @@ function Get-ProductState($ProductCode) {
     }
 }
 
-function Invoke-AutomaticUpgradeFixture($Package, $Exe, $ExpectedVersion) {
+function Invoke-AutomaticUpgradeFixture($Package, $Exe, $ExpectedVersion, [switch] $ForceReinstall) {
     $fixture = Join-Path $Work 'automatic-upgrade'
     New-Item -ItemType Directory -Path $fixture | Out-Null
     $download = Join-Path $fixture 'download.msi'
@@ -72,13 +72,17 @@ function Invoke-AutomaticUpgradeFixture($Package, $Exe, $ExpectedVersion) {
     if ([regex]::Matches($script, [regex]::Escape($fullUI)).Count -ne 1) {
         throw 'Automatic upgrades must request the full MSI UI exactly once.'
     }
-    $script = $script.Replace($fullUI, "'/qn', 'WISECLI_ACCEPT_USAGE_TERMS=1',")
+    $options = "'/qn', 'WISECLI_ACCEPT_USAGE_TERMS=1',"
+    if ($ForceReinstall) { $options += " 'WISECLI_REPLACE_SAME_VERSION=1'," }
+    $script = $script.Replace($fullUI, $options)
     $powershell = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell/v1.0/powershell.exe'
     $env:WISECLI_UPGRADE_EXE = $Exe
     $env:WISECLI_UPGRADE_PACKAGE = $download
     $env:WISECLI_UPGRADE_CURRENT = $baselineVersion
     $env:WISECLI_UPGRADE_MINIMUM = $baselineVersion
-    $env:WISECLI_UPGRADE_RECOMMENDED = ''
+    $env:WISECLI_UPGRADE_RECOMMENDED = $ExpectedVersion
+    $env:WISECLI_UPGRADE_FORCE = $ForceReinstall.IsPresent.ToString()
+    $env:WISECLI_UPGRADE_STATE = $null
     $env:WISECLI_UPGRADE_LOCK = Join-Path $Work 'test-updater.lock'
     $env:WISECLI_UPGRADE_PARENT = '2147483647'
 
@@ -103,6 +107,9 @@ function Invoke-AutomaticUpgradeFixture($Package, $Exe, $ExpectedVersion) {
         }
 
         $env:WISECLI_UPGRADE_PACKAGE = $staged
+        $task = [guid]::NewGuid().ToString()
+        $env:WISECLI_UPGRADE_STATE = Join-Path $Work "upgrade-$task.json"
+        Set-Content -LiteralPath $env:WISECLI_UPGRADE_STATE -Value '{}' -Encoding UTF8
         $env:WISECLI_UPGRADE_MODE = 'install'
         $result = Start-Process -FilePath $powershell -Wait -PassThru -ArgumentList ($shellArguments + $encoded) `
             -RedirectStandardOutput $stdout -RedirectStandardError $stderr
@@ -113,8 +120,13 @@ function Invoke-AutomaticUpgradeFixture($Package, $Exe, $ExpectedVersion) {
             throw "Automatic upgrade worker failed: $($result.ExitCode)"
         }
         if (Test-Path -LiteralPath $staged) { throw 'Automatic upgrade left the staged package' }
+        $state = Get-Content -LiteralPath $env:WISECLI_UPGRADE_STATE -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($state.task_id -ne $task -or $state.status -ne 'success' -or $state.msi_exit_code -ne 0 -or
+            $state.force -ne $ForceReinstall.IsPresent -or $state.actual_version -ne $ExpectedVersion) {
+            throw "Unexpected upgrade task result: $state"
+        }
     } finally {
-        foreach ($name in @('EXE', 'PACKAGE', 'CURRENT', 'MINIMUM', 'RECOMMENDED', 'LOCK', 'PARENT', 'MODE')) {
+        foreach ($name in @('EXE', 'PACKAGE', 'CURRENT', 'MINIMUM', 'RECOMMENDED', 'LOCK', 'PARENT', 'MODE', 'FORCE', 'STATE')) {
             Remove-Item -LiteralPath "Env:WISECLI_UPGRADE_$name" -ErrorAction SilentlyContinue
         }
     }
@@ -507,6 +519,8 @@ try {
     [Environment]::SetEnvironmentVariable('OPENCODE_CONFIG_DIR', $customOpenCode, 'User')
     Invoke-AutomaticUpgradeFixture $upgrade $installedExe $upgradeVersion
     $installedMsi = $upgrade
+    Assert-Installed $portableUpgrade
+    Invoke-AutomaticUpgradeFixture $upgrade $installedExe $upgradeVersion -ForceReinstall
     Assert-Installed $portableUpgrade
     if (Test-Path -LiteralPath $customOpenCode) { throw 'Upgrade wrote to a custom OpenCode directory' }
     if ((Get-FileHash $goConfig).Hash -ne $configDigest) { throw 'Upgrade replaced the user configuration' }

@@ -32,14 +32,19 @@ func versionDenial(code, current string, payload json.RawMessage) *VersionDenial
 	if policyVersion.MatchString(details.Recommended) {
 		denial.Recommended = details.Recommended
 	}
-	address, err := url.Parse(details.UpgradeURL)
+	denial.UpgradeURL = validatedUpgradeURL(details.UpgradeURL)
+	return denial
+}
+
+func validatedUpgradeURL(raw string) string {
+	address, err := url.Parse(raw)
 	if err == nil && (address.Scheme == "https" || address.Scheme == "http") &&
 		address.Hostname() != "" && address.User == nil &&
-		!strings.ContainsFunc(details.UpgradeURL, unicode.IsSpace) &&
-		!strings.ContainsFunc(details.UpgradeURL, unicode.IsControl) {
-		denial.UpgradeURL = details.UpgradeURL
+		!strings.ContainsFunc(raw, unicode.IsSpace) &&
+		!strings.ContainsFunc(raw, unicode.IsControl) {
+		return raw
 	}
-	return denial
+	return ""
 }
 
 func (d *VersionDenial) Error() string {
@@ -76,15 +81,19 @@ func (d *VersionDenial) MSIUpgradeURL() (string, error) {
 	if d.UpgradeURL == "" {
 		return "", nil
 	}
-	address, err := url.Parse(d.UpgradeURL)
+	return msiUpgradeURL(d.UpgradeURL, d.verifiedAccessDenial)
+}
+
+func msiUpgradeURL(raw string, verified bool) (string, error) {
+	address, err := url.Parse(raw)
 	if err != nil || !validSignedURL(address) {
 		return "", errors.New("MSI 下载地址必须使用 HTTPS")
 	}
-	if !d.verifiedAccessDenial {
+	if !verified {
 		return "", errors.New("自动升级地址须由经证书验证的 HTTPS 权限服务返回，可运行 ml access status --diagnose 检查证书来源和连接状态")
 	}
 	// Preserve the exact signed OBS path and query. A fragment is local to the
 	// client and older links may still carry a digest there.
-	downloadURL, _, _ := strings.Cut(d.UpgradeURL, "#")
+	downloadURL, _, _ := strings.Cut(raw, "#")
 	return downloadURL, nil
 }

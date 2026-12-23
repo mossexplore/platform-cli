@@ -89,3 +89,27 @@ def evaluate_version(db, environment, business_id, username, info, timestamp=Non
             'warning': bool(warned) and denial is None,
             'policy_revision': max((p.id for p in policies), default=0),
             'policy_ids': [p.id for p in policies], 'checks': checks, 'exception_policy_ids': exemptions}
+
+
+def latest_version(db, environment, business_id, username, info):
+    """Select a single version and its own URL, including for same-version reinstalls."""
+    timestamp = now()
+    policies = policies_for(db, environment, business_id, timestamp)
+    decision = evaluate_version(db, environment, business_id, username, info, timestamp, policies)
+    candidates = [p for p in policies if p.mode != 'observe' and p.recommended_version]
+    if not candidates:
+        raise ValueError('未配置推荐版本')
+    version = max((p.recommended_version for p in candidates), key=version_tuple)
+    target = version_tuple(version)
+    minimum = decision['minimum_version']
+    if minimum and target < version_tuple(minimum):
+        raise ValueError('推荐版本低于最低准入版本')
+    if any(target == version_tuple(v) for p in policies if p.mode == 'enforce'
+           for v in json.loads(p.blocked_versions)):
+        raise ValueError('推荐版本已禁用')
+    urls = {p.upgrade_url for p in candidates if version_tuple(p.recommended_version) == target and p.upgrade_url}
+    if len(urls) > 1:
+        raise ValueError('推荐版本对应多个升级说明地址')
+    return dict(current_version=info['version'], minimum_version=minimum, recommended_version=version,
+                upgrade_url=next(iter(urls), ''), upgrade_available=version_tuple(info['version']) < target,
+                upgrade_required=not decision['allowed'], policy_revision=decision['policy_revision'])

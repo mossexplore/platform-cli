@@ -366,3 +366,40 @@ def test_version_page_and_preview_escape_content(system):
     assert '&lt;script&gt;' in response.text and '<script>alert' not in response.text
     assert '2099-09-21 14:00:00' in response.text
     assert '>仅观察<' in response.text
+
+
+def latest(client, version='1.0.5', business='selected', **scope):
+    return client.get('/cli-permission/api/cli/version/latest',
+        params={'username': 'alice', 'environment': 'prod', 'platform_origin': 'https://platform.example.com', **scope},
+        headers={'businessid': business, 'x-cli-version': version})
+
+
+def test_latest_scoped_even_when_allowed_or_blocked(system):
+    app, client, _ = system
+    assert latest(client).status_code == 409
+    policy(app, recommended_version='1.0.4', upgrade_url='https://example.com/global')
+    policy(app, mode='observe', recommended_version='9.0.0')
+    policy(app, environment='dev', recommended_version='8.0.0')
+    policy(app, business_id='selected', recommended_version='1.0.5', upgrade_url='https://example.com/file?sig=x')
+    for version, available, required in [('1.0.1', True, True), ('1.0.5.0', False, False), ('1.0.10', False, False)]:
+        response = latest(client, version)
+        assert response.headers['cache-control'] == 'no-store'
+        data = response.json()
+        assert data['upgrade_url'] == 'https://example.com/file?sig=x'
+        assert data['upgrade_available'] is available and data['upgrade_required'] is required
+    assert latest(client, business='other').json()['recommended_version'] == '1.0.4'
+    assert latest(client, username='unknown').status_code == 403
+    assert latest(client, platform_origin='https://other.example.com').status_code == 403
+    assert latest(client, 'invalid').status_code == 400
+    with app.state.sessions() as db:
+        assert db.scalar(select(CallLog)) is None
+
+
+@pytest.mark.parametrize('other', [
+    dict(minimum_version='1.0.6'), dict(blocked_versions='["1.0.5.0"]'),
+    dict(recommended_version='1.0.5', upgrade_url='https://example.com/conflict')])
+def test_latest_rejects_invalid_target(system, other):
+    app, client, _ = system
+    policy(app, recommended_version='1.0.5', upgrade_url='https://example.com/file')
+    policy(app, **other)
+    assert latest(client).status_code == 409

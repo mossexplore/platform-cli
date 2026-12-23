@@ -24,6 +24,7 @@ ml                                              WiseRec 平台命令行工具
 │   ├── logout                                  清除本机 wiki-cli 登录凭据
 │   └── status                                  检查 wiki-cli 安装和登录状态
 ├── context                                     查看当前运行模式及生效配置路径
+├── upgrade                                     检查并升级 WiseRec CLI
 ├── login                                       打开 Edge 登录并刷新当前环境的本地认证信息
 ├── logout                                      清除当前环境的本地认证信息
 ├── tree                                        显示当前环境下可用的命令树
@@ -2869,6 +2870,36 @@ ml quality wide-featureset label-assemble feature list --set-id SET_ID --definit
 ```bash
 ml quality wide-featureset feature-assemble feature list --set-id SET_ID --definition-id DEFINITION_ID
 ml quality wide-featureset label-assemble feature list --set-id SET_ID --definition-id DEFINITION_ID --page 2 --page-size 100 -o json
+```
+
+## CLI 更新
+
+### 命令格式
+
+```text
+ml upgrade [--check | --force] [--agent]
+```
+
+### 参数与选项
+
+| 选项 | 说明 |
+| --- | --- |
+| `--check` | 仅检查更新，不下载或安装 |
+| `--force` | 重新下载并允许同版本重装，不能与 `--check` 同用，不允许降级 |
+| `--agent` | 返回紧凑 JSON，启动安装后包含任务 ID 和状态文件路径 |
+
+### 说明
+
+先登录并选择业务。默认按当前环境和业务检查更新，有更新时下载并打开安装窗口，无需更新时跳过。自动安装仅适用于当前用户通过 MSI 安装的 Windows x64 客户端。
+
+请先结束其他 CLI 任务，将个人文件移出 `wiserec-platform` 目录。安装会暂停保活，替换该目录并更新 `/ml` 快捷命令，保留登录信息和业务选择。请在窗口中阅读并同意使用规范，重装时按提示确认。等待安装结果，任务启动不代表安装成功。
+
+### 示例
+
+```bash
+ml upgrade --check
+ml upgrade
+ml upgrade --force
 ```
 
 ## 内网 Wiki 文档

@@ -151,11 +151,13 @@ Windows 安装程序会解析程序目录、Skill 和快捷命令父目录中的
 
 MSI 将 Skill 写入 `~/.agents/skills/wiserec-platform` 和 `~/.cac/skills/wiserec-platform`，将 `/ml` 快捷命令写入 `~/.config/opencode/commands/ml.md` 和 `~/.cac/commands/ml.md`。这些位置均相对当前 Windows 用户主目录，安装无需设置 `OPENCODE_CONFIG_DIR`。修复、升级和卸载使用这些固定位置。MSI 在默认目录停用历史 `ml-lab.md` 和旧 Skill 入口。历史自定义目录中的文件由用户自行管理。
 
-### 版本拒绝时从终端升级
+### 检查更新、升级和重装
 
-在权限管理系统的「升级说明地址」中直接填写 MSI 的 HTTPS 下载链接。OBS 对象可以使用无后缀的名称，带签名查询参数的链接按原样填写。自动升级仅接受经证书验证的 HTTPS 权限服务返回的下载链接。
+登录并选择业务后，使用 `ml upgrade --check` 查询当前环境和业务的推荐版本。`ml upgrade` 有更新时自动下载并打开 MSI。`ml upgrade --force` 还允许同版本重新下载安装，不能降级。用户本人在 Windows 安装窗口同意使用规范和重装提示。终端遇到版本过低或禁用时可确认进入同一流程，安装后自行重试原命令。
 
-通过 MSI 安装的 Go 客户端在交互终端遇到版本过低时会询问是否升级。确认后，终端在开始下载时显示下载地址。客户端与训练日志下载共用代理选择规则，支持 `HTTPS_PROXY`、`ALL_PROXY`、`NO_PROXY` 和系统手动代理。下载后检查 MSI 产品、架构和准入版本要求，并按包内版本将临时文件命名为 `wiserec-cli-VERSION-windows-x64.msi`。本次命令退出后，Windows Installer 开始安装。脚本、JSON 输出和便携 ZIP 可走手动升级。
+管理员需先部署支持主动查询的权限服务，在版本管理的策略管理中同时设置推荐版本和“升级说明地址”。使用经证书验证的 HTTPS 权限服务及 MSI 直链，支持无后缀的 OBS 对象和带签名参数的链接。下载复用训练日志的代理规则，不输出签名链接。只检查更新不会启动安装。
+
+`ml upgrade --agent` 返回 `starting` 时，原进程退出以释放程序文件。按返回的 `task_id` 及 `state_file` 等待独立进程写入结果。确认 MSI 退出码为零、状态为 `success`，再以 `ml --version` 复核。只检查更新可用 `ml upgrade --check --agent`。便携 ZIP 请手动更新。
 
 ## 便携 ZIP
 

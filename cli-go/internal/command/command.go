@@ -78,7 +78,7 @@ func Run(ctx context.Context, options Options) (code int) {
 			writeAgentError(executed, err)
 		}
 		var denial *platform.VersionDenial
-		if errors.As(err, &denial) && denial.Code == "CLI_VERSION_TOO_OLD" {
+		if errors.As(err, &denial) && (denial.Code == "CLI_VERSION_TOO_OLD" || denial.Code == "CLI_VERSION_BLOCKED") {
 			cmd := executed
 			if cmd != nil {
 				format := ""
@@ -88,8 +88,7 @@ func Run(ctx context.Context, options Options) (code int) {
 				jsonOutput, _ := cmd.Flags().GetBool("json")
 				noInput, _ := cmd.Flags().GetBool("no-input")
 				if !agentRequested(cmd) && !jsonOutput && !noInput && !strings.EqualFold(format, "json") {
-					diagnose, _ := cmd.Flags().GetBool("diagnose")
-					updater.Offer(ctx, cmd.InOrStdin(), options.Stdout, options.Stderr, options.Paths, format, denial, diagnose)
+					updater.Offer(ctx, cmd.InOrStdin(), options.Stdout, options.Stderr, options.Paths, format, options.Version)
 				}
 			}
 		}
@@ -305,7 +304,7 @@ func newRoot(options Options) *cobra.Command {
 
 	auth, logout := newAuth(options, config)
 	root.AddCommand(newWiki(options.Paths))
-	root.AddCommand(contextCommand, tree, login, logout, auth, newTrain(options, config))
+	root.AddCommand(contextCommand, newUpgrade(options, config), tree, login, logout, auth, newTrain(options, config))
 	root.AddCommand(newEnv(options, config), newBusiness(options, config), newUser(options, config), newAccess(options, config), newHistory(options))
 	root.AddCommand(newDataset(options, config), newFeatureSet(options, config), newFeatureTask(options, config), newModel(options, config), newModelPublish(options, config))
 	root.AddCommand(newMEPCluster(options, config))

@@ -6,6 +6,7 @@ import (
 	_ "embed"
 	"encoding/base64"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -33,8 +34,8 @@ var installerScript string
 
 var upgradePackageName = regexp.MustCompile(`^wiserec-cli-[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?-windows-x64\.msi$`)
 
-func Offer(ctx context.Context, in io.Reader, out, stderr io.Writer, paths func() (localstate.Paths, error), format string, denial *platform.VersionDenial, hideDownloadURL bool) {
-	if denial.UpgradeURL == "" || !terminal(in) || !terminal(out) || !terminal(stderr) {
+func Offer(ctx context.Context, in io.Reader, out, stderr io.Writer, paths func() (localstate.Paths, error), format, version string) {
+	if !terminal(in) || !terminal(out) || !terminal(stderr) {
 		return
 	}
 	state, err := paths()
@@ -42,37 +43,21 @@ func Offer(ctx context.Context, in io.Reader, out, stderr io.Writer, paths func(
 		fmt.Fprintln(stderr, "[提示] 无法读取 Go CLI 本地状态，请联系管理员获取 MSI 安装包。")
 		return
 	}
-	if format == "" {
-		cfg, err := localstate.LoadConfig(state)
-		if err != nil {
-			fmt.Fprintln(stderr, "[提示] 无法读取 Go CLI 配置，请联系管理员获取 MSI 安装包。")
-			return
-		}
-		if strings.EqualFold(cfg.Profile().Output, "json") {
-			return
-		}
-	}
-
-	downloadURL, err := denial.MSIUpgradeURL()
-	if err != nil {
-		fmt.Fprintln(stderr, "[提示] 无法自动升级：", err)
+	cfg, err := localstate.LoadConfig(state)
+	if err != nil || format == "" && strings.EqualFold(cfg.Profile().Output, "json") {
 		return
 	}
-	executable, err := installedExecutable()
-	if err != nil {
-		fmt.Fprintln(stderr, "[提示] 无法自动升级：", err)
+	if _, err := installedExecutable(); err != nil {
 		return
 	}
-	prompt := "是否下载并安装升级包？"
-	if denial.Recommended != "" {
-		prompt = "是否下载并安装推荐版本？"
-	}
-	fmt.Fprintf(stderr, "\n%s[y/N] ", prompt)
-	answer, _ := bufio.NewReader(in).ReadString('\n')
-	if answer = strings.ToLower(strings.TrimSpace(answer)); answer != "y" && answer != "yes" {
+	fmt.Fprint(stderr, "是否立即升级到最新版本？[Y/n] ")
+	answer, err := bufio.NewReader(in).ReadString('\n')
+	answer = strings.TrimSpace(answer)
+	if err != nil || (answer != "" && !strings.EqualFold(answer, "y") && !strings.EqualFold(answer, "yes")) {
+		fmt.Fprintln(stderr, "已取消升级，稍后可执行 ml upgrade")
 		return
 	}
-	if err := stageUpgrade(ctx, state, executable, stderr, denial, downloadURL, hideDownloadURL); err != nil {
+	if _, err := Run(ctx, platform.Session{Paths: state, Config: cfg, CLIVersion: version}, stderr, false, false, false); err != nil {
 		_ = output.WriteErrorLine(stderr, "自动升级未完成： "+err.Error())
 	}
 }
@@ -100,7 +85,11 @@ func installedExecutable() (string, error) {
 	return installed, nil
 }
 
-func stageUpgrade(ctx context.Context, paths localstate.Paths, executable string, stderr io.Writer, denial *platform.VersionDenial, downloadURL string, hideDownloadURL bool) error {
+func stageUpgrade(ctx context.Context, paths localstate.Paths, stderr io.Writer, result Result, downloadURL string, agent bool) error {
+	executable, err := installedExecutable()
+	if err != nil {
+		return err
+	}
 	systemDir, err := windows.GetSystemDirectory()
 	if err != nil {
 		return errors.New("无法定位 Windows PowerShell")
@@ -119,18 +108,15 @@ func stageUpgrade(ctx context.Context, paths localstate.Paths, executable string
 	packagePath := filepath.Join(temp, "download.msi")
 	env := []string{
 		"WISECLI_UPGRADE_EXE=" + executable,
-		"WISECLI_UPGRADE_CURRENT=" + denial.Current,
-		"WISECLI_UPGRADE_MINIMUM=" + denial.Minimum,
-		"WISECLI_UPGRADE_RECOMMENDED=" + denial.Recommended,
+		"WISECLI_UPGRADE_CURRENT=" + result.Current,
+		"WISECLI_UPGRADE_MINIMUM=" + result.Minimum,
+		"WISECLI_UPGRADE_RECOMMENDED=" + result.Recommended,
 		"WISECLI_UPGRADE_PARENT=" + strconv.Itoa(os.Getpid()),
 		"WISECLI_UPGRADE_LOCK=" + filepath.Join(paths.Dir, "upgrade-go.lock"),
 	}
 
-	if hideDownloadURL {
-		fmt.Fprintln(stderr, "[信息] 正在下载 MSI 安装包")
-	} else {
-		fmt.Fprintf(stderr, "[信息] 正在下载 MSI 安装包：%s\n", downloadURL)
-	}
+	env = append(env, "WISECLI_UPGRADE_FORCE="+strconv.FormatBool(result.Force), "WISECLI_UPGRADE_STATE="+result.StateFile)
+	fmt.Fprintln(stderr, "[信息] 正在下载 MSI 安装包")
 	var lastProgress time.Time
 	err = platform.DownloadUpgradeMSI(ctx, downloadURL, packagePath, func(received, total int64) {
 		if time.Since(lastProgress) < 500*time.Millisecond && received != total {
@@ -170,16 +156,30 @@ func stageUpgrade(ctx context.Context, paths localstate.Paths, executable string
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	initial, err := json.Marshal(result)
+	if err != nil {
+		return err
+	}
+	if err = os.WriteFile(result.StateFile, initial, 0600); err != nil {
+		return errors.New("无法创建升级任务状态文件")
+	}
+	fmt.Fprintln(stderr, "[提示] 安装会替换 wiserec-platform 目录，请在安装窗口阅读并确认使用协议")
+	if agent {
+		stderr = nil
+	}
 	worker := installerCommand(context.Background(), shell, "install", append(env, "WISECLI_UPGRADE_PACKAGE="+packagePath), stderr)
 	worker.Stdout = stderr
 	worker.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NEW_PROCESS_GROUP}
 	if err := worker.Start(); err != nil {
+		_ = os.Remove(result.StateFile)
 		return errors.New("无法启动 Windows 升级进程")
 	}
 	handoff = true
-	// stderr is a console file, so the independent installer inherits the handle.
+	// The Agent worker must not hold the caller’s output pipe open.
 	_ = worker.Process.Release()
-	fmt.Fprintln(stderr, "[信息] 当前命令退出后将开始安装")
+	if !agent {
+		fmt.Fprintln(stderr, "[信息] 当前命令退出后将开始安装，任务状态："+result.StateFile)
+	}
 	return nil
 }
 

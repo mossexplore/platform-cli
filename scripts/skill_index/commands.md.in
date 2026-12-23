@@ -13,6 +13,8 @@
 | 命令 | 用途 | 确认 | 副作用 |
 | --- | --- | --- | --- |
 | `ml --version` | 查看实际调用的 CLI 版本 | {{confirm}} | |
+| `ml upgrade --check` | 检查当前环境与业务的推荐版本，须已登录并选择业务 | {{confirm}} | |
+| `ml upgrade` / `ml upgrade --force` | [升级 CLI](session.md#升级-cli)，仅明确要求重装时加 `--force`，禁止降级 | {{confirm}} | 暂停保活，打开 Windows MSI 由用户确认，替换 CLI、Skill 和快捷命令 |
 | `ml context` | 查看运行模式、环境、管理台、业务、租户、团队、登录状态及到期时间，无需登录 | {{confirm}} | |
 | `ml tree [COMMAND]... [-l N] [-s KEYWORD] [--all]` | 查看当前环境可用命令树，无需登录。默认前 2 层，支持子树、`-s` 搜索、`-l 0` 全展开与 `--all` | {{confirm}} | |
 | `ml env list` / `ml env show` | 列出默认可见和已授权的环境 / 查看当前环境 | {{confirm}} | |

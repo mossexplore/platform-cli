@@ -12,6 +12,8 @@ import (
 	"time"
 )
 
+var ErrUpgradeRetry = errors.New("升级包下载未完成")
+
 const maxUpgradeBytes = 256 << 20
 
 var msiFileHeader = []byte{0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1}
@@ -42,13 +44,16 @@ func downloadUpgradeMSI(ctx context.Context, client *http.Client, address, desti
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		return downloadNetworkError(err)
+		return fmt.Errorf("%w：%v", ErrUpgradeRetry, downloadNetworkError(err))
 	}
 	defer response.Body.Close()
 	return saveUpgradeMSI(response, destination, progress)
 }
 
 func saveUpgradeMSI(response *http.Response, destination string, progress func(int64, int64)) error {
+	if response.StatusCode == 401 || response.StatusCode == 403 || response.StatusCode >= 500 {
+		return fmt.Errorf("%w，HTTP %d", ErrUpgradeRetry, response.StatusCode)
+	}
 	if response.StatusCode != http.StatusOK {
 		return fmt.Errorf("升级包下载失败，HTTP %d", response.StatusCode)
 	}
@@ -74,7 +79,7 @@ func saveUpgradeMSI(response *http.Response, destination string, progress func(i
 		return errors.New("升级包超过 256 MiB")
 	}
 	if err != nil || closeErr != nil || response.ContentLength >= 0 && size != response.ContentLength {
-		return errors.New("升级包下载未完成")
+		return ErrUpgradeRetry
 	}
 	return nil
 }
