@@ -154,7 +154,7 @@ def test_go_suite_checks_artifact_inventory_and_image_identity(tmp_path, monkeyp
     import struct
 
     revision = 'a' * 40
-    version = '1.1.6'
+    version = '1.1.7'
     digest = 'sha256:' + 'b' * 64
     module = runpy.run_path(str(ROOT / 'scripts/releasing/go-suite-assets.py'))
     monkeypatch.chdir(ROOT)

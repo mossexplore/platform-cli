@@ -573,10 +573,10 @@ try {
 
     if ($PreviousPackages) {
         $previous = Get-Package $PreviousPackages 'msi'
-        if ((Get-MsiValues $previous $versionQuery) -ne '1.1.1') { throw 'Wrong Go upgrade baseline' }
+        if ((Get-MsiValues $previous $versionQuery) -ne '1.1.6') { throw 'Wrong Go upgrade baseline' }
         Invoke-Msi '/i' $previous 'install-previous-go' 0 '' $false | Out-Null
         $installedMsi = $previous
-        if ((& $installedExe --version) -ne 'ml 1.1.1') { throw 'Wrong installed Go baseline' }
+        if ((& $installedExe --version) -ne 'ml 1.1.6') { throw 'Wrong installed Go baseline' }
         Invoke-Msi '/i' $baseline 'upgrade-from-previous-go' | Out-Null
         $installedMsi = $baseline
         Assert-Installed $portable

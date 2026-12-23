@@ -83,7 +83,7 @@ def verify_cli(zip_path, msi_path, version, check_msi):
 def validation():
     return [
         'Windows x64 MSI and portable ZIP, offline MSI lifecycle, legacy Python PATH fixture',
-        'Upgrade from Go 1.1.1 source 1aa08a536d3930cac1b35f4f1c7c5518403deaff',
+        'Upgrade from Go 1.1.6 source 7cdfcfd51ea307e9772efa9cfd25f759c8725209',
         'Exact permission image digest with MySQL 8, schema 15 to 16 migration and Docker save/load',
     ]
 
@@ -93,7 +93,7 @@ def documents(version):
         'CLI-install.md': Path('cli-go/README.md'),
         'CLI-reference.md': Path('docs/guides/WiseRec CLI 使用手册.md'),
         'Docker-runbook.md': Path('docs/deployment/权限管理系统Docker安装部署与调试指南.md'),
-        f'Docker-upgrade-{version}.md': Path(f'docs/upgrades/权限管理系统1.1.1升级至{version}指南.md'),
+        f'Docker-upgrade-{version}.md': Path(f'docs/upgrades/权限管理系统1.1.6升级至{version}指南.md'),
         'service.env.example': Path('access-service/docker/service.env.example'),
         'RELEASE_NOTES.md': Path(f'docs/releases/RELEASE_NOTES_{version}.md'),
     }

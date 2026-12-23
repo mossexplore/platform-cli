@@ -9,6 +9,9 @@ concurrency:
 
 jobs:
   validate:
+    permissions:
+      contents: read
+      packages: read
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -27,13 +30,32 @@ jobs:
           version = versions['access']
           assert version == versions['cli_go']
           assert pathlib.Path(f'docs/releases/RELEASE_NOTES_{version}.md').is_file()
-          assert pathlib.Path(f'docs/upgrades/权限管理系统1.1.1升级至{version}指南.md').is_file()
+          assert pathlib.Path(f'docs/upgrades/权限管理系统1.1.6升级至{version}指南.md').is_file()
           print(version)
           PY
           )
           tags=$(git ls-remote --tags origin "refs/tags/v$version")
           test -z "$tags"
           echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Check versioned image before building
+        env:
+          OWNER: ${{ github.repository_owner }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          image="ghcr.io/${OWNER,,}/cli-access"
+          if docker buildx imagetools inspect "$image:$VERSION" >"$RUNNER_TEMP/existing-image" 2>&1; then
+            echo 'Versioned image already exists; refusing to overwrite.' >&2
+            exit 1
+          fi
+          grep -Eiq 'manifest unknown|manifest_unknown|: not found' "$RUNNER_TEMP/existing-image" || {
+            echo 'Cannot confirm versioned tag is absent.' >&2
+            exit 1
+          }
   cli:
     needs: validate
     uses: ./.github/workflows/cli-go-windows.yml
