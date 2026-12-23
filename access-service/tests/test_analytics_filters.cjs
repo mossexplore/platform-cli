@@ -52,17 +52,17 @@ function dashboard() {
   };
   host.querySelector = selector => controls[selector];
   host.dataset.analysisChart = JSON.stringify({
-    query_url: '/chart', points: [], commands: [],
-    distribution: [point('TOP10')], ranking: [point('ranking')], versions: [point('versions')],
+    locked_environment: 'prod', query_url: '/chart', points: [], commands: [],
+    distribution: [point('TOP10')], ranking: [point('ranking')],
   });
-  const buttons = ['commands', 'distribution', 'ranking'].map(view => {
+  const buttons = ['commands', 'distribution', 'ranking', 'versions', 'environments'].map(view => {
     const button = new Element('button');
     button.dataset.analysisView = view;
     button.textContent = view;
     return button;
   });
   const requests = [];
-  runInNewContext(source, {
+  runInNewContext(source + '\ninitializeAnalyticsChart()', {
     AbortController, URL, countScale,
     location: {href: 'http://localhost/analytics'},
     ResizeObserver: class { observe() {} },
@@ -137,4 +137,20 @@ test('a failed request restores the last displayed filter after rapid changes', 
   assert.match(page.error.textContent, /图表加载失败/);
   assert.equal(page.error.hidden, false);
   assert.equal(page.host.attributes['aria-busy'], undefined);
+});
+
+test('versions and environments wait for selection and ignore late results', async () => {
+  const page = dashboard();
+  assert.equal(page.requests.length, 0);
+  page.open('versions');
+  assert.equal(page.requests[0].url.searchParams.get('view'), 'versions');
+  page.open('environments');
+  assert.equal(page.requests[1].url.searchParams.get('view'), 'environments');
+  await respond(page.requests[0], 'late version');
+  assert.equal(page.requests[0].signal.aborted, true);
+  await respond(page.requests[1], 'prod');
+  assert.match(page.chartTitle(), /^prod：/);
+  page.open('versions');
+  await respond(page.requests[2], 'current version');
+  assert.match(page.chartTitle(), /^current version：/);
 });

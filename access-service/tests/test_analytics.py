@@ -8,6 +8,21 @@ from app.models import CallLog, Environment
 from test_service import system, login
 
 
+PATH = '/cli-permission/admin/analytics'
+
+
+def fragment(client, name, params):
+    response = client.get(PATH, params=params, headers={'X-Fragment': name})
+    assert response.status_code == 200
+    return response
+
+
+def chart_api(client, view, params):
+    response = client.get(PATH + '/chart', params=dict(params, view=view))
+    assert response.status_code == 200
+    return response.json()
+
+
 def record(db, *, actor, command, timestamp, allowed=True, reason='ALLOWED', environment='prod',
            business_id='selected', cli_version='1.0.0'):
     db.add(CallLog(actor=actor, command=command, environment=environment,
@@ -26,16 +41,19 @@ def test_dashboard_requires_admin_and_aggregates_beijing_days(system):
         record(db, actor='carol', command='ml train list', timestamp='2026-09-10T16:00:00')
         db.commit()
     login(client)
-    response = client.get('/cli-permission/admin/analytics', params={
-        'grain': 'day', 'begin': '2026-09-10T00:00:00', 'end': '2026-09-10T23:59:59'})
+    params = {
+        'grain': 'day', 'begin': '2026-09-10T00:00:00', 'end': '2026-09-10T23:59:59'}
+    page = client.get(PATH, params=params)
+    stats = fragment(client, 'stats', params)
+    response = fragment(client, 'analysis', params)
     assert response.status_code == 200
-    cards = re.findall(r'<strong(?: class="analytics-danger")?>(\d+)<small>(次|人)</small></strong>', response.text)
+    cards = re.findall(r'<strong(?: class="analytics-danger")?>(\d+)<small>(次|人)</small></strong>', stats.text)
     assert cards == [('2', '次'), ('1', '次'), ('1', '次'), ('2', '人')]
-    assert '拒绝率 50.0%' in response.text
+    assert '拒绝率 50.0%' in stats.text
     assert 'ml train start' in response.text and 'ml train list' in response.text
     assert all(name not in response.text for name in ('拒绝较多的环境', '拒绝较多的命令', '拒绝原因'))
-    assert 'id="analytics-advanced-filters" class="analytics-filter-advanced" hidden' in response.text
-    assert 'data-toggle-analytics-filters' in response.text
+    assert 'id="analytics-advanced-filters" class="analytics-filter-advanced" hidden' in page.text
+    assert 'data-toggle-analytics-filters' in page.text
     assert '数据分析' in response.text
     assert all(name in response.text for name in (
         '命令分布', '调用趋势', '调用次数分布', '调用次数排行', '版本分布', '调用环境情况'))
@@ -53,17 +71,20 @@ def test_dashboard_filters_and_drilldown_exactly_match_records(system):
         record(db, actor='alice', command='ml train list', timestamp='2026-09-09T12:00:01')
         db.commit()
     login(client)
-    response = client.get('/cli-permission/admin/analytics', params={
+    params = {
         'grain': 'hour', 'begin': '2026-09-09T19:00:00', 'end': '2026-09-09T20:00:00',
-        'environment': 'prod', 'business_id': 'selected'})
-    assert '<strong>3<small>次</small></strong>' in response.text
-    assert 'id="analytics-advanced-filters" class="analytics-filter-advanced" hidden' not in response.text
-    assert 'aria-expanded="true">收起筛选</button>' in response.text
+        'environment': 'prod', 'business_id': 'selected'}
+    page = client.get(PATH, params=params)
+    stats = fragment(client, 'stats', params)
+    response = fragment(client, 'analysis', params)
+    assert '<strong>3<small>次</small></strong>' in stats.text
+    assert 'id="analytics-advanced-filters" class="analytics-filter-advanced" hidden' not in page.text
+    assert 'aria-expanded="true">收起筛选</button>' in page.text
     command_link = unescape(re.search(r'href="([^"]+command_exact=[^"]+)"[^>]*>ml train list</a>', response.text)[1])
     parsed = parse_qs(urlsplit(command_link).query)
     assert parsed['command_exact'] == ['ml train list'] and parsed['business_id'] == ['selected']
     assert '2 条' in client.get(command_link).text
-    denied_link = unescape(re.search(r'<a class="stat-card" href="([^"]+result=denied)"[^>]*><span>拒绝次数', response.text)[1])
+    denied_link = unescape(re.search(r'<a class="stat-card" href="([^"]+result=denied)"[^>]*><span>拒绝次数', stats.text)[1])
     assert '1 条' in client.get(denied_link).text
     point_link = unescape(re.search(r'<tr><td>09-09 19:00</td>.*?<a href="([^"]+)"', response.text)[1])
     assert '3 条' in client.get(point_link).text
@@ -77,7 +98,7 @@ def test_dashboard_week_grain_groups_at_beijing_monday(system):
                allowed=False, reason='NOT_GRANTED')
         db.commit()
     login(client)
-    response = client.get('/cli-permission/admin/analytics', params={
+    response = fragment(client, 'analysis', {
         'grain': 'week', 'begin': '2026-09-13T23:00:00', 'end': '2026-09-14T01:00:00'})
     assert response.status_code == 200
     chart = json.loads(unescape(re.search(r"data-analysis-chart='([^']+)'", response.text)[1]))
@@ -112,8 +133,7 @@ def test_dashboard_renders_decimal_aggregates_from_mysql(system, monkeypatch):
         def all(self):
             rows = self.result.all()
             if self.has_sum:
-                return [(key, Decimal(total), Decimal(denied))
-                        for key, total, denied in rows]
+                return [(key, *(Decimal(value) for value in values)) for key, *values in rows]
             return [(*row[:-1], Decimal(row[-1])) for row in rows]
 
     def execute_with_decimal_sum(self, statement, *args, **kwargs):
@@ -123,7 +143,7 @@ def test_dashboard_renders_decimal_aggregates_from_mysql(system, monkeypatch):
             'cli_call_logs' in sql and ('sum(' in sql or 'count(' in sql)) else result
 
     monkeypatch.setattr(session_type, 'execute', execute_with_decimal_sum)
-    response = client.get('/cli-permission/admin/analytics', params={
+    response = fragment(client, 'analysis', {
         'begin': '2026-09-10T00:00:00', 'end': '2026-09-11T23:59:59',
         'commands_top': 50, 'actors_top': 30})
     assert response.status_code == 200
@@ -135,11 +155,15 @@ def test_dashboard_renders_decimal_aggregates_from_mysql(system, monkeypatch):
     assert chart['points'][1]['allowed'] == 1
     assert all(type(item['value']) is int for item in chart['ranking'])
     assert all(type(item['value']) is int for item in chart['distribution'])
+    params = {'begin': '2026-09-10T00:00:00', 'end': '2026-09-11T23:59:59'}
+    assert 'versions' not in chart and 'environments' not in chart
+    for view in ('versions', 'environments'):
+        chart[view] = chart_api(client, view, params)['items']
     assert all(type(item['value']) is int for item in chart['versions'])
     assert all(type(item['value']) is int for item in chart['environments'])
     assert chart['versions'] == [{'label': '1.0.0', 'value': 2, 'href': chart['versions'][0]['href']}]
     assert chart['environments'] == [{'label': 'prod', 'value': 2, 'href': chart['environments'][0]['href']}]
-    assert '<strong class="analytics-danger">1<small>次</small></strong>' in response.text
+    assert '<strong class="analytics-danger">1<small>次</small></strong>' in fragment(client, 'stats', params).text
     for view in ('distribution', 'ranking', 'versions'):
         api = client.get('/cli-permission/admin/analytics/chart', params={
             'view': view, 'top': '10', 'begin': '2026-09-10T00:00:00', 'end': '2026-09-11T23:59:59'})
@@ -168,9 +192,8 @@ def test_dashboard_versions_and_environments_full_distribution_and_drilldown(sys
         db.commit()
     login(client)
     params = {'grain': 'day', 'begin': '2026-09-10T00:00:00', 'end': '2026-09-10T23:59:59'}
-    response = client.get('/cli-permission/admin/analytics', params=params)
-    assert response.status_code == 200
-    chart = json.loads(unescape(re.search(r"data-analysis-chart='([^']+)'", response.text)[1]))
+    chart = {view: chart_api(client, view, params)['items']
+                      for view in ('versions', 'environments')}
     assert [(item['label'], item['value']) for item in chart['versions']] == [
         ('1.0.9.6', 3), ('1.0.9.5', 2), ('未知版本', 1), ('1.0.9.0', 1),
         ('1.0.9.1', 1), ('1.0.9.2', 1), ('1.0.9.3', 1), ('1.0.9.4', 1)]
@@ -187,8 +210,8 @@ def test_dashboard_versions_and_environments_full_distribution_and_drilldown(sys
     assert parse_qs(urlsplit(env_href).query)['environment'] == ['staging']
     assert '2 条' in client.get(env_href).text
 
-    filtered = client.get('/cli-permission/admin/analytics', params=dict(params, environment='prod'))
-    filtered_chart = json.loads(unescape(re.search(r"data-analysis-chart='([^']+)'", filtered.text)[1]))
+    filtered_chart = {view: chart_api(client, view, dict(params, environment='prod'))['items']
+                      for view in ('versions', 'environments')}
     assert [(item['label'], item['value']) for item in filtered_chart['versions']] == [
         ('1.0.9.6', 2), ('1.0.9.5', 1)]
     assert [(item['label'], item['value']) for item in filtered_chart['environments']] == [('prod', 3)]
@@ -216,14 +239,14 @@ def test_dashboard_chart_controls_top_and_environment_filtering(system):
     assert client.get('/cli-permission/admin/analytics/chart', params=dict(base, view='distribution')).status_code == 401
 
     login(client)
-    page = client.get('/cli-permission/admin/analytics', params=base)
+    page = fragment(client, 'analysis', base)
     assert page.status_code == 200
     assert all(token in page.text for token in (
         'data-analysis-controls', 'data-analysis-top', 'data-analysis-env',
         'TOP10', 'TOP20', 'TOP30', 'TOP50', '全部'))
     assert page.text.index('data-analysis-controls') < page.text.index('analytics-plot-scroll')
     chart = json.loads(unescape(re.search(r"data-analysis-chart='([^']+)'", page.text)[1]))
-    assert chart['environment_options'] == ['idle-env', 'legacy', 'prod', 'staging']
+    assert chart_api(client, 'options', base)['options'] == ['idle-env', 'legacy', 'prod', 'staging']
     assert chart['locked_environment'] == ''
     assert len(chart['distribution']) == 11 and chart['distribution'][-1]['label'] == '其他命令'
     assert sum(item['value'] for item in chart['distribution']) == 83
@@ -266,7 +289,7 @@ def test_dashboard_chart_controls_top_and_environment_filtering(system):
                            params=dict(base, view='versions', chart_env='idle-env')).json()
     assert empty_env['total'] == 0 and empty_env['items'] == []
 
-    locked_page = client.get('/cli-permission/admin/analytics', params=dict(base, environment='prod'))
+    locked_page = fragment(client, 'analysis', dict(base, environment='prod'))
     assert '已由顶部筛选限定环境' in locked_page.text
     locked_api = client.get('/cli-permission/admin/analytics/chart',
                             params=dict(base, view='versions', environment='prod', chart_env='staging')).json()
@@ -288,8 +311,85 @@ def test_dashboard_rejects_bad_ranges_and_escapes_command(system):
     with app.state.sessions() as db:
         record(db, actor='alice', command='<script>bad</script>', timestamp='2026-09-09T11:00:00')
         db.commit()
-    response = client.get('/cli-permission/admin/analytics', params={
+    response = fragment(client, 'analysis', {
         'grain': 'day', 'begin': '2026-09-09T18:00', 'end': '2026-09-09T20:00'})
     assert response.status_code == 200
     assert '&lt;script&gt;bad&lt;/script&gt;' in response.text
     assert '<script>bad</script>' not in response.text
+
+
+def test_dashboard_query_budget_and_pinned_window(system):
+    from sqlalchemy import event
+    app, client, _ = system
+    for name in ('stats', 'analysis', 'ranking-actors', 'ranking-commands', 'confirmations'):
+        assert client.get(PATH, headers={'X-Fragment': name}, follow_redirects=False).status_code == 303
+    login(client)
+    with app.state.sessions() as db:
+        for i in range(7):
+            record(db, actor='alice', command=f'cmd-{i}', timestamp='2026-09-10T01:00:00')
+        db.commit()
+    statements = []
+
+    @event.listens_for(app.state.engine, 'before_cursor_execute')
+    def capture(conn, cursor, statement, parameters, context, executemany):
+        if 'cli_call_logs' in statement:
+            statements.append(statement)
+
+    page = client.get(PATH)
+    query = parse_qs(urlsplit(page.context['fragment_url']).query)
+    assert query['begin'] == [page.context['begin']] and query['end'] == [page.context['end']]
+    assert 'data-analysis-chart=' not in page.text and not statements
+    params = {'begin': '2026-09-10T00:00:00', 'end': '2026-09-10T23:59:59'}
+    page = client.get(PATH, params=params)
+    assert not statements
+    stats = fragment(client, 'stats', params)
+    assert len(statements) == 1 and stats.context['users'] == 1
+    analysis = fragment(client, 'analysis', params)
+    assert len(statements) == 3
+    point = analysis.context['chart']['points'][0]
+    assert point['commands'] == [1] * 5 and point['other'] == 2
+    fragment(client, 'ranking-actors', params)
+    fragment(client, 'confirmations', params)
+    assert len(statements) == 5
+    assert all('cli_call_logs.environment' not in sql and 'cli_call_logs.cli_version' not in sql
+               for sql in statements)
+    fragment(client, 'stats', params)
+    assert len(statements) == 6
+
+
+def test_dashboard_limits_concurrent_statistics_without_blocking_shell(system, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event, Lock
+    from app import analytics
+
+    _, client, _ = system
+    login(client)
+    release, occupied = Event(), Event()
+    lock = Lock()
+    active = peak = 0
+
+    def blocked_counts(db, filters):
+        nonlocal active, peak
+        with lock:
+            active += 1
+            peak = max(peak, active)
+            if active == 2:
+                occupied.set()
+        try:
+            assert release.wait(5)
+            return []
+        finally:
+            with lock:
+                active -= 1
+
+    monkeypatch.setattr(analytics, 'confirmation_counts', blocked_counts)
+    with ThreadPoolExecutor(max_workers=4) as workers:
+        tasks = [workers.submit(fragment, client, 'confirmations', {}) for _ in range(4)]
+        try:
+            assert occupied.wait(5)
+            assert client.get(PATH).status_code == 200
+        finally:
+            release.set()
+        for task in tasks:
+            task.result()
+    assert peak == 2

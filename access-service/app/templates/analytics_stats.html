@@ -1,0 +1,6 @@
+<div data-total="{{ total }}" class="stats-grid analytics-stats">
+  <a class="stat-card" href="{{ log_link() }}"><span>授权检查次数</span><strong>{{ total }}<small>次</small></strong><p>一条调用日志计一次检查</p></a>
+  <a class="stat-card" href="{{ log_link(result='allowed') }}"><span>通过次数</span><strong>{{ allowed }}<small>次</small></strong><p>仅表示权限检查通过</p></a>
+  <a class="stat-card" href="{{ log_link(result='denied') }}"><span>拒绝次数</span><strong class="analytics-danger">{{ rejected }}<small>次</small></strong><p>拒绝率 {{ rejection_rate }}%</p></a>
+  <div class="stat-card"><span>活跃用户</span><strong>{{ users }}<small>人</small></strong><p>时段内上报的去重用户名</p></div>
+</div>

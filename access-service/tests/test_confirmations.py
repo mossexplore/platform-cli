@@ -1,10 +1,8 @@
 """Controlled command policy, confirmation scope and reporting through the real HTTP endpoints."""
 import json
-import re
 from dataclasses import replace
 from datetime import timedelta
 from decimal import Decimal
-from html import unescape
 
 import pytest
 from sqlalchemy import func, inspect, select, text
@@ -181,10 +179,11 @@ def test_confirmation_chart_counts_once(system, monkeypatch):
         return result
 
     monkeypatch.setattr(session, 'execute', aggregate)
-    response = client.get('/cli-permission/admin/analytics')
-    chart = json.loads(unescape(re.search(r"data-analysis-chart='([^']+)'", response.text)[1]))
-    assert [row['count'] for row in chart['confirmations']] == [1, 0]
-    assert all(type(row['count']) is int for row in chart['confirmations'])
+    response = client.get('/cli-permission/admin/analytics', headers={'X-Fragment': 'confirmations'})
+    rows = response.context['confirmations']
+    assert [row['count'] for row in rows] == [1, 0]
+    assert all(type(row['count']) is int for row in rows)
+    assert '<td>1</td>' in response.text and '<td>0</td>' in response.text
 
 
 def test_migrate_partial_15_preserves_data(system):

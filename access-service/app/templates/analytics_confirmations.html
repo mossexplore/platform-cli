@@ -1,0 +1,9 @@
+<div data-confirmations>
+{% if confirmations %}
+<section class="panel">
+  <div class="panel-title"><h2>人工确认</h2><span class="muted">同一确认编号仅统计一次，批准不代表业务执行成功</span></div>
+  <table><thead><tr><th>执行渠道</th><th>确认结果</th><th>事项数</th></tr></thead>
+  <tbody>{% for row in confirmations %}<tr><td>{{ 'DSH' if row.channel == 'dsh' else '普通终端' }}</td><td>{{ decisions[row.decision] }}</td><td>{{ row.count }}</td></tr>{% endfor %}</tbody></table>
+</section>
+{% endif %}
+</div>

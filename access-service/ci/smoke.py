@@ -88,6 +88,9 @@ def verify(client):
     assert logs.status_code == 200 and 'ci-business' in logs.text
     dashboard = client.get('/admin/analytics')
     assert dashboard.status_code == 200, dashboard.text
+    assert 'data-dashboard=' in dashboard.text and 'data-analysis-chart=' not in dashboard.text
+    dashboard = client.get('/admin/analytics', headers={'X-Fragment': 'analysis'})
+    assert dashboard.status_code == 200, dashboard.text
     chart = json.loads(unescape(re.search(r"data-analysis-chart='([^']+)'", dashboard.text)[1]))
     assert sum(point['total'] for point in chart['points']) >= 2
     for point in chart['points']:

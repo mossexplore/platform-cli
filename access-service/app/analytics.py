@@ -1,8 +1,11 @@
 """Aggregate authorization checks for the management dashboard."""
+import asyncio
+import logging
+from time import perf_counter
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse
 from sqlalchemy import case, func, select, text
 
@@ -11,10 +14,41 @@ from .confirmations import DECISIONS
 from .models import CallLog, Confirmation, Environment, User, now
 from .security import BEIJING, display_time, expiry
 
-router = APIRouter()
+FRAGMENTS = ('stats', 'analysis', 'ranking-commands', 'ranking-actors', 'confirmations')
+logger = logging.getLogger('uvicorn.error')
+
+
+async def limit_statistics(request: Request):
+    fragment = request.headers.get('X-Fragment')
+    if request.url.path.endswith('/chart'):
+        view = request.query_params.get('view')
+        module = view if view in CHART_VIEWS else 'chart'
+    elif fragment in FRAGMENTS:
+        module = fragment
+        request.state.analytics_fragment = True
+    else:
+        yield
+        return
+    slots = request.app.state.analytics_slots
+    queued = perf_counter()
+    try:
+        await asyncio.wait_for(slots.acquire(), timeout=10)
+    except asyncio.TimeoutError:
+        logger.warning('analytics module=%s queue timeout', module)
+        raise HTTPException(503, '统计请求较多，请稍后重试')
+    started = perf_counter()
+    try:
+        yield
+    finally:
+        slots.release()
+        logger.info('analytics module=%s wait_ms=%.1f elapsed_ms=%.1f', module,
+                    (started - queued) * 1000, (perf_counter() - started) * 1000)
+
+
+router = APIRouter(dependencies=[Depends(limit_statistics)])
 GRAINS = {'hour': '小时', 'day': '天', 'week': '周'}
 TOP_OPTIONS = (10, 20, 30, 50)
-CHART_VIEWS = ('distribution', 'ranking', 'versions')
+CHART_VIEWS = ('distribution', 'ranking', 'versions', 'environments', 'options')
 CHART_TOP_OPTIONS = {'10': 10, '20': 20, '30': 30, '50': 50, 'all': None}
 
 
@@ -72,16 +106,19 @@ def bucket_key(value, grain):
     return (day - timedelta(days=day.weekday())).date().isoformat()
 
 
-def trend_rows(db, filters, start, stop, grain):
+def trend_rows(db, filters, start, stop, grain, names):
     step = {'hour': timedelta(hours=1), 'day': timedelta(days=1), 'week': timedelta(weeks=1)}[grain]
     bucket = bucket_expression(db, grain)
     denied = func.sum(case((CallLog.allowed.is_(False), 1), else_=0))
-    rows = db.execute(select(bucket, func.count(), denied).where(*filters).group_by(bucket).order_by(bucket)).all()
+    # At most five conditional counts per bucket, regardless of command cardinality.
+    series = [func.sum(case((CallLog.command == name, 1), else_=0)) for name in names]
+    rows = db.execute(select(bucket, func.count(), denied, *series).where(*filters).group_by(bucket)).all()
     counts = {}
-    for key, count, rejected in rows:
+    for key, *values in rows:
         group = bucket_key(key, grain)
-        previous = counts.get(group, (0, 0))
-        counts[group] = (previous[0] + count_value(count), previous[1] + count_value(rejected))
+        sums = counts.setdefault(group, [0] * len(values))
+        for index, value in enumerate(values):
+            sums[index] += count_value(value)
     local = start.replace(tzinfo=timezone.utc).astimezone(BEIJING)
     local = local.replace(minute=0, second=0, microsecond=0) if grain == 'hour' else local.replace(hour=0, minute=0, second=0, microsecond=0)
     if grain == 'week':
@@ -91,26 +128,26 @@ def trend_rows(db, filters, start, stop, grain):
     while local < last:
         next_local = local + step
         key = local.strftime('%Y-%m-%d %H:00:00' if grain == 'hour' else '%Y-%m-%d')
-        total, rejected = counts.get(key, (0, 0))
+        total, rejected, *commands = counts.get(key, [0] * (2 + len(names)))
         bucket_start = max(start, local.astimezone(timezone.utc).replace(tzinfo=None))
         bucket_end = min(stop, next_local.astimezone(timezone.utc).replace(tzinfo=None))
         points.append({'key': key, 'label': local.strftime('%m-%d %H:00' if grain == 'hour' else '%m-%d' if grain == 'day' else '%m-%d 周'),
-                       'total': total, 'denied': rejected, 'start': bucket_start, 'stop': bucket_end})
+                       'total': total, 'denied': rejected, 'commands': commands,
+                       'start': bucket_start, 'stop': bucket_end})
         local = next_local
     return points
 
 
-def command_series(db, filters, grain, names):
-    if not names:
-        return {}
-    bucket = bucket_expression(db, grain)
-    rows = db.execute(select(bucket, CallLog.command, func.count()).where(
-        *filters, CallLog.command.in_(names)).group_by(bucket, CallLog.command)).all()
-    result = {}
-    for key, command, count in rows:
-        grouped = result.setdefault(bucket_key(key, grain), {})
-        grouped[command] = grouped.get(command, 0) + count_value(count)
-    return result
+def ranking_rows(db, filters, field, limit):
+    # Window aggregation runs over grouped counts before the TOP limit (MySQL 8).
+    count = func.count()
+    query = select(field, count, func.sum(count).over()).where(*filters).group_by(field).order_by(
+        count.desc(), field)
+    if limit is not None:
+        query = query.limit(limit)
+    rows = db.execute(query).all()
+    return (count_value(rows[0][2]) if rows else 0,
+            [(name, count_value(value)) for name, value, _ in rows])
 
 
 def top_rows(db, filters, field, limit=10):
@@ -144,9 +181,7 @@ def build_filters(params, start, stop):
 
 def build_distribution(db, filters, params, start, stop, limit=10, total=None, rows=None):
     if rows is None:
-        rows = top_rows(db, filters, CallLog.command, limit=limit)
-    if total is None:
-        total = count_value(db.execute(select(func.count()).select_from(CallLog).where(*filters)).one()[0])
+        total, rows = ranking_rows(db, filters, CallLog.command, limit)
     items = [{'label': name or 'unknown', 'value': count,
         'href': log_link(params, start, stop, command_exact=name)} for name, count in rows]
     if limit is not None:
@@ -171,7 +206,7 @@ def build_versions(db, filters, params, start, stop):
 
 def environment_options(db, environment_rows, locked_environment=''):
     configured = db.scalars(select(Environment.name)).all()
-    names = {name for name in configured if name} | {name for name, _ in environment_rows if name}
+    names = {name for name in configured if name} | {name for name in environment_rows if name}
     if locked_environment:
         names.add(locked_environment)
     return sorted(names)
@@ -203,6 +238,14 @@ def analytics_chart(request: Request, view: str = Query(..., max_length=24),
         elif view == 'ranking':
             items = build_ranking(db, filters, params, start, stop, limit=limit)
             total = sum(item['value'] for item in items)
+        elif view == 'options':
+            environments = db.scalars(select(CallLog.environment).where(*filters).distinct()).all()
+            return {'options': environment_options(db, environments, environment)}
+        elif view == 'environments':
+            items = [{'label': name or '未知环境', 'value': count,
+                      'href': log_link(params, start, stop, environment=name) if name else ''}
+                     for name, count in top_rows(db, filters, CallLog.environment, limit=None)]
+            total = sum(item['value'] for item in items)
         else:
             items = build_versions(db, filters, params, start, stop)
             total = sum(item['value'] for item in items)
@@ -230,70 +273,60 @@ def analytics(request: Request, grain: str = Query('day', max_length=8),
                       business_id=business_id, cli_version=cli_version)
         filters = build_filters(params, start, stop)
         fragment = request.headers.get('X-Fragment')
+
+        def link(**extra):
+            return log_link(params, start, stop, **extra)
+
+        def render(name, **context):
+            return request.app.state.templates.TemplateResponse(request=request, name=name,
+                context={'log_link': link, **context})
+
+        if fragment == 'stats':
+            denied = func.sum(case((CallLog.allowed.is_(False), 1), else_=0))
+            totals = db.execute(select(func.count(), denied, func.count(func.distinct(CallLog.actor)))
+                                .where(*filters)).one()
+            total, rejected, users = map(count_value, totals)
+            return render('analytics_stats.html', total=total, allowed=total - rejected,
+                          rejected=rejected, users=users,
+                          rejection_rate=f'{rejected / total * 100:.1f}' if total else '0.0')
+        if fragment == 'confirmations':
+            return render('analytics_confirmations.html', confirmations=confirmation_counts(db, filters),
+                          decisions=DECISIONS)
         if fragment in ('ranking-commands', 'ranking-actors'):
             kind = fragment.removeprefix('ranking-')
-            total = count_value(db.scalar(select(func.count()).select_from(CallLog).where(*filters)))
-            rows = top_rows(db, filters, CallLog.command if kind == 'commands' else CallLog.actor,
-                            commands_top if kind == 'commands' else actors_top)
+            field, limit = (CallLog.command, commands_top) if kind == 'commands' else (CallLog.actor, actors_top)
+            total, rows = ranking_rows(db, filters, field, limit)
             names = dict(db.execute(select(User.username, User.display_name).where(
                 User.username.in_([name for name, _ in rows]))).all()) if kind == 'actors' and rows else {}
-            return request.app.state.templates.TemplateResponse(request=request,
-                name='analytics_ranking_fragment.html', context={
-                    'kind': kind, 'commands': rows if kind == 'commands' else [],
-                    'actors': rows if kind == 'actors' else [], 'actor_names': names, 'total': total,
-                    'log_link': lambda **extra: log_link(params, start, stop, **extra)})
-        denied = func.sum(case((CallLog.allowed.is_(False), 1), else_=0))
-        totals = db.execute(select(func.count(), denied, func.count(func.distinct(CallLog.actor))).where(*filters)).one()
-        total, rejected, users = (count_value(value) for value in totals)
-        points = trend_rows(db, filters, start, stop, grain)
-        command_ranking = top_rows(db, filters, CallLog.command, max(10, commands_top))
-        commands = command_ranking[:commands_top]
-        confirmations = confirmation_counts(db, filters)
-        chart_commands = [name for name, _ in commands[:5]]
-        series = command_series(db, filters, grain, chart_commands)
-        chart_points = []
-        for point in points:
-            values = series.get(point['key'], {})
-            chart_points.append({'label': point['label'], 'total': point['total'],
-                'allowed': point['total'] - point['denied'], 'denied': point['denied'],
-                'commands': [values.get(name, 0) for name in chart_commands],
-                'other': point['total'] - sum(values.values()),
-                'href': log_link(params, point['start'], point['stop'])})
-        _, chart_distribution = build_distribution(db, filters, params, start, stop,
-                                                   limit=10, total=total, rows=command_ranking[:10])
-        chart_ranking = build_ranking(db, filters, params, start, stop, limit=10, rows=command_ranking[:10])
-        chart_versions = build_versions(db, filters, params, start, stop)
-        environment_rows = top_rows(db, filters, CallLog.environment, limit=None)
-        chart_environments = [{'label': name or '未知环境', 'value': count,
-            'href': log_link(params, start, stop, environment=name) if name else ''}
-            for name, count in environment_rows]
-        env_options = environment_options(db, environment_rows, params['environment'])
+            return render('analytics_ranking_fragment.html', kind=kind, total=total, actor_names=names,
+                          **{kind: rows})
+
         begin_value = display_time(start).replace(' ', 'T')
         end_value = display_time(stop - timedelta(seconds=1)).replace(' ', 'T')
-        chart_query = {'begin': begin_value, 'end': end_value, 'grain': grain}
-        for key in ('username', 'environment', 'business_id', 'cli_version'):
-            if params[key]:
-                chart_query[key] = params[key]
-        actors = top_rows(db, filters, CallLog.actor, actors_top)
-        actor_names = dict(db.execute(select(User.username, User.display_name).where(
-            User.username.in_([name for name, _ in actors]))).all()) if actors else {}
-        return request.app.state.templates.TemplateResponse(request=request, name='analytics.html', context={
-            'admin': admin, 'csrf': session.csrf, 'tab': 'analytics', 'grain': grain,
-            'advanced_active': any(params.values()),
-            'begin': begin_value,
-            'end': end_value,
-            'start_label': display_time(start),
-            'stop_label': display_time(stop - timedelta(seconds=1)), 'params': params,
-            'total': total, 'allowed': total - rejected, 'rejected': rejected,
-            'rejection_rate': f'{rejected / total * 100:.1f}' if total else '0.0',
-            'users': users, 'points': points,
-            'decisions': DECISIONS, 'chart': {'confirmations': confirmations, 'points': chart_points, 'commands': [name or 'unknown' for name in chart_commands],
-                      'distribution': chart_distribution, 'ranking': chart_ranking,
-                      'versions': chart_versions, 'environments': chart_environments,
-                      'environment_options': env_options, 'locked_environment': params['environment'],
-                      'query_url': '/cli-permission/admin/analytics/chart?' + urlencode(chart_query),
-                      'grain': GRAINS[grain]},
-            'commands': commands, 'actors': actors, 'actor_names': actor_names,
-            'commands_top': commands_top, 'actors_top': actors_top, 'top_options': TOP_OPTIONS,
-            'log_link': lambda **extra: log_link(params, start, stop, **extra),
-            'point_link': lambda point: log_link(params, point['start'], point['stop'])})
+        query = {'begin': begin_value, 'end': end_value, 'grain': grain,
+                 **{key: value for key, value in params.items() if value}}
+        if fragment == 'analysis':
+            commands = top_rows(db, filters, CallLog.command, commands_top)
+            names = [name for name, _ in commands[:5]]
+            points = trend_rows(db, filters, start, stop, grain, names) if commands else []
+            total = sum(point['total'] for point in points)
+            chart_points = []
+            for point in points:
+                chart_points.append({'label': point['label'], 'total': point['total'],
+                    'allowed': point['total'] - point['denied'], 'denied': point['denied'],
+                    'commands': point['commands'], 'other': point['total'] - sum(point['commands']),
+                    'href': log_link(params, point['start'], point['stop'])})
+            _, distribution = build_distribution(db, filters, params, start, stop, total=total, rows=commands[:10])
+            chart = {'points': chart_points, 'commands': [name or 'unknown' for name in names],
+                     'distribution': distribution,
+                     'ranking': build_ranking(db, filters, params, start, stop, rows=commands[:10]),
+                     'locked_environment': environment, 'grain': GRAINS[grain],
+                     'query_url': '/cli-permission/admin/analytics/chart?' + urlencode(query)}
+            return render('analytics_analysis.html', total=total, commands=commands, chart=chart,
+                          points=points, point_link=lambda point: log_link(params, point['start'], point['stop']))
+
+        return render('analytics.html', admin=admin, csrf=session.csrf, tab='analytics', grain=grain,
+                      advanced_active=any(params.values()), begin=begin_value, end=end_value,
+                      start_label=display_time(start), stop_label=display_time(stop - timedelta(seconds=1)),
+                      params=params, commands_top=commands_top, actors_top=actors_top, top_options=TOP_OPTIONS,
+                      fragment_url='?' + urlencode(dict(query, commands_top=commands_top, actors_top=actors_top)))

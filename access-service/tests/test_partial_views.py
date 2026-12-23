@@ -62,7 +62,7 @@ def test_ranking_fragment_normalizes_mysql_decimal(system, monkeypatch):
     def mysql_execute(self, statement, *args, **kwargs):
         if 'group by' in str(statement).lower() and 'cli_call_logs.command' in str(statement):
             class Rows:
-                def all(self): return [('ml example', Decimal(5))]
+                def all(self): return [('ml example', Decimal(5), Decimal(55))]
             return Rows()
         return execute(self, statement, *args, **kwargs)
     monkeypatch.setattr(session_type, 'scalar', mysql_scalar)

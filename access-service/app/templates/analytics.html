@@ -19,30 +19,26 @@
   </div>
 </form></section>
 <p class="analytics-window">统计时段：{{ start_label }} 至 {{ stop_label }}（北京时间）</p>
-<div class="stats-grid analytics-stats">
-  <a class="stat-card" href="{{ log_link() }}"><span>授权检查次数</span><strong>{{ total }}<small>次</small></strong><p>一条调用日志计一次检查</p></a>
-  <a class="stat-card" href="{{ log_link(result='allowed') }}"><span>通过次数</span><strong>{{ allowed }}<small>次</small></strong><p>仅表示权限检查通过</p></a>
-  <a class="stat-card" href="{{ log_link(result='denied') }}"><span>拒绝次数</span><strong class="analytics-danger">{{ rejected }}<small>次</small></strong><p>拒绝率 {{ rejection_rate }}%</p></a>
-  <div class="stat-card"><span>活跃用户</span><strong>{{ users }}<small>人</small></strong><p>时段内上报的去重用户名</p></div>
+<noscript>请启用 JavaScript 加载统计数据。</noscript>
+<div data-dashboard="{{ fragment_url }}">
+  <div data-module="stats" aria-busy="true">
+    <div class="stats-grid analytics-stats">
+      {% for label in ['授权检查次数', '通过次数', '拒绝次数', '活跃用户'] %}
+      <div class="stat-card"><span>{{ label }}</span><strong class="analytics-placeholder">加载中…</strong></div>
+      {% endfor %}
+    </div>
+  </div>
+  <div data-module="analysis" aria-busy="true">
+    <section class="panel"><div class="panel-title"><h2>数据分析</h2></div><div class="analytics-placeholder analytics-preview">正在加载命令分布…</div></section>
+  </div>
+  <div class="analytics-grid">
+    {% include 'analytics_rankings.html' %}
+  </div>
+  <div data-module="confirmations" aria-busy="true"><p class="hint">正在加载人工确认…</p></div>
 </div>
-<section class="panel analytics-analysis" aria-labelledby="analytics-analysis-title">
-  <div class="panel-title analytics-analysis-heading"><div><h2 id="analytics-analysis-title">数据分析</h2><span class="muted" data-analysis-description>按{{ chart.grain }}查看各命令的调用分布</span></div><div class="analytics-view-switch" role="group" aria-label="数据分析视图"><button type="button" class="analytics-view active" data-analysis-view="commands" aria-pressed="true">命令分布</button><button type="button" class="analytics-view" data-analysis-view="trend" aria-pressed="false">调用趋势</button><button type="button" class="analytics-view" data-analysis-view="distribution" aria-pressed="false">调用次数分布</button><button type="button" class="analytics-view" data-analysis-view="ranking" aria-pressed="false">调用次数排行</button><button type="button" class="analytics-view" data-analysis-view="versions" aria-pressed="false">版本分布</button><button type="button" class="analytics-view" data-analysis-view="environments" aria-pressed="false">调用环境情况</button></div></div>
-  {% if total %}<div class="analytics-plot" data-analysis-chart='{{ chart|tojson }}'><div class="analytics-plot-controls" data-analysis-controls hidden><label class="analytics-control" data-analysis-top-wrap hidden><span>TOP命令</span><select data-analysis-top aria-label="TOP命令"><option value="10" selected>TOP10</option><option value="20">TOP20</option><option value="30">TOP30</option><option value="50">TOP50</option><option value="all">全部</option></select></label><label class="analytics-control" data-analysis-env-wrap hidden><span>环境</span><select data-analysis-env aria-label="环境" {% if chart.locked_environment %}disabled title="已由顶部筛选限定环境"{% endif %}><option value="">全部</option>{% for env_name in chart.environment_options %}<option value="{{ env_name }}" {% if chart.locked_environment == env_name %}selected{% endif %}>{{ env_name }}</option>{% endfor %}</select></label>{% if chart.locked_environment %}<span class="analytics-control-note">已由顶部筛选限定环境</span>{% endif %}<span class="analytics-control-error" data-analysis-error role="alert" hidden></span></div><p class="analytics-scroll-hint" hidden>左右滑动可查看完整图表</p><div class="analytics-plot-scroll"><div class="analytics-plot-graphic" role="img" aria-label="按{{ chart.grain }}展示的命令调用分布图"></div></div><div class="analytics-plot-legend" aria-label="图例"></div></div>
-  <details class="analytics-data-table"><summary>查看趋势数据表</summary><div class="table-scroll"><table><thead><tr><th>时段</th><th>检查次数</th><th>通过</th><th>拒绝</th><th>明细</th></tr></thead><tbody>{% for point in points %}<tr><td>{{ point.label }}</td><td>{{ point.total }}</td><td>{{ point.total - point.denied }}</td><td>{{ point.denied }}</td><td><a href="{{ point_link(point) }}">调用日志</a></td></tr>{% endfor %}</tbody></table></div></details>
-  {% else %}<div class="empty"><strong>所选范围暂无调用记录</strong><p>调整筛选条件，或等待 CLI 发起在线授权检查。</p></div>{% endif %}
-</section>
-<div class="analytics-grid">
-  {% include 'analytics_rankings.html' %}
-</div>
-{% if chart.confirmations %}
-<section class="panel">
-  <div class="panel-title"><h2>人工确认</h2><span class="muted">同一确认编号仅统计一次，批准不代表业务执行成功</span></div>
-  <table><thead><tr><th>执行渠道</th><th>确认结果</th><th>事项数</th></tr></thead>
-  <tbody>{% for row in chart.confirmations %}<tr><td>{{ 'DSH' if row.channel == 'dsh' else '普通终端' }}</td><td>{{ decisions[row.decision] }}</td><td>{{ row.count }}</td></tr>{% endfor %}</tbody></table>
-</section>
-{% endif %}
 <details class="list-help analytics-help"><summary>统计口径与数据范围</summary><p>本页统计权限服务收到并写入数据库的在线授权检查；客户端预检查和网关检查分别计数，不合并为业务执行次数。授权通过不代表业务执行成功。帮助、登录、本地配置以及未触发检查的命令不在范围内。用户名由客户端上报；历史记录和旧客户端可能缺少完整命令等字段。</p></details>
 <script src="/cli-permission/static/chart-scale.js" defer></script>
 <script src="/cli-permission/static/analytics.js" defer></script>
 <script src="/cli-permission/static/analytics-rankings.js" defer></script>
+<script src="/cli-permission/static/analytics-loader.js" defer></script>
 {% endblock %}

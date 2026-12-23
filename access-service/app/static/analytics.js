@@ -9,8 +9,9 @@ if (filterToggle) {
   });
 }
 // Self-contained charts keep the offline management console independent of CDNs.
-const host = document.querySelector('[data-analysis-chart]');
-if (host) {
+function initializeAnalyticsChart() {
+  const host = document.querySelector('[data-analysis-chart]');
+  if (!host) return;
   const data = JSON.parse(host.dataset.analysisChart);
   const graphic = host.querySelector('.analytics-plot-graphic');
   const legend = host.querySelector('.analytics-plot-legend');
@@ -49,8 +50,11 @@ if (host) {
   const cache = new Map([
     [`distribution|10|${lockedEnv}`, data.distribution || []],
     [`ranking|10|${lockedEnv}`, data.ranking || []],
-    [`versions|all|${lockedEnv}`, data.versions || []],
+    ...(data.versions ? [[`versions|all|${lockedEnv}`, data.versions]] : []),
   ]);
+  const failure = host.querySelector('[data-chart-failure]');
+  const retry = host.querySelector('[data-chart-retry]');
+  let optionsReady = Boolean(lockedEnv);
   let active = 'commands';
   let activeController = null;
 
@@ -332,6 +336,7 @@ if (host) {
   function drawView(view) {
     const filters = appliedFilters[view];
     const items = filters && cache.get(cacheKey(view, filters));
+    if ((filters && !items) || (view === 'environments' && !data.environments)) return;
     if (view === 'commands') commandBars();
     else if (view === 'trend') trendLines();
     else if (view === 'environments') categoryBars(data.environments || [], '环境标识', '按环境汇总的授权检查次数');
@@ -350,6 +355,7 @@ if (host) {
 
   function syncControls(view) {
     if (!controlsBar) return;
+    if (failure) failure.hidden = true;
     const config = viewControls[view];
     controlsBar.hidden = !config;
     if (errorBox) {
@@ -369,37 +375,53 @@ if (host) {
     host.removeAttribute('aria-busy');
   }
 
-  async function loadAndDraw(view, state) {
-    cancelChartRequest();
-    const key = cacheKey(view, state);
-    if (cache.has(key)) {
-      appliedFilters[view] = state;
-      drawView(view);
-      return;
-    }
-    const controller = new AbortController();
-    activeController = controller;
+  async function requestChart(view, state, signal) {
     const url = new URL(data.query_url, location.href);
     url.searchParams.set('view', view);
-    url.searchParams.set('top', state.top);
-    url.searchParams.set('chart_env', state.env);
+    if (state) {
+      url.searchParams.set('top', state.top);
+      url.searchParams.set('chart_env', state.env);
+    }
+    const response = await fetch(url, {signal});
+    if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
+    if (response.status === 401) location.assign('/cli-permission/login');
+    if (response.redirected) location.assign(response.url);
+    if (!response.ok || response.redirected) throw new Error('图表加载失败，请重试');
+    return response.json();
+  }
+
+  async function loadAndDraw(view, state) {
+    cancelChartRequest();
+    if (failure) failure.hidden = true;
+    const key = state && cacheKey(view, state);
+    const controller = new AbortController();
+    const {signal} = controller;
+    activeController = controller;
     host.setAttribute('aria-busy', 'true');
     try {
-      const response = await fetch(url, {signal: controller.signal});
-      if (controller.signal.aborted) return;
-      if (response.status === 401) { location.assign('/cli-permission/login'); return; }
-      if (response.redirected) { location.assign(response.url); return; }
-      if (!response.ok) throw new Error('图表加载失败，请重试');
-      const payload = await response.json();
-      if (controller.signal.aborted) return;
-      cache.set(key, payload.items || []);
-      appliedFilters[view] = state;
-      drawView(view);
-    } catch (problem) {
-      if (controller.signal.aborted) return;
+      if (view === 'environments' || !cache.has(key)) {
+        const payload = await requestChart(view, state, signal);
+        if (signal.aborted) return;
+        if (view === 'environments') data.environments = payload.items;
+        else cache.set(key, payload.items);
+      }
+      if (state) appliedFilters[view] = state;
       syncControls(view);
+      drawView(view);
+      if (state && !optionsReady) {
+        const payload = await requestChart('options', null, signal);
+        if (signal.aborted) return;
+        for (const name of payload.options) envSelect.add(new Option(name, name));
+        optionsReady = true;
+      }
+    } catch (problem) {
+      if (signal.aborted) return;
+      syncControls(view);
+      if (!graphic.querySelector('svg')) graphic.textContent = '';
+      if (failure) failure.hidden = false;
+      if (retry) retry.onclick = () => loadAndDraw(view, state);
       if (errorBox) {
-        errorBox.textContent = problem.message === 'Failed to fetch' ? '连接中断，原图表已保留，请重试' : problem.message;
+        errorBox.textContent = problem.message === 'Failed to fetch' ? '连接中断，请重试' : problem.message;
         errorBox.hidden = false;
       }
     } finally {
@@ -412,6 +434,7 @@ if (host) {
 
   function render(view) {
     cancelChartRequest();
+    if (active === 'environments') delete data.environments;
     active = view;
     buttons.forEach(button => {
       const selected = button.dataset.analysisView === view;
@@ -421,7 +444,15 @@ if (host) {
     description.textContent = labels[view];
     graphic.setAttribute('aria-label', `${buttons.find(button => button.dataset.analysisView === view).textContent}：${labels[view]}`);
     syncControls(view);
-    drawView(view);
+    if (viewControls[view] || view === 'environments') {
+      graphic.replaceChildren();
+      legend.replaceChildren();
+      scrollHint.hidden = true;
+      graphic.textContent = '正在加载…';
+      loadAndDraw(view, appliedFilters[view]);
+    } else {
+      drawView(view);
+    }
   }
 
   function onControlChange() {

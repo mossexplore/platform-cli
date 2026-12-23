@@ -47,6 +47,7 @@ async def lifespan(app):
 
 def create_app(settings=None):
     app = FastAPI(title='CLI 权限管理', lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    app.state.analytics_slots = asyncio.Semaphore(2)
     app.state.settings = settings or Settings.load()
     app.state.engine, app.state.sessions = database(app.state.settings.database_url)
     directory = Path(__file__).parent
@@ -56,6 +57,8 @@ def create_app(settings=None):
     app.state.templates.env.globals.update(page_size=PAGE_SIZE, navigation_groups=GROUPS,
         navigation_roots=ROOTS, app_version=application_version())
     def application_context(request):
+        if getattr(request.state, 'analytics_fragment', False):
+            return {}
         if request.url.path.startswith('/cli-permission/admin'):
             try:
                 with app.state.sessions() as db:
