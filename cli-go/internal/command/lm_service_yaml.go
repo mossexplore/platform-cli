@@ -50,9 +50,13 @@ func newLMDeploymentYAML(options Options, load loadConfig) *cobra.Command {
 }
 
 func renderDeploymentYAML(cmd *cobra.Command, info platform.Record, format, file, key, raw, name string) error {
+	return renderYAMLContent(cmd, info, format, file, key, raw, name, "部署")
+}
+
+func renderYAMLContent(cmd *cobra.Command, info platform.Record, format, file, key, raw, name, kind string) error {
 	text, ambiguous := decodeLMYaml(raw)
 	if strings.TrimSpace(text) == "" {
-		return errors.New("该部署暂无 YAML 配置")
+		return fmt.Errorf("该%s暂无 YAML 配置", kind)
 	}
 	if ambiguous {
 		fmt.Fprintln(cmd.ErrOrStderr(), "[警告] 无法确认 YAML 转义方式，已保留原文")
@@ -68,7 +72,7 @@ func renderDeploymentYAML(cmd *cobra.Command, info platform.Record, format, file
 			_ = info.Put("saved", true)
 			return output.JSON(cmd.OutOrStdout(), info)
 		}
-		_, err = fmt.Fprintf(cmd.ErrOrStderr(), "[成功] 部署 YAML 已保存：%s（%s，%d 字节）\n", path, name, len(text))
+		_, err = fmt.Fprintf(cmd.ErrOrStderr(), "[成功] %s YAML 已保存：%s（%s，%d 字节）\n", kind, path, name, len(text))
 		return err
 	}
 	if format == "json" {

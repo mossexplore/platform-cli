@@ -88,7 +88,11 @@ func authorized(options Options, load loadConfig, run func(*cobra.Command, []str
 		if agent != nil {
 			agent.Context = map[string]string{"environment": profile.Name, "businessId": api.BusinessID(), "tenant": api.Tenant()}
 		}
-		if allBusinessRequested(cmd) {
+		if cmd.Annotations["admin_required"] == "true" {
+			if err := api.RequireAdmin(cmd.Context(), cmd.Short); err != nil {
+				return err
+			}
+		} else if allBusinessRequested(cmd) {
 			if err := api.RequireAllBusiness(cmd.Context()); err != nil {
 				return err
 			}

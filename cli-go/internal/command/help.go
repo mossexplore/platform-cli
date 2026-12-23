@@ -31,7 +31,7 @@ var rootCommandGroups = []struct {
 	{title: "会话与环境", commands: []string{"login", "logout", "env", "business", "auth", "user", "context", "upgrade", "access", "history", "tree"}},
 	{title: "训练与实验", commands: []string{"train", "model-build", "algorithm", "sample-task", "data-task", "mtp"}},
 	{title: "数据与特征", commands: []string{"dataset", "featureset", "feature-task", "quality"}},
-	{title: "模型与服务", commands: []string{"model-publish", "model", "service", "lm-service", "mep-cluster", "deployment", "resource", "component-pkg"}},
+	{title: "模型与服务", commands: []string{"model-publish", "model", "service", "lm-service", "mep-cluster", "yaml", "deployment", "resource", "component-pkg"}},
 	{title: "开发环境与工具", commands: []string{"webstudio", "jupyter", "kb", "wiki"}},
 }
 

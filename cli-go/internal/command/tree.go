@@ -98,6 +98,9 @@ func targetAvailability(root *cobra.Command, targetPath, platformType string, ru
 }
 
 func writeTree(out io.Writer, root *cobra.Command, paths localstate.Paths, cfg localstate.Config, opts treeOptions) error {
+	if child, _, err := root.Find([]string{"yaml"}); err == nil {
+		child.Hidden = cfg.Profile().PlatformType == "wiserec"
+	}
 	target, targetPath, err := resolveTreeTarget(root, opts.Args)
 	if err != nil {
 		return err
@@ -129,7 +132,7 @@ func writeTree(out io.Writer, root *cobra.Command, paths localstate.Paths, cfg l
 		creds, err := paths.LoadCredentials(profile, time.Now())
 		showAllBusiness = err == nil && creds.HasAdminFlags() && creds.CanQueryAllBusiness()
 		if showAllBusiness {
-			fmt.Fprintf(textOut, "当前账号权限：%s · 标记“支持 -A”的列表命令可使用 --all-business / -A 查全租户\n", creds.AdminRoleLabel())
+			fmt.Fprintf(textOut, "当前账号权限：%s · 标记“支持 -A”的命令可使用 --all-business / -A 查全租户\n", creds.AdminRoleLabel())
 		}
 		if !opts.All {
 			fmt.Fprintln(textOut, "仅展示当前环境支持的命令；查看全部命令：ml tree --all")

@@ -116,6 +116,18 @@ def go_cli_tree(contract_path=CONTRACT):
         click.Option(["--name"]), click.Option(["--type"]), click.Option(["--creator"]), click.Option(["--updater"]),
         click.Option(["--page"]), click.Option(["--page-size"]), click.Option(["--output", "-o"]),
     ]))
+    yaml = click.Group("yaml")
+    root.add_command(yaml)
+    for name in ("list", "detail", "risk"):
+        params = [click.Option(["--" + flag]) for flag in ("run-type", "region", "version", "business-id")]
+        params.extend([click.Option(["--all-business", "-A"], is_flag=True), click.Option(["--output", "-o"])])
+        if name == "list":
+            params.extend(click.Option(["--" + flag]) for flag in ("name", "status", "risk-item", "page", "page-size"))
+        else:
+            params.extend([click.Argument(["yaml_name"]), click.Option(["--no-input"], is_flag=True)])
+            if name == "detail":
+                params.append(click.Option(["--file"]))
+        yaml.add_command(click.Command(name, params=params))
     clusters = click.Group("mep-cluster")
     root.add_command(clusters)
     clusters.add_command(click.Command("list", params=[

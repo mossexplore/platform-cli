@@ -113,7 +113,6 @@ func newRoot(options Options) *cobra.Command {
 	}
 	root.PersistentFlags().Bool("agent", false, "输出适合 Agent 的紧凑 JSON")
 	root.CompletionOptions.DisableDefaultCmd = true
-	root.SetHelpFunc(showHelp)
 	root.SetHelpCommand(&cobra.Command{
 		Use:   "help [COMMAND]...",
 		Short: "查看任意命令的帮助信息",
@@ -308,6 +307,14 @@ func newRoot(options Options) *cobra.Command {
 	root.AddCommand(newEnv(options, config), newBusiness(options, config), newUser(options, config), newAccess(options, config), newHistory(options))
 	root.AddCommand(newDataset(options, config), newFeatureSet(options, config), newFeatureTask(options, config), newModel(options, config), newModelPublish(options, config))
 	root.AddCommand(newMEPCluster(options, config))
+	yaml := newYAML(options, config)
+	root.AddCommand(yaml)
+	root.SetHelpFunc(func(cmd *cobra.Command, args []string) {
+		if cmd == root {
+			yaml.Hidden = yamlProfile(options).PlatformType == "wiserec"
+		}
+		showHelp(cmd, args)
+	})
 	root.AddCommand(newComponentPackage(options, config), newService(options, config), newLMService(options, config), newQuality(options, config), newDataTask(options, config), newStudio(options, config), newJupyter(options, config))
 	root.AddCommand(newTemplateGroup(options, config, false), newTemplateGroup(options, config, true), newSwanBoard(options, config), newAlgorithm(options, config), newModelBuild(options, config), newSample(options, config))
 	if options.KBSettings != nil && needsKBCommands(options.Args) {

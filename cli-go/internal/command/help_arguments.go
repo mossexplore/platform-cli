@@ -12,6 +12,9 @@ type argumentSpec struct {
 }
 
 var argumentSpecs = map[string]map[string]argumentSpec{
+	"yaml detail": {"yaml_name": {description: "YAML 模板完整名称"}},
+	"yaml risk":   {"yaml_name": {description: "YAML 模板完整名称"}},
+
 	"algorithm clone":             {"source_id": {description: "源算法仓 ID"}},
 	"algorithm download":          {"algorithm_id": {description: "算法仓 ID"}},
 	"business":                    {"tenant_id": {description: "目标租户 ID，传入时切换当前业务，省略时显示帮助信息"}},

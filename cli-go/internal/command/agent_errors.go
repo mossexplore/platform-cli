@@ -22,6 +22,7 @@ func writeAgentError(cmd *cobra.Command, err error) {
 	var confirm *confirmationError
 	var match *matchError
 	var tenant *localstate.TenantMatchError
+	var templates ambiguousTemplates
 	var deployments ambiguousLMDeployments
 	var blocks ambiguousServiceDeployments
 	var workloads ambiguousWorkloads
@@ -43,6 +44,8 @@ func writeAgentError(cmd *cobra.Command, err error) {
 	case errors.As(err, &blocks):
 		detail["code"] = "DEPLOYMENT_AMBIGUOUS"
 		detail["candidates"] = blocks
+	case errors.As(err, &templates):
+		detail["code"], detail["candidates"] = "YAML_TEMPLATE_AMBIGUOUS", templates
 	case errors.As(err, &deployments):
 		detail["code"] = "DEPLOYMENT_AMBIGUOUS"
 		detail["candidates"] = deployments

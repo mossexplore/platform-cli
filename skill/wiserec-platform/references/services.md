@@ -50,6 +50,8 @@ ml service deployment list SERVICE_ID --agent
 
 ## 部署视图与配置
 
+查询实际部署配置使用本节命令。查询模板定义、引用数量或风险项见[部署 YAML 模板](yaml.md)，仅 WiseMLOps 超级管理台可用。
+
 WiseRec 和 WiseMLOps 均支持。登录并选择服务所属业务，使用普通服务的 `serviceId`，不传 `-A`。各命令分别鉴权，只读访问平台。`yaml --file` 会新建本地文件。已知云原生时遵循[视图限制](#主机视图和部署视图的空结果)，其余情况已有必要参数时直接执行目标命令。查实际运行的主机用 `service host list`。
 
 ```powershell

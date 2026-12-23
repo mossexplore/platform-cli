@@ -188,6 +188,10 @@ ml                                              WiseRec 平台命令行工具
 │       ├── list                                分页查询大模型服务的 Pod 视图
 │       ├── log-search                          检索大模型服务 Pod 的业务日志文件
 │       └── log-stdout                          查询大模型服务 Pod 的标准输出日志
+├── yaml                                        管理部署 YAML 模板
+│   ├── detail                                  查看 YAML 模板内容
+│   ├── list                                    分页查询 YAML 模板列表
+│   └── risk                                    查看 YAML 模板风险项
 ├── mep-cluster                                 查询推理资源集群
 │   ├── assign                                  查询集群资源分配
 │   │   ├── list                                分页查询集群资源分配列表
@@ -273,7 +277,7 @@ ml                                              WiseRec 平台命令行工具
 
 ### 1.3 说明
 
-有效的超级管理员或超级管理员只读账号可看到 `支持 -A`。标记按当前管理台和环境策略展示，角色取自本地登录信息。
+部署 YAML 模板管理仅在 WiseMLOps 提供，WiseRec 下即使指定 `--all` 也不显示 `ml yaml`。有效的超级管理员或超级管理员只读账号可看到 `支持 -A`。标记按当前管理台和环境策略展示，角色取自本地登录信息。
 
 默认仅展示当前环境支持的命令，无参数执行 `ml tree` 时默认展开前 2 层，被折叠的分支在末尾标注 `[+N 个子命令]`；传入命令路径或 `-s` 搜索时自动展开命中子树，传 `-l 0` 展开全部层级。MLOps 支持训练任务、特征任务、保活、用户信息、模型、资源模板、部署模板、数据集、Web Studio、Jupyter 和服务管理。`ml tree --all` 可查看全部命令，不支持的命令在描述末尾显示红色 `[不支持]`。
 
@@ -1985,6 +1989,107 @@ ml history clear --yes
 ML_HISTORY=0 ml dataset list
 ```
 
+
+## YAML 模板列表
+
+### 命令格式
+
+```text
+ml yaml list [OPTIONS]
+```
+
+### 参数与选项
+
+| 选项 | 用途 |
+| --- | --- |
+| `--run-type TYPE` | 运行环境，支持 `java`、`python` |
+| `--region REGION` | 区域名称或编码，用 `ml yaml list --help` 查看当前环境可选值 |
+| `--name YAML_NAME`、`--version VERSION` | 分别指定模板名称和模板版本，不支持 `--exact` |
+| `--status STATUS` | 可选（1）、优选（2）、禁选（0），可传名称或数字 |
+| `--risk-item VALUE` | 是否存在风险项，支持是（1）、否（0） |
+| `--business-id BUSINESS_ID` | 指定租户编码，不切换登录业务 |
+| `-A` / `--all-business` | 显式查询全部租户，与 `--business-id` 互斥 |
+| `--page N`、`--page-size N` | 默认第 1 页，每页 10 条，每页可选 1 至 200 条 |
+| `-o` / `--output`、`--agent` | 表格（`table`）或完整响应（`json`）。`--agent` 输出紧凑 JSON，与 `-o` 互斥 |
+
+### 说明
+
+仅 WiseMLOps 超级管理员和超级管理员（只读）可用。先登录并选定业务。省略租户条件时查询全部租户。区域未配置时请省略 `--region`。
+
+表格展示模板名称、版本、业务编码、运行环境、区域、状态、描述、两类服务的引用数量、风险项数量及北京时间的创建和更新时间。可选为蓝色，优选为绿色，禁选为红色。黄色表示有风险项，红色“解析异常”表示无法可靠计数，短横线表示未知。分页信息包含总数。
+
+完整响应可能含敏感配置。`--agent` 仅返回摘要、字段映射和分页信息，按需用 `detail` 或 `risk` 查看具体内容。
+
+### 示例
+
+```bash
+ml yaml list -A --run-type python --status 优选
+ml yaml list --business-id BUSINESS_ID --region REGION --risk-item 是
+ml yaml list --name YAML_NAME --version VERSION --agent
+```
+
+## YAML 模板正文
+
+### 命令格式
+
+```text
+ml yaml detail YAML_NAME [OPTIONS]
+```
+
+### 参数与选项
+
+| 参数或选项 | 用途 |
+| --- | --- |
+| `YAML_NAME`、`--version VERSION` | 必填完整模板名称，模板版本单独指定，可省略 |
+| `--business-id BUSINESS_ID`、`-A` / `--all-business` | 指定租户或查询全部租户，二者互斥，默认全部租户 |
+| `--region REGION`、`--run-type TYPE` | 区域名称或编码、运行环境（`java` 或 `python`） |
+| `--no-input` | 禁止交互选择 |
+| `--file FILE_PATH` | 将完整正文保存到本地新文件，父目录须存在，不覆盖已有文件 |
+| `-o` / `--output`、`--agent` | 默认 `text`，可选 `json`。`--agent` 输出紧凑 JSON，与 `-o` 互斥 |
+
+### 说明
+
+仅 WiseMLOps 超级管理员和超级管理员（只读）可用。先登录并选定业务。服务部署视图中若名称和版本用 @ 连接，请拆开输入。匹配多条时交互选择。非交互或 JSON 输出时请根据候选补充条件，唯一定位模板。
+
+正文按原缩进和换行显示。保存后仅报告保存结果。模板定义可能与服务实际部署配置不同，后者请用 `ml service deployment yaml` 或 `ml lm-service deployment yaml` 查看。
+
+### 示例
+
+```bash
+ml yaml detail YAML_NAME --version VERSION
+ml yaml detail YAML_NAME --version VERSION --business-id BUSINESS_ID --file FILE_PATH
+```
+
+## YAML 模板风险项
+
+### 命令格式
+
+```text
+ml yaml risk YAML_NAME [OPTIONS]
+```
+
+### 参数与选项
+
+| 参数或选项 | 用途 |
+| --- | --- |
+| `YAML_NAME`、`--version VERSION` | 必填完整模板名称，可单独指定模板版本 |
+| `--business-id BUSINESS_ID`、`-A` / `--all-business` | 指定租户或查询全部租户，二者互斥，默认全部租户 |
+| `--region REGION`、`--run-type TYPE` | 区域名称或编码、运行环境（`java` 或 `python`） |
+| `--no-input` | 禁止交互选择 |
+| `-o` / `--output`、`--agent` | 默认 `text`，可选 `json`。`--agent` 输出紧凑 JSON，与 `-o` 互斥 |
+
+### 说明
+
+仅 WiseMLOps 超级管理员和超级管理员（只读）可用。先登录并选定业务。匹配多条时交互选择，非交互或 JSON 输出时须补充条件唯一定位。
+
+逐项展示格式化 JSON。空列表表示暂无风险项。数据缺失或解析异常时无法确认风险情况，无法解析的条目保留原文。
+
+### 示例
+
+```bash
+ml yaml risk YAML_NAME --version VERSION
+ml yaml risk YAML_NAME --business-id BUSINESS_ID --region REGION --agent
+```
 
 ## 推理资源集群查询
 

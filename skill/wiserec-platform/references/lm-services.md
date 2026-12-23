@@ -152,6 +152,8 @@ Agent 不等待输入。遇到 `POD_AMBIGUOUS` 时可用 Pod 列表翻页核对�
 
 ## 部署 YAML
 
+查询实际部署配置使用本节命令。查询模板定义、引用数量或风险项见[部署 YAML 模板](yaml.md)，仅 WiseMLOps 超级管理台可用。
+
 已知云原生时按[部署视图规则](#pod-与部署视图)说明限制，不调用以下命令。其他情况下，列表优先用 `--agent` 读取 `hasYaml` 和 `lmsClusterId`。仅在用户要求查看、分析或保存配置时取完整 YAML。部署列表的 `-o json` 包含完整配置，避免无关读取。可用 `--lms-cluster-name` 匹配完整大模型集群名称，不能与 `--lms-cluster-id` 同传。多条匹配时请用户选择，再传大模型集群 ID，不能用底层 `cceClusterId` 替代。Agent 不交互。配置可能含敏感信息，回答时仅摘取必要字段并脱敏。
 
 ```powershell

@@ -11,13 +11,17 @@ import (
 )
 
 func (a *API) RequireAllBusiness(ctx context.Context) error {
+	return a.RequireAdmin(ctx, "使用 --all-business")
+}
+
+func (a *API) RequireAdmin(ctx context.Context, action string) error {
 	if !a.credentials.HasAdminFlags() {
 		if err := a.refreshAdminFlags(ctx); err != nil {
 			return err
 		}
 	}
 	if !a.credentials.CanQueryAllBusiness() {
-		return fmt.Errorf("当前账号不具备超级管理员或超级管理员只读权限，无法使用 --all-business：%w", ErrPermissionDenied)
+		return fmt.Errorf("当前账号不具备超级管理员或超级管理员只读权限，无法%s：%w", action, ErrPermissionDenied)
 	}
 	return nil
 }
