@@ -1,6 +1,6 @@
 # WiseRec CLI 使用手册
 
-`ml` 用于管理 WiseRec 平台的环境、业务、训练任务、样本任务、特征任务、算法仓、服务、大模型服务、数据集、特征集、质量监控报告和开发工作空间。本手册面向命令使用者。示例中的 `TASK_ID`、`JOB_ID`、`PROJECT_ID`、`EXPERIMENT_ID`、`SET_ID`、`SERVICE_ID`、`DATASET_ID` 等占位符，需要替换成列表查询得到的实际 ID。
+`ml` 用于管理 WiseRec 平台的环境、业务、训练任务、样本任务、特征任务、算法仓、模型发布、服务、大模型服务、数据集、特征集、质量监控报告和开发工作空间。本手册面向命令使用者。示例中的 `TASK_ID`、`JOB_ID`、`PROJECT_ID`、`EXPERIMENT_ID`、`SET_ID`、`SERVICE_ID`、`DATASET_ID` 等占位符，需要替换成列表查询得到的实际 ID。
 
 ## 1. 命令树
 
@@ -130,6 +130,10 @@ ml                                              WiseRec 平台命令行工具
 │   │   └── up                                  查询数据任务的上游直接依赖
 │   ├── detail                                  查询当前业务下的数据任务详情及直接上下游依赖
 │   └── list                                    分页查询当前业务下的数据任务
+├── model-publish                               管理模型发布
+│   ├── list                                    分页查询模型发布列表
+│   └── version                                 管理输出版本
+│       └── list                                分页查询指定输出的版本列表
 ├── model                                       查询、溯源与部署模型
 │   ├── deploy                                  使用部署模板将模型部署为服务
 │   ├── detail                                  查询模型详情
@@ -1794,6 +1798,68 @@ ml jupyter exec --cwd projects/demo --timeout 120 --output json -- python -m pyt
 ml jupyter exec --cwd projects/demo --output json -- sh -c 'pwd && ls -la'
 ```
 
+
+## 模型发布列表
+
+### 命令格式
+
+```bash
+ml model-publish list [--name NAME]... [--exact] [--updater USER] [--page PAGE] [--page-size SIZE] [-o table|json] [-A] [--agent]
+```
+
+### 参数与选项
+
+| 参数 | 说明 |
+|---|---|
+| `--name NAME` | 输出名称，单个默认模糊匹配，重复指定多个名称自动精确查询。单项不能为空或含英文逗号、换行 |
+| `--exact` | 按完整输出名称精确查询，须与 `--name` 一起使用 |
+| `--updater USER` | 修改者 |
+| `--page PAGE`、`--page-size SIZE` | 页码从 1 开始，默认第 1 页，每页默认 10 条，范围 1 至 200 |
+| `--output` / `-o` | 默认 table 表格，json 返回完整响应 |
+| `--all-business` / `-A` | 查询当前环境全部租户，需超级管理员或超级管理员只读权限 |
+| `--agent` | 输出紧凑 JSON，与 `-o` 互斥 |
+
+### 说明
+
+在 WiseRec 或 MLOps 登录并选择业务后，查询训练导出的模型文件。表格显示输出 ID、输出名称、业务场景、创建者、修改者、北京时间的更新时间、大小和描述。跨租户查询追加业务编码。使用输出 ID 查询输出版本。模型发布后可在 `ml model list` 中查询。
+
+### 示例
+
+```bash
+ml model-publish list --name OUTPUT_NAME
+ml model-publish list --name OUTPUT_NAME --exact
+ml model-publish list --name OUTPUT_NAME_1 --name OUTPUT_NAME_2
+ml model-publish list --updater USER -A
+```
+
+## 输出版本列表
+
+### 命令格式
+
+```bash
+ml model-publish version list OUTPUT_ID [--page PAGE] [--page-size SIZE] [-o table|json] [--agent]
+```
+
+### 参数与选项
+
+| 参数 | 说明 |
+|---|---|
+| `OUTPUT_ID` | 必填，从 `ml model-publish list` 获取的输出 ID |
+| `--page PAGE`、`--page-size SIZE` | 页码从 1 开始，默认第 1 页，每页默认 10 条，范围 1 至 200 |
+| `--output` / `-o` | 默认 table 表格，json 返回完整响应 |
+| `--agent` | 输出紧凑 JSON，与 `-o` 互斥 |
+
+### 说明
+
+在 WiseRec 或 MLOps 登录并选择输出所属业务后，分页查看全部状态的输出版本。表格显示输出名称、模型版本、创建时间（北京时间）、导出方式、上传状态、状态、训练模式、大小、来源和存储桶。绿色表示上传完成，橙色表示上传异常。判断是否发布请查看“状态”列，上传完成仍可能未发布。
+
+### 示例
+
+```bash
+ml model-publish version list OUTPUT_ID
+ml model-publish version list OUTPUT_ID --page-size 50 -o json
+ml model-publish version list OUTPUT_ID --agent
+```
 
 ## 20. 模型查询
 

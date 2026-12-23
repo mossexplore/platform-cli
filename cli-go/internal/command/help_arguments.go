@@ -68,6 +68,7 @@ var argumentSpecs = map[string]map[string]argumentSpec{
 	"wiki get":                              {"url": {description: "内网 Wiki 文档的 HTTPS 地址"}},
 	"kb search":                             {"query": {description: "检索已发布 Wiki 页面的关键词"}},
 	"model deploy":                          {"model_id": {description: "要部署的模型 ID"}},
+	"model-publish version list":            {"output_id": {description: "输出 ID，可通过 ml model-publish list 获取"}},
 	"model detail":                          {"model_id": {description: "模型 ID"}},
 	"model source":                          {"model_id": {description: "模型 ID"}},
 	"model trace": {

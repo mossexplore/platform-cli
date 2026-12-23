@@ -103,6 +103,8 @@
 | `ml component-pkg clodeye-pkg list [--wise-eye-service-id ID] [--module-name NAME] [--domain DOMAIN] [--source ""\|aiexplore\|aiexploreForPipeline] [--version FILE_VERSION] [--page N] [--page-size N] [--no-input]` | [云眼候选与软件包](deployment.md#查询与导入组件包)，带参省略来源时默认生产。软件包每页最多 200 条，仅软件包可查总数 | | |
 | `ml component-pkg import --name NAME --version COMPONENT_VERSION --type java\|python\|mix --service-id ID --module-name NAME --domain DOMAIN --file-version FILE_VERSION --sha256 SHA256 [--source SOURCE] [--enabled BOOL] [--description TEXT] [--dry-run]` | 传齐参数先预览，授权后传 `--yes`。`--enabled` 仅 Java 可传 | 是 | 创建组件包 |
 | `ml component-pkg list [--name NAME] [--version COMPONENT_VERSION] [--type java\|python\|mix] [--page N] [--page-size N]` | 查询组件包，按环境策略确认，默认 Java，支持 `-A`，每页最多 200 条，可查总数 | | |
+| `ml model-publish list [--name NAME]... [--exact] [--updater USER] [--page N] [--page-size N]` | [模型发布](output.md)，支持 `-A`。单名默认模糊，`--exact` 或多名精确查，每页最多 200 条，可查总数 | | |
+| `ml model-publish version list OUTPUT_ID [--page N] [--page-size N]` | [输出版本](output.md)，当前业务全部状态，每页最多 200 条，可查总数 | | |
 | `ml model list [--name NAME] [--exact] [--type TYPE] [--owner USER] [--team-id ID] [--page N] [--page-size N]` | 当前业务的模型；列表支持 `-A`，`--exact` 精确查，每页最多 200 条，可查总数 | | |
 | `ml model detail MODEL_ID` | 模型详情 | | |
 | `ml model source MODEL_ID [--train-task]` | 按模型 ID 查询输出版本及关联训练任务 | | |

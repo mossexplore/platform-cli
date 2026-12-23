@@ -20,6 +20,7 @@ func TestPythonCommandContract(t *testing.T) {
 		"env connect":                     true,
 		"model-build exp trial exec list": true, "model-build exp trial exec detail": true,
 		"model-build exp trial exec detail latest": true, "model-build exp trial exec logs show": true,
+		"model-publish list": true, "model-publish version list": true,
 		"model-build exp trial list":    true,
 		"train history logs show":       true,
 		"model-build ct exec logs show": true,

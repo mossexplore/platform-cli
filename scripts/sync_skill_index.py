@@ -186,6 +186,20 @@ def go_cli_tree(contract_path=CONTRACT):
         click.Argument(["lms_id"]), click.Option(["--lms-cluster-id"]), click.Option(["--lms-cluster-name"]),
         click.Option(["--file"]), click.Option(["--no-input"], is_flag=True), click.Option(["--output", "-o"]),
     ]))
+    publish = click.Group("model-publish")
+    root.add_command(publish)
+    versions = click.Group("version")
+    publish.add_command(versions)
+
+    def publish_options():
+        return [click.Option(["--page"]), click.Option(["--page-size"]), click.Option(["--output", "-o"])]
+
+    publish.add_command(click.Command("list", params=[
+        click.Option(["--name"], multiple=True), click.Option(["--exact"], is_flag=True),
+        click.Option(["--updater"]), click.Option(["--all-business", "-A"], is_flag=True),
+        *publish_options(),
+    ]))
+    versions.add_command(click.Command("list", params=[click.Argument(["output_id"]), *publish_options()]))
     data_task = click.Group("data-task")
     root.add_command(data_task)
     data_dependency = click.Group("dependency")

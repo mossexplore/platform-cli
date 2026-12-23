@@ -157,6 +157,16 @@ func agentCatalogProjection(q catalogQuery, records []platform.Record, all bool)
 	}
 	rows := agentRows(records, columns, keys...)
 	fields := agentFields(columns, extra)
+	if q.route == publishVersionRoute {
+		// Explicit null indicates full training. Missing fields have no known mode.
+		for i, record := range records {
+			for _, key := range []string{"fullData", "exportType", "uploadStatus"} {
+				if raw, ok := record[key]; ok {
+					rows[i][key] = raw
+				}
+			}
+		}
+	}
 	if q.route == datasetPrefix+"queryList" {
 		fields["_truncated"] = "截断字段的原始长度"
 		fields["_truncated.description"] = "描述截断前的字符数"

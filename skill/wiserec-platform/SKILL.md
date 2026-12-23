@@ -1,6 +1,6 @@
 ---
 name: wiserec-platform
-description: 用 WiseRec CLI（ml）在 WiseRec 或 WiseMLOps 登录、切换业务、查询、部署和排障。支持训练任务与日志、训练看板、离线实验、Trial 与持续训练、算法仓、模型、模板和组件包。也用于大模型服务、Pod 业务日志检索、标准输出和部署 YAML 查询、服务监控、Pod 事件、Mock 测试、数据任务、样本任务、特征任务、数据集、特征集、质量监控、Web Studio、Jupyter、内网 Wiki 阅读和 wiki-cli 管理。
+description: 用 WiseRec CLI（ml）在 WiseRec 或 WiseMLOps 登录、切换业务、查询、部署和排障。支持训练任务与日志、训练看板、离线实验、Trial 与持续训练、算法仓、模型发布与输出版本、模型、模板和组件包。也用于大模型服务、Pod 业务日志检索、标准输出和部署 YAML 查询、服务监控、Pod 事件、Mock 测试、数据任务、样本任务、特征任务、数据集、特征集、质量监控、Web Studio、Jupyter、内网 Wiki 阅读和 wiki-cli 管理。
 metadata:
   category: domain-ai
   granularity: functional
@@ -125,7 +125,7 @@ HTTP 403：服务端拒绝命令
 
 仅按名称定位具体资源时启用下列规则。普通浏览、统计或指定页为空时如实返回，不触发自动兜底。
 
-1. `train`、`model`、`algorithm`、`dataset`、`service`、`feature-task`、`data-task` 的列表首次用 `--name NAME --exact --agent`，名称含英文逗号除外。
+1. `train`、`model`、`model-publish`、`algorithm`、`dataset`、`service`、`feature-task`、`data-task` 的列表首次用 `--name NAME --exact --agent`，名称含英文逗号除外。
 2. 离线实验和持续训练列表不支持 `--exact`，用 `--name` 后核对完整的 `projectName` 或 `experimentName`。Trial 列表也不支持 `--name`。其他列表以[命令速查](references/commands.md)标注为准。
 3. 除大模型服务外，仅当用户未限定范围且确认当前业务无匹配时，才可按上述规则跨租户兜底。允许跨租户且支持精确查询时，先跨租户精确查，再按需模糊查。按[名称定位顺序](references/lists.md#名称定位顺序)处理无匹配、重名和范围限制。
 
@@ -183,6 +183,7 @@ ml model-build ct list --name NAME --agent
 | 执行记录选择、链路展示、运行耗时和节点日志 | [model-build-execution.md](references/model-build-execution.md) |
 | 失败、阻塞、依赖与多节点日志诊断 | [model-build-diagnosis.md](references/model-build-diagnosis.md) |
 | 推理资源集群、主机节点、租户及团队配额、服务资源占用和持久卷查询 | [mep-clusters.md](references/mep-clusters.md) |
+| 模型发布、训练输出、输出版本和发布状态 | [output.md](references/output.md) |
 | 模型查询与溯源、资源/部署模板、模型部署、组件包查询与导入 | [deployment.md](references/deployment.md) |
 | 大模型服务列表、服务概览、模型网关监控、Group 状态、按部署或 Group 查询全部 Pod、业务日志检索、容器与标准输出日志、集群部署、推理框架、角色配比、部署 YAML 可用性与正文 | [lm-services.md](references/lm-services.md) |
 | 服务与主机查询、部署视图、Block 详情、部署 YAML、环境变量、主机映射、24 小时服务监控与 HTML 报告、mock 测试、Pod 事件、标准输出与业务日志检索 | [services.md](references/services.md) |

@@ -10,6 +10,8 @@ type EnumOption struct {
 	Code, Label, Color string
 }
 
+const enumOther = "其他"
+
 type EnumSpec []EnumOption
 
 func (spec EnumSpec) option(code string) EnumOption {
@@ -17,6 +19,10 @@ func (spec EnumSpec) option(code string) EnumOption {
 		if option.Code == code {
 			return option
 		}
+	}
+	// A final catch-all also supplies the color for unrecognized response codes.
+	if len(spec) > 0 && spec[len(spec)-1].Code == enumOther {
+		return spec[len(spec)-1]
 	}
 	return EnumOption{}
 }
