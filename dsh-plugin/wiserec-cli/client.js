@@ -242,7 +242,249 @@ window.__ModuleLoader__.load({
       return usePending
     }
 
+    const loginPath = '/api/wiserec-cli/login'
+    async function loginRequest(sessionId, action, data, signal) {
+      const response = await fetch(loginPath, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, sessionId, ...data }),
+        signal: AbortSignal.any([signal, AbortSignal.timeout(action === 'list' ? 35000 : 16000)]),
+      })
+      if (!response.ok) throw new Error(response.status === 409 ? 'stale' : 'unavailable')
+      return response.json()
+    }
+
+    const loginStyle = `
+      [role=dialog].wr-login {
+        --wr-edge:var(--dsw-alias-border-l2,#8883); --wr-muted:var(--dsw-alias-label-secondary,#747986);
+        --wr-wash:var(--dsw-alias-interactive-bg-hover,#85899512); --wr-blue:#456cf8;
+        width:min(720px,100%); max-height:100%; padding:0 22px; gap:0; container-type:inline-size;
+        color:var(--dsw-alias-label-primary,inherit); font-size:14px; line-height:1.5;
+      }
+      .wr-login * {box-sizing:border-box}
+      .wr-login header,.wr-login footer,.wr-login button,.wr-login .wr-icon {
+        display:flex; align-items:center; gap:10px; flex:none
+      }
+      .wr-login header {height:76px;font-size:18px;font-weight:600}
+      .wr-login .wr-icon {width:36px;height:36px;border-radius:11px;justify-content:center;
+        background:#557aff1a;color:color-mix(in srgb,var(--wr-blue) 80%,currentColor)}
+      .wr-login button,.wr-login-trigger {font:inherit;font-size:14px;font-weight:500;cursor:pointer;
+        background:transparent;color:inherit;border:1px solid var(--wr-edge,#8884);border-radius:9px;
+        height:36px;padding:0 19px;justify-content:center}
+      .wr-login-trigger {display:inline-flex;align-items:center;gap:5px;white-space:nowrap;
+        height:28px;padding:0 9px;font-size:13px;-webkit-app-region:no-drag}
+      .wr-login button:enabled:hover,.wr-login-trigger:enabled:hover {background:var(--dsw-alias-interactive-bg-hover,#85899518)}
+      .wr-login .wr-close {margin-left:auto;width:32px;padding:0;border:0;color:var(--wr-muted)}
+      .wr-login button.wr-go {background:var(--wr-blue);color:#fff;min-width:84px;border:none}
+      .wr-login button.wr-go:enabled:hover {background:#385ee0}
+      .wr-login button:disabled,.wr-login-trigger:disabled {opacity:.45;cursor:default}
+      .wr-login .wr-list {overflow:auto;min-height:0;overscroll-behavior:contain;scroll-padding-top:38px}
+      .wr-login .wr-grid {display:grid;grid-template-columns:22px 16% 20% 18% minmax(0,1fr);align-items:center;
+        gap:6px;padding:0 12px;overflow-wrap:anywhere}
+      .wr-login .wr-head {position:sticky;top:0;z-index:1;height:37px;font-size:12px;font-weight:500;
+        background:linear-gradient(var(--wr-wash),var(--wr-wash)),var(--dsw-alias-bg-layer-2,Canvas);
+        color:var(--wr-muted);border-radius:8px}
+      .wr-login label.wr-grid {min-height:53px;cursor:pointer;border-bottom:1px solid var(--wr-edge);padding-block:10px}
+      .wr-login label:hover {background:var(--wr-wash);border-radius:8px}
+      .wr-login label:has(:checked) {background:#456cf81a;box-shadow:inset 0 0 0 1px var(--wr-blue);border-radius:8px}
+      .wr-login input {width:16px;height:16px;margin:0;appearance:none;border:1.4px solid #949cae;
+        border-radius:50%;cursor:pointer;background:var(--dsw-alias-bg-layer-2,Canvas)}
+      .wr-login input:checked {border:5px solid var(--wr-blue)}
+      .wr-login b {font-weight:550}
+      .wr-login small {min-width:0;white-space:normal;word-break:normal;overflow-wrap:anywhere;hyphens:none;
+        font:12.5px/1.55 ui-monospace,Consolas,monospace;color:color-mix(in srgb,currentColor 70%,var(--wr-muted))}
+      .wr-login em {font-weight:500;line-height:22px;font-size:12px;font-style:normal;justify-self:start;
+        padding:2px 7px;border-radius:6px;background:#527bff1a;color:color-mix(in srgb,#557eff 62%,currentColor)}
+      .wr-login em.wr-ops {background:#9463ee1a;color:color-mix(in srgb,#955aea 64%,currentColor)}
+      .wr-login footer {height:76px}
+      [role=dialog].wr-login.wr-dense {width:min(860px,100%)}
+      .wr-login.wr-dense header,.wr-login.wr-dense footer {height:56px}
+      .wr-login.wr-dense label.wr-grid {min-height:clamp(32px,calc((100vh - 275px) / 15),53px);padding-block:2px}
+      .wr-login footer span {font-size:13px;color:var(--wr-muted);margin-right:auto}
+      .wr-login .wr-info {padding:32px 6px;text-align:center;overflow:auto;overflow-wrap:anywhere}
+      .wr-login .wr-info p {margin:8px 0 0;color:var(--wr-muted);font-size:13px}
+      .wr-login .wr-spin {margin:0 auto 14px;width:28px;height:28px;border:3px solid #456cf82a;
+        border-top-color:var(--wr-blue);border-radius:50%;animation:wr-spin 1s linear infinite}
+      @keyframes wr-spin {to{transform:rotate(360deg)}}
+      @container(max-width:570px){
+        .wr-login .wr-grid {padding-inline:5px;grid-template-columns:20px 70px 90px 86px minmax(0,1fr);font-size:12px;gap:4px}
+        .wr-login em {font-size:11px;padding:2px 4px}
+      }
+      @container(max-width:445px){
+        .wr-login .wr-head {display:none}
+        .wr-login label.wr-grid {grid-template-columns:20px 1fr auto;gap:3px 6px}
+        .wr-login input {grid-row:1/3}
+        .wr-login b {grid-area:2/2;color:var(--wr-muted)}
+        .wr-login label span {font-size:14px}
+        .wr-login em {justify-self:end}
+        .wr-login small {grid-area:3/2/4/4;font-size:12px}
+        .wr-login header,.wr-login footer {height:64px}
+        .wr-login button {padding:0 12px}
+      }
+    `
+    function servers(size) {
+      return h('svg', { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
+        strokeWidth: 1.8, strokeLinecap: 'round', 'aria-hidden': true },
+      h('rect', { x: 3, y: 3, width: 18, height: 7, rx: 2 }), h('rect', { x: 3, y: 14, width: 18, height: 7, rx: 2 }),
+      h('path', { d: 'M7 6.5h.5M7 17.5h.5M15 6.5h2M15 17.5h2' }))
+    }
+
+    function LoginTable({ choices, selected, select, connect }) {
+      const list = useRef(null)
+      useLayoutEffect(() => {
+        const box = list.current
+        box.querySelector('input')?.focus()
+        if (choices.length <= 15) return
+        // A fixed pixel cap would cut through wrapped addresses. Measure the header and 15 actual rows.
+        const rows = Array.from(box.children).slice(0, 16)
+        const fit = () => {
+          const height = rows.reduce((total, row) => total + row.getBoundingClientRect().height, 0)
+          box.style.maxHeight = Math.ceil(height) + 'px'
+        }
+        const observer = new ResizeObserver(fit)
+        rows.forEach(row => observer.observe(row))
+        fit()
+        return () => observer.disconnect()
+      }, [choices])
+      return h('div', { ref: list, className: 'wr-list', role: 'radiogroup', 'aria-label': '选择登录环境',
+        onKeyDown(e) {
+          if (e.key === 'Enter' && !e.nativeEvent.isComposing && selected) {
+            e.preventDefault()
+            connect(selected)
+          }
+        } },
+      h('div', { className: 'wr-grid wr-head', 'aria-hidden': true },
+        ...['', '环境标识', '环境名', '管理台类型', '管理台地址'].map(text => h('span', { key: text }, text))),
+      choices.map(row => h('label', { className: 'wr-grid', key: row.id, onDoubleClick: () => connect(row) },
+        h('input', { type: 'radio', name: 'wr-env', checked: selected === row, onChange: () => select(row) }),
+        h('b', null, row.id), h('span', null, row.name),
+        h('em', { className: /mlops/i.test(row.platform) ? 'wr-ops' : undefined }, row.platform),
+        h('small', null, row.address.split(/(?<=[./-])/).map((part, i) => h(Fragment, { key: i }, part, h('wbr')))))))
+    }
+
+    function Login({ sessionId, Modal, running }) {
+      const [view, setView] = useState(null)
+      const [selected, select] = useState(null)
+      const active = useRef(null)
+      const trigger = useRef(null)
+      function release() {
+        const job = active.current
+        if (!job) return
+        active.current = null
+        clearTimeout(job.timer)
+        job.controller.abort()
+        void loginRequest(sessionId, 'cancel', { token: job.token }, AbortSignal.timeout(3000)).catch(() => {})
+      }
+      function close() {
+        release()
+        setView(null)
+        trigger.current?.focus()
+      }
+      function fail(error) {
+        const text = {
+          missing: '未找到 WiseRec CLI，请检查安装路径',
+          stale: '会话忙碌或选择已过期，请稍后重新打开',
+          failed: '登录未完成，请核对当前环境、网络和登录状态',
+          list: '无法获取环境列表，请检查 CLI 配置和权限服务',
+          unknown: '无法确认环境授权，请检查权限服务',
+          initial: '暂无可核实的授权。首次登录请在终端使用 ml env connect 环境标识，完成后重新打开。',
+          empty: '暂无已授权环境，请联系管理员确认权限',
+        }
+        setView({ error: text[error] || '连接中断，请核对会话状态后重新打开' })
+      }
+      function open(prompt) {
+        if (active.current) return
+        const job = { token: crypto.randomUUID(), controller: new AbortController(), prompt }
+        active.current = job
+        select(null)
+        setView({ busy: '正在获取环境列表', loading: job })
+      }
+      async function load(job) {
+        try {
+          const data = await loginRequest(sessionId, 'list', { token: job.token, prompt: job.prompt }, job.controller.signal)
+          if (active.current !== job) return
+          if (data.error) return fail(data.error)
+          if (!data.choices.length) return fail(data.unknown ? 'unknown' : data.initial ? 'initial' : 'empty')
+          setView({ choices: data.choices })
+        } catch (err) { if (active.current === job) fail(err.message) }
+      }
+      // Acknowledge the intercepted turn only after the modal has mounted.
+      useEffect(() => {
+        const job = view?.loading
+        if (job && !job.requested) {
+          job.requested = true
+          void load(job)
+        }
+      }, [view?.loading])
+      useEffect(() => {
+        const controller = new AbortController()
+        const { signal } = controller
+        let timer
+        async function watch() {
+          try {
+            if (!active.current && document.visibilityState !== 'hidden') {
+              const data = await loginRequest(sessionId, 'watch', {}, signal)
+              if (!signal.aborted && data.prompt && document.visibilityState !== 'hidden') void open(data.prompt)
+            }
+          } catch { /* Unavailable client: do not claim the prompt. */ }
+          if (!signal.aborted) timer = setTimeout(watch, 700)
+        }
+        void watch()
+        return () => { controller.abort(); clearTimeout(timer); release() }
+      }, [sessionId])
+
+      async function connect(row) {
+        const job = active.current
+        if (!job || job.started || running) return
+        job.started = true
+        setView({ busy: '正在登录' + row.name, connecting: true })
+        const call = action => loginRequest(sessionId, action, { token: job.token, environment: row.id }, job.controller.signal)
+        async function check() {
+          try {
+            const data = await call('result')
+            if (active.current !== job) return
+            if (!data.result) job.timer = setTimeout(check, 600)
+            else if (data.result === 'success') {
+              setView({ success: '已登录' + row.name })
+              job.timer = setTimeout(close, 1500)
+            } else fail('failed')
+          } catch (err) { if (active.current === job) fail(err.message) }
+        }
+        try {
+          await call('connect')
+          if (active.current === job) await check()
+        } catch (err) { if (active.current === job) fail(err.message) }
+      }
+
+      return h(Fragment, null, h('style', null, loginStyle),
+        h('button', { ref: trigger, type: 'button', className: 'wr-login-trigger', disabled: running,
+          onClick: () => open() }, servers(15), '登录环境'),
+        view && h(Modal, { open: true, headless: true, className: view.choices?.length > 10 ? 'wr-login wr-dense' : 'wr-login',
+          title: '登录环境', onClose: close },
+          h('header', null, h('div', { className: 'wr-icon' }, servers(22)), '登录环境',
+            h('button', { type: 'button', className: 'wr-close', onClick: close, 'aria-label': '关闭' },
+              h('svg', { width: 18, height: 18, viewBox: '0 0 20 20', stroke: 'currentColor', strokeWidth: 1.6 },
+                h('path', { d: 'M5 5l10 10M15 5L5 15' })))),
+          view.choices ? h(LoginTable, { choices: view.choices, selected, select, connect }) :
+            h('div', { className: 'wr-info', role: view.error ? 'alert' : 'status' },
+              view.busy && h('div', { className: 'wr-spin' }), view.busy || view.error || view.success,
+              view.connecting && h('p', null, '如打开 Edge，请在浏览器中完成登录')),
+          h('footer', null, h('span', null, view.choices && '共 ' + view.choices.length + ' 个环境'),
+            h('button', { type: 'button', onClick: close }, view.error || view.success ? '关闭' : '取消'),
+            view.choices && h('button', { type: 'button', className: 'wr-go', disabled: !selected || running,
+              onClick: () => connect(selected) }, '登录'))))
+    }
+
+    function LoginEntry({ sessionId, useSession, useAccess }) {
+      const running = useSession(s => s.running)
+      const allowed = useAccess('session/prompt')
+      if (!sessionId || !allowed) return null
+      const { Modal } = require('@deepseek-ai/dsh-client-ui-primitives')
+      return Modal ? h(Login, { key: sessionId, sessionId, running, Modal }) : null
+    }
+
     function apply(ctx) {
+      const header = 'conversation.session.header.utilities'
+      ctx.slots.inject(header, () => ctx.slots.register({ name: header, id: 'wiserec.login', order: 20 }, LoginEntry))
       const usePending = registerConfirmation(ctx)
       let entries = new Map()
       const listeners = new Set()

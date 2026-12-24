@@ -12,7 +12,8 @@ const root = await mkdtemp(join(tmpdir(), 'wiserec-context-'))
 try {
   Object.assign(process.env, { HOME: root, APPDATA: root, XDG_CONFIG_HOME: root,
     ML_SESSION_ID: 'unrelated', DSH_SESSION_ID: 'parent', DSH_SHELL: '1' })
-  const { readCLIContext, confirmationPipe } = await import(pathToFileURL(join(bundle, 'runner.js')))
+  const { readCLIContext, confirmationPipe, runLoginCLI } = await import(pathToFileURL(join(bundle, 'runner.js')))
+  const { environmentChoices } = await import(pathToFileURL(join(bundle, 'login.js')))
   const release = JSON.parse(await readFile(join(bundle, 'release.json'), 'utf8'))
   const capabilities = JSON.parse(execFileSync(binary, ['auth', 'ping', 'tick', '--capabilities'], { encoding: 'utf8' }))
   assert.equal(capabilities.confirm_protocol, 'dsh-confirm-v1')
@@ -20,6 +21,8 @@ try {
   if (process.platform === 'win32') assert.equal(await confirmationPipe(binary), capabilities.confirm_pipe)
   assert.deepEqual(release.cli_context_args, ['context', '-o', 'json'])
   for (const id of ['session-a', 'session-b']) {
+    const rows = await runLoginCLI(binary, id, undefined, AbortSignal.timeout(10000))
+    assert.deepEqual(environmentChoices(rows, ''), []) // No credentials, so default visibility is insufficient.
     const context = await readCLIContext(id, binary)
     assert.equal(context['会话 ID'], id)
     assert.equal(context['CLI 版本'], release.cli_version)

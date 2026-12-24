@@ -10,7 +10,7 @@ export function hostEnvironment(environment) {
   return Object.fromEntries(Object.entries(environment).filter(([key]) => !sessionVariables.has(key.toUpperCase())))
 }
 
-function execute(binary, args, { timeout, signal, input, sessionID, acceptErrorResponse = false }) {
+function execute(binary, args, { timeout, signal, input, sessionID, acceptErrorResponse = false, maxBuffer = 16 * 1024 }) {
   const env = hostEnvironment(process.env)
   if (sessionID !== undefined) {
     for (const key of Object.keys(env)) {
@@ -22,7 +22,7 @@ function execute(binary, args, { timeout, signal, input, sessionID, acceptErrorR
   }
   return new Promise((resolve, reject) => {
     const child = execFile(binary, args, {
-      timeout, signal, windowsHide: true, encoding: 'utf8', maxBuffer: 16 * 1024,
+      timeout, signal, windowsHide: true, encoding: 'utf8', maxBuffer,
       env,
     }, (error, stdout, stderr) => {
       if (error && !(acceptErrorResponse && Number.isInteger(error.code) && stdout && !signal?.aborted)) {
@@ -149,4 +149,18 @@ export function createRunner(config) {
       throw error
     }
   }
+}
+
+// Fixed argv only. Do not forward the CLI context, account, credentials or stderr to the UI.
+export async function runLoginCLI(mlPath, sessionID, environment, signal) {
+  const binary = await findCLI(mlPath)
+  const list = environment === undefined
+  const args = list ? ['env', 'list', '--agent'] : ['env', 'connect', environment, '--agent']
+  const stdout = await execute(binary, args, {
+    sessionID, signal, timeout: list ? 30000 : 360000, maxBuffer: 1024 * 1024,
+  })
+  const result = parseResponse(stdout)
+  if (list && Array.isArray(result.items)) return result.items
+  if (!list && result.environment === environment && result.loginStatus === '有效') return true
+  throw new Error('invalid_response')
 }

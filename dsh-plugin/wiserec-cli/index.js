@@ -3,6 +3,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { loadPluginConfiguration } from './config.js'
 import { startConfirmation } from './confirmation.js'
+import { registerLogin } from './login.js'
 import { confirmationPipe, createRunner } from './runner.js'
 import { createKeepaliveLog, failureReason } from './logging.js'
 import { createSessionStatus } from './session-status.js'
@@ -219,6 +220,9 @@ export function apply(ctx, rawConfig) {
       return log.close
     }
     const archives = watchArchives(ctx)
+    ctx.inject(['connection'], routeCtx => {
+      routeCtx.effect(() => registerLogin(routeCtx, config, archives), 'WiseRec login')
+    })
     const titleDirectory = logOptions.directory
       ? join(logOptions.directory, '..', '.session-titles')
       : join(homedir(), '.dsh', 'wiserec-cli', 'session-titles')
