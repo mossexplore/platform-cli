@@ -1,8 +1,8 @@
 # 唯一人工维护入口；修改后运行 python scripts/sync_versions.py
 [components]
 cli = "1.0.9.6"
-cli_go = "1.1.7"
-kb_gateway = "0.1.2"
+cli_go = "1.1.8"
+kb_gateway = "0.1.3"
 dsh_plugin = "0.0.2"
 telemetry_gateway = "1.1.1"
 access = "1.1.7"

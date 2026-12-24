@@ -6,11 +6,13 @@ CLI 与两个 HTTPS 服务共用 access_control 的 CA 配置。使用 custom �
 
 用仅具 retrieve 能力且限定库范围的 WeKnora Key 填写 kb-gateway.env.example 的部署副本。正式库与灰度库 ID 分开列出。`ml kb list` 返回的可见库按这两份名单标注 `kb_type`，正式库为 `public`，灰度库为 `preview`。灰度名单 `KB_PREVIEW_USERS` 按账号精确匹配，区分大小写。此机制用于非涉密资料的灰度调试，签票账号由客户端声明。调试通过后将库 ID 从灰度移至正式名单，使用更新后的 env 文件重建容器，保留日志卷和网络；回退时执行相反变更。
 
-在本目录构建 `docker build --platform linux/amd64 -t wiserec-kb-gateway:0.1.2 .`。使用设计方案 §4.4 的 docker run 参数。宿主机日志目录授权 UID 65532 写入并限制读取权限。默认按连接对端 IP 限流并记录审计。需要按员工 IP 限流时，将确实覆写 X-Real-IP 的反代地址段加入 KB_GATEWAY_TRUSTED_PROXY_CIDRS，并在 KB_GATEWAY_ALLOWED_CIDRS 中允许该反代连接。无效票据和动作不匹配均写入拒绝审计，只有验签通过才记录票据身份。转发前设置员工 IP 限流；访问日志不记录原始查询串或票据头。运维安排每日压缩已结束日期的日志并删除超过 365 天的归档，数据库同口径清理。签票与数据面通过 ticket_id 关联。时钟以 NTP 同步。
+在本目录构建 `docker build --platform linux/amd64 -t wiserec-kb-gateway:0.1.3 .`。使用设计方案 §4.4 的 docker run 参数。宿主机日志目录授权 UID 65532 写入并限制读取权限。默认按连接对端 IP 限流并记录审计。需要按员工 IP 限流时，将确实覆写 X-Real-IP 的反代地址段加入 KB_GATEWAY_TRUSTED_PROXY_CIDRS，并在 KB_GATEWAY_ALLOWED_CIDRS 中允许该反代连接。无效票据和动作不匹配均写入拒绝审计，只有验签通过才记录票据身份。转发前设置员工 IP 限流；访问日志不记录原始查询串或票据头。运维安排每日压缩已结束日期的日志并删除超过 365 天的归档，数据库同口径清理。签票与数据面通过 ticket_id 关联。时钟以 NTP 同步。
 
 验收时确认容器健康、审计文件可写、两个身份并发查灰度库的结果不同；检查草稿、中文检索、带斜线 slug、候选窗口已满及大页截断。先部署网关再分发 CLI。
 
 ## 多关键词和全库搜索
+
+从 0.1.2 升级请按[知识库网关 0.1.3 升级指南](../docs/upgrades/知识库网关0.1.2升级至0.1.3指南.md)操作。配套客户端为启用知识库的 Go CLI 1.1.8。
 
 已支持搜索、列库和查看页面签票的权限服务无需升级。先部署网关，再分发配套 Go CLI 和 Skill。普通单库单词摘要仍走原接口。多词、全库或附正文时使用 `GET /v1/kb/search/batch`。反代须转发主票据 `X-KB-*` 及关联票据 `X-KB-List-*`、`X-KB-Page-*`，不要记录这些请求头。
 

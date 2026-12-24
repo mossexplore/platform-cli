@@ -1,6 +1,6 @@
 # `kb-gateway` 共享 Wiki 只读网关配置、部署与使用指南
 
-本文档严格依据仓库当前源码实现编写，覆盖 `kb-gateway`（`0.1.2`）、`access-service` 签票端（`1.1.3`）与 `cli-go` 客户端（`1.1.2`）的完整配置、部署、运维排障与使用方式。
+本文覆盖知识库网关 `0.1.3`、Go CLI `1.1.8` 及配套 Skill。已有 `0.1.2` 网关请先阅读同包的《知识库网关0.1.2升级至0.1.3指南》。现有权限管理系统支持列库、搜索、页面查看签票时无需升级，无需迁移数据库。
 
 ---
 
@@ -9,17 +9,17 @@
 ### 1.1 请求链路与职责边界
 
 ```text
-ml kb ... (Go CLI 1.1.2+)
+ml kb ... (Go CLI 1.1.8)
    │
    ├── 1. POST /cli-permission/api/v1/access/check (HTTPS, 带真实 businessid)
-   │      └─► access-service 1.1.2+
+   │      └─► access-service（沿用现有签票服务）
    │            • 校验账号授权、环境命令禁令、版本准入
-   │            • 服务端对 full_command 脱敏限长并写 CallLog（沿用结构 15，零迁移）
+   │            • 服务端记录准入审计 CallLog
    │            • 签发 300 秒动作绑定 HMAC-SHA256 票据（含服务端 UUIDv4 ticket_id）
    │
-   └── 2. GET /v1/kb/{list|pages|search|page|files|file} (HTTPS, 仅带 X-KB-* 票据头，不带平台 Cookie)
+   └── 2. GET /v1/kb/{list|pages|search|search/batch|page|files|file} (HTTPS, 携带 businessid、请求标识及 X-KB-* 票据头，不带平台 Cookie)
           └─► 前置 HTTPS 反代 (Nginx / SLB，卸载 TLS 并覆写 X-Real-IP)
-                └─► kb-gateway 0.1.2 (Linux amd64, nonroot UID 65532, :8087)
+                └─► kb-gateway 0.1.3 (Linux amd64, nonroot UID 65532, :8087)
                       • 校验来源 CIDR、单 IP 限流、票据签名/有效期(±15s)、动作绑定
                       • 按正式库/灰度库白名单筛选 wiki_enabled 知识库并仅返回 published 页
                       • 写入 365 天独立 JSONL 审计卷（fail-closed）
@@ -31,8 +31,8 @@ ml kb ... (Go CLI 1.1.2+)
 必须按以下顺序依次交付，避免 CLI 先于服务端上线导致无法获取票据或连接失败：
 
 1. **WeKnora 准备**：在 WeKnora 后台确认知识库已启用 Wiki、页面已发布，并签发最小权限只读 Scoped API Key。
-2. **升级 `access-service`**：从 [镜像下载](#41-下载或构建-linux-amd64-镜像) 获取权限服务 `1.1.3`，在 `service.env` 中配置 `KB_TICKET_AK` 与 `KB_TICKET_SK`，再用新镜像重建容器。从已使用 MySQL 结构 15 的 `1.1.2` 升级无需结构迁移。
-3. **部署 `kb-gateway` 与 HTTPS 反代**：按[下载或构建说明](#41-下载或构建-linux-amd64-镜像) 准备网关 `0.1.2`，授权日志目录给 UID `65532`，启动容器并配置前置 HTTPS 反向代理，完成健康检查与日志落盘验收。
+2. **核对现有签票服务**。确认权限服务已为所需动作签票，`KB_TICKET_AK`、`KB_TICKET_SK` 与网关匹配。只升级网关时保留原配置，不重建权限服务。
+3. **部署 `kb-gateway` 与 HTTPS 反代**：按[下载或构建说明](#41-下载或构建-linux-amd64-镜像) 准备网关 `0.1.3`，授权日志目录给 UID `65532`，启动容器并配置前置 HTTPS 反向代理，完成健康检查与日志落盘验收。
 4. **构建并分发 `cli-go`**：使用启用 `knowledge_base.enable: true` 且锁定真实 HTTPS 网关地址的配置文件打包 Windows x64 安装包（MSI / 便携 ZIP）并分发。
 
 > [!IMPORTANT]
@@ -75,7 +75,7 @@ ml kb ... (Go CLI 1.1.2+)
    - `KB_TICKET_SK` 的 UTF-8 字节长度必须 `>= 32`；
    - 违反规则会在启动时抛出 `ValueError: 无效 KB 签票配置`。
 
-3. 按权限服务部署指南使用 `1.1.2+` 镜像重启 `cli-access` 容器。
+3. 仅当首次配置或变更签票密钥时按权限服务部署指南使配置生效。
 
 ---
 
@@ -97,7 +97,8 @@ ml kb ... (Go CLI 1.1.2+)
 | `KB_GATEWAY_ALLOWED_CIDRS` | 否 | `127.0.0.0/8,::1/128` | 逗号分隔 CIDR 前缀 | 允许连接网关的直连来源网段（经反代接入时填反代 IP/网段）；未命中返回 `403 SOURCE_DENIED` |
 | `KB_GATEWAY_TRUSTED_PROXY_CIDRS` | 否 | 空 | 逗号分隔 CIDR 前缀 | **仅填写会强制覆写 `X-Real-IP` 的可信反代网段**；留空时按 TCP 对端 IP 限流和审计，防止客户端伪造 `X-Real-IP` |
 | `KB_GATEWAY_AUDIT_DIR` | 否 | `/var/log/kb-gateway` | 容器内可写目录路径 | 按北京时间自然日输出 `kb-audit-YYYY-MM-DD.jsonl` 的目录；不可写时请求返回 `503 AUDIT_UNAVAILABLE` |
-| `KB_GATEWAY_TIMEOUT_SECONDS` | 否 | `10` | 整数 `1`–`60` | 单次请求上游 WeKnora 的超时秒数（服务端 `WriteTimeout` 自动设为 `2 * timeout + 5s`） |
+| `WEKNORA_WIKI_DIALECT` | 否 | `postgres` | `postgres` 或 `sqlite` | PostgreSQL 在库内合并 OR，SQLite 按词字面搜索后合并 |
+| `KB_GATEWAY_TIMEOUT_SECONDS` | 否 | `10` | 整数 `1`–`60` | 上游请求超时秒数，扩展搜索也以此限制整批总耗时（服务端 `WriteTimeout` 自动设为 `2 * timeout + 5s`） |
 | `KB_GATEWAY_MAX_UPSTREAM_BYTES` | 否 | `8388608`（8 MiB） | 整数 `1`–`67108864`（64 MiB） | 上游单次响应读取上限；超限返回 `502 UPSTREAM_RESPONSE_TOO_LARGE` |
 | `KB_GATEWAY_MAX_PAGE_CONTENT_BYTES` | 否 | `65536`（64 KiB） | 整数 `1`–`1048576`（1 MiB） | 单篇 Wiki 页面正文的 UTF-8 安全边界预览上限；超长截断并置 `truncated: true` |
 | `KB_GATEWAY_MAX_FILE_BYTES` | 否 | `67108864`（64 MiB） | 整数 `1`–`536870912`（512 MiB） | 单个原始文件的下载上限，超限返回 `413 FILE_TOO_LARGE` |
@@ -196,7 +197,7 @@ KB_GATEWAY_RATE_LIMIT_BURST=40
 
 ### 4.1 下载或构建 Linux `amd64` 镜像
 
-**注意** 下表中的网关离线包来自旧提交，不支持纯账号配置。请使用知识库网关工作流中对应 `0.1.2` 源码提交的构建产物，或按下文从源码构建。下表保留历史构建信息。
+**注意** 下表中的网关离线包来自旧提交，不支持纯账号配置。请使用知识库网关工作流中对应 `0.1.3` 源码提交的构建产物，或按下文从源码构建。下表保留历史构建信息。
 
 | 组件 | 构建提交 | 解压后的 Docker 镜像归档 | 下载地址 |
 | --- | --- | --- | --- |
@@ -209,8 +210,8 @@ GitHub Actions 产物保留 30 天。下载链接到期后，可在对应工作�
 
 ```bash
 sha256sum -c SHA256SUMS
-docker load -i wiserec-kb-gateway-0.1.2-linux-amd64.tar.gz
-docker run --rm wiserec-kb-gateway:0.1.2 --version
+docker load -i wiserec-kb-gateway-0.1.3-linux-amd64.tar.gz
+docker run --rm wiserec-kb-gateway:0.1.3 --version
 ```
 
 确认输出对应版本后继续 §4.2。使用离线包时，下文的 `kb-gateway/kb-gateway.env.example` 取自解压目录中的 `kb-gateway.env.example`。需要自行从源码构建时，使用以下方式。
@@ -219,20 +220,20 @@ docker run --rm wiserec-kb-gateway:0.1.2 --version
 
 ```bash
 cd kb-gateway
-docker build --platform linux/amd64 -t wiserec-kb-gateway:0.1.2 .
+docker build --platform linux/amd64 -t wiserec-kb-gateway:0.1.3 .
 
-# 验证镜像内二进制版本（应输出 0.1.2）
-docker run --rm wiserec-kb-gateway:0.1.2 --version
+# 验证镜像内二进制版本（应输出 0.1.3）
+docker run --rm wiserec-kb-gateway:0.1.3 --version
 ```
 
 如果生产宿主机无法访问外网镜像源，可在有网构建机导出后拷贝到生产机导入：
 
 ```bash
 # 构建机导出
-docker save wiserec-kb-gateway:0.1.2 | gzip > wiserec-kb-gateway-0.1.2-linux-amd64.tar.gz
+docker save wiserec-kb-gateway:0.1.3 | gzip > wiserec-kb-gateway-0.1.3-linux-amd64.tar.gz
 
 # 生产机导入
-gunzip -c wiserec-kb-gateway-0.1.2-linux-amd64.tar.gz | docker load
+gunzip -c wiserec-kb-gateway-0.1.3-linux-amd64.tar.gz | docker load
 ```
 
 ### 4.2 准备宿主机目录与非 root 审计权限
@@ -272,7 +273,7 @@ docker run -d \
   --log-driver json-file \
   --log-opt max-size=10m \
   --log-opt max-file=3 \
-  wiserec-kb-gateway:0.1.2
+  wiserec-kb-gateway:0.1.3
 ```
 
 参数要点说明：
@@ -286,7 +287,8 @@ docker run -d \
 1. 强制卸载 TLS 并对外提供有效 HTTPS 证书；
 2. 强制覆盖 `X-Real-IP` 为 `$remote_addr`（与 `KB_GATEWAY_TRUSTED_PROXY_CIDRS` 配套），并在反代层增加员工 IP 限流；
 3. 访问日志**不要记录原始查询串 `$args` 和 `X-KB-*` 请求头**（避免查询词与票据落入普通访问日志）；
-4. 仅透传 `GET` 请求，且避免对 `/v1/kb/*` 产生 `301`/`302` 重定向。
+4. 保留 `/v1/kb/search/batch` 的重复 `q` 参数及 `X-KB-*`、`X-KB-List-*` 和 `X-KB-Page-*` 请求头，不合并或丢弃关键词。
+5. 仅透传 `GET` 请求，且避免对 `/v1/kb/*` 产生 `301`/`302` 重定向。
 
 ```nginx
 # 建议定义不含 $args 和请求头的精简日志格式
@@ -394,10 +396,13 @@ server {
 | --- | --- | --- |
 | 列出可见库 | `ml kb list [-o table\|json]` | 首列 `知识库 ID` 固定 36 列不换行，含名称、更新时间（北京时间）、说明 |
 | 浏览页面目录 | `ml kb page list [--kb NAME_OR_ID] [--page N] [--page-size N] [-o table\|json]` | 分页查看已发布页面目录；`--page` 从 `1` 起，`--page-size` 默认 `20`、上限 `50`；表格模式展示分页总数且 `Slug` 列不折行 |
-| 关键词检索 | `ml kb search <QUERY> [--kb NAME_OR_ID] [--limit N] [-o table\|json]` | 按字面关键词检索已发布页（检索词 `1`–`512` 字符，自动转义正则标点）；`--limit` 默认 `5`、上限 `20`；若草稿占满超采候选窗口，`stderr` 提示缩小关键词并在 JSON 中返回 `candidate_window_exhausted: true` |
+| 关键词检索 | `ml kb search QUERY... [--kb NAME_OR_ID \| --all-kb] [--limit N] [--include-content N] [-o table\|json \| --agent]` | 1～3 个独立关键词，每个最多 512 字符，命中任一词即可。每库默认 5 条，范围 1～20。正文预览默认 0 条，范围 0～3，不能超过每库条数 |
 | 查看页面正文 | `ml kb page show <SLUG> [--kb NAME_OR_ID] [-o text\|json]` | 读取单篇已发布页预览（支持含 `/` 的 `slug` 如 `concept/rag`）；超过 `64 KiB` 按 UTF-8 安全边界截断并输出截断提示与来源 `source_refs` |
 
-**`--kb NAME_OR_ID` 省略规则**：
+`--all-kb` 需要列库权限，覆盖所有可见库并忽略默认库。附带正文需要页面查看权限。多关键词、全库或附带正文时，JSON 的 `results` 按库返回，零命中库也保留。若 `preview_omitted` 或 `needs_detail` 为真，用对应库的 ID 和 slug 补读详情。
+
+**单库模式省略 `--kb NAME_OR_ID` 的规则**
+
 - 若配置了 `default_kb`，未传 `--kb` 时优先使用默认库；
 - 若未指定 `--kb` 且当前账号仅可见 **1 个**共享库，网关自动选中该库；
 - 若可见 **多个**库（或传入的名称重名），网关返回 `400 AMBIGUOUS_KB_USE_ID` 并列出候选名称与 ID，按提示传入 `--kb <ID>` 即可。
@@ -469,7 +474,7 @@ server {
 1. **日志位置与格式**：`/opt/wiserec-kb-gateway/logs/kb-audit-YYYY-MM-DD.jsonl`（北京时间按日滚动，每行一条 JSON）。
    - 正常/上游错误请求记录：`timestamp`、`actor`、`env`、`ticket_id`、`action`、`kb_id`、`query`（脱敏限长）、`slug`（脱敏限长）、`status`、`duration_ms`、`hit_count`、`client_ip`、`candidate_window_exhausted`、`request_id`；
    - 拦截拒绝请求（`403 SOURCE_DENIED`、`401 INVALID_TICKET`、`403 ACTION_DENIED`）同样落盘；仅当验签通过（如 `403 ACTION_DENIED`）时才记录 `actor`、`env`、`ticket_id` 与 `ticket_action`。
-2. **双端串联方式**：在权限管理系统调用记录详情页展开「查看追踪信息」复制「知识库票据 ID」，即可在网关 JSONL 中按 `ticket_id` 精确检索对应的 `0..N` 次数据查询：
+2. **双端串联方式**：在权限管理系统调用记录详情页展开「查看追踪信息」复制「知识库票据 ID」，即可在网关 JSONL 中按 `ticket_id`（扩展搜索同时检查 `ticket_ids` 数组）精确检索对应的 `0..N` 次数据查询：
    ```bash
    grep '"ticket_id":"<UUID>"' /opt/wiserec-kb-gateway/logs/kb-audit-2026-11-26.jsonl
    ```
@@ -512,14 +517,14 @@ server {
    - 已登录并选定业务后，依次执行 `ml kb list`、`ml kb page list`、`ml kb search "中文关键词"`、`ml kb page show <含/的slug>`；
    - 验证草稿页不泄露、搜索含正则标点（如 `[ERROR] (timeout)`）不报错、长正文超 64 KiB 正确截断并提示；
    - 验证灰度库配置下，调试账号与普通账号看到的结果隔离准确；
-   - 在权限服务后台核对 `CallLog` 仅新增 1 条准入记录，且「知识库票据 ID」与网关 JSONL 的 `ticket_id` 一致。
+   - 普通查询逐条核对准入记录。另用 `ml kb search "训练" "OOM" --all-kb --include-content 2 --agent` 验证扩展接口。核对权限服务中的搜索、列库、查看正文记录与网关 JSONL 的 `ticket_ids`。人工确认可能增加复核记录。
 
 ### 7.2 常见错误码与排障对照
 
 | 返回状态 / 错误信息 | 错误码 | 常见原因与排查方向 |
 | --- | --- | --- |
 | `HTTP 401` | `INVALID_TICKET` | 缺少票据头、`KB_TICKET_KEYS` 与 `access-service` 不一致、宿主机时钟偏差超 `±15` 秒或票据已超 300 秒过期 |
-| `HTTP 403` | `ACTION_DENIED` | 有效票据携带的 `action` 与请求路径不匹配（如拿 `kb_list` 票据请求 `/v1/kb/page`） |
+| `HTTP 403` | `ACTION_DENIED` | 扩展搜索关联票据缺失、过期、用户或环境不一致，或有效票据携带的 `action` 与请求路径不匹配（如拿 `kb_list` 票据请求 `/v1/kb/page`） |
 | `HTTP 403` | `SOURCE_DENIED` | 反代或直连来源 IP 未加入 `KB_GATEWAY_ALLOWED_CIDRS` |
 | `HTTP 400` | `INVALID_CLIENT_IP` | 来自 `KB_GATEWAY_TRUSTED_PROXY_CIDRS` 的请求带有格式非法或多值 `X-Real-IP` |
 | `HTTP 400` | `AMBIGUOUS_KB_USE_ID` | 未传 `--kb` 且可见多个库，或传入的名称存在重名；按提示改用 `--kb <ID>` |
@@ -528,6 +533,7 @@ server {
 | `HTTP 404` | `NOT_FOUND` | 请求路径非法、页面不存在、或页面处于非 `published`（草稿/归档）状态 |
 | `HTTP 405` | `METHOD_NOT_ALLOWED` | 使用了非 `GET` 方法（网关严格只读） |
 | `HTTP 429` | `RATE_LIMITED` | 触发单 IP 令牌桶限流（检查 `KB_GATEWAY_TRUSTED_PROXY_CIDRS` 是否正确配置，避免所有员工共享反代单 IP 限流桶） |
+| `HTTP 502` | `BATCH_RESPONSE_TOO_LARGE` | 扩展搜索摘要与覆盖记录超过 8 MiB，请缩小查询范围或调低每库条数 |
 | `HTTP 502` | `UPSTREAM_RESPONSE_TOO_LARGE` | WeKnora 单次响应超过 `KB_GATEWAY_MAX_UPSTREAM_BYTES`（默认 8 MiB），建议调小 `--page-size` 或缩小关键词范围 |
 | `HTTP 502` | `UPSTREAM_FAILURE` | 网关无法连通 `WEKNORA_BASE_URL`、WeKnora 返回非 200/404 状态或非预期 JSON 结构；先检查容器网络 `weknora-net`、WeKnora Key 权限及上游真实响应格式 |
 | `HTTP 503` | `BUSY` | 超过网关单实例最大并发上游槽位（16），稍后重试 |

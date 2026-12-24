@@ -55,10 +55,12 @@ jobs:
           dir="$RUNNER_TEMP/offline-kb-gateway"
           mkdir "$dir"
           cp kb-gateway/kb-gateway.env.example docs/deployment/kb-gateway配置部署与使用指南.md "$dir/"
+          guides=(docs/upgrades/知识库网关*升级至"${VERSION}"指南.md)
+          cp "${guides[@]}" "$dir/"
           cd "$dir"
           id=$(docker image inspect --format '{{.Id}}' "$image")
           docker save "$image" | gzip -n > "$archive"
-          sha256sum "$archive" > SHA256SUMS
+          sha256sum "$archive" kb-gateway.env.example *.md > SHA256SUMS
           sha256sum -c SHA256SUMS
           docker image rm "$image"
           docker load -i "$archive"
