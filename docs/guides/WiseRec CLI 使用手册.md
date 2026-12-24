@@ -471,7 +471,9 @@ ml auth ping tick --json
 
 `ml login` 和 `ml auth status` 显示当前账号的权限角色。旧登录信息尚未记录角色时显示“未获取”，首次跨租户查询时可自动补全。
 
-需要打开 Edge 时，`ml login`、`ml env connect` 和 `ml business refresh` 会先检查目标环境的域名解析、端口连接和 HTTPS 握手，合计最多等待 5 秒。检查失败时不会打开 Edge。若环境依赖企业 VPN，请先确认已连接。首次加载登录页最多等待 15 秒，超时后退出，扫码或输入密码仍沿用原登录超时设置。
+需要打开 Edge 时，`ml login`、`ml env connect` 和 `ml business refresh` 只检查能否建立 TCP 连接，最多等待 5 秒，不发送 HTTP 请求，也不做 TLS 握手。使用地址中指定的端口，未指定时 HTTP 用 80，HTTPS 用 443。检查失败时不会打开 Edge。若环境依赖企业 VPN，请先确认已连接。首次加载登录页最多等待 15 秒，超时后退出，扫码或输入密码仍沿用原登录超时设置。
+
+平台地址支持 HTTP、HTTPS 和裸 `IP:端口`。例如 `192.0.2.1:8080` 按 `http://192.0.2.1:8080` 打开。需要加密连接时请显式使用 `https://`。端口可达只表示网络连通，登录页仍由 Edge 加载。
 
 登录前须在 `config.json` 中为当前环境配置非空的 `alias`。提示“正在登录【环境别名】”，交互终端用单行旋转提示展示当前阶段，不显示百分比；非交互输出只显示简短静态提示。登录时隐藏浏览器驱动的 Warning 输出及部分 Edge 版本的地址空间兼容性日志，登录失败等错误仍正常显示。 CLI 启动的专用 Edge 会尝试隐藏“还原页面”提示。若仍看到提示，可关闭提示并继续登录。成功后显示环境别名、账号、中文名、部门和当前选中的 `businessId`，缺失信息显示“未获取”。用户信息默认以表格展示。每次运行 `ml login`，优先恢复同一账号在同一环境和平台下仍有效的上次业务选择。`ml logout` 清除登录状态，保留上次业务选择。没有有效选择时，使用 Edge 缓存中的 `ai-businessId`。缓存中也没有该 ID 时，取 `ai-userInfo` 中 `roles.scopePermissions` 的第一个键作为租户 ID。无法唯一匹配业务时，可用 `ml business list` 查看候选，再运行 `ml business TENANT_ID` 选择。需要申请权限时，按额外提示操作。环境名称不回退显示 `name`，Cookie 和 CSRF Token 仅在显式指定 `--show-secrets` 时显示。
 

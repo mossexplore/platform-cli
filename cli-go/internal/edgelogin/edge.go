@@ -2,7 +2,6 @@ package edgelogin
 
 import (
 	"context"
-	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -52,9 +51,6 @@ func run(ctx context.Context, paths localstate.Paths, cfg localstate.Config, pro
 	if err != nil {
 		return Summary{}, err
 	}
-	if !strings.HasPrefix(profile.Origin(), "https://") {
-		return Summary{}, errors.New("Go 客户端的 Edge 登录需要 HTTPS 平台地址")
-	}
 	unlock, err := paths.LockLogin()
 	if err != nil {
 		return Summary{}, err
@@ -73,7 +69,7 @@ func run(ctx context.Context, paths localstate.Paths, cfg localstate.Config, pro
 	}, environment)
 	fmt.Fprintf(progress, "正在登录【%s】\n", environment)
 	fmt.Fprintln(progress, "正在检查目标环境网络…")
-	if err := preflight(ctx, profile.Origin(), &tls.Config{}); err != nil {
+	if err := preflight(ctx, profile.Origin()); err != nil {
 		return Summary{}, err
 	}
 	executable, err := installedEdge()

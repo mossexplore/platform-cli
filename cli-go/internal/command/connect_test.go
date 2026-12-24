@@ -126,7 +126,7 @@ func TestAgentOnDemand(t *testing.T) {
 }
 
 func TestEdgeCommandsStopOnUnreachableEnvironment(t *testing.T) {
-	server := httptest.NewTLSServer(http.NotFoundHandler())
+	server := httptest.NewServer(http.NotFoundHandler())
 	server.Close()
 	paths, err := localstate.NewPaths(t.TempDir(), []byte(fmt.Sprintf(`{"current":"preview","profiles":[{"name":"preview","alias":"测试环境","api_endpoint":%q}]}`, server.URL)))
 	if err != nil {

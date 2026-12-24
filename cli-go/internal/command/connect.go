@@ -76,7 +76,7 @@ func resolveEnvironment(cmd *cobra.Command, session platform.Session, name, audi
 	return matches[0].Name, nil
 }
 
-const edgeLoginHelp = "\n\n打开 Edge 前先检查网络，最多等待 5 秒。首次加载登录页最多等待 15 秒，人工登录沿用原超时设置。连接失败时请检查企业 VPN，确认网络恢复后再试。"
+const edgeLoginHelp = "\n\n打开 Edge 前仅检查目标 TCP 端口能否连接，最多等待 5 秒。首次加载登录页最多等待 15 秒，人工登录沿用原超时设置。连接失败时请检查企业 VPN，确认网络恢复后再试。"
 
 func newConnect(options Options, load loadConfig, login loginFunc) *cobra.Command {
 	cmd := &cobra.Command{

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -206,6 +207,10 @@ func (c *Config) validate() error {
 			if err := validateClusterMapping(values); err != nil {
 				return fmt.Errorf("环境 %q 的 mep_resource_cluster.%s 无效: %w", profile.Name, key, err)
 			}
+		}
+		// Bare IP:port denotes HTTP. Never downgrade an explicit HTTPS URL.
+		if addr, err := netip.ParseAddrPort(profile.Endpoint); err == nil && addr.Port() != 0 && addr.Addr().Zone() == "" {
+			profile.Endpoint = "http://" + addr.String()
 		}
 		endpoint, err := parseHTTPURL(profile.Endpoint)
 		if err != nil || endpoint.User != nil {

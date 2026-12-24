@@ -2,29 +2,52 @@ package edgelogin
 
 import (
 	"context"
-	"crypto/tls"
-	"crypto/x509"
 	"errors"
-	"net/http"
-	"net/http/httptest"
+	"io"
+	"net"
 	"testing"
+	"time"
 )
 
-func TestPreflightHTTPS(t *testing.T) {
-	server := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Error("unexpected HTTP request") }))
-	defer server.Close()
-	roots := x509.NewCertPool()
-	roots.AddCert(server.Certificate())
-	if err := preflight(t.Context(), server.URL, &tls.Config{RootCAs: roots}); err != nil {
+func TestProbeAddress(t *testing.T) {
+	for origin, want := range map[string]string{
+		"http://example.test":   "example.test:80",
+		"https://example.test":  "example.test:443",
+		"http://192.0.2.1:8080": "192.0.2.1:8080",
+		"https://[::1]:8443":    "[::1]:8443",
+	} {
+		if got, err := probeAddress(origin); err != nil || got != want {
+			t.Errorf("%s: %q, %v", origin, got, err)
+		}
+	}
+}
+
+func TestPreflightOnlyOpensTCP(t *testing.T) {
+	listener, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
 		t.Fatal(err)
 	}
-	var failure *ConnectionError
-	if err := preflight(t.Context(), server.URL, &tls.Config{RootCAs: x509.NewCertPool()}); !errors.As(err, &failure) || failure.Reason != "TLS_HANDSHAKE_FAILED" {
-		t.Fatalf("untrusted certificate: %v", err)
+	defer listener.Close()
+	for _, scheme := range []string{"http://", "https://"} {
+		origin := scheme + listener.Addr().String()
+		if err := preflight(t.Context(), origin); err != nil {
+			t.Fatal(err)
+		}
+		listener.SetDeadline(time.Now().Add(time.Second))
+		conn, err := listener.Accept()
+		if err != nil {
+			t.Fatal(err)
+		}
+		conn.SetReadDeadline(time.Now().Add(time.Second))
+		n, err := conn.Read(make([]byte, 1))
+		conn.Close()
+		if n != 0 || err != io.EOF {
+			t.Fatalf("%s expected immediate close without application data, got %d bytes, %v", scheme, n, err)
+		}
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if err := preflight(ctx, server.URL, &tls.Config{}); !errors.Is(err, context.Canceled) {
+	if err := preflight(ctx, "http://"+listener.Addr().String()); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 }

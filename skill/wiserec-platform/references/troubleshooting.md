@@ -56,7 +56,7 @@
 - 插件默认每 10 分钟检查一次会话，连续 12 分钟未报到时登记过期。报到不代表平台已续期。
 - 用 `ml auth ping status --agent` 查看调度状态、插件报到时间与上次平台确认成功时间；`ml auth ping stop --agent` 停止当前环境保活，`ml auth ping start --agent` 恢复。
 - **Agent 不直接调用插件协议 `ml auth ping tick --json`**。
-- `ENV_UNREACHABLE` 时按 `error.reason` 提示用户检查。预检失败不会打开 Edge。域名解析失败（`DNS_RESOLUTION_FAILED`）、连接失败（`TCP_CONNECTION_FAILED`）或预检超时（`PREFLIGHT_TIMEOUT`）先检查企业 VPN 和目标地址，`TLS_HANDSHAKE_FAILED` 检查证书和企业网络配置。页面加载失败（`NAVIGATION_FAILED`）或超时（`NAVIGATION_TIMEOUT`）检查网络和登录服务。不要断言 VPN 一定未连接。
+- `ENV_UNREACHABLE` 时按 `error.reason` 提示用户检查。预检失败不会打开 Edge。域名解析失败（`DNS_RESOLUTION_FAILED`）、连接失败（`TCP_CONNECTION_FAILED`）或预检超时（`PREFLIGHT_TIMEOUT`）先检查企业 VPN、目标主机和端口。预检只连接 TCP 端口，默认 HTTP 用 80、HTTPS 用 443，指定端口时按指定值连接。页面加载失败（`NAVIGATION_FAILED`）或超时（`NAVIGATION_TIMEOUT`）检查网络和登录服务。不要断言 VPN 一定未连接。
 - `EDGE_START_FAILED` 时提示检查 Edge 策略和专用目录占用。以上两类错误均停止操作，禁止自动重试、换命令或换环境，等用户确认恢复。
 - Edge 兼容说明：登录/刷新若见 `unknown IPAddressSpace value: Private` 或“还原页面”提示，以命令最终退出码与结果为准。
 
