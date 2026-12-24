@@ -89,6 +89,8 @@ func renderGateways(cmd *cobra.Command, items []platform.Record, env EnumSpec, p
 	value := func(r platform.Record, key string) string {
 		v := fieldText(r[key])
 		switch key {
+		case "infraType":
+			return serviceInfraTypes.Label(v)
 		case "env":
 			return env.Label(v)
 		case "status":
@@ -110,6 +112,7 @@ func renderGateways(cmd *cobra.Command, items []platform.Record, env EnumSpec, p
 		})
 		gatewayStatus.describeField(fields, rows, "status")
 		env.describeField(fields, rows, "env")
+		serviceInfraTypes.describeField(fields, rows, "infraType")
 		return output.JSON(out, agentTableList(gatewayColumns, items, rows, value, fields, "paged", page, size, total))
 	}
 	headers, rows := recordTableRows(gatewayColumns, items, value)

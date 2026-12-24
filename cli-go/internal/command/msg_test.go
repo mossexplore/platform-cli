@@ -37,7 +37,7 @@ func TestMSGList(t *testing.T) {
 				return
 			}
 			if sparse.Load() {
-				fmt.Fprint(w, `{"result":{"code":0,"count":1,"gateways":[{"gatewayId":"abc","status":0,"env":"unknown-env","currentCpuUsage":0.6}]}}`)
+				fmt.Fprint(w, `{"result":{"code":0,"count":1,"gateways":[{"gatewayId":"abc","status":0,"env":"unknown-env","infraType":"future-runtime","currentCpuUsage":0.6}]}}`)
 				return
 			}
 			fmt.Fprint(w, `{"result":{"code":0,"count":10,"gateways":[{"gatewayId":"12345678-1234-1234-1234-123456789012","gatewayName":"demo","env":"prod","status":1,"count":2,"businessId":"target","runtimeClusterName":"runtime-a","infraType":"container","currentCpuUsage":"0.01","currentMemUsage":"0.47","createTime":1755056194000,"updateTime":"2026-09-08T06:54:36.000+00:00","extra":"unknown"}]}}`)
@@ -68,7 +68,7 @@ func TestMSGList(t *testing.T) {
 		t.Fatal("unexpected gateway query")
 	}
 	code, out, err := run(t, p, "msg", "list")
-	for _, v := range []string{"12345678-1234-1234-1234-123456789012", "生产", "异常", "runtime-a", "1.00%", "47.00%", "2025-08-13 11:36:34", "2026-09-08 14:54:36", "共 10 条"} {
+	for _, v := range []string{"12345678-1234-1234-1234-123456789012", "生产", "异常", "runtime-a", "云化", "1.00%", "47.00%", "2025-08-13 11:36:34", "2026-09-08 14:54:36", "共 10 条"} {
 		if code != 0 || !strings.Contains(out, v) {
 			t.Fatal(v, code, out, err)
 		}
@@ -82,7 +82,7 @@ func TestMSGList(t *testing.T) {
 	setTestAdminRole(t, p, true, false)
 	for _, status := range []string{"异常", "1"} {
 		code, out, err = run(t, p, "msg", "list", "--name", "demo", "--business-id", "target", "--status", status, "--page-size", "200", "-o", "json")
-		if code != 0 || !strings.Contains(out, "unknown") {
+		if code != 0 || !strings.Contains(out, "unknown") || !strings.Contains(out, "container") {
 			t.Fatal(out, err)
 		}
 	}
@@ -92,6 +92,10 @@ func TestMSGList(t *testing.T) {
 		t.Fatal(result)
 	}
 	fields := fmt.Sprint(result["fields"])
+	display := item["display"].(map[string]any)
+	if item["infraType"] != "container" || display["infraType"] != "云化" || !strings.Contains(fields, "container=云化") {
+		t.Fatal(result)
+	}
 	if !strings.Contains(fields, "内存使用率（比例") || !strings.Contains(fields, "CPU 使用率（比例") {
 		t.Fatal(fields)
 	}
@@ -100,7 +104,7 @@ func TestMSGList(t *testing.T) {
 	}
 	sparse.Store(true)
 	code, out, err = run(t, p, "msg", "list")
-	for _, text := range []string{"unknown-env", "正常", "60.00%", "共 1 条"} {
+	for _, text := range []string{"unknown-env", "future-runtime", "正常", "60.00%", "共 1 条"} {
 		if code != 0 || !strings.Contains(out, text) {
 			t.Fatal(text, code, out, err)
 		}
