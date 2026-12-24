@@ -103,7 +103,11 @@ func renderGateways(cmd *cobra.Command, items []platform.Record, env EnumSpec, p
 	}
 	if agentMode(cmd) {
 		rows := agentRows(items, gatewayColumns)
-		fields := agentFields(gatewayColumns, nil)
+		fields := agentFields(gatewayColumns, map[string]string{
+			"count":           "当前网关的服务实例数",
+			"currentCpuUsage": "CPU 使用率（比例，1 表示 100%）",
+			"currentMemUsage": "内存使用率（比例，1 表示 100%）",
+		})
 		gatewayStatus.describeField(fields, rows, "status")
 		env.describeField(fields, rows, "env")
 		return output.JSON(out, agentTableList(gatewayColumns, items, rows, value, fields, "paged", page, size, total))
