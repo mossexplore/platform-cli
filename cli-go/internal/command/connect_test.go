@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -42,8 +43,8 @@ func TestConnectSelectionAndLogin(t *testing.T) {
 		t.Fatal(cfg.Current, err)
 	}
 	var out bytes.Buffer
-	cmd := newConnect(Options{}, func() (localstate.Paths, localstate.Config, error) { return paths, cfg, nil }, func(_ context.Context, p localstate.Paths, c localstate.Config, _ io.Writer) (edgelogin.Summary, error) {
-		if c.Current != "alt" {
+	cmd := newConnect(Options{}, func() (localstate.Paths, localstate.Config, error) { return paths, cfg, nil }, func(_ context.Context, p localstate.Paths, c localstate.Config, skip bool, _ io.Writer) (edgelogin.Summary, error) {
+		if !skip || c.Current != "alt" {
 			t.Fatal(c.Current)
 		}
 		expiry, _ := json.Marshal(time.Now().Add(time.Hour))
@@ -52,7 +53,7 @@ func TestConnectSelectionAndLogin(t *testing.T) {
 	})
 	cmd.SetOut(&output.AgentWriter{Writer: &out})
 	cmd.SetErr(io.Discard)
-	cmd.SetArgs([]string{"乌兰镜像"})
+	cmd.SetArgs([]string{"乌兰镜像", "--skip-preflight"})
 	if err := cmd.Execute(); err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +127,8 @@ func TestAgentOnDemand(t *testing.T) {
 }
 
 func TestEdgeCommandsStopOnUnreachableEnvironment(t *testing.T) {
-	server := httptest.NewServer(http.NotFoundHandler())
+	server := httptest.NewTLSServer(http.NotFoundHandler())
+	port := server.Listener.Addr().(*net.TCPAddr).Port
 	server.Close()
 	paths, err := localstate.NewPaths(t.TempDir(), []byte(fmt.Sprintf(`{"current":"preview","profiles":[{"name":"preview","alias":"测试环境","api_endpoint":%q}]}`, server.URL)))
 	if err != nil {
@@ -134,8 +136,27 @@ func TestEdgeCommandsStopOnUnreachableEnvironment(t *testing.T) {
 	}
 	for _, args := range [][]string{{"env", "connect", "preview"}, {"login"}, {"business", "refresh"}} {
 		detail := expectAgentError(t, paths, "ENV_UNREACHABLE", args...)
-		if detail["reason"] != "TCP_CONNECTION_FAILED" || detail["environment"] != "preview" || detail["retryable"] != false || !strings.Contains(fmt.Sprint(detail["message"]), "VPN") {
+		if detail["reason"] != "TCP_CONNECTION_REFUSED" || detail["port"] != fmt.Sprint(port) || detail["environment"] != "preview" || detail["retryable"] != false || !strings.Contains(fmt.Sprint(detail["message"]), fmt.Sprint(port)) {
 			t.Fatalf("%v: %v", args, detail)
+		}
+	}
+}
+
+func TestEdgePreflightIsOptOut(t *testing.T) {
+	root := newRoot(Options{Version: "test"})
+	for _, path := range []string{"login", "env connect", "business refresh"} {
+		cmd, _, err := root.Find(strings.Fields(path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if value, err := cmd.Flags().GetBool("skip-preflight"); err != nil || value {
+			t.Fatalf("%s: %v %v", path, value, err)
+		}
+		if err := cmd.ParseFlags([]string{"--skip-preflight"}); err != nil {
+			t.Fatal(err)
+		}
+		if value, err := cmd.Flags().GetBool("skip-preflight"); err != nil || !value {
+			t.Fatalf("%s: %v %v", path, value, err)
 		}
 	}
 }

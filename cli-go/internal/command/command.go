@@ -259,6 +259,7 @@ func newRoot(options Options) *cobra.Command {
 	tree.Flags().BoolVar(&treeAll, "all", false, "显示全部命令并标注当前管理台支持情况与禁用状态")
 
 	showSecrets := false
+	var skipPreflight *bool
 	login := &cobra.Command{
 		Use: "login", Short: "打开 Edge 登录并刷新当前环境的本地认证信息", Long: "打开 Edge 登录并刷新当前环境的本地认证信息。" + edgeLoginHelp, Args: maximumArgs(0),
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -272,7 +273,7 @@ func newRoot(options Options) *cobra.Command {
 			if agent, ok := cmd.OutOrStdout().(*output.AgentWriter); ok {
 				agent.Environment = cfg.Current
 			}
-			result, err := edgelogin.Run(cmd.Context(), paths, cfg, cmd.ErrOrStderr())
+			result, err := edgelogin.Run(cmd.Context(), paths, cfg, *skipPreflight, cmd.ErrOrStderr())
 			if err != nil {
 				return err
 			}
@@ -302,6 +303,7 @@ func newRoot(options Options) *cobra.Command {
 			return nil
 		},
 	}
+	skipPreflight = addSkipPreflight(login)
 	login.Flags().BoolVar(&showSecrets, "show-secrets", false, "登录成功后在终端显示完整 Cookie 和 CSRF Token")
 
 	auth, logout := newAuth(options, config)

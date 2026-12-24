@@ -456,6 +456,7 @@ ml auth ping tick --json
 | 命令或选项 | 用途 |
 | --- | --- |
 | `ml login` | 打开 Edge 完成登录 |
+| `ml login --skip-preflight` | 仅本次跳过 TCP 直连检查，直接用 Edge 登录 |
 | `ml login --show-secrets` | 登录后显示敏感认证信息，仅在确需排查时使用 |
 | `ml logout` | 清除当前环境的登录状态 |
 | `ml logout --all` | 清除所有环境的登录状态 |
@@ -472,6 +473,8 @@ ml auth ping tick --json
 `ml login` 和 `ml auth status` 显示当前账号的权限角色。旧登录信息尚未记录角色时显示“未获取”，首次跨租户查询时可自动补全。
 
 需要打开 Edge 时，`ml login`、`ml env connect` 和 `ml business refresh` 只检查能否建立 TCP 连接，最多等待 5 秒，不发送 HTTP 请求，也不做 TLS 握手。使用地址中指定的端口，未指定时 HTTP 用 80，HTTPS 用 443。检查失败时不会打开 Edge。若环境依赖企业 VPN，请先确认已连接。首次加载登录页最多等待 15 秒，超时后退出，扫码或输入密码仍沿用原登录超时设置。
+
+`https://192.0.2.1` 无需域名，默认检查 TCP 端口 443。若同一台电脑的 Edge 能打开相同地址，但 CLI 直连超时或被拒，可在原命令上加 `--skip-preflight`。此选项不改变证书校验、页面超时和登录态复用规则。Agent 仅在用户明确要求跳过检查时使用。
 
 平台地址支持 HTTP、HTTPS 和裸 `IP:端口`。例如 `192.0.2.1:8080` 按 `http://192.0.2.1:8080` 打开。需要加密连接时请显式使用 `https://`。端口可达只表示网络连通，登录页仍由 Edge 加载。
 
@@ -495,6 +498,8 @@ ml auth ping tick --json
 
 ### 4.4 示例
 
+仅当 Edge 能访问目标地址但 TCP 直连失败时，可单独运行 `ml login --skip-preflight`。
+
 ```bash
 ml login
 ml business use --tenant TENANT_ID
@@ -514,7 +519,7 @@ ml logout
 ### 5.1 命令格式
 
 ```text
-ml env connect [NAME] [--agent]
+ml env connect [NAME] [--skip-preflight] [--agent]
 ml env list [--output table|json]
 ml env show
 ml env use NAME
@@ -524,6 +529,7 @@ ml env use NAME
 
 | 参数 | 用途 |
 | --- | --- |
+| `connect --skip-preflight` | 仅本次跳过打开 Edge 前的 TCP 直连检查 |
 | `connect [NAME]` | 登录环境标识、环境名或简称，省略时仅连接当前已绑定环境 |
 | `--agent` | 输出紧凑 JSON，连接时包含登录复用和业务绑定状态 |
 | `use NAME` | 要切换到的环境原始标识，取自 `config.json` 中 `profiles[].name`，不是显示别名 |
@@ -563,6 +569,8 @@ JSON 输出为环境数组，字段与表格列一致。无可展示环境时，
 
 ### 5.4 示例
 
+仅当 Edge 能访问目标地址但 TCP 直连失败时，可单独运行 `ml env connect ENV_NAME --skip-preflight`。
+
 ```bash
 ml env list
 ml env list -o json
@@ -583,13 +591,14 @@ ml business TENANT_ID
 ml business list
 ml business show
 ml business use [OPTIONS] [TENANT]
-ml business refresh
+ml business refresh [--skip-preflight]
 ```
 
 ### 6.2 参数与选项
 
 | 选项 | 用途 |
 | --- | --- |
+| `refresh --skip-preflight` | 仅本次跳过 TCP 直连检查，直接用 Edge 刷新目录 |
 | `TENANT` | 租户 ID 或名称，含空格时加引号，不能与 `--tenant` 同用 |
 | `TENANT_ID`、`--tenant ID` | 快捷命令 `ml business TENANT_ID` 和 `ml business use --tenant ID` 严格按完整 ID 切换 |
 | `--team ID` | 选择租户内可用的团队，传团队 ID 或标识，须指定租户 |
@@ -609,6 +618,8 @@ ml business refresh
 单独运行 `business use` 会引导选择部门、租户和团队。输入序号选择，`b` 返回，`q` 取消，核对后输入 `y` 保存。`--search` 筛选部门。取消时保留原选择。使用 `show` 核对选择，`refresh` 通过 Edge 刷新目录。预检或加载登录页失败时，先检查企业 VPN 和登录服务，恢复后再执行 `ml business refresh`。在多会话隔离模式下，业务切换只更新当前会话在当前环境下的选择。
 
 ### 6.4 示例
+
+仅当 Edge 能访问目标地址但 TCP 直连失败时，可单独运行 `ml business refresh --skip-preflight`。
 
 ```bash
 ml business list

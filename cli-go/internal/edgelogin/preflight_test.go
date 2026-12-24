@@ -11,10 +11,12 @@ import (
 
 func TestProbeAddress(t *testing.T) {
 	for origin, want := range map[string]string{
-		"http://example.test":   "example.test:80",
-		"https://example.test":  "example.test:443",
-		"http://192.0.2.1:8080": "192.0.2.1:8080",
-		"https://[::1]:8443":    "[::1]:8443",
+		"http://example.test":    "example.test:80",
+		"https://example.test":   "example.test:443",
+		"https://192.0.2.1":      "192.0.2.1:443",
+		"https://192.0.2.1:8443": "192.0.2.1:8443",
+		"http://192.0.2.1:8080":  "192.0.2.1:8080",
+		"https://[::1]:8443":     "[::1]:8443",
 	} {
 		if got, err := probeAddress(origin); err != nil || got != want {
 			t.Errorf("%s: %q, %v", origin, got, err)
@@ -49,5 +51,17 @@ func TestPreflightOnlyOpensTCP(t *testing.T) {
 	cancel()
 	if err := preflight(ctx, "http://"+listener.Addr().String()); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
+	}
+}
+
+func TestDialFailure(t *testing.T) {
+	for err, want := range map[error]string{
+		context.DeadlineExceeded:        "PREFLIGHT_TIMEOUT",
+		&net.DNSError{IsNotFound: true}: "DNS_RESOLUTION_FAILED",
+		errors.New("unreachable"):       "TCP_CONNECTION_FAILED",
+	} {
+		if got := dialFailure(&net.OpError{Op: "dial", Net: "tcp", Err: err}); got != want {
+			t.Fatalf("got %s want %s", got, want)
+		}
 	}
 }

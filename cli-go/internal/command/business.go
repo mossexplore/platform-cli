@@ -185,6 +185,7 @@ func newBusiness(options Options, load loadConfig) *cobra.Command {
 		}
 		return selectBusiness(cmd, args[0], true)
 	}
+	skipPreflight := addSkipPreflight(refresh)
 	refresh.RunE = func(cmd *cobra.Command, _ []string) error {
 		paths, cfg, err := load()
 		if err != nil {
@@ -196,7 +197,7 @@ func newBusiness(options Options, load loadConfig) *cobra.Command {
 		if agent, ok := cmd.OutOrStdout().(*output.AgentWriter); ok {
 			agent.Environment = cfg.Current
 		}
-		if _, err := edgelogin.Refresh(cmd.Context(), paths, cfg, cmd.ErrOrStderr()); err != nil {
+		if _, err := edgelogin.Refresh(cmd.Context(), paths, cfg, *skipPreflight, cmd.ErrOrStderr()); err != nil {
 			return err
 		}
 		if agentMode(cmd) {

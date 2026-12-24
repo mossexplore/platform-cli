@@ -24,6 +24,8 @@ def go_cli_tree(contract_path=CONTRACT):
         if path[:2] == ["offline", "experiment"] and path[2:] in (["list"], ["clone"]):
             path[:2] = ["model-build", "exp"]
         options = parts[2].split() if len(parts) > 2 else []
+        if path in (["login"], ["business", "refresh"]):
+            options += ["--skip-preflight"]
         if path == ["tree"]:
             options += ["--level", "-l", "--search", "-s"]
         if path == ["train", "list"]:
@@ -58,7 +60,7 @@ def go_cli_tree(contract_path=CONTRACT):
             click.Option(["--cluster-name"]), click.Option(["--output", "-o"]),
             *(click.Option([flag]) for flag in flags),
         ]))
-    root.commands["env"].add_command(click.Command("connect", params=[click.Argument(["name"], required=False)]))
+    root.commands["env"].add_command(click.Command("connect", params=[click.Argument(["name"], required=False), click.Option(["--skip-preflight"], is_flag=True)]))
     history_logs = root.commands["train"].commands["history"].commands["logs"]
     history_logs.add_command(click.Command("show", params=[
         click.Argument(["job_id"]), click.Option(["--page"]), click.Option(["--page-size"]),

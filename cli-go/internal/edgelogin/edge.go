@@ -33,19 +33,19 @@ type Summary struct {
 	csrfToken   string
 }
 
-func Run(ctx context.Context, paths localstate.Paths, cfg localstate.Config, progress io.Writer) (Summary, error) {
-	return run(ctx, paths, cfg, progress, func(session browserSession) (string, error) {
+func Run(ctx context.Context, paths localstate.Paths, cfg localstate.Config, skipPreflight bool, progress io.Writer) (Summary, error) {
+	return run(ctx, paths, cfg, skipPreflight, progress, func(session browserSession) (string, error) {
 		return paths.SaveLogin(session.credentials, session.catalog, session.businessID, session.scopeID)
 	})
 }
 
-func Refresh(ctx context.Context, paths localstate.Paths, cfg localstate.Config, progress io.Writer) (Summary, error) {
-	return run(ctx, paths, cfg, progress, func(session browserSession) (string, error) {
+func Refresh(ctx context.Context, paths localstate.Paths, cfg localstate.Config, skipPreflight bool, progress io.Writer) (Summary, error) {
+	return run(ctx, paths, cfg, skipPreflight, progress, func(session browserSession) (string, error) {
 		return paths.SaveBusinessRefresh(session.credentials, session.catalog, session.businessID)
 	})
 }
 
-func run(ctx context.Context, paths localstate.Paths, cfg localstate.Config, progress io.Writer,
+func run(ctx context.Context, paths localstate.Paths, cfg localstate.Config, skipPreflight bool, progress io.Writer,
 	save func(browserSession) (string, error)) (Summary, error) {
 	profile, err := cfg.RequireProfile()
 	if err != nil {
@@ -68,9 +68,13 @@ func run(ctx context.Context, paths localstate.Paths, cfg localstate.Config, pro
 		return char
 	}, environment)
 	fmt.Fprintf(progress, "正在登录【%s】\n", environment)
-	fmt.Fprintln(progress, "正在检查目标环境网络…")
-	if err := preflight(ctx, profile.Origin()); err != nil {
-		return Summary{}, err
+	if skipPreflight {
+		fmt.Fprintln(progress, "本次已跳过 TCP 直连检查")
+	} else {
+		fmt.Fprintln(progress, "正在检查目标环境网络…")
+		if err := preflight(ctx, profile.Origin()); err != nil {
+			return Summary{}, err
+		}
 	}
 	executable, err := installedEdge()
 	if err != nil {
@@ -108,7 +112,7 @@ func run(ctx context.Context, paths localstate.Paths, cfg localstate.Config, pro
 		if ctx.Err() != nil {
 			return Summary{}, ctx.Err()
 		}
-		return Summary{}, &ConnectionError{"EDGE_START_FAILED"}
+		return Summary{}, &ConnectionError{Reason: "EDGE_START_FAILED"}
 	}
 	if err := openLoginPage(browser, profile.Endpoint); err != nil {
 		if ctx.Err() != nil {
@@ -269,9 +273,9 @@ func openLoginPage(browser context.Context, endpoint string) error {
 	defer cancel()
 	if err := chromedp.Run(nav, chromedp.Navigate(endpoint)); err != nil {
 		if errors.Is(nav.Err(), context.DeadlineExceeded) {
-			return &ConnectionError{"NAVIGATION_TIMEOUT"}
+			return &ConnectionError{Reason: "NAVIGATION_TIMEOUT"}
 		}
-		return &ConnectionError{"NAVIGATION_FAILED"}
+		return &ConnectionError{Reason: "NAVIGATION_FAILED"}
 	}
 	return nil
 }

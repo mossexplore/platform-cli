@@ -89,7 +89,7 @@ HTTP 403：服务端拒绝命令
 | `BUSINESS_NOT_BOUND`、`ready=false` 或目标业务不同 | 明确切换租户时直接用 `ml business use TENANT --agent`。未给目标、恢复选择或需定位团队时用 `ml business list --agent` 查候选，按[业务选择与恢复](references/session.md#业务选择与恢复)区分租户级和团队级。恢复时匹配原维度和 `businessId`，有歧义先请用户选择。核对切换结果后再继续 |
 | `TENANT_AMBIGUOUS`、`TENANT_CONFIRM_REQUIRED`、`TENANT_NOT_FOUND` | 按[租户切换规则](references/session.md#业务选择与恢复)处理，保持原业务，禁止猜测目标 |
 | `DEPLOYMENT_AMBIGUOUS` | 展示候选，等待用户选择。普通服务用 Block ID，大模型部署用大模型集群 ID |
-| `ENV_UNREACHABLE`、`EDGE_START_FAILED` | 立即停止本轮登录或刷新，网络预检仅检查 TCP 连通性。按 `error.message` 提示检查企业 VPN、目标端口、登录服务或 Edge。禁止自动重试、改用其他登录命令或切换环境。等待用户明确确认恢复后再执行原命令一次 |
+| `ENV_UNREACHABLE`、`EDGE_START_FAILED` | 立即停止本轮登录或刷新，网络预检仅检查 TCP 连通性。按 `error.message` 提示检查企业 VPN、目标端口、登录服务或 Edge。禁止自动重试、改用其他登录命令或切换环境。仅当用户明确要求跳过预检时，才可在原命令加 `--skip-preflight` 执行一次。等待用户明确确认恢复后再执行原命令一次 |
 | `NETWORK_ERROR` | 按[故障排查](references/troubleshooting.md)处理，禁止因此登录或切换环境 |
 
 ## 默认调用与回复

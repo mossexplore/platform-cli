@@ -16,7 +16,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-type loginFunc func(context.Context, localstate.Paths, localstate.Config, io.Writer) (edgelogin.Summary, error)
+type loginFunc func(context.Context, localstate.Paths, localstate.Config, bool, io.Writer) (edgelogin.Summary, error)
 
 type candidate struct {
 	Name     string `json:"environment"`
@@ -76,7 +76,11 @@ func resolveEnvironment(cmd *cobra.Command, session platform.Session, name, audi
 	return matches[0].Name, nil
 }
 
-const edgeLoginHelp = "\n\n打开 Edge 前仅检查目标 TCP 端口能否连接，最多等待 5 秒。首次加载登录页最多等待 15 秒，人工登录沿用原超时设置。连接失败时请检查企业 VPN，确认网络恢复后再试。"
+const edgeLoginHelp = "\n\n打开 Edge 前仅检查目标 TCP 端口能否连接，最多等待 5 秒。首次加载登录页最多等待 15 秒，人工登录沿用原超时设置。若直连失败但 Edge 可访问同一地址，可加 --skip-preflight。"
+
+func addSkipPreflight(cmd *cobra.Command) *bool {
+	return cmd.Flags().Bool("skip-preflight", false, "仅本次跳过 TCP 直连检查，保留 Edge 证书校验和页面超时")
+}
 
 func newConnect(options Options, load loadConfig, login loginFunc) *cobra.Command {
 	cmd := &cobra.Command{
@@ -84,6 +88,7 @@ func newConnect(options Options, load loadConfig, login loginFunc) *cobra.Comman
 		Long:    "连接登录环境并复用有效登录态。\n\n省略名称时仅连接当前已绑定环境。指定其他环境时先切换，匹配多个环境时列出候选并保持原环境。未登录或登录已过期时打开 Edge，登录失败后保留已切换的环境。" + edgeLoginHelp,
 		Example: "# 连接当前登录环境\nml env connect\n\n# 连接指定环境并查看业务绑定状态\nml env connect ENV_NAME --agent",
 		Args:    maximumArgs(1)}
+	skipPreflight := addSkipPreflight(cmd)
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		paths, cfg, err := load()
 		if err != nil {
@@ -130,7 +135,7 @@ func newConnect(options Options, load loadConfig, login loginFunc) *cobra.Comman
 			if !errors.Is(err, localstate.ErrAuthRequired) && !errors.Is(err, localstate.ErrAuthExpired) {
 				return err
 			}
-			if _, err = login(cmd.Context(), paths, cfg, cmd.ErrOrStderr()); err != nil {
+			if _, err = login(cmd.Context(), paths, cfg, *skipPreflight, cmd.ErrOrStderr()); err != nil {
 				return err
 			}
 			creds, err = paths.LoadCredentials(profile, time.Now())

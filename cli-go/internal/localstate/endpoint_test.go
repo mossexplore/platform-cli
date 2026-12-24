@@ -9,6 +9,7 @@ func TestPlatformIPEndpoint(t *testing.T) {
 	for raw, want := range map[string]string{
 		"192.0.2.1:8080":         "http://192.0.2.1:8080",
 		"[::1]:8080":             "http://[::1]:8080",
+		"https://192.0.2.1":      "https://192.0.2.1",
 		"https://192.0.2.1:8443": "https://192.0.2.1:8443",
 		"http://platform.test":   "http://platform.test",
 		"192.0.2.1:99999":        "",

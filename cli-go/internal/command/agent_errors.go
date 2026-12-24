@@ -37,6 +37,9 @@ func writeAgentError(cmd *cobra.Command, err error) {
 			detail["code"] = "EDGE_START_FAILED"
 		}
 		detail["reason"] = connection.Reason
+		if connection.Port != "" {
+			detail["port"] = connection.Port
+		}
 	case errors.Is(err, errNuwaView):
 		detail["code"] = "NUWA_VIEW_UNSUPPORTED"
 	case errors.As(err, &policy):
