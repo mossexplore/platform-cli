@@ -193,9 +193,14 @@ ml                                              WiseRec 平台命令行工具
 │       └── log-stdout                          查询大模型服务 Pod 的标准输出日志
 ├── msg                                         查询模型网关
 │   ├── deployment                              查询模型网关部署视图
+│   │   ├── block                               查询模型网关 Block 工作负载
+│   │   │   ├── list                            分页查询指定 Block 的工作负载
+│   │   │   └── yaml                            查看指定工作负载的部署 YAML
 │   │   ├── env                                 查看指定模型网关部署的环境变量
 │   │   ├── hosts                               查看指定模型网关部署的主机映射
 │   │   ├── list                                查询指定模型网关的部署视图
+│   │   ├── node                                查询模型网关部署节点
+│   │   │   └── list                            分页查询指定部署的节点
 │   │   └── yaml                                查看指定模型网关部署的 YAML 模板
 │   ├── host                                    查询模型网关主机
 │   │   └── list                                分页查询指定模型网关的主机视图
@@ -2124,7 +2129,7 @@ ml msg deployment hosts [OPTIONS] GATEWAY_ID
 
 ### 说明
 
-在 WiseRec 或 WiseMLOps 登录并选定业务后，仅超级管理员和超级管理员（只读）可查询。四条命令都只查询指定网关第 1 页的前 10 条部署，不支持翻页。首页未找到目标时，无法据此判断其他部署中是否存在该目标。
+在 WiseRec 或 WiseMLOps 登录并选定业务后，仅超级管理员和超级管理员（只读）可查询。本节四条按网关 ID 查询的命令都只覆盖第 1 页的前 10 条部署，不支持翻页。首页未找到目标时，无法据此判断其他部署中是否存在该目标。
 
 `list` 首列为 Block ID。区域按当前环境配置显示，镜像由名称和版本组成，规格如 `12C48G`，MSG 框架以 `@` 连接名称与版本。创建和更新时间按北京时间显示。YAML 模板有正文时显示“可查看”，环境变量和主机映射显示项数，缺失值显示 `-`。
 
@@ -2140,6 +2145,75 @@ ml msg deployment yaml GATEWAY_ID --block-id BLOCK_ID
 ml msg deployment yaml GATEWAY_ID --block-id BLOCK_ID --file FILE_PATH
 ml msg deployment env GATEWAY_ID --cluster-name CLUSTER_NAME
 ml msg deployment hosts GATEWAY_ID --block-id BLOCK_ID
+```
+
+## 模型网关 Block 工作负载与部署 YAML
+
+### 命令格式
+
+```text
+ml msg deployment block list [OPTIONS] BLOCK_ID
+ml msg deployment block yaml [OPTIONS] BLOCK_ID --deploy-id DEPLOY_ID
+```
+
+### 参数与选项
+
+| 参数或选项 | 用途 |
+| --- | --- |
+| `BLOCK_ID` | 必填，从 `ml msg deployment list GATEWAY_ID` 首列复制 Block ID |
+| `--page N`、`--page-size N` | 仅用于 `list`。页码从 1 开始，默认第 1 页，每页默认 10 条，可选 1 至 200 条 |
+| `--deploy-id DEPLOY_ID` | `yaml` 必填，使用工作负载列表首列的部署 ID |
+| `--file FILE_PATH` | 仅用于 `yaml`。保存到本地新文件，父目录须存在，不覆盖已有文件。省略时输出正文 |
+| `-o` / `--output` | 列表支持 `table`（默认）和 `json`，YAML 支持 `text`（默认）和 `json` |
+| `-A` / `--all-business` | 显式跨租户查询指定 Block，与默认范围相同，不切换业务 |
+| `--agent` | 输出紧凑 JSON，与 `-o` 互斥 |
+
+### 说明
+
+在 WiseRec 或 WiseMLOps 登录并选定业务后，仅超级管理员和超级管理员（只读）可查。已知 Block ID 时可直接分页查询工作负载。表格按部署列出工作负载名称、实例数、部署 YAML 是否可查看、是否关联过 SLB 及北京时间。总数不可用时只显示页码和本页条数。
+
+`block yaml` 在指定 Block 中逐页查找部署 ID，显示该工作负载的部署 YAML，保留原有换行和缩进。查看 Block 层的 YAML 模板请用 `ml msg deployment yaml GATEWAY_ID --block-id BLOCK_ID`。表格和列表的 Agent 摘要不含正文。完整列表 JSON、YAML 详情及保存的文件可能包含敏感信息，保存成功后只报告结果。
+
+### 示例
+
+```bash
+ml msg deployment block list BLOCK_ID --page 2 --page-size 20
+ml msg deployment block yaml BLOCK_ID --deploy-id DEPLOY_ID
+ml msg deployment block yaml BLOCK_ID --deploy-id DEPLOY_ID --file FILE_PATH
+```
+
+## 模型网关部署节点列表
+
+### 命令格式
+
+```text
+ml msg deployment node list [OPTIONS] DEPLOY_ID
+```
+
+### 参数与选项
+
+| 参数或选项 | 用途 |
+| --- | --- |
+| `DEPLOY_ID` | 必填，从 `ml msg deployment block list BLOCK_ID` 首列复制部署 ID |
+| `--status STATUS` | 节点状态，支持正常（0）、异常（1）、未发布（2）、已卸载（3）、不存在（4），可传名称或编码 |
+| `--host HOST` | 主机地址，每个地址单独指定一次 |
+| `--page N`、`--page-size N` | 页码从 1 开始，默认第 1 页，每页默认 10 条，可选 1 至 200 条 |
+| `-o` / `--output` | 表格（`table`，默认）或完整响应（`json`） |
+| `-A` / `--all-business` | 显式跨租户查询指定部署，与默认范围相同，不切换业务 |
+| `--agent` | 输出紧凑 JSON，与 `-o` 互斥 |
+
+### 说明
+
+在 WiseRec 或 WiseMLOps 登录并选定业务后，仅超级管理员和超级管理员（只读）可查。只返回指定部署的节点。查询整个网关的主机请用 `ml msg host list GATEWAY_ID`，查询静态主机映射请用 `ml msg deployment hosts GATEWAY_ID`。
+
+表格列出 Pod 名称、保留端口的 IP 地址、规格、状态、CPU、内存及北京时间的创建和更新时间。使用率保留两位小数，低于 60% 显示绿色，60% 至 90% 显示橙色，高于 90% 显示红色。页尾总数指匹配的节点数。
+
+### 示例
+
+```bash
+ml msg deployment node list DEPLOY_ID
+ml msg deployment node list DEPLOY_ID --status 异常 --host HOST_A --host HOST_B
+ml msg deployment node list DEPLOY_ID --status 2 --page 2 --page-size 20 --agent
 ```
 
 ## YAML 模板列表

@@ -17,6 +17,57 @@ var gatewayHostColumns = []recordColumn{
 	{"创建时间", "create_time"}, {"更新时间", "update_time"},
 }
 
+type gatewayHostQuery struct {
+	page, size      int
+	hosts           []string
+	cluster, status string
+}
+
+func gatewayHostFlags(list *cobra.Command, includeCluster bool) *gatewayHostQuery {
+	q := &gatewayHostQuery{}
+	target, statusLabel := "部署", "节点状态"
+	if includeCluster {
+		target, statusLabel = "网关", "主机状态"
+	}
+	flags := list.Flags()
+	status := flags.String("status", "", statusLabel)
+	choices := clusterFilters(serviceHostStatuses)
+	setOptionHelp(list, "status", statusLabel+"（支持名称或编码）", choices.labeledInputs()...)
+	if includeCluster {
+		flags.StringVar(&q.cluster, "cluster-name", "", "集群名称")
+	}
+	hosts := clusterHostFlag(list)
+	page, size := pagination(list, 10, 200)
+	outputFlag(list)
+	addAllBusinessFlag(list)
+	setOptionHelp(list, allBusinessFlag, "显式跨租户查询指定"+target+"，与默认范围相同")
+
+	list.Args = func(cmd *cobra.Command, args []string) error {
+		if err := positional(1)(cmd, args); err != nil {
+			return err
+		}
+		if err := validatePagination(*page, *size, 200); err != nil {
+			return err
+		}
+		if flags.Changed("status") {
+			choice, ok := choices.find(strings.TrimSpace(*status))
+			if !ok {
+				return usageError{fmt.Errorf("--status 不支持 %q，请运行 %s --help 查看可选值", *status, cmd.CommandPath())}
+			}
+			q.status = choice.APICode
+		}
+		if flags.Changed("cluster-name") && strings.TrimSpace(q.cluster) == "" {
+			return usageError{fmt.Errorf("--cluster-name 不能为空")}
+		}
+		if err := normalizeClusterHosts(hosts); err != nil {
+			return err
+		}
+		q.page, q.size, q.hosts = *page, *size, *hosts
+		return nil
+	}
+	return q
+}
+
 func newMSGHost(options Options, load loadConfig) *cobra.Command {
 	group := &cobra.Command{Use: "host", Short: "查询模型网关主机"}
 	list := &cobra.Command{
@@ -33,45 +84,16 @@ ml msg host list GATEWAY_ID --cluster-name CLUSTER_NAME --status 异常
 ml msg host list GATEWAY_ID -A --host HOST_A --host HOST_B --page 2 --page-size 50 --agent`,
 	}
 	group.AddCommand(list)
-	flags := list.Flags()
-	status := flags.String("status", "", "主机状态")
-	choices := clusterFilters(serviceHostStatuses)
-	setOptionHelp(list, "status", "主机状态（支持名称或编码）", choices.labeledInputs()...)
-	cluster := flags.String("cluster-name", "", "集群名称")
-	hosts := clusterHostFlag(list)
-	page, size := pagination(list, 10, 200)
-	outputFlag(list)
-	addAllBusinessFlag(list)
-	setOptionHelp(list, allBusinessFlag, "显式跨租户查询指定网关，与默认范围相同")
-	var statusCode string
-	list.Args = func(cmd *cobra.Command, args []string) error {
-		if err := positional(1)(cmd, args); err != nil {
-			return err
-		}
-		if err := validatePagination(*page, *size, 200); err != nil {
-			return err
-		}
-		if flags.Changed("status") {
-			choice, ok := choices.find(strings.TrimSpace(*status))
-			if !ok {
-				return usageError{fmt.Errorf("--status 不支持 %q，请运行 ml msg host list --help 查看可选值", *status)}
-			}
-			statusCode = choice.APICode
-		}
-		if flags.Changed("cluster-name") && strings.TrimSpace(*cluster) == "" {
-			return usageError{fmt.Errorf("--cluster-name 不能为空")}
-		}
-		return normalizeClusterHosts(hosts)
-	}
+	q := gatewayHostFlags(list, true)
 	list.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
-		addresses := strings.Join(*hosts, "\n")
-		body := map[string]any{"status": statusCode, "clusterName": strings.TrimSpace(*cluster), "hostIp": addresses, "pageSize": *size, "pageIndex": *page}
-		ids, err := gatewayBlockIDs(cmd, api, body, args[0], *size)
+		addresses := strings.Join(q.hosts, "\n")
+		body := map[string]any{"status": q.status, "clusterName": strings.TrimSpace(q.cluster), "hostIp": addresses, "pageSize": q.size, "pageIndex": q.page}
+		ids, err := gatewayBlockIDs(cmd, api, body, args[0], q.size)
 		if err != nil {
 			return err
 		}
 		render := func(items []platform.Record, total *int) error {
-			return renderGatewayHosts(cmd, items, *page, *size, total)
+			return renderGatewayHosts(cmd, items, q.page, q.size, total, "")
 		}
 		if len(ids) == 0 {
 			if format == "json" && !agentMode(cmd) {
@@ -84,7 +106,7 @@ ml msg host list GATEWAY_ID -A --host HOST_A --host HOST_B --page 2 --page-size 
 			body["nodeHost"] = addresses
 		}
 		body["blockIds"] = ids
-		return queryClusterPage(cmd, api, format, servicePrefix+"queryGatewayHostList", "data", body, *page, *size, render)
+		return queryClusterPage(cmd, api, format, servicePrefix+"queryGatewayHostList", "data", body, q.page, q.size, render)
 	})
 	return group
 }
@@ -144,8 +166,12 @@ func gatewayBlockIDs(cmd *cobra.Command, api *platform.API, filters map[string]a
 	}
 }
 
-func renderGatewayHosts(cmd *cobra.Command, items []platform.Record, page, size int, total *int) error {
+func renderGatewayHosts(cmd *cobra.Command, items []platform.Record, page, size int, total *int, deployID string) error {
 	out := cmd.OutOrStdout()
+	columns, empty := gatewayHostColumns, "暂无模型网关主机"
+	if deployID != "" {
+		columns, empty = gatewayHostColumns[1:], "暂无部署节点"
+	}
 	value := func(r platform.Record, key string) string {
 		v := fieldText(r[key])
 		switch key {
@@ -160,16 +186,25 @@ func renderGatewayHosts(cmd *cobra.Command, items []platform.Record, page, size 
 		return v
 	}
 	if agentMode(cmd) {
-		rows := agentRows(items, gatewayHostColumns)
-		fields := agentFields(gatewayHostColumns, map[string]string{"cpuUsage": "CPU 使用率（比例，1 表示 100%）", "memUsage": "内存使用率（比例，1 表示 100%）"})
+		rows := agentRows(items, columns)
+		fields := agentFields(columns, map[string]string{"cpuUsage": "CPU 使用率（比例，1 表示 100%）", "memUsage": "内存使用率（比例，1 表示 100%）"})
+		if deployID != "" {
+			fields["deployId"], fields["nodeId"] = "部署 ID", "节点 ID"
+			for i, row := range rows {
+				_ = row.Put("deployId", deployID)
+				if raw := items[i]["nodeId"]; hasAgentValue(raw) {
+					row["nodeId"] = raw
+				}
+			}
+		}
 		serviceHostStatuses.describeField(fields, rows, "health_status")
-		return output.JSON(out, agentTableList(gatewayHostColumns, items, rows, value, fields, "paged", page, size, total))
+		return output.JSON(out, agentTableList(columns, items, rows, value, fields, "paged", page, size, total))
 	}
-	headers, rows := recordTableRows(gatewayHostColumns, items, value)
+	headers, rows := recordTableRows(columns, items, value)
 	if len(items) == 0 {
-		fmt.Fprintln(out, "暂无模型网关主机")
+		fmt.Fprintln(out, empty)
 	} else if err := output.ColoredTable(out, headers, rows, func(i, j int) string {
-		key := gatewayHostColumns[j].key
+		key := columns[j].key
 		switch key {
 		case "health_status":
 			return serviceHostStatuses.Color(fieldText(items[i][key]))

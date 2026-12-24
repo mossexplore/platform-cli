@@ -27,7 +27,7 @@ ml msg host list GATEWAY_ID -A --host HOST_A --host HOST_B --page 2 --page-size 
 
 ## 部署视图与配置
 
-沿用上面的管理台、登录和角色检查。限定业务时先用网关列表核对归属。四个部署命令只查给定网关，`-A` 与默认范围相同，均不切换业务。只查第 1 页，最多 10 条，不传分页参数。首页未命中时应说明范围，不能断言网关没有其他部署。
+沿用上面的管理台、登录和角色检查。限定业务时先用网关列表核对归属。本节四个按网关 ID 查询的部署命令只查给定网关，`-A` 与默认范围相同，均不切换业务。只查第 1 页，最多 10 条，不传分页参数。首页未命中时应说明范围，不能断言网关没有其他部署。
 
 先查摘要，按区域、站点和集群确定目标，再复制 `blockId`。`hasYaml` 表示 YAML 是否可查看，`envCount` 和 `hostMappingCount` 分别为环境变量和静态主机映射数量。查看实际 Pod 和资源使用率用 `ml msg host list`。
 
@@ -42,6 +42,26 @@ ml msg deployment yaml GATEWAY_ID --block-id BLOCK_ID --file FILE_PATH --agent
 每次只执行用户需要的命令。详情按完整 Block ID 或完整集群名称匹配，两种条件互斥。遇到 `DEPLOYMENT_AMBIGUOUS` 时按候选核对目标，无法确定时请用户选择，不能默认取第一条。
 
 列表的 `-o json` 可能包含完整敏感配置。仅在用户明确要求时查看相应配置，回复中对凭据和敏感值脱敏。保存 YAML 前核对用户指定的本地路径，父目录须存在，目标文件不得已存在。保存后只报告结果，不回显正文。
+
+## 工作负载与部署节点
+
+先核对当前环境、业务范围和超级管理员或超级管理员（只读）角色。WiseRec 与 WiseMLOps 均支持。已知目标 ID 时直接查询，`-A` 与默认范围相同，只查该 ID，不切换业务。限定业务时先核对归属，不扩大范围。
+
+1. 从部署列表取 `blockId`，用 `block list` 获取 `deployId`、`workLoadName`、`replicas` 和 `hasYaml`。`associateUpstream` 表示是否关联过 SLB，不能据此确认当前流量。实例数也不表示当前健康节点数。
+2. 用 `node list` 查看指定部署的 Pod。按正常（0）、异常（1）、未发布（2）、已卸载（3）、不存在（4）筛选。每个地址重复传一次 `--host`。查询全网关主机用 `ml msg host list`，查询静态映射用 `ml msg deployment hosts`。
+3. 两个列表均从第 1 页开始，默认每页 10 条，最多 200 条。没有 `total` 时不能把本页条数当作总数。节点使用率原值为比例，百分比见 `display`。
+
+```powershell
+ml msg deployment block list BLOCK_ID --agent
+ml msg deployment node list DEPLOY_ID --status 异常 --host HOST_A --host HOST_B --agent
+```
+
+仅用户明确要求时读取工作负载的部署 YAML。使用同一条记录的 Block ID 和部署 ID，命令会自动翻页定位。缺少正文时不能用上级 Block 的 YAML 模板代替。列表原始 JSON 可能包含正文，优先使用 Agent 摘要。分享时脱敏，保存须确认用户指定的本地路径，已有文件不覆盖。
+
+```powershell
+ml msg deployment block yaml BLOCK_ID --deploy-id DEPLOY_ID --agent
+ml msg deployment block yaml BLOCK_ID --deploy-id DEPLOY_ID --file FILE_PATH --agent
+```
 
 ## 分析顺序
 

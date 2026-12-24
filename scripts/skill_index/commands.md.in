@@ -115,6 +115,9 @@
 | `ml msg deployment yaml GATEWAY_ID [--block-id BLOCK_ID \| --cluster-name CLUSTER_NAME] [--file FILE_PATH] [-A] [-o text\|json]` | [部署 YAML 模板](msg.md#部署视图与配置)，仅在首页定位 | {{confirm}} | 配置须脱敏，`--file` 新建本地文件，不覆盖 |
 | `ml msg deployment env GATEWAY_ID [--block-id BLOCK_ID \| --cluster-name CLUSTER_NAME] [-A] [-o text\|json]` | [部署环境变量](msg.md#部署视图与配置)，仅在首页定位 | {{confirm}} | 配置须脱敏 |
 | `ml msg deployment hosts GATEWAY_ID [--block-id BLOCK_ID \| --cluster-name CLUSTER_NAME] [-A] [-o text\|json]` | [部署主机映射](msg.md#部署视图与配置)，仅在首页定位 | {{confirm}} | 配置须脱敏 |
+| `ml msg deployment block list BLOCK_ID [--page N] [--page-size N] [-A]` | [工作负载列表](msg.md#工作负载与部署节点)，按 Block 分页，每页最多 200 条 | {{confirm}} | 完整 JSON 可能含部署 YAML |
+| `ml msg deployment block yaml BLOCK_ID --deploy-id DEPLOY_ID [--file FILE_PATH] [-A] [-o text\|json]` | [工作负载部署 YAML](msg.md#工作负载与部署节点)，按部署 ID 跨页定位 | {{confirm}} | 配置须脱敏，`--file` 新建本地文件，不覆盖 |
+| `ml msg deployment node list DEPLOY_ID [--status STATUS] [--host HOST] [--page N] [--page-size N] [-A]` | [部署节点列表](msg.md#工作负载与部署节点)，按部署 ID 查询，地址可重复指定，每页最多 200 条 | {{confirm}} | |
 | `ml msg host list GATEWAY_ID [--status STATUS] [--cluster-name CLUSTER_NAME] [--host HOST] [--page N] [--page-size N] [-A]` | [模型网关主机视图](msg.md#主机视图)，两种管理台均限超级管理员或超级管理员（只读），仅查指定网关，地址可重复指定，每页最多 200 条 | {{confirm}} | |
 | `ml yaml list [--run-type TYPE] [--region REGION] [--name YAML_NAME] [--version VERSION] [--status STATUS] [--risk-item VALUE] [--business-id BUSINESS_ID\|-A] [--page N] [--page-size N]` | [部署 YAML 模板列表](yaml.md)，仅 WiseMLOps 超级管理台，默认全部租户，每页最多 200 条，不支持精确查询 | {{confirm}} | |
 | `ml yaml detail YAML_NAME [--version VERSION] [--business-id BUSINESS_ID\|-A] [--region REGION] [--run-type TYPE] [--file FILE_PATH] [--no-input] [-o text\|json]` | [查看模板正文](yaml.md)，仅 WiseMLOps 超级管理台，默认全部租户 | {{confirm}} | 指定 `--file` 时新建本地文件，不覆盖 |

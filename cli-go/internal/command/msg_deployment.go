@@ -23,7 +23,8 @@ var gatewayDeploymentColumns = []recordColumn{
 
 func newMSGDeployment(options Options, load loadConfig) *cobra.Command {
 	const scope = "仅限超级管理员或超级管理员（只读）。只查询指定网关的第 1 页，最多 10 条。"
-	group := &cobra.Command{Use: "deployment", Short: "查询模型网关部署视图", Long: "查询模型网关部署视图及配置。\n\n" + scope}
+	group := &cobra.Command{Use: "deployment", Short: "查询模型网关部署视图", Long: "查询模型网关部署视图、工作负载及部署节点。\n\n仅限超级管理员或超级管理员（只读）。按网关 ID 查询仅覆盖首页 10 条，工作负载和部署节点支持分页。"}
+	group.AddCommand(newMSGBlock(options, load), newMSGNode(options, load))
 	env := deploymentEnv
 	env.array = "envVars"
 	for _, cfg := range []deploymentConfig{{command: "list", label: "部署视图"}, {command: "yaml", label: "YAML 模板", count: "hasYaml"}, env, deploymentHosts} {
@@ -186,6 +187,14 @@ func renderGatewayDeployments(cmd *cobra.Command, gateway string, rows []platfor
 	block := "BLOCK_ID"
 	if len(rows) == 1 && strings.TrimSpace(rows[0].Text("blockId")) != "" {
 		block = quoteCommandArg(safeText(rows[0].Text("blockId")))
+	}
+	for _, row := range rows {
+		if strings.TrimSpace(row.Text("blockId")) != "" {
+			if err := output.WriteCommandHint(out, "查看 Block 工作负载", "ml msg deployment block list "+block); err != nil {
+				return err
+			}
+			break
+		}
 	}
 	for _, hint := range []struct{ key, label, command string }{{"hasYaml", " YAML 模板", "yaml"}, {"envCount", "环境变量", "env"}, {"hostMappingCount", "主机映射", "hosts"}} {
 		for _, row := range rows {

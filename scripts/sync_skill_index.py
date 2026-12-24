@@ -142,6 +142,20 @@ def go_cli_tree(contract_path=CONTRACT):
         if name == "yaml":
             params.append(click.Option(["--file"]))
         msg_deployment.add_command(click.Command(name, params=params))
+    for group_name, id_name in (("block", "block_id"), ("node", "deploy_id")):
+        child = click.Group(group_name)
+        msg_deployment.add_command(child)
+        params = [click.Argument([id_name]), click.Option(["--page"]), click.Option(["--page-size"]),
+                  click.Option(["--output", "-o"]), click.Option(["--all-business", "-A"], is_flag=True)]
+        if group_name == "node":
+            params.extend([click.Option(["--status"]), click.Option(["--host"], multiple=True)])
+        else:
+            child.add_command(click.Command("yaml", params=[
+                click.Argument(["block_id"]), click.Option(["--deploy-id"], required=True),
+                click.Option(["--file"]), click.Option(["--output", "-o"]),
+                click.Option(["--all-business", "-A"], is_flag=True),
+            ]))
+        child.add_command(click.Command("list", params=params))
     yaml = click.Group("yaml")
     root.add_command(yaml)
     for name in ("list", "detail", "risk"):
