@@ -25,6 +25,19 @@ ml msg host list GATEWAY_ID -A --host HOST_A --host HOST_B --page 2 --page-size 
 
 主机状态支持正常（0）、异常（1）、未发布（2）、已卸载（3）、不存在（4）。每个地址单独传一次 `--host`。按集群、Pod 名称和带端口的地址核对目标。主机总数按筛选结果统计，不能直接代替网关列表的服务实例数。`cpuUsage` 和 `memUsage` 为比例，`display` 中为百分比。比较主机创建、更新时间与故障时段，再结合网关日志验证。
 
+## 主机日志检索
+
+沿用网关角色和范围核对。确认网关 ID、Pod 和集群后，先用 `--list` 取文件清单，再按返回的完整文件名检索。只读取用户指定网关的日志。加不加 `-A` 都只查指定网关。使用网关 ID，不能用部署 ID 或普通服务 ID 代替。
+
+```powershell
+ml msg host log-search GATEWAY_ID --pod POD_NAME --cluster-name CLUSTER_NAME --type router --list --agent
+ml msg host log-search GATEWAY_ID --pod POD_NAME --cluster-name CLUSTER_NAME --type router --file FILE_NAME -k TRACE_ID -n 50 --grep-line 3 --agent
+```
+
+Agent 不等待输入，必须传 `--type`。按问题选择 `run`（运行）、`interface`（接口）、`gc`（JVM 垃圾回收）、`router`（路由）、`service`（服务）、`switch`（切换）、`stat`（统计）或 `access`（访问）。多主机时成对传入 `--pod`、`--cluster-name`，多文件时显式传 `--file`。目标有歧义时先核对候选，不默认选择第一条。文件轮转后重新列清单。
+
+`--list` 不与正文选项同用。`--file` 指远端文件，不保存到本地。正文默认从末尾读取 200 行，可用 `--search-order head` 从开头检索。关键词 `-k` 可重复。上下文行数默认 0，`--grep-scope` 支持 A（后）、B（前）、C（前后，默认）。尽量缩小行数并用请求标识定位，避免在关键词或回复中暴露凭据。无文件和文件无匹配内容应分别说明。
+
 ## 部署视图与配置
 
 沿用上面的管理台、登录和角色检查。限定业务时先用网关列表核对归属。本节四个按网关 ID 查询的部署命令只查给定网关，`-A` 与默认范围相同，均不切换业务。只查第 1 页，最多 10 条，不传分页参数。首页未命中时应说明范围，不能断言网关没有其他部署。

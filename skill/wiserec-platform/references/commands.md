@@ -121,6 +121,7 @@
 | `ml msg deployment block yaml BLOCK_ID --deploy-id DEPLOY_ID [--file FILE_PATH] [-A] [-o text\|json]` | [工作负载部署 YAML](msg.md#工作负载与部署节点)，按部署 ID 跨页定位 | | 配置须脱敏，`--file` 新建本地文件，不覆盖 |
 | `ml msg deployment node list DEPLOY_ID [--status STATUS] [--host HOST] [--page N] [--page-size N] [-A]` | [部署节点列表](msg.md#工作负载与部署节点)，按部署 ID 查询，地址可重复指定，每页最多 200 条 | | |
 | `ml msg host list GATEWAY_ID [--status STATUS] [--cluster-name CLUSTER_NAME] [--host HOST] [--page N] [--page-size N] [-A]` | [模型网关主机视图](msg.md#主机视图)，两种管理台均限超级管理员或超级管理员（只读），仅查指定网关，地址可重复指定，每页最多 200 条 | | |
+| `ml msg host log-search GATEWAY_ID --type TYPE [--pod POD_NAME --cluster-name CLUSTER_NAME] [--list \| --file FILE_NAME [-k WORD] [-n N] [--search-order ORDER] [--grep-scope SCOPE] [--grep-line N]] [--no-input] [-A]` | [模型网关主机日志检索](msg.md#主机日志检索)，两种管理台均限超级管理员或超级管理员（只读），先列文件再查正文 | | 日志须脱敏 |
 | `ml yaml list [--run-type TYPE] [--region REGION] [--name YAML_NAME] [--version VERSION] [--status STATUS] [--risk-item VALUE] [--business-id BUSINESS_ID\|-A] [--page N] [--page-size N]` | [部署 YAML 模板列表](yaml.md)，仅 WiseMLOps 超级管理台，默认全部租户，每页最多 200 条，不支持精确查询 | | |
 | `ml yaml detail YAML_NAME [--version VERSION] [--business-id BUSINESS_ID\|-A] [--region REGION] [--run-type TYPE] [--file FILE_PATH] [--no-input] [-o text\|json]` | [查看模板正文](yaml.md)，仅 WiseMLOps 超级管理台，默认全部租户 | | 指定 `--file` 时新建本地文件，不覆盖 |
 | `ml yaml risk YAML_NAME [--version VERSION] [--business-id BUSINESS_ID\|-A] [--region REGION] [--run-type TYPE] [--no-input] [-o text\|json]` | [查看模板风险项](yaml.md)，仅 WiseMLOps 超级管理台，默认全部租户 | | |

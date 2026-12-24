@@ -250,6 +250,10 @@ func pickServiceHost(cmd *cobra.Command, api *platform.API, serviceID string, in
 }
 
 func readPodPageChoice(cmd *cobra.Command, input *bufio.Reader, page, count, rows int) (int, int, error) {
+	return readPodPageNavigation(cmd, input, page, rows, page*10 < count)
+}
+
+func readPodPageNavigation(cmd *cobra.Command, input *bufio.Reader, page, rows int, hasNext bool) (int, int, error) {
 	fmt.Fprint(cmd.ErrOrStderr(), "输入编号选择，n 下一页，p 上一页，q 退出：")
 	answer, err := input.ReadString('\n')
 	if err != nil {
@@ -259,7 +263,7 @@ func readPodPageChoice(cmd *cobra.Command, input *bufio.Reader, page, count, row
 	case "q":
 		return page, -1, silentExit(130)
 	case "n":
-		if page*10 < count {
+		if hasNext {
 			page++
 		}
 	case "p":

@@ -28,7 +28,7 @@ func writeAgentError(cmd *cobra.Command, err error) {
 	var deployments ambiguousLMDeployments
 	var blocks ambiguousServiceDeployments
 	var workloads ambiguousWorkloads
-	var target *lmLogTargetError
+	var target *podLogTargetError
 	detail := map[string]any{"message": err.Error(), "environment": w.Environment, "retryable": false}
 	switch {
 	case errors.As(err, &connection):

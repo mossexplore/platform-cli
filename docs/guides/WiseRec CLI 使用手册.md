@@ -203,7 +203,8 @@ ml                                              WiseRec 平台命令行工具
 │   │   │   └── list                            分页查询指定部署的节点
 │   │   └── yaml                                查看指定模型网关部署的 YAML 模板
 │   ├── host                                    查询模型网关主机
-│   │   └── list                                分页查询指定模型网关的主机视图
+│   │   ├── list                                分页查询指定模型网关的主机视图
+│   │   └── log-search                          检索模型网关主机的业务日志文件
 │   └── list                                    分页查询模型网关列表
 ├── yaml                                        管理部署 YAML 模板
 │   ├── detail                                  查看 YAML 模板内容
@@ -2103,6 +2104,47 @@ ml msg host list [OPTIONS] GATEWAY_ID
 ml msg host list GATEWAY_ID
 ml msg host list GATEWAY_ID --cluster-name CLUSTER_NAME --status 异常
 ml msg host list GATEWAY_ID -A --host HOST_A --host HOST_B --page 2 --page-size 50 --agent
+```
+
+## 模型网关主机日志检索
+
+### 命令格式
+
+```text
+ml msg host log-search [OPTIONS] GATEWAY_ID
+```
+
+### 参数与选项
+
+| 参数或选项 | 用途 |
+| --- | --- |
+| `GATEWAY_ID` | 必填，使用 `ml msg list` 返回的网关 ID |
+| `--pod POD_NAME`、`--cluster-name CLUSTER_NAME` | 同时指定完整 Pod 名称和集群名称，或同时省略以选择主机 |
+| `--type TYPE` | 日志类别。支持 `run`（运行）、`interface`（接口）、`gc`（JVM 垃圾回收）、`router`（路由）、`service`（服务）、`switch`（切换）、`stat`（统计）、`access`（访问）。省略时交互选择 |
+| `--file FILE_NAME` | 远端日志文件名，省略时从文件清单选择 |
+| `-k` / `--keyword TEXT` | 检索关键词，可重复指定 |
+| `-n` / `--lines N` | 返回日志行数，默认 200，最小 1 |
+| `--search-order ORDER` | `tail` 从末尾向前（默认），`head` 从开头向后 |
+| `--grep-scope SCOPE` | 关键词上下文方向，`A` 为后，`B` 为前，`C` 为前后（默认） |
+| `--grep-line N` | 上下文行数，默认 0，最小 0 |
+| `--list` | 仅列出文件，与文件名、关键词、行数、检索顺序和上下文选项互斥 |
+| `--no-input` | 禁止交互，目标不明确时停止 |
+| `-A` / `--all-business` | 显式跨租户查询指定网关，与默认范围相同，不切换业务 |
+| `--agent` | 输出紧凑 JSON，禁止交互 |
+| `-h` / `--help` | 查看帮助 |
+
+### 说明
+
+登录 WiseRec 或 WiseMLOps 并选定业务后，仅超级管理员和超级管理员（只读）可查。可先用 `ml msg host list GATEWAY_ID` 确认 Pod 和集群。交互时依次选择主机、类别和文件。主机每页 10 条，输入编号选择，`n` 下一页，`p` 上一页，`q` 退出。只有一台主机或一个文件时自动选中。
+
+非交互和 Agent 模式必须传 `--type`。多台主机须同时指定 `--pod` 和 `--cluster-name`。先用 `--list` 查看文件编号、名称、大小和北京时间的修改时间，再用 `--file` 指定完整文件名。文件名只用于选择远端文件。日志正文按原始换行输出，可能含敏感信息，分享前请脱敏。
+
+### 示例
+
+```bash
+ml msg host log-search GATEWAY_ID
+ml msg host log-search GATEWAY_ID --pod POD_NAME --cluster-name CLUSTER_NAME --type run --list --no-input
+ml msg host log-search GATEWAY_ID --pod POD_NAME --cluster-name CLUSTER_NAME --type router --file FILE_NAME -k TRACE_ID --grep-line 3 --agent
 ```
 
 ## 模型网关部署视图与配置

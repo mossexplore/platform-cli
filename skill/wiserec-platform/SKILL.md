@@ -73,7 +73,7 @@ HTTP 403：服务端拒绝命令
 
 ## 按需认证与登录
 
-- **[模型网关](references/msg.md)** 位于普通服务和大模型服务上游。先执行 `ml context --agent` 和 `ml auth status --agent`，仅超级管理员和超级管理员（只读）可查。`ml msg list` 默认查全部租户，限定业务时须用 `--business-id` 核对归属，再用 `ml msg host list GATEWAY_ID --agent` 查主机，或用 `ml msg deployment list GATEWAY_ID --agent` 查部署摘要。按网关 ID 查询部署仅覆盖首页 10 条。用 `ml msg deployment block list BLOCK_ID --agent` 分页查工作负载，取部署 ID 后用 `ml msg deployment node list DEPLOY_ID --agent` 查节点。
+- **[模型网关](references/msg.md)** 位于普通服务和大模型服务上游。先执行 `ml context --agent` 和 `ml auth status --agent`，仅超级管理员和超级管理员（只读）可查。`ml msg list` 默认查全部租户，限定业务时须用 `--business-id` 核对归属，再用 `ml msg host list GATEWAY_ID --agent` 查主机，或用 `ml msg deployment list GATEWAY_ID --agent` 查部署摘要。网关 Pod 的业务日志用 [主机日志检索](references/msg.md#主机日志检索)，先按类别列出文件。按网关 ID 查询部署仅覆盖首页 10 条。用 `ml msg deployment block list BLOCK_ID --agent` 分页查工作负载，取部署 ID 后用 `ml msg deployment node list DEPLOY_ID --agent` 查节点。
 - **[部署 YAML 模板](references/yaml.md)** 查询始终先执行 `ml context --agent` 和 `ml auth status --agent`。只允许 WiseMLOps 超级管理员和超级管理员（只读）查询。三个命令默认查全部租户，限定租户时传 `--business-id`，不切换业务，无匹配时不扩大查询范围。
 - **普通只读查询直接执行业务命令**，首次和连续查询均不前置 `ml context`、`ml auth status`、`ml env list` 或登录。成功后从顶层 `context.environment`、`context.businessId`、`context.tenant` 读取本次登录环境、当前业务和租户，资源字段仅描述资源。用户指定租户或团队时先按[业务选择与恢复](references/session.md#业务选择与恢复)核对目标。
 - **Edge 证书警告**。提示用户自行核实地址和证书，保持当前登录进程等待。禁止代点继续访问、关闭证书校验或重复发起登录。
@@ -188,7 +188,7 @@ ml model-build ct list --name NAME --agent
 | 离线实验、Trial 与持续训练的定位和关联 | [model-build.md](references/model-build.md) |
 | 执行记录选择、链路展示、运行耗时和节点日志 | [model-build-execution.md](references/model-build-execution.md) |
 | 失败、阻塞、依赖与多节点日志诊断 | [model-build-diagnosis.md](references/model-build-diagnosis.md) |
-| 模型网关状态、主机视图、部署配置、Block 工作负载、部署节点、实例数、资源使用率与流量转发排障 | [msg.md](references/msg.md) |
+| 模型网关状态、主机视图、主机日志检索、部署配置、Block 工作负载、部署节点、实例数、资源使用率与流量转发排障 | [msg.md](references/msg.md) |
 | 部署 YAML 模板列表、引用数量、模板正文和风险项，仅 WiseMLOps 超级管理台 | [yaml.md](references/yaml.md) |
 | 推理资源集群、主机节点、租户及团队配额、服务资源占用和持久卷查询 | [mep-clusters.md](references/mep-clusters.md) |
 | 模型发布、训练输出、输出版本和发布状态 | [output.md](references/output.md) |

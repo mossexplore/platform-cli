@@ -132,6 +132,13 @@ def go_cli_tree(contract_path=CONTRACT):
         click.Option(["--host"], multiple=True), click.Option(["--page"]), click.Option(["--page-size"]),
         click.Option(["--output", "-o"]), click.Option(["--all-business", "-A"], is_flag=True),
     ]))
+    msg_host.add_command(click.Command("log-search", params=[
+        click.Argument(["gateway_id"]), click.Option(["--pod"]), click.Option(["--cluster-name"]),
+        click.Option(["--type"]), click.Option(["--list"], is_flag=True), click.Option(["--file"]),
+        click.Option(["--keyword", "-k"], multiple=True), click.Option(["--lines", "-n"]),
+        click.Option(["--search-order"]), click.Option(["--grep-scope"]), click.Option(["--grep-line"]),
+        click.Option(["--no-input"], is_flag=True), click.Option(["--all-business", "-A"], is_flag=True),
+    ]))
     msg_deployment = click.Group("deployment")
     msg.add_command(msg_deployment)
     for name in ("list", "env", "hosts", "yaml"):

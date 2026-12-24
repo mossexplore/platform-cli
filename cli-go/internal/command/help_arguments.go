@@ -134,6 +134,7 @@ var argumentSpecs = map[string]map[string]argumentSpec{
 	"msg deployment hosts":                  {"gateway_id": {description: "模型网关 ID，可通过 ml msg list 查询"}},
 	"msg deployment list":                   {"gateway_id": {description: "模型网关 ID，可通过 ml msg list 查询"}},
 	"msg deployment yaml":                   {"gateway_id": {description: "模型网关 ID，可通过 ml msg list 查询"}},
+	"msg host log-search":                  {"gateway_id": {description: "模型网关 ID，可通过 ml msg list 查询"}},
 	"msg host list":                        {"gateway_id": {description: "模型网关 ID，可通过 ml msg list 查询"}},
 	"service host list":                    {"service_id": {description: "服务 ID"}},
 	"service host log-search":              {"service_id": {description: "服务 ID"}},

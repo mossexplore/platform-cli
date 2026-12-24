@@ -14,13 +14,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-type lmLogTargetError struct {
-	code, message string
-	candidates    any
-}
-
-func (e *lmLogTargetError) Error() string { return e.message }
-
 func newLMPodLog(options Options, load loadConfig) *cobra.Command {
 	cmd := &cobra.Command{
 		Use: "log-stdout LMS_ID", Short: "查询大模型服务 Pod 的标准输出日志", Args: positional(1),
@@ -160,9 +153,9 @@ func selectLMPod(cmd *cobra.Command, input *bufio.Reader, interactive bool, fetc
 				for i, row := range items {
 					candidates[i] = map[string]string{"podName": names[i], "clusterName": row.Text("cceClusterName")}
 				}
-				return nil, &lmLogTargetError{"POD_AMBIGUOUS", "无法唯一确定 Pod，请同时指定 --pod 和 --cluster-name", candidates}
+				return nil, &podLogTargetError{"POD_AMBIGUOUS", "无法唯一确定 Pod，请同时指定 --pod 和 --cluster-name", candidates}
 			}
-			return nil, &lmLogTargetError{"POD_AMBIGUOUS", "无法唯一确定 Pod，请使用 --pod 指定，或先运行 ml lm-service pod list 查询", names}
+			return nil, &podLogTargetError{"POD_AMBIGUOUS", "无法唯一确定 Pod，请使用 --pod 指定，或先运行 ml lm-service pod list 查询", names}
 		}
 		fmt.Fprintf(cmd.ErrOrStderr(), "Pod 列表 · 第 %d 页 · 共 %d 条\n", page, total)
 		if withCluster {
@@ -194,13 +187,13 @@ func chooseLMContainer(cmd *cobra.Command, input *bufio.Reader, interactive bool
 	}
 	available := "可用容器：" + strings.Join(names, "、")
 	if explicit {
-		return "", &lmLogTargetError{"CONTAINER_NOT_FOUND", fmt.Sprintf("当前 Pod 中不存在容器 %s，%s", target, available), names}
+		return "", &podLogTargetError{"CONTAINER_NOT_FOUND", fmt.Sprintf("当前 Pod 中不存在容器 %s，%s", target, available), names}
 	}
 	if len(names) == 1 {
 		return names[0], nil
 	}
 	if !interactive {
-		return "", &lmLogTargetError{"CONTAINER_AMBIGUOUS", "无法唯一确定容器，请使用 --container 指定，" + available, names}
+		return "", &podLogTargetError{"CONTAINER_AMBIGUOUS", "无法唯一确定容器，请使用 --container 指定，" + available, names}
 	}
 	fmt.Fprintf(cmd.ErrOrStderr(), "当前 Pod 不包含默认容器 %s，请选择要查询的容器。\n", target)
 	rows := make([][]string, len(names))

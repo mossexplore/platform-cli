@@ -83,7 +83,7 @@ ml msg host list GATEWAY_ID --cluster-name CLUSTER_NAME --status 异常
 # 按多个主机地址查询第二页
 ml msg host list GATEWAY_ID -A --host HOST_A --host HOST_B --page 2 --page-size 50 --agent`,
 	}
-	group.AddCommand(list)
+	group.AddCommand(list, newMSGLogSearch(options, load))
 	q := gatewayHostFlags(list, true)
 	list.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
 		addresses := strings.Join(q.hosts, "\n")
@@ -93,7 +93,17 @@ ml msg host list GATEWAY_ID -A --host HOST_A --host HOST_B --page 2 --page-size 
 			return err
 		}
 		render := func(items []platform.Record, total *int) error {
-			return renderGatewayHosts(cmd, items, q.page, q.size, total, "")
+			if err := renderGatewayHosts(cmd, items, q.page, q.size, total, ""); err != nil {
+				return err
+			}
+			if !agentMode(cmd) {
+				for _, row := range items {
+					if strings.TrimSpace(row.Text("nodeName")) != "" && strings.TrimSpace(row.Text("clusterName")) != "" {
+						return output.WriteCommandHint(cmd.OutOrStdout(), "检索模型网关主机日志", "ml msg host log-search "+quoteCommandArg(safeText(args[0])))
+					}
+				}
+			}
+			return nil
 		}
 		if len(ids) == 0 {
 			if format == "json" && !agentMode(cmd) {
