@@ -6,9 +6,10 @@
 
 WiseRec 和 WiseMLOps 均支持。先依次运行 `ml context --agent`、`ml auth status --agent` 核对环境、业务和登录状态。仅超级管理员和超级管理员（只读）可查询，权限不足时停止。
 
-`ml msg list` 默认查当前环境全部租户，等同于 `-A`。用户指定租户或只查当前业务时必须传 `--business-id BUSINESS_ID`，不能加 `-A`，无结果也不扩大范围。查询不会切换业务。状态接受正常（0）、异常（1）。默认第 1 页，每页 10 条，最多 200 条。
+`ml msg list` 默认查当前环境选中的租户。指定租户用 `--business-id BUSINESS_ID`，查询全部租户用 `-A`，两者互斥。无结果时不自动扩大范围。查询不会切换业务。状态接受正常（0）、异常（1）。默认第 1 页，每页 10 条，最多 200 条。
 
 ```powershell
+ml msg list --agent
 ml msg list --business-id BUSINESS_ID --name GATEWAY_NAME --agent
 ml msg list -A --status 异常 --page 1 --page-size 50 --agent
 ```

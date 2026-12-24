@@ -73,7 +73,7 @@ HTTP 403：服务端拒绝命令
 
 ## 按需认证与登录
 
-- **[模型网关](references/msg.md)** 位于普通服务和大模型服务上游。先执行 `ml context --agent` 和 `ml auth status --agent`，仅超级管理员和超级管理员（只读）可查。`ml msg list` 默认查全部租户，限定业务时须用 `--business-id` 核对归属，再用 `ml msg host list GATEWAY_ID --agent` 查主机，或用 `ml msg deployment list GATEWAY_ID --agent` 查部署摘要。网关 Pod 的业务日志用 [主机日志检索](references/msg.md#主机日志检索)，先按类别列出文件。按网关 ID 查询部署仅覆盖首页 10 条。用 `ml msg deployment block list BLOCK_ID --agent` 分页查工作负载，取部署 ID 后用 `ml msg deployment node list DEPLOY_ID --agent` 查节点，再用 [部署节点日志检索](references/msg.md#部署节点日志检索) 查指定 Pod 的日志。两种检索均自动使用网关所属业务，无需切换业务。
+- **[模型网关](references/msg.md)** 位于普通服务和大模型服务上游。先执行 `ml context --agent` 和 `ml auth status --agent`，仅超级管理员和超级管理员（只读）可查。`ml msg list` 默认查当前租户，使用 `-A` 查全部租户或 `--business-id` 指定租户。核对归属后用 `ml msg host list GATEWAY_ID --agent` 查主机，或用 `ml msg deployment list GATEWAY_ID --agent` 查部署摘要。网关 Pod 的业务日志用 [主机日志检索](references/msg.md#主机日志检索)，先按类别列出文件。按网关 ID 查询部署仅覆盖首页 10 条。用 `ml msg deployment block list BLOCK_ID --agent` 分页查工作负载，取部署 ID 后用 `ml msg deployment node list DEPLOY_ID --agent` 查节点，再用 [部署节点日志检索](references/msg.md#部署节点日志检索) 查指定 Pod 的日志。两种检索均自动使用网关所属业务，无需切换业务。
 - **[部署 YAML 模板](references/yaml.md)** 查询始终先执行 `ml context --agent` 和 `ml auth status --agent`。只允许 WiseMLOps 超级管理员和超级管理员（只读）查询。三个命令默认查全部租户，限定租户时传 `--business-id`，不切换业务，无匹配时不扩大查询范围。
 - **普通只读查询直接执行业务命令**，首次和连续查询均不前置 `ml context`、`ml auth status`、`ml env list` 或登录。成功后从顶层 `context.environment`、`context.businessId`、`context.tenant` 读取本次登录环境、当前业务和租户，资源字段仅描述资源。用户指定租户或团队时先按[业务选择与恢复](references/session.md#业务选择与恢复)核对目标。
 - **Edge 证书警告**。提示用户自行核实地址和证书，保持当前登录进程等待。禁止代点继续访问、关闭证书校验或重复发起登录。

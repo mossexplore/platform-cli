@@ -2058,7 +2058,7 @@ ml msg list [OPTIONS]
 
 ### 说明
 
-登录 WiseRec 或 WiseMLOps 后，仅超级管理员和超级管理员（只读）可查询。默认查询当前环境全部租户。只查当前业务也须显式传入业务编码。
+登录 WiseRec 或 WiseMLOps 后，仅超级管理员和超级管理员（只读）可查询。默认查询当前环境选中的租户。使用 `-A` 查询全部租户，或用 `--business-id` 指定其他租户。
 
 表格按网关列出环境、状态、服务实例数、业务编码、runtime 集群、部署方式及资源使用情况。环境按当前环境配置显示名称。部署方式与普通服务一致，显示为云化、算子云化、组合服务云化或云原生。环境和部署方式未匹配时保留原值。部署和更新时间按北京时间显示。页尾总数为匹配的网关数。
 
@@ -2067,6 +2067,7 @@ ml msg list [OPTIONS]
 ### 示例
 
 ```bash
+ml msg list
 ml msg list -A --status 异常
 ml msg list --business-id BUSINESS_ID --name GATEWAY_NAME
 ml msg list --page 2 --page-size 50 --agent

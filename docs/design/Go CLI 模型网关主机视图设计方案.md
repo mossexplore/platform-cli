@@ -21,7 +21,7 @@ ml msg host list GATEWAY_ID -A --host HOST_A --host HOST_B --page 2 --page-size 
 
 在 WiseRec 和 WiseMLOps 沿用在线授权及 `admin_required` 角色校验。仅超级管理员和超级管理员（只读）可以访问。角色缺失时先补查，无法确认权限时停止。两个 POST 都使用当前环境的 `api_endpoint`，请求头 `businessid` 取该环境 `business.json` 中的 `selected.businessId`。
 
-**跨租户范围** 两个请求示例均未提供租户筛选字段，沿用 `ml msg list` 的默认范围，允许管理员按 ID 查询当前环境中有权访问的网关。`-A` / `--all-business` 显式表达跨租户意图，与省略时发送相同请求。两种情况都只查询指定网关，不枚举其他网关，不切换业务。实际跨租户可见性需核对服务端行为。
+**跨租户范围** 两个请求示例均未提供租户筛选字段，允许管理员按 ID 查询当前环境中有权访问的网关。`-A` / `--all-business` 显式表达跨租户意图，与省略时发送相同请求。两种情况都只查询指定网关，不枚举其他网关，不切换业务。实际跨租户可见性需核对服务端行为。
 
 | 输入 | 两步请求行为 |
 | --- | --- |

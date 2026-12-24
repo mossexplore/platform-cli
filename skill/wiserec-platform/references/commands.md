@@ -112,7 +112,7 @@
 | `ml model source MODEL_ID [--train-task]` | 按模型 ID 查询输出版本及关联训练任务 | | |
 | `ml model trace MODEL_NAME [MODEL_VERSION] [-o json]` | 按模型名称和版本汇总来源、训练详情及任务上下游依赖 | | |
 | `ml model deploy MODEL_ID --template DEPLOY_TEMPLATE_ID [--dry-run] [--service-timeout MS] [--execute-limit N]` | 部署为服务，先 `--dry-run` 预览 | 是 | 创建服务 |
-| `ml msg list [--name GATEWAY_NAME] [--status STATUS] [--business-id BUSINESS_ID\|-A] [--page N] [--page-size N]` | [模型网关列表](msg.md)，两种管理台均限超级管理员或超级管理员（只读），默认全部租户，每页最多 200 条 | | |
+| `ml msg list [--name GATEWAY_NAME] [--status STATUS] [--business-id BUSINESS_ID\|-A] [--page N] [--page-size N]` | [模型网关列表](msg.md)，两种管理台均限超级管理员或超级管理员（只读），默认当前租户，`-A` 查全部租户，每页最多 200 条 | | |
 | `ml msg deployment list GATEWAY_ID [-A]` | [模型网关部署视图](msg.md#部署视图与配置)，两种管理台均限超级管理员或超级管理员（只读），固定首页 10 条 | | 完整 JSON 可能含敏感配置 |
 | `ml msg deployment yaml GATEWAY_ID [--block-id BLOCK_ID \| --cluster-name CLUSTER_NAME] [--file FILE_PATH] [-A] [-o text\|json]` | [部署 YAML 模板](msg.md#部署视图与配置)，仅在首页定位 | | 配置须脱敏，`--file` 新建本地文件，不覆盖 |
 | `ml msg deployment env GATEWAY_ID [--block-id BLOCK_ID \| --cluster-name CLUSTER_NAME] [-A] [-o text\|json]` | [部署环境变量](msg.md#部署视图与配置)，仅在首页定位 | | 配置须脱敏 |

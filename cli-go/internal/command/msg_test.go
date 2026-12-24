@@ -13,7 +13,7 @@ import (
 func TestMSGList(t *testing.T) {
 	t.Setenv("COLUMNS", "360")
 	var queries atomic.Int32
-	var sparse atomic.Bool
+	var sparse, allTenants atomic.Bool
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assertBusinessHeader(t, r)
 		switch r.URL.Path {
@@ -22,7 +22,10 @@ func TestMSGList(t *testing.T) {
 		case "/ai/backend/mep/services/gateway/queryGatewayList":
 			queries.Add(1)
 			body := readRequest(t, r)
-			want := map[string]any{"pageIndex": float64(1), "pageSize": float64(10), "businessId": nil, "gatewayName": "", "teamId": "", "upstreamName": "", "status": nil}
+			want := map[string]any{"pageIndex": float64(1), "pageSize": float64(10), "businessId": "business-real", "gatewayName": "", "teamId": "", "upstreamName": "", "status": nil}
+			if allTenants.Load() {
+				want["businessId"] = nil
+			}
 			if body["gatewayName"] == "demo" {
 				want["gatewayName"], want["businessId"], want["status"], want["pageSize"] = "demo", "target", "1", float64(200)
 			}
@@ -86,7 +89,12 @@ func TestMSGList(t *testing.T) {
 			t.Fatal(out, err)
 		}
 	}
+	compactResult(t, p, "msg", "list", "--agent")
+	allTenants.Store(true)
 	result := compactResult(t, p, "msg", "list", "-A", "--agent")
+	compactResult(t, p, "msg", "list", "--all-business", "--agent")
+	allTenants.Store(false)
+	compactResult(t, p, "msg", "list", "--all-business=false", "--agent")
 	item := result["items"].([]any)[0].(map[string]any)
 	if result["total"] != float64(10) || item["currentMemUsage"] != "0.47" || item["extra"] != nil {
 		t.Fatal(result)

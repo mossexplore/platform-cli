@@ -15,17 +15,17 @@ ml msg list -A --status 异常
 # 限定租户和网关名称
 ml msg list --business-id BUSINESS_ID --name GATEWAY_NAME
 
-# 获取正常网关的第二页
+# 获取当前租户正常网关的第二页
 ml msg list --status 0 --page 2 --page-size 50 --agent
 ```
 
-使用当前具体环境在 `config.json` 中的 `api_endpoint`，发送 `POST /ai/backend/mep/services/gateway/queryGatewayList`。请求头 `businessid` 始终取自 `business.json` 中该环境的 `selected.businessId`。筛选目标仅写入请求体，不更改登录业务或本地选择。
+使用当前具体环境在 `config.json` 中的 `api_endpoint`，发送 `POST /ai/backend/mep/services/gateway/queryGatewayList`。请求头 `businessid` 始终取自 `business.json` 中该环境的 `selected.businessId`。默认查询当前租户，请求体中的 `CURRENT_BUSINESS_ID` 取自同一环境的 `selected.businessId`。筛选目标仅写入请求体，不更改登录业务或本地选择。
 
 ```json
 {
   "pageIndex": 1,
   "pageSize": 10,
-  "businessId": null,
+  "businessId": "CURRENT_BUSINESS_ID",
   "gatewayName": "",
   "teamId": "",
   "upstreamName": "",
@@ -37,8 +37,8 @@ ml msg list --status 0 --page 2 --page-size 50 --agent
 | --- | --- | --- |
 | `--name` | `gatewayName` | 网关名称，去除首尾空白后提交 |
 | `--status` | `status` | 正常或 0 发送字符串 `"0"`，异常或 1 发送字符串 `"1"`，省略时为 null |
-| `--business-id` | `businessId` | 目标业务编码，不接受空白值。仅查当前业务也须指定编码 |
-| `-A`、`--all-business` | `businessId` | 显式查询全部租户，与省略范围时一样发送 null，与 `--business-id` 互斥 |
+| `--business-id` | `businessId` | 目标业务编码，不接受空白值。省略时默认查询当前租户 |
+| `-A`、`--all-business` | `businessId` | 显式查询全部租户，发送 null，与 `--business-id` 互斥 |
 | `--page`、`--page-size` | `pageIndex`、`pageSize` | 页码从 1 开始，每页 1 至 200 条 |
 
 `teamId` 和 `upstreamName` 保持空字符串。使用 `EnumSpec` 定义状态码、名称和颜色，由同一份定义生成 `FilterParamOption`，统一驱动参数校验、编码转换和帮助。非法参数在查询前返回用法错误。

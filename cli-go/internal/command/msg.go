@@ -20,11 +20,11 @@ var gatewayColumns = []recordColumn{
 }
 
 func newMSG(options Options, load loadConfig) *cobra.Command {
-	const access = "仅限超级管理员或超级管理员（只读）。网关列表默认查询当前环境的全部租户，可用 --business-id 指定租户。"
+	const access = "仅限超级管理员或超级管理员（只读）。网关列表默认查询当前租户。用 -A 查询全部租户，或用 --business-id 指定租户。"
 	group := &cobra.Command{Use: "msg", Short: "查询模型网关", Long: "查询模型网关。\n\n" + access}
 	list := &cobra.Command{Use: "list", Short: "分页查询模型网关列表", Long: "分页查询模型网关列表。\n\n" + access,
 		Annotations: map[string]string{"admin_required": "true"},
-		Example:     "# 查询全部租户的异常网关\nml msg list -A --status 异常\n\n# 按租户和网关名称查询\nml msg list --business-id BUSINESS_ID --name GATEWAY_NAME\n\n# 获取第二页的结构化结果\nml msg list --page 2 --page-size 50 --agent"}
+		Example:     "# 查询全部租户的异常网关\nml msg list -A --status 异常\n\n# 按租户和网关名称查询\nml msg list --business-id BUSINESS_ID --name GATEWAY_NAME\n\n# 查询当前租户的第二页并输出结构化结果\nml msg list --page 2 --page-size 50 --agent"}
 	group.AddCommand(list, newMSGHost(options, load), newMSGDeployment(options, load))
 	flags := list.Flags()
 	name := flags.String("name", "", "网关名称")
@@ -56,7 +56,8 @@ func newMSG(options Options, load loadConfig) *cobra.Command {
 		return validatePagination(*page, *size, 200)
 	}
 	list.RunE = authorized(options, load, func(cmd *cobra.Command, _ []string, api *platform.API, format string) error {
-		body := map[string]any{"pageIndex": *page, "pageSize": *size, "businessId": nil, "gatewayName": strings.TrimSpace(*name), "teamId": "", "upstreamName": "", "status": nil}
+		body := map[string]any{"pageIndex": *page, "pageSize": *size, "gatewayName": strings.TrimSpace(*name), "teamId": "", "upstreamName": "", "status": nil}
+		setListBusiness(body, cmd, api.BusinessID())
 		if flags.Changed("business-id") {
 			body["businessId"] = strings.TrimSpace(*business)
 		}
