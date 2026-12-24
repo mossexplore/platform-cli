@@ -311,7 +311,7 @@ func newRoot(options Options) *cobra.Command {
 	root.AddCommand(contextCommand, newUpgrade(options, config), tree, login, logout, auth, newTrain(options, config))
 	root.AddCommand(newEnv(options, config), newBusiness(options, config), newUser(options, config), newAccess(options, config), newHistory(options))
 	root.AddCommand(newDataset(options, config), newFeatureSet(options, config), newFeatureTask(options, config), newModel(options, config), newModelPublish(options, config))
-	root.AddCommand(newMEPCluster(options, config))
+	root.AddCommand(newMSG(options, config), newMEPCluster(options, config))
 	yaml := newYAML(options, config)
 	root.AddCommand(yaml)
 	root.SetHelpFunc(func(cmd *cobra.Command, args []string) {

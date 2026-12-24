@@ -118,6 +118,13 @@ def go_cli_tree(contract_path=CONTRACT):
         click.Option(["--name"]), click.Option(["--type"]), click.Option(["--creator"]), click.Option(["--updater"]),
         click.Option(["--page"]), click.Option(["--page-size"]), click.Option(["--output", "-o"]),
     ]))
+    msg = click.Group("msg")
+    root.add_command(msg)
+    msg.add_command(click.Command("list", params=[
+        click.Option(["--name"]), click.Option(["--status"]), click.Option(["--business-id"]),
+        click.Option(["--all-business", "-A"], is_flag=True), click.Option(["--page"]),
+        click.Option(["--page-size"]), click.Option(["--output", "-o"]),
+    ]))
     yaml = click.Group("yaml")
     root.add_command(yaml)
     for name in ("list", "detail", "risk"):

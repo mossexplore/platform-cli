@@ -191,6 +191,8 @@ ml                                              WiseRec 平台命令行工具
 │       ├── list                                分页查询大模型服务的 Pod 视图
 │       ├── log-search                          检索大模型服务 Pod 的业务日志文件
 │       └── log-stdout                          查询大模型服务 Pod 的标准输出日志
+├── msg                                         查询模型网关
+│   └── list                                    分页查询模型网关列表
 ├── yaml                                        管理部署 YAML 模板
 │   ├── detail                                  查看 YAML 模板内容
 │   ├── list                                    分页查询 YAML 模板列表
@@ -2020,6 +2022,41 @@ ml history clear --yes
 ML_HISTORY=0 ml dataset list
 ```
 
+
+## 模型网关列表
+
+### 命令格式
+
+```text
+ml msg list [OPTIONS]
+```
+
+### 参数与选项
+
+| 选项 | 用途 |
+| --- | --- |
+| `--name GATEWAY_NAME` | 网关名称 |
+| `--status STATUS` | 网关状态，支持正常（`0`）和异常（`1`），可传名称或编码 |
+| `--business-id BUSINESS_ID` | 指定目标租户的业务编码，不切换登录业务 |
+| `-A` / `--all-business` | 显式查询全部租户，与 `--business-id` 互斥 |
+| `--page N`、`--page-size N` | 默认第 1 页，每页 10 条，页码从 1 开始，每页可选 1 至 200 条 |
+| `-o` / `--output`、`--agent` | 表格（`table`）或完整响应（`json`）。`--agent` 输出紧凑 JSON，与 `-o` 互斥 |
+
+### 说明
+
+登录 WiseRec 或 WiseMLOps 后，仅超级管理员和超级管理员（只读）可查询。默认查询当前环境全部租户。只查当前业务也须显式传入业务编码。
+
+表格按网关列出环境、状态、服务实例数、业务编码、runtime 集群、部署方式及资源使用情况。环境按当前环境配置显示名称，未匹配时保留原值。部署和更新时间按北京时间显示。页尾总数为匹配的网关数。
+
+彩色终端中，正常显示绿色，异常显示红色。CPU 和内存使用率以两位小数的百分比显示，低于 60% 为绿色，60% 至 90% 为橙色，高于 90% 为红色。
+
+### 示例
+
+```bash
+ml msg list -A --status 异常
+ml msg list --business-id BUSINESS_ID --name GATEWAY_NAME
+ml msg list --page 2 --page-size 50 --agent
+```
 
 ## YAML 模板列表
 
