@@ -24,9 +24,9 @@ func TestMSGNodeLogRequests(t *testing.T) {
 						t.Error(action, b)
 					}
 					if step == 1 {
-						return `{"code":0,"count":2,"data":[{"nodeName":"first","nodeId":"1"}]}`
+						return `{"code":0,"businessId":"other","count":2,"data":[{"nodeName":"first","nodeId":"1"}]}`
 					}
-					return `{"code":0,"count":2,"data":[{"nodeName":"target","nodeId":"2","health_status":1}]}`
+					return `{"code":0,"businessId":"other","count":2,"data":[{"nodeName":"target","nodeId":"2","health_status":1}]}`
 				case 2:
 					if action != "queryDeployByBlockId" || b["blockId"] != "b" || len(b) != 3 {
 						t.Error(action, b)
@@ -39,7 +39,7 @@ func TestMSGNodeLogRequests(t *testing.T) {
 					t.Error(b)
 				}
 				search := map[string]any{"type": kind}
-				want := map[string]any{"type": "gateway", "podName": "target", "clusterName": "east", "podStatus": float64(0), "belongingService": "", "serviceLogSearch": search}
+				want := map[string]any{"businessId": "other", "type": "gateway", "podName": "target", "clusterName": "east", "podStatus": float64(0), "belongingService": "", "serviceLogSearch": search}
 				if step == 4 {
 					if action != "queryPodAdvanceLogFileList" || !reflect.DeepEqual(want, b["data"]) {
 						t.Error(action, b)
@@ -64,10 +64,10 @@ func TestMSGNodeLogRequests(t *testing.T) {
 
 func TestMSGNodeLogList(t *testing.T) {
 	for _, tc := range []struct{ resp, args string }{
-		{`{"code":0,"data":[{"nodeName":"pod","clusterName":"east","blockId":"b"}]}`, ""},
-		{`{"code":0,"clusterName":"east","data":[{"nodeName":"pod"}]}`, "--pod pod"},
-		{`{"code":0,"data":[{"nodeName":"pod"}]}`, "--cluster-name east --pod pod"},
-		{`{"code":0,"data":[{"nodeName":"pod","blockId":"b"}]}`, ""},
+		{`{"code":0,"businessId":"other","data":[{"nodeName":"pod","clusterName":"east","blockId":"b"}]}`, ""},
+		{`{"code":0,"businessId":"other","clusterName":"east","data":[{"nodeName":"pod"}]}`, "--pod pod"},
+		{`{"code":0,"businessId":"other","data":[{"nodeName":"pod"}]}`, "--cluster-name east --pod pod"},
+		{`{"code":0,"businessId":"other","data":[{"nodeName":"pod","blockId":"b"}]}`, ""},
 	} {
 		var lists atomic.Int32
 		p := gatewayLogServer(t, "wiserec", nodeLogCommand, func(action string, b map[string]any) string {
@@ -107,7 +107,7 @@ func TestMSGNodeLogStopsBeforeLogs(t *testing.T) {
 		p := gatewayLogServer(t, "wiserec", nodeLogCommand, func(action string, b map[string]any) string {
 			switch action {
 			case "queryInfraInfoByDeployId":
-				return `{"code":0,"data":` + tc.rows + `}`
+				return `{"code":0,"businessId":"other","data":` + tc.rows + `}`
 			case "queryDeployByBlockId":
 				return `{"code":0,"data":[]}`
 			default:

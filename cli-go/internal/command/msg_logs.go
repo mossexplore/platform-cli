@@ -65,8 +65,16 @@ func gatewayLogSearch(cmd *cobra.Command, api *platform.API, gateway, pod, clust
 	if err != nil {
 		return err
 	}
-	target := podLogTarget{gatewayID: gateway, pod: host.Text("nodeName"), cluster: host.Text("clusterName"), requestType: "gateway"}
+	target := gatewayLogTarget(host)
+	target.gatewayID = gateway
 	return searchGatewayLogFiles(cmd, api, target, q, interactive, input)
+}
+
+func gatewayLogTarget(row platform.Record) podLogTarget {
+	return podLogTarget{
+		requestType: "gateway", gatewayBusinessID: strings.TrimSpace(row.Text("businessId")),
+		pod: row.Text("nodeName"), cluster: row.Text("clusterName"),
+	}
 }
 
 func searchGatewayLogFiles(cmd *cobra.Command, api *platform.API, target podLogTarget, q podLogQuery, interactive bool, input *bufio.Reader) error {
@@ -93,6 +101,7 @@ func selectGatewayLogHost(cmd *cobra.Command, input *bufio.Reader, fetch func(in
 	}
 	var pages [][]platform.Record
 	var match platform.Record
+	var businessID string
 	seen := map[[2]string]bool{}
 	total := -1
 	done := false
@@ -113,11 +122,23 @@ func selectGatewayLogHost(cmd *cobra.Command, input *bufio.Reader, fetch func(in
 				}
 				total = n
 			}
+			if len(rows) > 0 {
+				id := strings.TrimSpace(result.Text("businessId"))
+				if id == "" {
+					return nil, &podLogTargetError{"BUSINESS_ID_REQUIRED", label + "列表缺少所属业务编码，无法检索日志", []string{}}
+				}
+				if businessID != "" && businessID != id {
+					return nil, &podLogTargetError{"BUSINESS_ID_MISMATCH", label + "列表跨页业务编码不一致，请重新查询", []string{}}
+				}
+				businessID = id
+			}
 			for _, row := range rows {
 				name, site := row.Text("nodeName"), row.Text("clusterName")
 				if strings.TrimSpace(name) == "" || strings.TrimSpace(site) == "" {
 					return nil, fmt.Errorf("%s缺少 Pod 名称或集群名称", label)
 				}
+				// Preserve the list's ownership when navigating cached pages.
+				row["businessId"] = result["businessId"]
 				key := [2]string{site, name}
 				if seen[key] {
 					return nil, fmt.Errorf("%s分页重复或存在同集群重名 Pod，无法唯一定位", label)

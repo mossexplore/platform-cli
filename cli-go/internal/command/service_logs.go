@@ -140,6 +140,7 @@ func (e *podLogTargetError) Error() string { return e.message }
 type podLogTarget struct {
 	pod, cluster, requestType   string
 	gatewayID, deployID, nodeID string
+	gatewayBusinessID           string
 	lmsID                       string // Only set for a verified large-model service Pod.
 }
 
@@ -305,8 +306,10 @@ func podLogRequest(cmd *cobra.Command, api *platform.API, target podLogTarget, a
 	}
 	data := map[string]any{"podStatus": 0, "podName": target.pod,
 		"clusterName": target.cluster, "serviceLogSearch": search, "belongingService": ""}
-	// Gateway log requests carry the selected business only in the HTTP header.
-	if target.requestType != "gateway" {
+	// The gateway owner can differ from the business in the HTTP header.
+	if target.requestType == "gateway" {
+		data["businessId"] = target.gatewayBusinessID
+	} else {
 		data["businessId"] = api.BusinessID()
 	}
 	if target.lmsID != "" {

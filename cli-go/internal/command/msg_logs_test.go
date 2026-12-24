@@ -39,7 +39,7 @@ func gatewayLogServer(t *testing.T, manager, command string, reply func(string, 
 		b := readRequest(t, r)
 		if strings.HasPrefix(action, "queryPodAdvanceLog") {
 			data, ok := b["data"].(map[string]any)
-			if _, sent := data["businessId"]; !ok || sent || data["type"] != "gateway" || data["belongingService"] != "" {
+			if !ok || data["businessId"] != "other" || data["type"] != "gateway" || data["belongingService"] != "" {
 				t.Error("invalid gateway request", b)
 			}
 		}
@@ -70,7 +70,7 @@ func TestGatewayLogRequests(t *testing.T) {
 						t.Error(action, b)
 					}
 					if step == 2 {
-						return `{"code":0,"count":2,"data":[{"nodeName":"pod","clusterName":"west"}]}`
+						return `{"code":0,"businessId":"other","count":2,"data":[{"nodeName":"pod","clusterName":"west"}]}`
 					}
 					return `{"code":0,"count":2,"businessId":"other","data":[{"nodeName":"pod","clusterName":"east","health_status":1}]}`
 				}
@@ -80,7 +80,7 @@ func TestGatewayLogRequests(t *testing.T) {
 					t.Error(b)
 				}
 				search := map[string]any{"type": kind}
-				want := map[string]any{"podStatus": float64(0), "podName": "pod", "clusterName": "east", "type": "gateway", "belongingService": "", "serviceLogSearch": search}
+				want := map[string]any{"businessId": "other", "podStatus": float64(0), "podName": "pod", "clusterName": "east", "type": "gateway", "belongingService": "", "serviceLogSearch": search}
 				if step == 4 {
 					if action != "queryPodAdvanceLogFileList" || !reflect.DeepEqual(want, b["data"]) {
 						t.Error(action, b)
@@ -159,7 +159,7 @@ func TestGatewayLogGuards(t *testing.T) {
 func TestGatewayLogSelectionErrors(t *testing.T) {
 	for _, tc := range []struct{ args, hosts, files, expect string }{
 		{"--pod missing --cluster-name east", gatewayLogHostResult, "", "未找到"},
-		{"", `{"code":0,"data":[{"nodeName":"a","clusterName":"c"},{"nodeName":"b","clusterName":"c"}]}`, "", "POD_AMBIGUOUS"},
+		{"", `{"code":0,"businessId":"other","data":[{"nodeName":"a","clusterName":"c"},{"nodeName":"b","clusterName":"c"}]}`, "", "POD_AMBIGUOUS"},
 		{"", gatewayLogHostResult, `[{"fileName":"a"},{"fileName":"b"}]`, "LOG_FILE_AMBIGUOUS"},
 		{"--file a", gatewayLogHostResult, `[{"fileName":"a"},{"fileName":"a"}]`, "LOG_FILE_AMBIGUOUS"},
 		{"--file absent", gatewayLogHostResult, `[]`, "LOG_FILE_NOT_FOUND"},
@@ -206,6 +206,7 @@ func TestGatewayLogInteractivePages(t *testing.T) {
 			rows = rows[:1]
 		}
 		result := platform.Record{}
+		_ = result.Put("businessId", "other")
 		return result, result.Put("data", rows)
 	}
 	row, err := selectGatewayLogHost(cmd, bufio.NewReader(strings.NewReader("n\np\nn\n1\n")), fetch, "", "", true, false)
@@ -260,6 +261,7 @@ func TestGatewayLogHostRejectsRepeat(t *testing.T) {
 			t.Fatal(page)
 		}
 		result := platform.Record{}
+		_ = result.Put("businessId", "other")
 		_ = result.Put("count", 2)
 		_ = result.Put("data", []map[string]string{{"nodeName": "pod", "clusterName": "east"}})
 		return result, nil
@@ -267,5 +269,38 @@ func TestGatewayLogHostRejectsRepeat(t *testing.T) {
 	_, err := selectGatewayLogHost(&cobra.Command{}, nil, fetch, "pod", "east", false, false)
 	if err == nil || !strings.Contains(err.Error(), "重复") {
 		t.Fatal(err)
+	}
+}
+
+func TestGatewayLogBusinessGuards(t *testing.T) {
+	for _, command := range []string{"ml msg host log-search", nodeLogCommand} {
+		for _, tc := range []struct{ name, field, want string }{
+			{"missing", "", "BUSINESS_ID_REQUIRED"},
+			{"blank", `"businessId":" ",`, "BUSINESS_ID_REQUIRED"},
+			{"null", `"businessId":null,`, "BUSINESS_ID_REQUIRED"},
+			{"changed", `"businessId":"different",`, "BUSINESS_ID_MISMATCH"},
+		} {
+			t.Run(command+"/"+tc.name, func(t *testing.T) {
+				p := gatewayLogServer(t, "wiserec", command, func(action string, b map[string]any) string {
+					switch action {
+					case "queryServiceByGatewayId":
+						return `{"code":0,"data":[{"blockId":"b"}]}`
+					case "queryGatewayHostList", "queryInfraInfoByDeployId":
+						if b["pageIndex"] == float64(1) {
+							return `{"code":0,"count":2,"businessId":"other","data":[{"nodeName":"first","clusterName":"east"}]}`
+						}
+						return `{"code":0,"count":2,` + tc.field + `"data":[{"nodeName":"pod","clusterName":"east","businessId":"other"}]}`
+					default:
+						t.Error("unexpected request", action)
+						return "{}"
+					}
+				})
+				args := strings.Fields(command + " id --pod pod --cluster-name east --type run --agent")
+				code, out, err := run(t, p, args[1:]...)
+				if code == 0 || !strings.Contains(out, tc.want) {
+					t.Fatal(code, out, err)
+				}
+			})
+		}
 	}
 }

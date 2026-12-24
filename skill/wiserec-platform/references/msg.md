@@ -29,6 +29,8 @@ ml msg host list GATEWAY_ID -A --host HOST_A --host HOST_B --page 2 --page-size 
 
 沿用网关角色和范围核对。确认网关 ID、Pod 和集群后，先用 `--list` 取文件清单，再按返回的完整文件名检索。只读取用户指定网关的日志。加不加 `-A` 都只查指定网关。使用网关 ID，不能用部署 ID 或普通服务 ID 代替。
 
+文件清单和正文均使用主机列表返回的网关所属业务编码。出现 `BUSINESS_ID_REQUIRED` 或 `BUSINESS_ID_MISMATCH` 时，核对列表的 `result.businessId` 是否缺失或跨页不一致，不用切换登录业务。
+
 ```powershell
 ml msg host log-search GATEWAY_ID --pod POD_NAME --cluster-name CLUSTER_NAME --type router --list --agent
 ml msg host log-search GATEWAY_ID --pod POD_NAME --cluster-name CLUSTER_NAME --type router --file FILE_NAME -k TRACE_ID -n 50 --grep-line 3 --agent
@@ -80,7 +82,7 @@ ml msg deployment block yaml BLOCK_ID --deploy-id DEPLOY_ID --file FILE_PATH --a
 
 使用同一工作负载的部署 ID 和 Block ID，从节点列表复制完整 Pod 名称。节点已返回集群时可省略 `--block-id`，也可用已核实的 `--cluster-name` 补充缺失的集群。归属冲突时先核对工作负载。不要猜测集群或改查同名 Pod。
 
-沿用[主机日志检索](#主机日志检索)的权限、八类日志和检索选项。先列文件，再按返回的远端文件名查询。Agent 模式不交互，输出可能包含敏感信息，转述前脱敏。
+文件清单和正文使用部署节点列表返回的业务编码，缺失或跨页不一致时停止。沿用[主机日志检索](#主机日志检索)的权限、八类日志和检索选项。先列文件，再按返回的远端文件名查询。Agent 模式不交互，输出可能包含敏感信息，转述前脱敏。
 
 ```powershell
 ml msg deployment node log-search DEPLOY_ID --block-id BLOCK_ID --pod POD_NAME --type run --list --agent

@@ -38,7 +38,8 @@ ml msg deployment node log-search DEPLOY_ID --pod POD_NAME --cluster-name CLUSTE
 		if err != nil {
 			return err
 		}
-		target := podLogTarget{requestType: "gateway", deployID: deploy, nodeID: row.Text("nodeId"), pod: row.Text("nodeName"), cluster: row.Text("clusterName")}
+		target := gatewayLogTarget(row)
+		target.deployID, target.nodeID = deploy, row.Text("nodeId")
 		return searchGatewayLogFiles(cmd, api, target, q, interactive, input)
 	})
 	return cmd

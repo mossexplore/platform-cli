@@ -39,7 +39,7 @@ ml msg host log-search GATEWAY_ID --pod POD_NAME --cluster-name CLUSTER_NAME --t
 | 字段 | 来源 |
 | --- | --- |
 | 请求头 `businessid` | 当前环境选中的登录业务，跨租户时也保持原值 |
-| 请求体 `data.businessId` | 网关文件列表和正文请求均省略该字段，不发送 null 或空字符串 |
+| 请求体 `data.businessId` | 文件清单与正文均使用目标列表的 `result.businessId` |
 | `data.podName` | 已核对的主机记录 `nodeName` |
 | `data.clusterName` | 同一条主机记录的 `clusterName` |
 | `data.podStatus` | 固定数字 0，不使用主机健康状态作为请求码 |
@@ -47,7 +47,7 @@ ml msg host log-search GATEWAY_ID --pod POD_NAME --cluster-name CLUSTER_NAME --t
 | `data.belongingService` | 固定空字符串 |
 | `data.serviceLogSearch.type` | 用户指定或交互选中的日志类别，两次请求保持一致 |
 
-网关日志请求只在 HTTP 请求头携带当前选中的业务编码，不使用主机响应的 `result.businessId` 填充请求体。失败时不补字段重试。普通服务和大模型服务的日志请求继续沿用各自的业务编码规则。
+主机视图使用 `queryGatewayHostList` 的 `result.businessId`，部署节点视图使用 `queryInfraInfoByDeployId` 的同一字段。非空分页缺少有效业务编码或跨页编码不一致时，在日志请求前停止，不回退到登录业务。普通服务和大模型服务的日志请求继续沿用各自的业务编码规则。
 
 ## 3. 类别、参数与校验
 
@@ -97,6 +97,7 @@ ml msg host log-search GATEWAY_ID --pod POD_NAME --cluster-name CLUSTER_NAME --t
   "meta": {"uuid": "REQUEST_UUID_1"},
   "data": {
     "podStatus": 0,
+    "businessId": "GATEWAY_BUSINESS_ID",
     "podName": "POD_NAME",
     "clusterName": "CLUSTER_NAME",
     "type": "gateway",
@@ -130,6 +131,7 @@ ml msg host log-search GATEWAY_ID --pod POD_NAME --cluster-name CLUSTER_NAME --t
   "meta": {"uuid": "REQUEST_UUID_2"},
   "data": {
     "podStatus": 0,
+    "businessId": "GATEWAY_BUSINESS_ID",
     "podName": "POD_NAME",
     "clusterName": "CLUSTER_NAME",
     "type": "gateway",
@@ -178,7 +180,7 @@ ml msg host log-search GATEWAY_ID --pod POD_NAME --cluster-name CLUSTER_NAME --t
 - 模拟两种管理台、普通账号、超级管理员和只读管理员。确认拒绝时不访问业务接口，显式指定 Pod 仍校验归属，主机页与 Block 页独立，后续日志请求始终使用同一目标。
 - 逐一核对八类日志、两个请求体、独立 UUID、空关键词数组、重复关键词、上下文方向和默认值。除主机定位外，`--list` 只发一次文件请求，成功检索正文共发一次文件请求和一次正文请求。
 - 覆盖主机或文件为空、同名 Pod 跨集群、只有一个候选、多候选交互和非交互、指定文件不存在、文件轮转、空正文、缺失字段、中文、多行和字面转义。非交互不得自动取第一条。
-- 开发阶段同步命令树、使用手册、Skill 排障指引与速查表。核对 80 列及宽终端帮助、命令树标点、Go 全量测试和 Skill 校验。真实管理台联调时验证当前租户和跨租户场景下省略请求体业务编码的兼容性。
+- 开发阶段同步命令树、使用手册、Skill 排障指引与速查表。核对 80 列及宽终端帮助、命令树标点、Go 全量测试和 Skill 校验。真实管理台联调时验证当前租户和跨租户场景下请求头与请求体的业务编码是否分别对应登录业务与网关所属业务。
 
 ## 部署节点入口
 
@@ -186,4 +188,4 @@ ml msg host log-search GATEWAY_ID --pod POD_NAME --cluster-name CLUSTER_NAME --t
 
 按部署 ID 分页调用 `queryInfraInfoByDeployId`，每页 10 条。支持交互选择或用 `--pod` 精确匹配。优先使用节点或响应中的集群。缺少集群时，可按返回的 Block ID 回查 `queryDeployByBlockId`，或由用户提供 `--cluster-name`。显式指定 `--block-id` 时总是核对工作负载。部署、Block 或集群冲突以及无法确定集群时，在请求日志前停止。
 
-文件清单和正文均使用网关日志接口，请求头保留当前环境的 `businessid`，请求体省略 `data.businessId`。Agent 输出用部署 ID 和可用的节点 ID 标识来源。
+文件清单和正文均使用网关日志接口，请求头保留当前环境的 `businessid`，请求体 `data.businessId` 使用部署节点列表返回的业务编码。Agent 输出用部署 ID 和可用的节点 ID 标识来源。
