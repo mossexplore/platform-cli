@@ -16,6 +16,7 @@ func TestPythonCommandContract(t *testing.T) {
 	}
 	// Commands available only in Go or with a distinct Go contract.
 	expected := map[string]bool{
+		"msg deployment list": true, "msg deployment yaml": true, "msg deployment env": true, "msg deployment hosts": true,
 		"msg list": true, "msg host list": true, "yaml list": true, "yaml detail": true, "yaml risk": true,
 		"wiki logout": true, "wiki login": true, "wiki install": true, "wiki get": true, "wiki status": true,
 		"upgrade":                         true,

@@ -51,7 +51,7 @@ func newDeploymentConfig(options Options, load loadConfig, cfg deploymentConfig)
 		if err != nil {
 			return err
 		}
-		return cfg.render(cmd, args[0], row, format)
+		return cfg.render(cmd, "serviceId", args[0], row, format)
 	})
 	return cmd
 }
@@ -142,15 +142,22 @@ func findDeployment(cmd *cobra.Command, api *platform.API, service, id, cluster 
 	return matches[index], nil
 }
 
-func (cfg deploymentConfig) render(cmd *cobra.Command, service string, row platform.Record, format string) error {
+func (cfg deploymentConfig) render(cmd *cobra.Command, ownerKey, ownerID string, row platform.Record, format string) error {
 	items, err := responseRecords(row, cfg.array)
 	if err != nil {
 		return fmt.Errorf("无法读取%s：%w", cfg.label, err)
 	}
 	out := cmd.OutOrStdout()
 	if format == "json" {
+		if ownerKey == "gatewayId" {
+			for _, item := range items {
+				if _, _, err := cfg.pair(item); err != nil {
+					return err
+				}
+			}
+		}
 		result := agentRecord(row, "blockId", "clusterName")
-		_ = result.Put("serviceId", service)
+		_ = result.Put(ownerKey, ownerID)
 		_ = result.Put("returnedCount", len(items))
 		if agentMode(cmd) {
 			projected := make([]platform.Record, 0, len(items))
@@ -174,12 +181,20 @@ func (cfg deploymentConfig) render(cmd *cobra.Command, service string, row platf
 	}
 	var text strings.Builder
 	for _, item := range items {
-		var key, value *string
-		if json.Unmarshal(item[cfg.key], &key) != nil || key == nil || *key == "" || json.Unmarshal(item[cfg.value], &value) != nil || value == nil {
-			return fmt.Errorf("%s条目缺少有效的键或值", cfg.label)
+		key, value, err := cfg.pair(item)
+		if err != nil {
+			return err
 		}
-		fmt.Fprintf(&text, "%s=%s\n", safeText(*key), safeText(*value))
+		fmt.Fprintf(&text, "%s=%s\n", safeText(key), safeText(value))
 	}
 	_, err = fmt.Fprint(out, text.String())
 	return err
+}
+
+func (cfg deploymentConfig) pair(item platform.Record) (string, string, error) {
+	var key, value *string
+	if json.Unmarshal(item[cfg.key], &key) != nil || key == nil || *key == "" || json.Unmarshal(item[cfg.value], &value) != nil || value == nil {
+		return "", "", fmt.Errorf("%s条目缺少有效的键或值", cfg.label)
+	}
+	return *key, *value, nil
 }

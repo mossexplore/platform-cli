@@ -88,6 +88,9 @@ func (a *API) Environment() string { return a.profile.Alias }
 // ClusterEnvironments returns the read-only display mapping for this authorized profile.
 func (a *API) ClusterEnvironments() map[string]string { return a.profile.MEPResourceCluster.Env }
 
+// ClusterRegions returns the region names and codes for this authorized profile.
+func (a *API) ClusterRegions() map[string]string { return a.profile.MEPResourceCluster.Region }
+
 func (a *API) PlatformType() string                       { return a.profile.PlatformType }
 func (a *API) CheckTarget() error                         { return a.checkTarget() }
 func (a *API) RequestMetadata() http.Header               { return a.metadata.headers(a.businessID) }

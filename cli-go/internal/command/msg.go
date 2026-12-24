@@ -25,7 +25,7 @@ func newMSG(options Options, load loadConfig) *cobra.Command {
 	list := &cobra.Command{Use: "list", Short: "分页查询模型网关列表", Long: "分页查询模型网关列表。\n\n" + access,
 		Annotations: map[string]string{"admin_required": "true"},
 		Example:     "# 查询全部租户的异常网关\nml msg list -A --status 异常\n\n# 按租户和网关名称查询\nml msg list --business-id BUSINESS_ID --name GATEWAY_NAME\n\n# 获取第二页的结构化结果\nml msg list --page 2 --page-size 50 --agent"}
-	group.AddCommand(list, newMSGHost(options, load))
+	group.AddCommand(list, newMSGHost(options, load), newMSGDeployment(options, load))
 	flags := list.Flags()
 	name := flags.String("name", "", "网关名称")
 	status := flags.String("status", "", "网关状态")

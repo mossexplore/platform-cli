@@ -25,6 +25,24 @@ ml msg host list GATEWAY_ID -A --host HOST_A --host HOST_B --page 2 --page-size 
 
 主机状态支持正常（0）、异常（1）、未发布（2）、已卸载（3）、不存在（4）。每个地址单独传一次 `--host`。按集群、Pod 名称和带端口的地址核对目标。主机总数按筛选结果统计，不能直接代替网关列表的服务实例数。`cpuUsage` 和 `memUsage` 为比例，`display` 中为百分比。比较主机创建、更新时间与故障时段，再结合网关日志验证。
 
+## 部署视图与配置
+
+沿用上面的管理台、登录和角色检查。限定业务时先用网关列表核对归属。四个部署命令只查给定网关，`-A` 与默认范围相同，均不切换业务。只查第 1 页，最多 10 条，不传分页参数。首页未命中时应说明范围，不能断言网关没有其他部署。
+
+先查摘要，按区域、站点和集群确定目标，再复制 `blockId`。`hasYaml` 表示 YAML 是否可查看，`envCount` 和 `hostMappingCount` 分别为环境变量和静态主机映射数量。查看实际 Pod 和资源使用率用 `ml msg host list`。
+
+```powershell
+ml msg deployment list GATEWAY_ID --agent
+ml msg deployment yaml GATEWAY_ID --block-id BLOCK_ID --agent
+ml msg deployment env GATEWAY_ID --cluster-name CLUSTER_NAME --agent
+ml msg deployment hosts GATEWAY_ID --block-id BLOCK_ID --agent
+ml msg deployment yaml GATEWAY_ID --block-id BLOCK_ID --file FILE_PATH --agent
+```
+
+每次只执行用户需要的命令。详情按完整 Block ID 或完整集群名称匹配，两种条件互斥。遇到 `DEPLOYMENT_AMBIGUOUS` 时按候选核对目标，无法确定时请用户选择，不能默认取第一条。
+
+列表的 `-o json` 可能包含完整敏感配置。仅在用户明确要求时查看相应配置，回复中对凭据和敏感值脱敏。保存 YAML 前核对用户指定的本地路径，父目录须存在，目标文件不得已存在。保存后只报告结果，不回显正文。
+
 ## 分析顺序
 
 1. 按业务编码、环境和网关 ID 确认目标，同名时核对 runtime 集群。环境编码按当前配置的 `mep_resource_cluster.env` 从值反查名称。部署方式沿用普通服务映射，`container` 为云化，`algo-container` 为算子云化，`composite-container` 为组合服务云化，`nuwa` 为云原生。未知编码保留原值。Agent 的 `fields` 提供枚举映射，`display` 提供百分比等展示值。`currentCpuUsage` 和 `currentMemUsage` 是比例，1 表示 100%，不要对 `display` 中的百分比再次换算。每行 `count` 是服务实例数，分页总数才是网关数。

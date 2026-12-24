@@ -192,6 +192,11 @@ ml                                              WiseRec 平台命令行工具
 │       ├── log-search                          检索大模型服务 Pod 的业务日志文件
 │       └── log-stdout                          查询大模型服务 Pod 的标准输出日志
 ├── msg                                         查询模型网关
+│   ├── deployment                              查询模型网关部署视图
+│   │   ├── env                                 查看指定模型网关部署的环境变量
+│   │   ├── hosts                               查看指定模型网关部署的主机映射
+│   │   ├── list                                查询指定模型网关的部署视图
+│   │   └── yaml                                查看指定模型网关部署的 YAML 模板
 │   ├── host                                    查询模型网关主机
 │   │   └── list                                分页查询指定模型网关的主机视图
 │   └── list                                    分页查询模型网关列表
@@ -2093,6 +2098,48 @@ ml msg host list [OPTIONS] GATEWAY_ID
 ml msg host list GATEWAY_ID
 ml msg host list GATEWAY_ID --cluster-name CLUSTER_NAME --status 异常
 ml msg host list GATEWAY_ID -A --host HOST_A --host HOST_B --page 2 --page-size 50 --agent
+```
+
+## 模型网关部署视图与配置
+
+### 命令格式
+
+```text
+ml msg deployment list [OPTIONS] GATEWAY_ID
+ml msg deployment yaml [OPTIONS] GATEWAY_ID
+ml msg deployment env [OPTIONS] GATEWAY_ID
+ml msg deployment hosts [OPTIONS] GATEWAY_ID
+```
+
+### 参数与选项
+
+| 参数或选项 | 用途 |
+| --- | --- |
+| `GATEWAY_ID` | 必填，从 `ml msg list` 获取网关 ID |
+| `--block-id BLOCK_ID`、`--cluster-name CLUSTER_NAME` | 仅用于配置详情。按完整 Block ID 或完整集群名称匹配，两者互斥 |
+| `--file FILE_PATH` | 仅用于 `yaml`。保存到本地新文件，父目录须存在，已有文件不覆盖。省略时显示正文 |
+| `-o` / `--output` | 列表支持 `table`（默认）和 `json`，详情支持 `text`（默认）和 `json` |
+| `-A` / `--all-business` | 显式跨租户查询指定网关，与默认范围相同，不切换业务 |
+| `--agent` | 输出紧凑 JSON，与 `-o` 互斥。列表仅返回配置摘要 |
+
+### 说明
+
+在 WiseRec 或 WiseMLOps 登录并选定业务后，仅超级管理员和超级管理员（只读）可查询。四条命令都只查询指定网关第 1 页的前 10 条部署，不支持翻页。首页未找到目标时，无法据此判断其他部署中是否存在该目标。
+
+`list` 首列为 Block ID。区域按当前环境配置显示，镜像由名称和版本组成，规格如 `12C48G`，MSG 框架以 `@` 连接名称与版本。创建和更新时间按北京时间显示。YAML 模板有正文时显示“可查看”，环境变量和主机映射显示项数，缺失值显示 `-`。
+
+`yaml` 显示保留缩进和换行的 YAML，保存后仅报告保存结果。`env` 每行显示一个 `键=值`，`hosts` 每行显示一个 `IP=主机名`。查询实际运行的 Pod 请用 `ml msg host list`。
+
+详情在首页唯一匹配时直接显示，多条匹配时可在交互终端选择。非交互、JSON 和 Agent 模式须唯一定位，建议复制列表首列并传入 `--block-id`。列表的完整 JSON、配置详情和保存的文件可能包含敏感信息，请妥善保管。
+
+### 示例
+
+```bash
+ml msg deployment list GATEWAY_ID
+ml msg deployment yaml GATEWAY_ID --block-id BLOCK_ID
+ml msg deployment yaml GATEWAY_ID --block-id BLOCK_ID --file FILE_PATH
+ml msg deployment env GATEWAY_ID --cluster-name CLUSTER_NAME
+ml msg deployment hosts GATEWAY_ID --block-id BLOCK_ID
 ```
 
 ## YAML 模板列表
