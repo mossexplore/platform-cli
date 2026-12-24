@@ -20,7 +20,7 @@ metadata:
 | 管理台 | WiseRec 或 WiseMLOps（简称 MLOps）。算法仓和模型构建仅 WiseRec 支持 |
 | 业务 | 当前选择的租户或团队。租户级的 `businessId` 等于租户 ID，团队级等于该团队的 `businessId` |
 | 跨租户 | 支持的列表加 `-A`（`--all-business`），仅超级管理员或超级管理员（只读）可用 |
-| DSH | DeepSeek Harness，接入 CLI 的 Agent 宿主。其插件负责登录保活、会话标题和人工确认卡片 |
+| DSH | DeepSeek Harness，接入 CLI 的 Agent 宿主。WiseRec 插件可提供环境登录弹窗、登录保活、会话标题和人工确认卡片 |
 | 强制确认 | 平台或环境策略要求的人工确认，`--yes`、`--agent` 都不能跳过 |
 
 ## 核心红线
@@ -64,9 +64,13 @@ HTTP 403：服务端拒绝命令
 
 ## 首次调用与任务分流
 
+- **平台登录**。DSH 弹窗已接管本次登录时，不重复连接，用户取消后停止。收到待处理的登录请求直接按下方规则执行，不探测插件或版本，不等待弹窗。Wiki、Web Studio 登录按各自流程处理。
+- **快速连接**。指定环境时先执行一次 `ml env connect NAME --agent`，名称、简称或标识作为单个参数传入。只说“登录”或要求登录当前环境时用 `ml env connect --agent`。不前置 `ml env list`、`ml env show`、`ml context`、`ml auth status` 或 `ml env use`。允许 CLI 复用凭据，给可能打开 Edge 的命令预留至少 600 秒。
+- **只要求登录**。连接成功且 `loginStatus=有效` 时，直接用返回的 `environmentName`、`environment` 和 `tenant` 简短回复。`ready=false` 时说明尚未选择业务，到此结束。不追加状态检查、业务列表或刷新登录。若还有后续任务，按[按需认证与登录](#按需认证与登录)处理。
+
 - **升级 CLI**。用户明确说“帮我升级 CLI”时运行 `ml upgrade --agent`，明确要求强制升级或重装才加 `--force`，仅检查更新用 `ml upgrade --check --agent`。按[升级 CLI](references/session.md#升级-cli)等待任务并复核。此本机维护流程允许只读轮询该命令返回的任务状态文件，安装由用户亲自确认。禁止代点协议、编辑安装文件或重放原业务命令。权限拒绝后必须先停止，等用户另行指示。
 
-- **定位 CLI**：Windows 首次调用按[定位 CLI](references/session.md#定位-cli)依次查 PATH、MSI 注册表、默认目录。只获取路径，不执行预检。找不到时停止，请用户检查安装或提供便携包路径。后续复用绝对路径，勿在 Skill 安装目录保存用户文件。
+- **定位 CLI**：复用已确认的绝对路径。Windows 首次调用按[定位 CLI](references/session.md#定位-cli)依次查 PATH、MSI 注册表、默认目录。首次登录可在同一次 PowerShell 调用中定位并连接，找不到时停止，请用户检查安装或提供便携包路径。勿在 Skill 安装目录保存用户文件。
 - **内网文档链接**：用户直接给出内网文档链接时，按[内网 Wiki 原文](references/wiki.md)用 `ml wiki get "URL" --agent` 读取，无需平台登录或绑定业务。仅 `not_authenticated` 时自动发起一次 Wiki 登录。安装、重装须确认，退出须用户明确要求。Wiki 操作不触发平台登录或退出。
 
 <!-- KB_SECTION -->
@@ -77,18 +81,17 @@ HTTP 403：服务端拒绝命令
 - **[部署 YAML 模板](references/yaml.md)** 查询始终先执行 `ml context --agent` 和 `ml auth status --agent`。只允许 WiseMLOps 超级管理员和超级管理员（只读）查询。三个命令默认查全部租户，限定租户时传 `--business-id`，不切换业务，无匹配时不扩大查询范围。
 - **普通只读查询直接执行业务命令**，首次和连续查询均不前置 `ml context`、`ml auth status`、`ml env list` 或登录。成功后从顶层 `context.environment`、`context.businessId`、`context.tenant` 读取本次登录环境、当前业务和租户，资源字段仅描述资源。用户指定租户或团队时先按[业务选择与恢复](references/session.md#业务选择与恢复)核对目标。
 - **Edge 证书警告**。提示用户自行核实地址和证书，保持当前登录进程等待。禁止代点继续访问、关闭证书校验或重复发起登录。
-- **用户明确指定登录环境**时执行 `ml env connect NAME --agent`，仅要求登录当前环境时省略 NAME。连接成功且 `ready=true`、业务符合目标时，普通只读查询直接继续。
-  - 仅切换不登录用 `ml env use NAME --agent`（精确标识）。主动重登或换号用 `ml login --agent`。仅查询登录状态用 `ml context --agent`。
-  - 可能打开 Edge 的命令预留至少 600 秒。
+- **登录后继续任务**。连接成功且 `ready=true`、业务符合目标时，直接执行后续普通只读查询。指定租户或团队时核对目标，未绑定或不匹配时按下表处理。
+- **区分操作**。仅切换不登录用 `ml env use NAME --agent`（精确标识）。明确要求在当前环境强制刷新登录或换号用 `ml login --agent`。仅查询登录状态用 `ml context --agent`。
 - **写操作、长任务和跨租户（`-A`）** 必须依次执行 `ml context --agent` 和 `ml auth status --agent`，核对环境、管理台、账号、业务、租户、团队、角色和有效期。不得自动重放写操作。
 - **失败时**先判断是否属于权限拒绝或确认失败，排除后才按下表处理。仅在认证或绑定恢复、核对目标一致后重试原普通只读命令一次。再次失败或错误未分类时原样报告错误并停止，禁止循环登录。
 
 | 错误码或状态 | 处理 |
 | --- | --- |
 | `ENV_NOT_BOUND`、`ENV_NOT_FOUND` | 用 `ml env list --agent` 展示候选，用户明确选择后连接。DSH 新会话不回退全局环境 |
-| `ENV_AMBIGUOUS` | 编号列出 `error.candidates` 的环境名、标识、管理台和状态，等用户确认后用精确标识连接 |
+| `ENV_AMBIGUOUS` | 直接按 `error.candidates` 原顺序编号列出环境名、标识、管理台和状态，不再查列表。等用户选择后用对应的精确标识连接 |
 | `AUTH_REQUIRED`、`AUTH_EXPIRED` | 当前环境执行 `ml env connect --agent`。若 `error.refreshRequired=true`，平台已拒绝缓存凭据，改用 `ml login --agent` |
-| `BUSINESS_NOT_BOUND`、`ready=false` 或目标业务不同 | 明确切换租户时直接用 `ml business use TENANT --agent`。未给目标、恢复选择或需定位团队时用 `ml business list --agent` 查候选，按[业务选择与恢复](references/session.md#业务选择与恢复)区分租户级和团队级。恢复时匹配原维度和 `businessId`，有歧义先请用户选择。核对切换结果后再继续 |
+| 后续任务需要业务且出现 `BUSINESS_NOT_BOUND`、`ready=false` 或目标业务不同 | 明确切换租户时直接用 `ml business use TENANT --agent`。未给目标、恢复选择或需定位团队时用 `ml business list --agent` 查候选，按[业务选择与恢复](references/session.md#业务选择与恢复)区分租户级和团队级。恢复时匹配原维度和 `businessId`，有歧义先请用户选择。核对切换结果后再继续 |
 | `TENANT_AMBIGUOUS`、`TENANT_CONFIRM_REQUIRED`、`TENANT_NOT_FOUND` | 按[租户切换规则](references/session.md#业务选择与恢复)处理，保持原业务，禁止猜测目标 |
 | `DEPLOYMENT_AMBIGUOUS` | 展示候选，等待用户选择。普通服务用 Block ID，大模型部署用大模型集群 ID |
 | `ENV_UNREACHABLE`、`EDGE_START_FAILED` | 立即停止本轮登录或刷新，网络预检仅检查 TCP 连通性。按 `error.message` 提示检查企业 VPN、目标端口、登录服务或 Edge。禁止自动重试、改用其他登录命令或切换环境。仅当用户明确要求跳过预检时，才可在原命令加 `--skip-preflight` 执行一次。等待用户明确确认恢复后再执行原命令一次 |
