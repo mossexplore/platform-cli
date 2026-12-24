@@ -211,13 +211,13 @@
 <!-- KB_START -->
 ## 共享 Wiki
 
-按共享 Wiki 指南选库。除 `ml kb list` 外，Agent 一律显式传 `--kb KB_ID`。CLI 查询可回退到默认库，多个候选无法唯一匹配时须指定 ID。文件下载必传 `--kb`。
+问答默认按共享 Wiki 指南搜索全部可见库，使用内网 Wiki 知识时附原文链接。用户限定库时只查该库。单库操作显式传 `--kb KB_ID`，与 `--all-kb` 互斥。
 
 | 命令 | 用途 | 确认 | 副作用 |
 | --- | --- | --- | --- |
 | `ml kb list` | 列出可见库及类型（正式、灰度） | {{confirm}} | 只读，记录准入及查询审计 |
 | `ml kb page list --kb KB_ID [--page N] [--page-size N]` | 分页浏览已发布页面，每页最多 50 条 | {{confirm}} | 只读 |
-| `ml kb search QUERY --kb KB_ID [--limit N]` | 按关键词搜索，默认 5 条，范围 1–20 | {{confirm}} | 只读 |
+| `ml kb search QUERY... [--kb KB_ID \| --all-kb] [--limit N] [--include-content N]` | 1～3 个词匹配任一词，每库默认 5 条（1–20），正文预览默认 0 条（0–3，不超过 --limit） | {{confirm}} | 只读，全库需要列库权限，正文需要页面查看权限 |
 | `ml kb page show SLUG --kb KB_ID` | 读取有界预览与来源 | {{confirm}} | 只读 |
 | `ml kb file list --kb KB_ID [--page N \| --all] [--page-size N]` | 默认一页，按 `has_more` 翻页。每页扫描 20 个知识条目，最多 50 个。仅明确要全部时加 `--all` | {{confirm}} | 只读，记录准入及查询审计 |
 | `ml kb file download KNOWLEDGE_ID --kb KB_ID [--file PATH]` | 下载获授权知识库的原文件 | {{confirm}} | 写入本地文件，同名自动加序号，记录下载审计 |

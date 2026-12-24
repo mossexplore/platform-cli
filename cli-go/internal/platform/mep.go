@@ -109,6 +109,12 @@ func (s Session) requireAccess(ctx context.Context, metadata *invocation, profil
 	}
 	s.Paths.RememberPolicy(s.Config.Access, profile, result.Policy)
 	metadata.ticket = result.Ticket
+	if len(s.Related) > 0 && strings.HasPrefix(command, "kb ") {
+		if metadata.kbTickets == nil {
+			metadata.kbTickets = make(map[string]*KBTicket)
+		}
+		metadata.kbTickets[command] = result.Ticket
+	}
 	return nil
 }
 
@@ -122,6 +128,7 @@ type invocation struct {
 	stderr                    io.Writer
 	warned                    bool
 	ticket                    *KBTicket
+	kbTickets                 map[string]*KBTicket
 }
 
 func (i *invocation) headers(businessID string) http.Header {

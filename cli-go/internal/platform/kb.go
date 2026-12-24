@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/mossexplore/platform-cli/cli-go/internal/localstate"
 )
 
 type KBTicket struct {
@@ -65,7 +67,6 @@ func (s Session) DownloadKBFile(ctx context.Context, audit string, q url.Values,
 }
 
 func (s Session) withKBResponse(ctx context.Context, command, path, audit string, q url.Values, pages *KBQuery, use func(*API, *http.Response) error) (runErr error) {
-	action := strings.ReplaceAll(command, " ", "_")
 	cfg, e := s.Paths.KBSettings()
 	if e != nil {
 		return e
@@ -94,9 +95,76 @@ func (s Session) withKBResponse(ctx context.Context, command, path, audit string
 			defer func() { runErr = api.Finish(ctx, runErr) }()
 		}
 	}
-	t := api.metadata.ticket
-	if t == nil || t.Action != action || t.Username != api.Username() || t.Environment != api.profile.Name || t.ID == "" || t.Sig == "" {
-		return errors.New("权限服务未返回有效知识库票据，请检查签票配置和服务版本")
+	return api.kbRequest(ctx, cfg, path, q, use)
+}
+
+// SearchKB uses the invocation already authorized by the command wrapper.
+func (api *API) SearchKB(ctx context.Context, path string, q url.Values) (json.RawMessage, error) {
+	if api.command != "kb search" || (path != "search" && path != "search/batch") {
+		return nil, scopeChanged
+	}
+	cfg, err := api.session.Paths.KBSettings()
+	if err != nil {
+		return nil, err
+	}
+	if !cfg.Enable {
+		return nil, errors.New("知识库未启用")
+	}
+	var raw json.RawMessage
+	err = api.kbRequest(ctx, cfg, path, q, func(a *API, r *http.Response) error {
+		body, e := kbJSON(r)
+		if e != nil {
+			return e
+		}
+		raw = body
+		return a.checkTarget(a.session.Related...)
+	})
+	return raw, err
+}
+
+func (api *API) kbRequest(ctx context.Context, cfg localstate.KnowledgeBase, path string, q url.Values, use func(*API, *http.Response) error) error {
+	s := api.session
+	headers := http.Header{}
+	for _, command := range append([]string{api.command}, s.Related...) {
+		prefix := "X-KB-"
+		if command != api.command {
+			// confirmQueries revalidates the entire scope after approval. Otherwise
+			// perform the related checks here, serially, before contacting the gateway.
+			if _, seen := api.metadata.approvals[command]; !seen {
+				if err := api.RequireRelatedCommand(ctx, command); err != nil {
+					return err
+				}
+			} else if p := api.metadata.approvals[command]; p != nil && !p.started {
+				if p.decision != "approved" {
+					return scopeChanged
+				}
+				if err := api.startApproval(ctx, command, p); err != nil {
+					return err
+				}
+			}
+			switch command {
+			case "kb list":
+				prefix += "List-"
+			case "kb page show":
+				prefix += "Page-"
+			default:
+				return scopeChanged
+			}
+		}
+		action := strings.ReplaceAll(command, " ", "_")
+		t := api.metadata.ticket
+		if len(s.Related) > 0 {
+			t = api.metadata.kbTickets[command]
+		}
+		if t == nil || t.Action != action || t.Username != api.Username() || t.Environment != api.profile.Name || t.ID == "" || t.Sig == "" {
+			return errors.New("权限服务未返回有效知识库票据，请检查签票配置和服务版本")
+		}
+		for k, v := range map[string]string{"AK": t.AK, "Ticket-ID": t.ID, "User": t.Username, "Env": t.Environment, "Action": t.Action, "Exp": strconv.FormatInt(t.Exp, 10), "Signature": t.Sig} {
+			headers.Set(prefix+k, v)
+		}
+	}
+	if err := api.checkDeadline(); err != nil {
+		return err
 	}
 	client, e := accessTransport(s.Config.Access)
 	if e != nil {
@@ -112,12 +180,10 @@ func (s Session) withKBResponse(ctx context.Context, command, path, audit string
 		return e
 	}
 	req.URL.RawQuery = q.Encode()
-	for k, v := range map[string]string{"AK": t.AK, "Ticket-ID": t.ID, "User": t.Username, "Env": t.Environment, "Action": t.Action, "Exp": strconv.FormatInt(t.Exp, 10), "Signature": t.Sig} {
-		req.Header.Set("X-KB-"+k, v)
-	}
+	req.Header = headers
 	req.Header.Set("businessid", api.BusinessID())
 	req.Header.Set("X-Request-ID", api.metadata.id)
-	if e := api.CheckTarget(); e != nil {
+	if e := api.checkTarget(s.Related...); e != nil {
 		return e
 	}
 	resp, e := client.Do(req)
@@ -155,6 +221,16 @@ func kbJSON(resp *http.Response) (json.RawMessage, error) {
 				choices = append(choices, fmt.Sprintf("%q (%s)", candidate.Name, candidate.ID))
 			}
 			return nil, fmt.Errorf("请通过 --kb 指定知识库 ID，可选知识库：%s", strings.Join(choices, "、"))
+		}
+		if resp.Request != nil && strings.HasSuffix(resp.Request.URL.Path, "/v1/kb/search/batch") {
+			switch f.Code {
+			case "NOT_FOUND":
+				if resp.StatusCode == http.StatusNotFound {
+					return nil, errors.New("知识库网关不支持扩展搜索，请联系管理员核对网关")
+				}
+			case "BATCH_RESPONSE_TOO_LARGE", "UPSTREAM_RESPONSE_TOO_LARGE":
+				return nil, fmt.Errorf("知识库搜索响应超限（HTTP %d），请使用更精确的检索词", resp.StatusCode)
+			}
 		}
 		if f.Code == "UPSTREAM_RESPONSE_TOO_LARGE" {
 			return nil, errors.New("上游响应超限，请调小 --page-size 或缩小查询范围")

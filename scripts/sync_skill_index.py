@@ -248,7 +248,7 @@ def go_cli_tree(contract_path=CONTRACT):
     root.add_command(kb)
     kb.add_command(pages)
     kb.add_command(files)
-    for group, name, flags in ((kb, 'list', []), (kb, 'search', ['--kb', '--limit']),
+    for group, name, flags in ((kb, 'list', []), (kb, 'search', ['--kb', '--all-kb', '--limit', '--include-content']),
                                (pages, 'list', ['--kb', '--page', '--page-size']),
                                (pages, 'show', ['--kb']),
                                (files, 'list', ['--kb', '--page', '--page-size', '--all'])):

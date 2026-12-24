@@ -120,3 +120,64 @@ func TestProxyTrustControlsRateLimitKey(t *testing.T) {
 		})
 	}
 }
+
+func TestBatchAdmission(t *testing.T) {
+	key := strings.Repeat("k", 32)
+	dir := t.TempDir()
+	s := New(&weknora.Client{Base: "http://upstream", HTTP: &http.Client{Transport: fixedCatalog{}}, MaxBytes: 1024}, map[string]string{"ak": key}, []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}, dir, 20, 40)
+	for _, mode := range []string{"ok", "missing", "wrong", "expired", "mixed", "env", "duplicate", "missing-list", "bad-query", "summary"} {
+		path := batchPath + "?scope=all&q=a&include_content=2"
+		if mode == "bad-query" {
+			path += "&include_content=0"
+		}
+		if mode == "summary" {
+			path = batchPath + "?scope=all&q=a"
+		}
+		r := httptest.NewRequest("GET", path, nil)
+		r.RemoteAddr = "127.0.0.1:42"
+		for i, prefix := range []string{"", "List-", "Page-"} {
+			if i == 2 && (mode == "missing" || mode == "summary") || i == 1 && mode == "missing-list" {
+				continue
+			}
+			fields := []string{"ak", "12345678-1234-4abc-8def-123456789ab" + strconv.Itoa(i), "alice", "test", []string{"kb_search", "kb_list", "kb_page_show"}[i], strconv.FormatInt(time.Now().Unix()+300, 10)}
+			if i == 2 {
+				switch mode {
+				case "mixed":
+					fields[2] = "bob"
+				case "env":
+					fields[3] = "prod"
+				case "wrong":
+					fields[4] = "kb_search"
+				case "expired":
+					fields[5] = "1"
+				}
+			}
+			for j, h := range []string{"AK", "Ticket-ID", "User", "Env", "Action", "Exp"} {
+				r.Header.Set("X-KB-"+prefix+h, fields[j])
+			}
+			mac := hmac.New(sha256.New, []byte(key))
+			io.WriteString(mac, "v1\n"+strings.Join(fields, "\n"))
+			r.Header.Set("X-KB-"+prefix+"Signature", hex.EncodeToString(mac.Sum(nil)))
+		}
+		if mode == "duplicate" {
+			r.Header.Add("X-KB-Page-User", "alice")
+		}
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, r)
+		expected := 403
+		if mode == "ok" || mode == "summary" {
+			expected = 200
+		}
+		if mode == "bad-query" {
+			expected = 400
+		}
+		if w.Code != expected {
+			t.Fatalf("%s: %d %s", mode, w.Code, w.Body)
+		}
+	}
+	files, _ := filepath.Glob(filepath.Join(dir, "*.jsonl"))
+	raw, _ := os.ReadFile(files[0])
+	if !strings.Contains(string(raw), "12345678-1234-4abc-8def-123456789ab2") {
+		t.Fatal(string(raw))
+	}
+}

@@ -125,9 +125,11 @@ func TestKBMalformedOverride(t *testing.T) {
 	if err := os.WriteFile(path, []byte("{"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	code, _, stderr := run(t, p, "kb", "list")
-	if code == 0 || !strings.Contains(stderr, path) {
-		t.Fatal(code, stderr)
+	for _, args := range [][]string{{"kb", "list"}, {"kb", "search", "term"}} {
+		code, _, stderr := run(t, p, args...)
+		if code == 0 || !strings.Contains(stderr, path) {
+			t.Fatal(code, stderr)
+		}
 	}
 }
 func TestKBPageTable(t *testing.T) {

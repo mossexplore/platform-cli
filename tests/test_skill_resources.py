@@ -160,11 +160,16 @@ def test_kb_command_contract(session_guides):
     assert "ml kb list" in signatures
     scoped = [s for s in signatures if s != "ml kb list"]
     assert len(scoped) == 5
-    assert all(" --kb KB_ID" in s for s in scoped)
-    assert "ml kb search QUERY --kb KB_ID [--limit N]" in scoped
+    search = next(s for s in scoped if s.startswith("ml kb search "))
+    assert search == r"ml kb search QUERY... [--kb KB_ID \| --all-kb] [--limit N] [--include-content N]"
+    assert all(" --kb KB_ID" in s for s in scoped if s != search)
     guide = session_guides["kb"]
-    for command in re.findall(r"`(ml kb [^`]+ --agent)`", guide):
-        if command != "ml kb list --agent":
+    assert 'ml kb search "显存不足" "OOM" --all-kb --include-content 2 --agent' in guide
+    assert "最多两轮" in guide and "原文未核实" in guide
+    for command in re.findall(r"(ml kb [^\n`]+ --agent)", guide):
+        if command.startswith("ml kb search "):
+            assert (" --kb KB_ID" in command) != (" --all-kb" in command)
+        elif command != "ml kb list --agent":
             assert " --kb KB_ID" in command
     assert "--limit 5" in guide and "1–20" in guide
     assert all(token in guide for token in ("items=[]", "has_more=true", "has_more=false", "--page"))

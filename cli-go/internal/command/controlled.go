@@ -61,6 +61,15 @@ func (options Options) executionChannel(scope localstate.SessionScope) string {
 // enforced at each call site, including when a lookup is skipped at runtime.
 func relatedQueries(cmd *cobra.Command, command string) []string {
 	switch command {
+	case "kb search":
+		var related []string
+		if all, _ := cmd.Flags().GetBool("all-kb"); all {
+			related = append(related, "kb list")
+		}
+		if n, _ := cmd.Flags().GetInt("include-content"); n > 0 {
+			related = append(related, "kb page show")
+		}
+		return related
 	case "model-build ct exec list", "model-build ct exec detail latest":
 		if cmd.Flags().Changed("name") {
 			return []string{"model-build ct list"}

@@ -19,25 +19,21 @@ const kbMaxPageSize = 50
 func newKB(options Options, load loadConfig, cfg localstate.KnowledgeBase) *cobra.Command {
 	root := &cobra.Command{Use: "kb", Short: "查询共享 Wiki 知识库"}
 	pages := &cobra.Command{Use: "page", Short: "浏览知识库 Wiki 页面"}
-	root.AddCommand(pages, newKBFiles(options, load, cfg))
+	root.AddCommand(pages, newKBFiles(options, load, cfg), newKBSearch(options, load, cfg))
 	for _, spec := range []struct {
 		use, route, short string
 		parent            *cobra.Command
-	}{{"list", "list", "列出可见知识库", root}, {"search QUERY", "search", "按关键词检索已发布的知识库页面", root}, {"list", "pages", "列出知识库页面目录", pages}, {"show SLUG", "page", "查看 Wiki 页面预览及来源", pages}} {
+	}{{"list", "list", "列出可见知识库", root}, {"list", "pages", "列出知识库页面目录", pages}, {"show SLUG", "page", "查看 Wiki 页面预览及来源", pages}} {
 		route := spec.route
 		var kb, format string
 		var page, size *int
-		var limit int
+
 		leaf := &cobra.Command{Use: spec.use, Short: spec.short, Args: cobra.ExactArgs(len(strings.Fields(spec.use)) - 1)}
 		if route != "list" {
 			leaf.Flags().StringVar(&kb, "kb", cfg.Default, "知识库名称或 ID，省略时使用默认知识库")
 		}
 		if route == "pages" {
 			page, size = pagination(leaf, 20, kbMaxPageSize)
-		}
-		if route == "search" {
-			leaf.Flags().IntVar(&limit, "limit", 5, "返回的检索结果条数")
-			setOptionRange(leaf, "limit", "[1<=x<=20]")
 		}
 		def := "table"
 		if route == "page" {
@@ -61,12 +57,6 @@ func newKB(options Options, load loadConfig, cfg localstate.KnowledgeBase) *cobr
 				q.Set("page_size", strconv.Itoa(*size))
 			case "page":
 				q.Set("slug", args[0])
-			case "search":
-				if limit < 1 || limit > 20 || strings.TrimSpace(args[0]) == "" || len([]rune(args[0])) > 512 {
-					return errors.New("检索词或条数无效")
-				}
-				q.Set("limit", strconv.Itoa(limit))
-				q.Set("q", args[0])
 			}
 			paths, c, e := load()
 			if e != nil {

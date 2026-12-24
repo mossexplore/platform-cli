@@ -5,9 +5,11 @@ import (
 	"errors"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -33,7 +35,9 @@ func New(c *weknora.Client, keys map[string]string, nets []netip.Prefix, dir str
 
 var auditZone = time.FixedZone("UTC+8", 28800)
 
-var routes = map[string]string{"/v1/kb/list": "kb_list", "/v1/kb/pages": "kb_page_list", "/v1/kb/page": "kb_page_show", "/v1/kb/search": "kb_search",
+const batchPath = "/v1/kb/search/batch"
+
+var routes = map[string]string{batchPath: "kb_search", "/v1/kb/list": "kb_list", "/v1/kb/pages": "kb_page_list", "/v1/kb/page": "kb_page_show", "/v1/kb/search": "kb_search",
 	"/v1/kb/files": "kb_file_list", "/v1/kb/file": "kb_file_download"}
 var sensitive = regexp.MustCompile("(?i)cookie|csrf|authorization|token|password|secret|api[-_ ]?key|密钥|密码")
 
@@ -122,7 +126,25 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.download(w, r, id, ip, start)
 		return
 	}
-	data, e := s.Client.Read(r.Context(), action, id.User, q)
+	var data map[string]any
+	var stats weknora.BatchAudit
+	var ticketIDs []string
+	if path == batchPath {
+		parsed, err := url.ParseQuery(r.URL.RawQuery)
+		batch, parseErr := weknora.ParseBatch(parsed)
+		if err != nil || parseErr != nil {
+			s.deny(w, 400, "INVALID_PARAMETERS", action, ip, id)
+			return
+		}
+		ticketIDs, ok = s.batchTickets(r.Header, id, batch, start)
+		if !ok {
+			s.deny(w, 403, "ACTION_DENIED", action, ip, id)
+			return
+		}
+		data, e = s.Client.SearchBatch(r.Context(), id.User, batch, &stats)
+	} else {
+		data, e = s.Client.Read(r.Context(), action, id.User, q)
+	}
 	status, data := resultStatus(data, e)
 	hits := 0
 	if rows, ok := data["items"].([]map[string]any); ok {
@@ -132,6 +154,20 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	now := time.Now().In(auditZone)
 	entry := map[string]any{"timestamp": now.Format(time.DateTime), "actor": id.User, "env": id.Env, "ticket_id": id.ID, "action": action, "kb_id": data["kb_id"], "query": redact(q.Get("q")), "slug": redact(q.Get("slug")), "status": status, "duration_ms": time.Since(start).Milliseconds(), "hit_count": hits, "client_ip": ip.String(), "candidate_window_exhausted": data["candidate_window_exhausted"], "request_id": strings.TrimSpace(r.Header.Get("X-Request-ID"))}
+	if path == batchPath {
+		entry["ticket_ids"] = ticketIDs
+		entry["batch"] = stats
+		entry["scope"] = q.Get("scope")
+		terms := []string{}
+		for _, term := range q["q"] {
+			terms = append(terms, redact(term))
+		}
+		entry["queries"] = terms
+		for _, lib := range stats.Libraries {
+			hits += lib.Hits
+		}
+		entry["hit_count"] = hits
+	}
 	if s.log(now, entry) != nil {
 		reply(w, 503, map[string]string{"code": "AUDIT_UNAVAILABLE"})
 		return
@@ -172,4 +208,32 @@ func (s *Server) log(t time.Time, entry any) error {
 	}
 	e = json.NewEncoder(f).Encode(entry)
 	return errors.Join(e, f.Close())
+}
+
+// The primary search ticket uses the existing header names. Extra tickets
+// are independently verified using the same signed fields and key ring.
+func (s *Server) batchTickets(h http.Header, main auth.Identity, b weknora.Batch, now time.Time) ([]string, bool) {
+	ids := []string{main.ID}
+	for _, extra := range []struct {
+		prefix, action string
+		required       bool
+	}{
+		{"List-", "kb_list", b.All}, {"Page-", "kb_page_show", b.Content > 0},
+	} {
+		fields := http.Header{}
+		for _, name := range []string{"AK", "Ticket-ID", "User", "Env", "Action", "Exp", "Signature"} {
+			for _, v := range h.Values("X-KB-" + extra.prefix + name) {
+				fields.Add("X-KB-"+name, v)
+			}
+		}
+		if !extra.required && len(fields) == 0 {
+			continue
+		}
+		id, ok := auth.Verify(fields, s.Keys, now)
+		if !extra.required || !ok || id.User != main.User || id.Env != main.Env || id.Action != extra.action || slices.Contains(ids, id.ID) {
+			return nil, false
+		}
+		ids = append(ids, id.ID)
+	}
+	return ids, true
 }

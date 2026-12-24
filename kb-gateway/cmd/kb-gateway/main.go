@@ -81,6 +81,13 @@ func main() {
 	trusted := networks("KB_GATEWAY_TRUSTED_PROXY_CIDRS", "")
 	timeout := time.Duration(integer("KB_GATEWAY_TIMEOUT_SECONDS", 10, 60)) * time.Second
 	c := &weknora.Client{Base: base.String(), Key: key, Visibility: vis, HTTP: &http.Client{Transport: &http.Transport{}, Timeout: timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, MaxBytes: int64(integer("KB_GATEWAY_MAX_UPSTREAM_BYTES", 8<<20, 64<<20)), Preview: integer("KB_GATEWAY_MAX_PAGE_CONTENT_BYTES", 65536, 1<<20)}
+	switch setting("WEKNORA_WIKI_DIALECT", "postgres") {
+	case "postgres":
+	case "sqlite":
+		c.SQLite = true
+	default:
+		log.Fatal("invalid WEKNORA_WIKI_DIALECT")
+	}
 	c.FileList, c.FileDownload = fileList, fileDownload
 	c.MaxFileBytes = int64(integer("KB_GATEWAY_MAX_FILE_BYTES", 64<<20, 512<<20))
 	h := server.New(c, keys, nets, setting("KB_GATEWAY_AUDIT_DIR", "/var/log/kb-gateway"), integer("KB_GATEWAY_RATE_LIMIT_RPS", 20, 10000), integer("KB_GATEWAY_RATE_LIMIT_BURST", 40, 10000))

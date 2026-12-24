@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -23,6 +24,9 @@ type Client struct {
 	Preview                int
 	FileList, FileDownload FileGrants
 	MaxFileBytes           int64
+	SQLite                 bool
+	searchSlots            chan struct{}
+	searchOnce             sync.Once
 }
 type Failure struct {
 	Status int
@@ -138,23 +142,35 @@ func (c *Client) libraries(ctx context.Context) ([]library, error) {
 	return *list.Data, nil
 }
 
+func (c *Client) visibleLibraries(ctx context.Context, user string) ([]library, error) {
+	libs, err := c.libraries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var visible []library
+	seen := map[string]bool{}
+	for _, k := range libs {
+		if !seen[k.ID] && c.Visibility.visibleType(k.ID, user) != "" && k.Strategy.Wiki {
+			seen[k.ID] = true
+			visible = append(visible, k)
+		}
+	}
+	return visible, nil
+}
+
 func (c *Client) Read(ctx context.Context, action, user string, q url.Values) (obj, error) {
 	if action == "kb_file_list" {
 		return c.listFiles(ctx, user, q)
 	}
-	libraries, err := c.libraries(ctx)
+	visible, err := c.visibleLibraries(ctx, user)
 	if err != nil {
 		return nil, err
 	}
-	items := []obj{}
-	visible := []library{}
-	for _, k := range libraries {
-		if kind := c.Visibility.visibleType(k.ID, user); kind != "" && k.Strategy.Wiki {
-			visible = append(visible, k)
-			items = append(items, obj{"id": k.ID, "name": k.Name, "kb_type": kind, "description": k.Description, "updated_at": stamp(k.Updated)})
-		}
-	}
 	if action == "kb_list" {
+		items := []obj{}
+		for _, k := range visible {
+			items = append(items, obj{"id": k.ID, "name": k.Name, "kb_type": c.Visibility.visibleType(k.ID, user), "description": k.Description, "updated_at": stamp(k.Updated)})
+		}
 		return obj{"items": items}, nil
 	}
 	k, data, err := matchLibrary(visible, q.Get("kb"))
@@ -207,20 +223,7 @@ func (c *Client) readWiki(ctx context.Context, action string, k library, q url.V
 		result["slug"] = p.Slug
 		result["title"] = p.Title
 		result["updated_at"] = stamp(p.Updated)
-		if p.Refs == nil {
-			p.Refs = []string{}
-		}
-		result["source_refs"] = p.Refs
-		result["content_bytes"] = len(p.Content)
-		result["truncated"] = len(p.Content) > c.Preview
-		if len(p.Content) > c.Preview {
-			n := c.Preview
-			for n > 0 && !utf8.RuneStart(p.Content[n]) {
-				n--
-			}
-			p.Content = p.Content[:n]
-		}
-		result["content"] = p.Content
+		c.preview(result, p)
 	case "kb_page_list", "kb_search":
 		var data struct {
 			Pages json.RawMessage
@@ -243,7 +246,11 @@ func (c *Client) readWiki(ctx context.Context, action string, k library, q url.V
 			}
 			window = min(limit*3, 50)
 			params.Set("limit", strconv.Itoa(window))
-			params.Set("q", regexp.QuoteMeta(query))
+			pattern := query
+			if !c.SQLite {
+				pattern = regexp.QuoteMeta(query)
+			}
+			params.Set("q", pattern)
 			result["query"] = query
 			result["limit"] = limit
 		} else {
@@ -287,4 +294,22 @@ func (c *Client) readWiki(ctx context.Context, action string, k library, q url.V
 		return nil, errors.New("unknown KB action")
 	}
 	return result, nil
+}
+
+func (c *Client) preview(result obj, p page) {
+	if p.Refs == nil {
+		p.Refs = []string{}
+	}
+	result["source_refs"] = p.Refs
+	result["content_bytes"] = len(p.Content)
+	result["truncated"] = len(p.Content) > c.Preview
+	if len(p.Content) > c.Preview {
+		n := c.Preview
+		for n > 0 && !utf8.RuneStart(p.Content[n]) {
+			n--
+		}
+		// Do not retain the whole upstream body while other libraries finish.
+		p.Content = strings.Clone(p.Content[:n])
+	}
+	result["content"] = p.Content
 }

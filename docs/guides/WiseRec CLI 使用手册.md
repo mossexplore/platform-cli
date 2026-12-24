@@ -3056,7 +3056,7 @@ ml wiki logout
 ```text
 ml kb list [-o table|json | --agent]
 ml kb page list [--kb NAME_OR_ID] [--page N] [--page-size N] [-o table|json]
-ml kb search QUERY [--kb NAME_OR_ID] [--limit N] [-o table|json]
+ml kb search QUERY... [--kb NAME_OR_ID | --all-kb] [--limit N] [--include-content N] [-o table|json | --agent]
 ml kb page show SLUG [--kb NAME_OR_ID] [-o text|json]
 ml kb file list [--kb NAME_OR_ID] [--page N | --all] [--page-size N] [-o table|json]
 ml kb file download KNOWLEDGE_ID --kb NAME_OR_ID [--file LOCAL_PATH]
@@ -3064,15 +3064,19 @@ ml kb file download KNOWLEDGE_ID --kb NAME_OR_ID [--file LOCAL_PATH]
 
 ### 参数与选项
 
-`--kb` 接受可见库的名称或 ID。省略时使用默认库，仅有一个可见库时可自动选择。页码从 1 开始，每页默认 20 条、最多 50 条。搜索默认返回 5 条、最多 20 条。通过 `-o json` 获取结构化结果。
+`--kb` 接受可见库的名称或 ID。省略时使用默认库，仅有一个可见库时可自动选择。页码从 1 开始，每页默认 20 条、最多 50 条。搜索的 `--limit` 按库计算，每库默认 5 条，范围 1～20。通过 `-o json` 获取结构化结果。
 
-`search` 的 `QUERY` 是检索已发布页面的关键词。`page show` 的 `SLUG` 可从页面列表或搜索结果获取。
+`search` 接受 1～3 个独立关键词，每个最多 512 个字符，匹配任意一个即可。含空格的词加引号。加 `--all-kb` 搜索所有可见的正式库和灰度库，忽略默认库，不能与 `--kb` 同用。
+
+`--include-content` 指定每库附带正文预览的条数，默认 0（仅摘要），范围 0～3，不能超过 `--limit`。`page show` 的 `SLUG` 可从页面列表或搜索结果获取。
 
 `file list` 默认从第 1 页开始，每页最多扫描 50 个知识条目，默认 20 个。加 `--all` 可自动翻页，不能同时指定 `--page`；保留同名文件的独立条目。`file download` 必须指定 `--kb` 和列表中的知识条目 ID，可用 `--file` 指定保存路径，父目录须已存在。
 
 ### 说明
 
 打包启用知识库后，在当前终端或 DSH 会话中绑定受支持环境、登录并选中业务即可申请查询。账号授权、环境禁令和准入规则仍然生效。普通员工读取正式库；灰度名单中的账号还可以读取灰度库。同一网关下，已通过准入的同名账号跨环境共享知识库和文件授权。两者均仅能查看已发布页。目录表格显示页码、每页条数和总条数，目录与搜索表格保留完整 slug 供复制。查询记录进入审计。候选窗口已满时可细化关键词。页面正文最多预览 64 KiB，截断时显示提示与来源。
+
+全库搜索需要列库权限，附带正文需要页面查看权限。多关键词、全库或附带正文时按库展示结果，JSON 的 `results` 包含各库候选和来源，`coverage_complete` 表示是否已查完目标库。窗口已满可单独补搜精确词。预览省略或来源不完整时，用对应库的 ID 和 slug 查看详情。
 
 `ml kb list` 在名称后显示类型。支持彩色的终端用绿色标出正式库，用橙色标出灰度库。类型缺失或无法识别时显示 `-`。列表中有灰度库时，表格下方会提示一次如何向全员开放内容。使用 `-o json` 或 `--agent` 可读取 `kb_type`（`public` 为正式，`preview` 为灰度），两种输出均不附加提示，且不能同时使用。
 
@@ -3085,6 +3089,7 @@ ml kb list
 ml kb list -o json
 ml kb page list --kb KB_ID --page 1
 ml kb search "训练超时" --kb KB_ID -o json
+ml kb search "显存不足" "OOM" --all-kb --include-content 2 --agent
 ml kb page show concept/rag --kb KB_ID
 ml kb file list --kb KB_ID --all -o json
 ml kb file download KNOWLEDGE_ID --kb KB_ID --file REPORT.xlsx
