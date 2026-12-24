@@ -192,6 +192,8 @@ ml                                              WiseRec 平台命令行工具
 │       ├── log-search                          检索大模型服务 Pod 的业务日志文件
 │       └── log-stdout                          查询大模型服务 Pod 的标准输出日志
 ├── msg                                         查询模型网关
+│   ├── host                                    查询模型网关主机
+│   │   └── list                                分页查询指定模型网关的主机视图
 │   └── list                                    分页查询模型网关列表
 ├── yaml                                        管理部署 YAML 模板
 │   ├── detail                                  查看 YAML 模板内容
@@ -2056,6 +2058,41 @@ ml msg list [OPTIONS]
 ml msg list -A --status 异常
 ml msg list --business-id BUSINESS_ID --name GATEWAY_NAME
 ml msg list --page 2 --page-size 50 --agent
+```
+
+## 模型网关主机视图
+
+### 命令格式
+
+```text
+ml msg host list [OPTIONS] GATEWAY_ID
+```
+
+### 参数与选项
+
+| 参数或选项 | 用途 |
+| --- | --- |
+| `GATEWAY_ID` | 必填，使用 `ml msg list` 返回的网关 ID |
+| `--status STATUS` | 主机状态，支持正常（0）、异常（1）、未发布（2）、已卸载（3）、不存在（4），可传名称或编码 |
+| `--cluster-name CLUSTER_NAME` | 集群名称 |
+| `--host HOST` | 主机地址，查询多个地址时重复指定 |
+| `--page N`、`--page-size N` | 默认第 1 页，每页 10 条，页码从 1 开始，每页可选 1 至 200 条 |
+| `-o` / `--output` | 表格（`table`）或完整主机响应（`json`） |
+| `-A` / `--all-business` | 显式跨租户查询指定网关，与默认范围相同 |
+| `--agent` | 输出紧凑 JSON，与 `-o` 互斥 |
+
+### 说明
+
+在 WiseRec 或 WiseMLOps 登录并选定业务后，仅超级管理员和超级管理员（只读）可查询。命令只查询指定网关，不切换登录业务。只查某个租户时，先用 `ml msg list --business-id BUSINESS_ID` 确认网关归属。
+
+表格显示集群、Pod 名称、IP 地址、规格、状态、CPU、内存、创建时间和更新时间。地址保留端口，时间按北京时间显示，页尾总数为匹配的主机数。CPU 和内存使用率保留两位小数。彩色终端中，低于 60% 为绿色，60% 至 90% 为橙色，高于 90% 为红色。
+
+### 示例
+
+```bash
+ml msg host list GATEWAY_ID
+ml msg host list GATEWAY_ID --cluster-name CLUSTER_NAME --status 异常
+ml msg host list GATEWAY_ID -A --host HOST_A --host HOST_B --page 2 --page-size 50 --agent
 ```
 
 ## YAML 模板列表

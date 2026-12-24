@@ -6,12 +6,24 @@
 
 WiseRec 和 WiseMLOps 均支持。先依次运行 `ml context --agent`、`ml auth status --agent` 核对环境、业务和登录状态。仅超级管理员和超级管理员（只读）可查询，权限不足时停止。
 
-默认查当前环境全部租户，等同于 `-A`。用户指定租户或只查当前业务时必须传 `--business-id BUSINESS_ID`，不能加 `-A`，无结果也不扩大范围。查询不会切换业务。状态接受正常（0）、异常（1）。默认第 1 页，每页 10 条，最多 200 条。
+`ml msg list` 默认查当前环境全部租户，等同于 `-A`。用户指定租户或只查当前业务时必须传 `--business-id BUSINESS_ID`，不能加 `-A`，无结果也不扩大范围。查询不会切换业务。状态接受正常（0）、异常（1）。默认第 1 页，每页 10 条，最多 200 条。
 
 ```powershell
 ml msg list --business-id BUSINESS_ID --name GATEWAY_NAME --agent
 ml msg list -A --status 异常 --page 1 --page-size 50 --agent
 ```
+
+## 主机视图
+
+用网关 ID 查询，不能传服务 ID 或 Block ID。限定租户时，先用上面的列表命令核对网关归属。主机视图不接受 `--business-id`，加不加 `-A` 都只查指定网关，不切换业务。沿用上述角色检查和分页范围。
+
+```powershell
+ml msg host list GATEWAY_ID --agent
+ml msg host list GATEWAY_ID --cluster-name CLUSTER_NAME --status 异常 --agent
+ml msg host list GATEWAY_ID -A --host HOST_A --host HOST_B --page 2 --page-size 50 --agent
+```
+
+主机状态支持正常（0）、异常（1）、未发布（2）、已卸载（3）、不存在（4）。每个地址单独传一次 `--host`。按集群、Pod 名称和带端口的地址核对目标。主机总数按筛选结果统计，不能直接代替网关列表的服务实例数。`cpuUsage` 和 `memUsage` 为比例，`display` 中为百分比。比较主机创建、更新时间与故障时段，再结合网关日志验证。
 
 ## 分析顺序
 

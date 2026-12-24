@@ -73,7 +73,7 @@ HTTP 403：服务端拒绝命令
 
 ## 按需认证与登录
 
-- **[模型网关](references/msg.md)** 位于普通服务和大模型服务上游。先执行 `ml context --agent` 和 `ml auth status --agent`，仅超级管理员和超级管理员（只读）可查。默认查全部租户，限定范围时必须传 `--business-id`，包括只查当前业务的情况。
+- **[模型网关](references/msg.md)** 位于普通服务和大模型服务上游。先执行 `ml context --agent` 和 `ml auth status --agent`，仅超级管理员和超级管理员（只读）可查。`ml msg list` 默认查全部租户，限定业务时须用 `--business-id` 核对归属，再用 `ml msg host list GATEWAY_ID --agent` 查该网关主机。
 - **[部署 YAML 模板](references/yaml.md)** 查询始终先执行 `ml context --agent` 和 `ml auth status --agent`。只允许 WiseMLOps 超级管理员和超级管理员（只读）查询。三个命令默认查全部租户，限定租户时传 `--business-id`，不切换业务，无匹配时不扩大查询范围。
 - **普通只读查询直接执行业务命令**，首次和连续查询均不前置 `ml context`、`ml auth status`、`ml env list` 或登录。成功后从顶层 `context.environment`、`context.businessId`、`context.tenant` 读取本次登录环境、当前业务和租户，资源字段仅描述资源。用户指定租户或团队时先按[业务选择与恢复](references/session.md#业务选择与恢复)核对目标。
 - **Edge 证书警告**。提示用户自行核实地址和证书，保持当前登录进程等待。禁止代点继续访问、关闭证书校验或重复发起登录。
@@ -125,7 +125,7 @@ HTTP 403：服务端拒绝命令
 
 **区分普通服务与大模型服务**。大模型服务通常指 DeepSeek、Qwen 等开源大模型的推理服务。只说“服务”时用 `ml service list`，即使名称含 Qwen 或 DeepSeek 也不自动切换。普通服务按[部署方式](references/services.md#定位服务与主机)查询时用 `ml service list --infra-type TYPE --agent`。明确提到大模型或上下文已定位大模型服务时才用 [`ml lm-service list --agent`](references/lm-services.md)。两类服务的 ID 不混用。明确查询大模型服务的模型网关监控时用 [`ml lm-service metrics LMS_NAME [LMS_VERSION] --agent`](references/lm-services.md#模型网关监控)，传服务名称和服务版本。大模型服务不支持 `--exact`，未命中不自动切换模块或跨租户，仅在用户明确要求全租户并通过预检后加 `-A`。
 
-- **用户限定租户、团队或业务时**（包括“只查当前租户”），所有查询和兜底均限于指定范围，禁止加 `-A`。明确要求全租户时，直接按下方跨租户规则查询。除 `ml msg list` 和 `ml yaml` 外，其余查询默认使用当前业务。
+- **用户限定租户、团队或业务时**（包括“只查当前租户”），所有查询和兜底均限于指定范围，禁止加 `-A`。明确要求全租户时，直接按下方跨租户规则查询。除 `ml msg` 和 `ml yaml` 外，其余查询默认使用当前业务。
 - **跨租户查询**（含自动兜底）仅限支持 `-A` 的命令。即使已知角色，也须先完成[按需认证与登录](#按需认证与登录)中的两项检查。仅当环境、账号和业务符合目标、登录有效且 `role` 为“超级管理员”或“超级管理员（只读）”时才可加 `-A`。角色未知或不符时不扩大范围，不将当前业务结果当作全租户结果。
 - **跨租户命中**时标明记录的 `items[].businessId`。顶层 `context.businessId` 是当前业务。继续查单业务详情或写入前，先按[业务选择与恢复](references/session.md#业务选择与恢复)核对或切换到目标业务，写操作仍须单独核对授权。
 
@@ -188,7 +188,7 @@ ml model-build ct list --name NAME --agent
 | 离线实验、Trial 与持续训练的定位和关联 | [model-build.md](references/model-build.md) |
 | 执行记录选择、链路展示、运行耗时和节点日志 | [model-build-execution.md](references/model-build-execution.md) |
 | 失败、阻塞、依赖与多节点日志诊断 | [model-build-diagnosis.md](references/model-build-diagnosis.md) |
-| 模型网关状态、实例数、资源使用率与流量转发排障 | [msg.md](references/msg.md) |
+| 模型网关状态、主机视图、实例数、资源使用率与流量转发排障 | [msg.md](references/msg.md) |
 | 部署 YAML 模板列表、引用数量、模板正文和风险项，仅 WiseMLOps 超级管理台 | [yaml.md](references/yaml.md) |
 | 推理资源集群、主机节点、租户及团队配额、服务资源占用和持久卷查询 | [mep-clusters.md](references/mep-clusters.md) |
 | 模型发布、训练输出、输出版本和发布状态 | [output.md](references/output.md) |

@@ -135,7 +135,7 @@ func TestAllBusinessLegacyCredentials(t *testing.T) {
 }
 
 func TestAllBusinessTreeVisibility(t *testing.T) {
-	for manager, want := range map[string]int{"wiserec": 15, "mlops": 15} {
+	for manager, want := range map[string]int{"wiserec": 16, "mlops": 16} {
 		paths := fixtureConfig(t, t.TempDir(), "https://preview.example.test", "", false, manager, "")
 		saveState(t, paths, "https://preview.example.test")
 		for _, enable := range []bool{false, true} {

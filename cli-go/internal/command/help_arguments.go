@@ -127,6 +127,7 @@ var argumentSpecs = map[string]map[string]argumentSpec{
 	"lm-service pod list":                  {"lms_id": {description: "大模型服务 ID"}},
 	"lm-service deployment list":           {"lms_id": {description: "大模型服务 ID"}},
 	"lm-service deployment yaml":           {"lms_id": {description: "大模型服务 ID"}},
+	"msg host list":                        {"gateway_id": {description: "模型网关 ID，可通过 ml msg list 查询"}},
 	"service host list":                    {"service_id": {description: "服务 ID"}},
 	"service host log-search":              {"service_id": {description: "服务 ID"}},
 	"service host log-stdout":              {"service_id": {description: "服务 ID，省略时须通过 --pod 指定目标 Pod"}},

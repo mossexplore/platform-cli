@@ -125,6 +125,13 @@ def go_cli_tree(contract_path=CONTRACT):
         click.Option(["--all-business", "-A"], is_flag=True), click.Option(["--page"]),
         click.Option(["--page-size"]), click.Option(["--output", "-o"]),
     ]))
+    msg_host = click.Group("host")
+    msg.add_command(msg_host)
+    msg_host.add_command(click.Command("list", params=[
+        click.Argument(["gateway_id"]), click.Option(["--status"]), click.Option(["--cluster-name"]),
+        click.Option(["--host"], multiple=True), click.Option(["--page"]), click.Option(["--page-size"]),
+        click.Option(["--output", "-o"]), click.Option(["--all-business", "-A"], is_flag=True),
+    ]))
     yaml = click.Group("yaml")
     root.add_command(yaml)
     for name in ("list", "detail", "risk"):
