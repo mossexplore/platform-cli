@@ -17,7 +17,7 @@ import (
 	"time"
 
 	"github.com/chromedp/cdproto/network"
-
+	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/chromedp"
 	"github.com/mossexplore/platform-cli/cli-go/internal/localstate"
 )
@@ -114,7 +114,7 @@ func run(ctx context.Context, paths localstate.Paths, cfg localstate.Config, ski
 		}
 		return Summary{}, &ConnectionError{Reason: "EDGE_START_FAILED"}
 	}
-	if err := openLoginPage(browser, profile.Endpoint); err != nil {
+	if err := openLoginPage(browser, profile.Endpoint, progress); err != nil {
 		if ctx.Err() != nil {
 			return Summary{}, ctx.Err()
 		}
@@ -268,13 +268,29 @@ func (s Summary) PrintSecrets(out io.Writer) error {
 	return err
 }
 
-func openLoginPage(browser context.Context, endpoint string) error {
+func openLoginPage(browser context.Context, endpoint string, progress io.Writer) error {
 	nav, cancel := context.WithTimeout(browser, navigationTimeout)
 	defer cancel()
-	if err := chromedp.Run(nav, chromedp.Navigate(endpoint)); err != nil {
-		if errors.Is(nav.Err(), context.DeadlineExceeded) {
-			return &ConnectionError{Reason: "NAVIGATION_TIMEOUT"}
-		}
+	// Bound only the navigation request. Interactive login uses the browser lifetime.
+	return chromedp.Run(nav, chromedp.ActionFunc(func(ctx context.Context) error {
+		_, _, failure, _, err := page.Navigate(endpoint).Do(ctx)
+		return navigationResult(ctx, failure, err, progress)
+	}))
+}
+
+func navigationResult(ctx context.Context, failure string, err error, progress io.Writer) error {
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return &ConnectionError{Reason: "NAVIGATION_TIMEOUT"}
+	}
+	if err != nil || ctx.Err() != nil {
+		return &ConnectionError{Reason: "NAVIGATION_FAILED"}
+	}
+	if strings.HasPrefix(failure, "net::ERR_CERT_") {
+		// Keep the warning visible. Only awaitLogin can establish an authenticated session.
+		fmt.Fprintln(progress, "Edge 提示证书异常，请核实目标地址和证书后在浏览器中处理。无法确认时请关闭窗口。")
+		return nil
+	}
+	if failure != "" {
 		return &ConnectionError{Reason: "NAVIGATION_FAILED"}
 	}
 	return nil

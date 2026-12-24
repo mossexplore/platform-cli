@@ -76,7 +76,7 @@ func resolveEnvironment(cmd *cobra.Command, session platform.Session, name, audi
 	return matches[0].Name, nil
 }
 
-const edgeLoginHelp = "\n\n打开 Edge 前仅检查目标 TCP 端口能否连接，最多等待 5 秒。首次加载登录页最多等待 15 秒，人工登录沿用原超时设置。若直连失败但 Edge 可访问同一地址，可加 --skip-preflight。"
+const edgeLoginHelp = "\n\n打开 Edge 前仅检查目标 TCP 端口能否连接，最多等待 5 秒。首次导航最多等待 15 秒。若 Edge 提示证书异常，请在浏览器中核实处理，人工登录沿用原超时设置。若直连失败但 Edge 可访问同一地址，可加 --skip-preflight。"
 
 func addSkipPreflight(cmd *cobra.Command) *bool {
 	return cmd.Flags().Bool("skip-preflight", false, "仅本次跳过 TCP 直连检查，保留 Edge 证书校验和页面超时")

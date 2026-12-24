@@ -75,6 +75,7 @@ HTTP 403：服务端拒绝命令
 
 - **[部署 YAML 模板](references/yaml.md)** 查询始终先执行 `ml context --agent` 和 `ml auth status --agent`。只允许 WiseMLOps 超级管理员和超级管理员（只读）查询。三个命令默认查全部租户，限定租户时传 `--business-id`，不切换业务，无匹配时不扩大查询范围。
 - **普通只读查询直接执行业务命令**，首次和连续查询均不前置 `ml context`、`ml auth status`、`ml env list` 或登录。成功后从顶层 `context.environment`、`context.businessId`、`context.tenant` 读取本次登录环境、当前业务和租户，资源字段仅描述资源。用户指定租户或团队时先按[业务选择与恢复](references/session.md#业务选择与恢复)核对目标。
+- **Edge 证书警告**。提示用户自行核实地址和证书，保持当前登录进程等待。禁止代点继续访问、关闭证书校验或重复发起登录。
 - **用户明确指定登录环境**时执行 `ml env connect NAME --agent`，仅要求登录当前环境时省略 NAME。连接成功且 `ready=true`、业务符合目标时，普通只读查询直接继续。
   - 仅切换不登录用 `ml env use NAME --agent`（精确标识）。主动重登或换号用 `ml login --agent`。仅查询登录状态用 `ml context --agent`。
   - 可能打开 Edge 的命令预留至少 600 秒。
