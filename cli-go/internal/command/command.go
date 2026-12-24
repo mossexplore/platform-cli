@@ -260,7 +260,7 @@ func newRoot(options Options) *cobra.Command {
 
 	showSecrets := false
 	login := &cobra.Command{
-		Use: "login", Short: "打开 Edge 登录并刷新当前环境的本地认证信息", Args: maximumArgs(0),
+		Use: "login", Short: "打开 Edge 登录并刷新当前环境的本地认证信息", Long: "打开 Edge 登录并刷新当前环境的本地认证信息。" + edgeLoginHelp, Args: maximumArgs(0),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			paths, cfg, err := config()
 			if err != nil {
@@ -268,6 +268,9 @@ func newRoot(options Options) *cobra.Command {
 			}
 			if _, err := cfg.RequireProfile(); err != nil {
 				return err
+			}
+			if agent, ok := cmd.OutOrStdout().(*output.AgentWriter); ok {
+				agent.Environment = cfg.Current
 			}
 			result, err := edgelogin.Run(cmd.Context(), paths, cfg, cmd.ErrOrStderr())
 			if err != nil {

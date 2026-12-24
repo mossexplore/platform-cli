@@ -392,6 +392,8 @@ ml COMMAND [ARGS] --agent
 
 普通只读查询可直接执行，无需先查登录状态。使用 `--agent` 时，业务结果的 `context.environment`、`context.businessId` 和 `context.tenant` 分别表示本次请求的登录环境、当前业务和租户。跨租户命中的资源可能属于其他业务。服务记录中的 `env` 表示服务环境，不能作为切换登录环境的依据。若原结果不是对象或已有顶层 `context`，原结果放入 `data`。
 
+收到 `ENV_UNREACHABLE` 或 `EDGE_START_FAILED` 时，`error.retryable` 为 `false`。按 `error.message` 和 `error.reason` 检查网络、证书、登录服务或浏览器。Agent 应停止操作，等待用户确认恢复后再执行原命令，不能自动重试、改用其他登录命令或切换环境。
+
 遇到非零退出码时，检查标准错误和可用的 `error.code`。`ENV_NOT_BOUND`、`ENV_NOT_FOUND` 或 `ENV_AMBIGUOUS` 时先核对环境。`AUTH_REQUIRED` 或 `AUTH_EXPIRED` 时执行 `ml env connect --agent`，若 `error.refreshRequired=true` 则用 `ml login --agent` 刷新凭据。`BUSINESS_NOT_BOUND` 时选择业务。`PERMISSION_DENIED` 和 `NETWORK_ERROR` 分别检查授权和网络。恢复后仅重试只读查询，写操作先核对实际结果。
 
 使用 `--agent` 时，业务命令向标准输出写单行 JSON，进度与诊断写入标准错误。仍需满足该命令原有的平台、登录、业务选择和确认条件。帮助、版本、Shell 补全脚本、宿主保活协议与交互终端使用各自原有格式。批量操作同时检查退出码与逐项结果。
@@ -469,6 +471,8 @@ ml auth ping tick --json
 
 `ml login` 和 `ml auth status` 显示当前账号的权限角色。旧登录信息尚未记录角色时显示“未获取”，首次跨租户查询时可自动补全。
 
+需要打开 Edge 时，`ml login`、`ml env connect` 和 `ml business refresh` 会先检查目标环境的域名解析、端口连接和 HTTPS 握手，合计最多等待 5 秒。检查失败时不会打开 Edge。若环境依赖企业 VPN，请先确认已连接。首次加载登录页最多等待 15 秒，超时后退出，扫码或输入密码仍沿用原登录超时设置。
+
 登录前须在 `config.json` 中为当前环境配置非空的 `alias`。提示“正在登录【环境别名】”，交互终端用单行旋转提示展示当前阶段，不显示百分比；非交互输出只显示简短静态提示。登录时隐藏浏览器驱动的 Warning 输出及部分 Edge 版本的地址空间兼容性日志，登录失败等错误仍正常显示。 CLI 启动的专用 Edge 会尝试隐藏“还原页面”提示。若仍看到提示，可关闭提示并继续登录。成功后显示环境别名、账号、中文名、部门和当前选中的 `businessId`，缺失信息显示“未获取”。用户信息默认以表格展示。每次运行 `ml login`，优先恢复同一账号在同一环境和平台下仍有效的上次业务选择。`ml logout` 清除登录状态，保留上次业务选择。没有有效选择时，使用 Edge 缓存中的 `ai-businessId`。缓存中也没有该 ID 时，取 `ai-userInfo` 中 `roles.scopePermissions` 的第一个键作为租户 ID。无法唯一匹配业务时，可用 `ml business list` 查看候选，再运行 `ml business TENANT_ID` 选择。需要申请权限时，按额外提示操作。环境名称不回退显示 `name`，Cookie 和 CSRF Token 仅在显式指定 `--show-secrets` 时显示。
 
 登录取得当前账号后，会查询该账号是否拥有任意环境的有效 CLI 授权。若没有，按提示打开配置的权限服务地址下的 `/apply` 申请权限；地址无法打开时，将 `*.hwcloudtest.cn` 加入代理排除。账号、环境、授权均启用且授权未过期才算有效，申请通过前不会自动启动保活。
@@ -525,7 +529,7 @@ ml env use NAME
 
 ### 5.3 说明
 
-`connect` 支持两种管理台。精确环境标识直接定位，环境名或简称去掉末尾“环境”后匹配可见候选。匹配多项时查看候选并用标识重新连接，未匹配或有歧义时保持原环境。指定其他环境时先切换，随后复用有效登录态。未登录或本地登录已过期时需要在 Edge 完成登录，取消或失败后仍保留已切换的环境。
+`connect` 支持两种管理台。精确环境标识直接定位，环境名或简称去掉末尾“环境”后匹配可见候选。匹配多项时查看候选并用标识重新连接，未匹配或有歧义时保持原环境。指定其他环境时先切换，随后复用有效登录态。复用时跳过网络预检，不打开 Edge，也不代表当前网络可达。未登录或本地登录已过期时需要在 Edge 完成登录，取消或失败后仍保留已切换的环境。
 
 连接结果显示登录环境、账号、登录状态和业务。`--agent` 的 `environmentChanged` 表示是否切换，`loginReused` 表示是否复用登录态。`ready` 表示本地登录有效且已选择业务，实际权限以业务请求为准。若为 `false`，用 `ml business list` 查看候选并选择业务。
 
@@ -600,7 +604,7 @@ ml business refresh
 
 非交互调用返回候选后退出。用 `--tenant` 和 `--department` 确认目标，指定团队时保留 `--team`。Agent 成功结果中的 `switched` 表示已切换，`already_selected` 表示已选中。遇到歧义或部分匹配时从 `error.candidates` 读取候选。
 
-单独运行 `business use` 会引导选择部门、租户和团队。输入序号选择，`b` 返回，`q` 取消，核对后输入 `y` 保存。`--search` 筛选部门。取消时保留原选择。使用 `show` 核对选择，`refresh` 刷新目录。在多会话隔离模式下，业务切换只更新当前会话在当前环境下的选择。
+单独运行 `business use` 会引导选择部门、租户和团队。输入序号选择，`b` 返回，`q` 取消，核对后输入 `y` 保存。`--search` 筛选部门。取消时保留原选择。使用 `show` 核对选择，`refresh` 通过 Edge 刷新目录。预检或加载登录页失败时，先检查企业 VPN 和登录服务，恢复后再执行 `ml business refresh`。在多会话隔离模式下，业务切换只更新当前会话在当前环境下的选择。
 
 ### 6.4 示例
 

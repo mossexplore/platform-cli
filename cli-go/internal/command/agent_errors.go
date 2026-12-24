@@ -3,6 +3,7 @@ package command
 import (
 	"errors"
 
+	"github.com/mossexplore/platform-cli/cli-go/internal/edgelogin"
 	"github.com/mossexplore/platform-cli/cli-go/internal/localstate"
 	"github.com/mossexplore/platform-cli/cli-go/internal/output"
 	"github.com/mossexplore/platform-cli/cli-go/internal/platform"
@@ -18,6 +19,7 @@ func writeAgentError(cmd *cobra.Command, err error) {
 	if !ok || w.Written {
 		return
 	}
+	var connection *edgelogin.ConnectionError
 	var policy *platform.ConfirmationError
 	var confirm *confirmationError
 	var match *matchError
@@ -29,6 +31,12 @@ func writeAgentError(cmd *cobra.Command, err error) {
 	var target *lmLogTargetError
 	detail := map[string]any{"message": err.Error(), "environment": w.Environment, "retryable": false}
 	switch {
+	case errors.As(err, &connection):
+		detail["code"] = "ENV_UNREACHABLE"
+		if connection.Reason == "EDGE_START_FAILED" {
+			detail["code"] = "EDGE_START_FAILED"
+		}
+		detail["reason"] = connection.Reason
 	case errors.Is(err, errNuwaView):
 		detail["code"] = "NUWA_VIEW_UNSUPPORTED"
 	case errors.As(err, &policy):

@@ -2,6 +2,7 @@ package edgelogin
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,7 +18,7 @@ import (
 	"time"
 
 	"github.com/chromedp/cdproto/network"
-	"github.com/chromedp/cdproto/page"
+
 	"github.com/chromedp/chromedp"
 	"github.com/mossexplore/platform-cli/cli-go/internal/localstate"
 )
@@ -47,10 +48,6 @@ func Refresh(ctx context.Context, paths localstate.Paths, cfg localstate.Config,
 
 func run(ctx context.Context, paths localstate.Paths, cfg localstate.Config, progress io.Writer,
 	save func(browserSession) (string, error)) (Summary, error) {
-	executable, err := installedEdge()
-	if err != nil {
-		return Summary{}, err
-	}
 	profile, err := cfg.RequireProfile()
 	if err != nil {
 		return Summary{}, err
@@ -64,6 +61,25 @@ func run(ctx context.Context, paths localstate.Paths, cfg localstate.Config, pro
 	}
 	defer unlock()
 
+	environment := strings.TrimSpace(profile.Alias)
+	if environment == "" {
+		environment = profile.Name
+	}
+	environment = strings.Map(func(char rune) rune {
+		if char < 32 || char == 127 {
+			return ' '
+		}
+		return char
+	}, environment)
+	fmt.Fprintf(progress, "正在登录【%s】\n", environment)
+	fmt.Fprintln(progress, "正在检查目标环境网络…")
+	if err := preflight(ctx, profile.Origin(), &tls.Config{}); err != nil {
+		return Summary{}, err
+	}
+	executable, err := installedEdge()
+	if err != nil {
+		return Summary{}, err
+	}
 	timeout, cancelTimeout := context.WithTimeout(ctx, time.Duration(cfg.Browser.LoginTimeoutMS)*time.Millisecond)
 	defer cancelTimeout()
 	// The dedicated browser profile is bound to the environment and the configured endpoint.
@@ -87,30 +103,22 @@ func run(ctx context.Context, paths localstate.Paths, cfg localstate.Config, pro
 	userInfoURL := profile.Origin() + "/ai/user/info"
 	attempt := &userInfoRequest{url: userInfoURL}
 	chromedp.ListenTarget(browser, attempt.observe)
-	environment := strings.TrimSpace(profile.Alias)
-	if environment == "" {
-		environment = profile.Name
-	}
-	environment = strings.Map(func(char rune) rune {
-		if char < 32 || char == 127 {
-			return ' '
-		}
-		return char
-	}, environment)
-	fmt.Fprintf(progress, "正在登录【%s】\n", environment)
 	fmt.Fprintln(progress, "正在打开登录页面…")
-	err = chromedp.Run(browser, network.Enable(), chromedp.ActionFunc(func(ctx context.Context) error {
-		_, _, navigationError, _, err := page.Navigate(profile.Endpoint).Do(ctx)
-		if err != nil || navigationError != "" {
-			return errors.New("无法打开当前平台页面")
-		}
-		return nil
-	}))
-	if err != nil {
+	// The first chromedp.Run owns the browser for its entire lifetime.
+	// Stop the startup watchdog before waiting for interactive login.
+	startup := time.AfterFunc(navigationTimeout, cancelTimeout)
+	err = chromedp.Run(browser, network.Enable())
+	if !startup.Stop() || err != nil {
 		if ctx.Err() != nil {
 			return Summary{}, ctx.Err()
 		}
-		return Summary{}, errors.New("无法启动专用 Edge 或打开平台页面，请检查浏览器策略、证书及专用目录占用")
+		return Summary{}, &ConnectionError{"EDGE_START_FAILED"}
+	}
+	if err := openLoginPage(browser, profile.Endpoint); err != nil {
+		if ctx.Err() != nil {
+			return Summary{}, ctx.Err()
+		}
+		return Summary{}, err
 	}
 	session, err := awaitLogin(browser, profile, attempt)
 	if err != nil {
@@ -258,4 +266,16 @@ func (s Summary) Secrets() (string, string) { return s.cookie, s.csrfToken }
 func (s Summary) PrintSecrets(out io.Writer) error {
 	_, err := fmt.Fprintf(out, "cookie: %s\ncsrftoken: %s\n", s.cookie, s.csrfToken)
 	return err
+}
+
+func openLoginPage(browser context.Context, endpoint string) error {
+	nav, cancel := context.WithTimeout(browser, navigationTimeout)
+	defer cancel()
+	if err := chromedp.Run(nav, chromedp.Navigate(endpoint)); err != nil {
+		if errors.Is(nav.Err(), context.DeadlineExceeded) {
+			return &ConnectionError{"NAVIGATION_TIMEOUT"}
+		}
+		return &ConnectionError{"NAVIGATION_FAILED"}
+	}
+	return nil
 }

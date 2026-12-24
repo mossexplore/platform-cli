@@ -37,7 +37,7 @@ func newBusiness(options Options, load loadConfig) *cobra.Command {
 	team := use.Flags().String("team", "", "团队 ID 或团队标识，可从 ml business list 获取（须同时指定租户）")
 	dept := use.Flags().String("department", "", "部门 ID，用于限定租户匹配范围（须同时指定租户）")
 	search := use.Flags().String("search", "", "交互选择列表的部门名称或 ID 过滤关键词，仅在未指定租户时可用")
-	refresh := &cobra.Command{Use: "refresh", Short: "打开 Edge 刷新当前环境的业务目录", Args: positional(0)}
+	refresh := &cobra.Command{Use: "refresh", Short: "打开 Edge 刷新当前环境的业务目录", Long: "打开 Edge 刷新当前环境的业务目录。" + edgeLoginHelp, Args: positional(0)}
 	list.RunE = func(cmd *cobra.Command, _ []string) error {
 		_, _, _, entry, err := currentBusiness(load)
 		if err != nil {
@@ -192,6 +192,9 @@ func newBusiness(options Options, load loadConfig) *cobra.Command {
 		}
 		if _, err := cfg.RequireProfile(); err != nil {
 			return err
+		}
+		if agent, ok := cmd.OutOrStdout().(*output.AgentWriter); ok {
+			agent.Environment = cfg.Current
 		}
 		if _, err := edgelogin.Refresh(cmd.Context(), paths, cfg, cmd.ErrOrStderr()); err != nil {
 			return err

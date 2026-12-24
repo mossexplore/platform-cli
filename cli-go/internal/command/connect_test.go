@@ -124,3 +124,18 @@ func TestAgentOnDemand(t *testing.T) {
 		expectAgentError(t, p, "NETWORK_ERROR", "service", "list")
 	}
 }
+
+func TestEdgeCommandsStopOnUnreachableEnvironment(t *testing.T) {
+	server := httptest.NewTLSServer(http.NotFoundHandler())
+	server.Close()
+	paths, err := localstate.NewPaths(t.TempDir(), []byte(fmt.Sprintf(`{"current":"preview","profiles":[{"name":"preview","alias":"测试环境","api_endpoint":%q}]}`, server.URL)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"env", "connect", "preview"}, {"login"}, {"business", "refresh"}} {
+		detail := expectAgentError(t, paths, "ENV_UNREACHABLE", args...)
+		if detail["reason"] != "TCP_CONNECTION_FAILED" || detail["environment"] != "preview" || detail["retryable"] != false || !strings.Contains(fmt.Sprint(detail["message"]), "VPN") {
+			t.Fatalf("%v: %v", args, detail)
+		}
+	}
+}
