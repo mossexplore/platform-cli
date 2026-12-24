@@ -160,7 +160,7 @@ func TestMSGNodeList(t *testing.T) {
 			continue
 		}
 		code, out, err := run(t, p, args...)
-		for _, v := range []string{"pod-a", "10.1.1.1:8080", "7C28G", "正常", "1.00%", "57.00%", "2026-06-23 19:28:58", "2026-11-23 20:06:41", "共 201 条"} {
+		for _, v := range []string{"pod-a", "10.1.1.1:8080", "7C28G", "正常", "1.00%", "57.00%", "2026-06-23 19:28:58", "2026-11-23 20:06:41", "共 201 条", "ml msg deployment node log-search d --pod pod-a --block-id BLOCK_ID"} {
 			if code != 0 || !strings.Contains(out, v) || strings.Contains(out, "集群") {
 				t.Fatal(v, code, out, err)
 			}

@@ -76,6 +76,17 @@ ml msg deployment block yaml BLOCK_ID --deploy-id DEPLOY_ID --agent
 ml msg deployment block yaml BLOCK_ID --deploy-id DEPLOY_ID --file FILE_PATH --agent
 ```
 
+## 部署节点日志检索
+
+使用同一工作负载的部署 ID 和 Block ID，从节点列表复制完整 Pod 名称。节点已返回集群时可省略 `--block-id`，也可用已核实的 `--cluster-name` 补充缺失的集群。归属冲突时先核对工作负载。不要猜测集群或改查同名 Pod。
+
+沿用[主机日志检索](#主机日志检索)的权限、八类日志和检索选项。先列文件，再按返回的远端文件名查询。Agent 模式不交互，输出可能包含敏感信息，转述前脱敏。
+
+```powershell
+ml msg deployment node log-search DEPLOY_ID --block-id BLOCK_ID --pod POD_NAME --type run --list --agent
+ml msg deployment node log-search DEPLOY_ID --block-id BLOCK_ID --pod POD_NAME --type run --file FILE_NAME -k TRACE_ID --grep-line 3 --agent
+```
+
 ## 分析顺序
 
 1. 按业务编码、环境和网关 ID 确认目标，同名时核对 runtime 集群。环境编码按当前配置的 `mep_resource_cluster.env` 从值反查名称。部署方式沿用普通服务映射，`container` 为云化，`algo-container` 为算子云化，`composite-container` 为组合服务云化，`nuwa` 为云原生。未知编码保留原值。Agent 的 `fields` 提供枚举映射，`display` 提供百分比等展示值。`currentCpuUsage` 和 `currentMemUsage` 是比例，1 表示 100%，不要对 `display` 中的百分比再次换算。每行 `count` 是服务实例数，分页总数才是网关数。

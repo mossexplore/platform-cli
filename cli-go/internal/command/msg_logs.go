@@ -39,28 +39,7 @@ ml msg host log-search GATEWAY_ID --pod POD_NAME --cluster-name CLUSTER_NAME --t
 	pod := flags.String("pod", "", "Pod 名称，须与 --cluster-name 一起使用，省略时从当前网关中选择")
 	cluster := flags.String("cluster-name", "", "集群名称，须与 --pod 一起使用")
 	var q podLogQuery
-	validate := podLogFlags(cmd, &q, gatewayLogCategories, "")
-	addAllBusinessFlag(cmd)
-	setOptionHelp(cmd, allBusinessFlag, "显式跨租户查询指定网关，与默认范围相同")
-	cmd.Args = func(cmd *cobra.Command, args []string) error {
-		if err := positional(1)(cmd, args); err != nil {
-			return err
-		}
-		if q.list {
-			for _, name := range podLogBodyFlags {
-				if flags.Changed(name) {
-					return usageError{fmt.Errorf("--list 与 --%s 不能同时使用", name)}
-				}
-			}
-		}
-		if err := validate(); err != nil {
-			return err
-		}
-		if q.kind == "" && (q.noInput || agentRequested(cmd) || !fromTerminal(cmd)) {
-			return usageError{fmt.Errorf("非交互检索须通过 --type 指定日志类别")}
-		}
-		return nil
-	}
+	gatewayLogFlags(cmd, &q, false)
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, _ string) error {
 		return gatewayLogSearch(cmd, api, args[0], strings.TrimSpace(*pod), strings.TrimSpace(*cluster), q, !q.noInput && !agentMode(cmd) && fromTerminal(cmd))
 	})
@@ -82,10 +61,15 @@ func gatewayLogSearch(cmd *cobra.Command, api *platform.API, gateway, pod, clust
 		body["pageIndex"] = page
 		return servicePost(cmd, api, servicePrefix+"queryGatewayHostList", body)
 	}
-	host, err := selectGatewayLogHost(cmd, input, fetch, pod, cluster, interactive)
+	host, err := selectGatewayLogHost(cmd, input, fetch, pod, cluster, interactive, false)
 	if err != nil {
 		return err
 	}
+	target := podLogTarget{gatewayID: gateway, pod: host.Text("nodeName"), cluster: host.Text("clusterName"), requestType: "gateway"}
+	return searchGatewayLogFiles(cmd, api, target, q, interactive, input)
+}
+
+func searchGatewayLogFiles(cmd *cobra.Command, api *platform.API, target podLogTarget, q podLogQuery, interactive bool, input *bufio.Reader) error {
 	if q.kind == "" {
 		var rows [][]string
 		for i, c := range gatewayLogCategories {
@@ -97,13 +81,16 @@ func gatewayLogSearch(cmd *cobra.Command, api *platform.API, gateway, pod, clust
 		}
 		q.kind = gatewayLogCategories[index].APICode
 	}
-	target := podLogTarget{gatewayID: gateway, pod: host.Text("nodeName"), cluster: host.Text("clusterName"), requestType: "gateway"}
 	return searchPodLogs(cmd, api, target, q, interactive, input)
 }
 
 // Keep already visited pages for previous/next navigation. An explicit Pod must
 // belong to the requested gateway and cluster before any log request is sent.
-func selectGatewayLogHost(cmd *cobra.Command, input *bufio.Reader, fetch func(int) (platform.Record, error), pod, cluster string, interactive bool) (platform.Record, error) {
+func selectGatewayLogHost(cmd *cobra.Command, input *bufio.Reader, fetch func(int) (platform.Record, error), pod, cluster string, interactive, node bool) (platform.Record, error) {
+	label, selector, lookup := "网关主机", "--pod 和 --cluster-name", "ml msg host list"
+	if node {
+		label, selector, lookup = "部署节点", "--pod", "ml msg deployment node list"
+	}
 	var pages [][]platform.Record
 	var match platform.Record
 	seen := map[[2]string]bool{}
@@ -122,31 +109,34 @@ func selectGatewayLogHost(cmd *cobra.Command, input *bufio.Reader, fetch func(in
 			if raw := result["count"]; hasAgentValue(raw) {
 				var n int
 				if json.Unmarshal(raw, &n) != nil || n < 0 || total >= 0 && total != n {
-					return nil, fmt.Errorf("网关主机总数无效或已变化，请重新查询")
+					return nil, fmt.Errorf("%s总数无效或已变化，请重新查询", label)
 				}
 				total = n
 			}
 			for _, row := range rows {
 				name, site := row.Text("nodeName"), row.Text("clusterName")
 				if strings.TrimSpace(name) == "" || strings.TrimSpace(site) == "" {
-					return nil, fmt.Errorf("网关主机缺少 Pod 名称或集群名称")
+					return nil, fmt.Errorf("%s缺少 Pod 名称或集群名称", label)
 				}
 				key := [2]string{site, name}
 				if seen[key] {
-					return nil, fmt.Errorf("网关主机分页重复或存在同集群重名 Pod，无法唯一定位")
+					return nil, fmt.Errorf("%s分页重复或存在同集群重名 Pod，无法唯一定位", label)
 				}
 				seen[key] = true
-				if pod != "" && name == pod && site == cluster {
+				if pod != "" && name == pod && (cluster == "" || site == cluster) {
+					if match != nil {
+						return nil, &podLogTargetError{"POD_AMBIGUOUS", "存在跨集群同名 Pod，请指定 --cluster-name", []string{match.Text("clusterName"), site}}
+					}
 					match = row
 				}
 			}
 			if len(rows) > 10 || total >= 0 && (len(seen) > total || len(rows) == 0 && len(seen) < total) {
-				return nil, fmt.Errorf("网关主机分页与总数不一致")
+				return nil, fmt.Errorf("%s分页与总数不一致", label)
 			}
 			done = total >= 0 && len(seen) == total || total < 0 && len(rows) < 10
 			if len(rows) == 0 {
 				if page == 1 {
-					return nil, &podLogTargetError{"POD_NOT_FOUND", "当前网关没有可用的主机", []string{}}
+					return nil, &podLogTargetError{"POD_NOT_FOUND", "没有可用的" + label, []string{}}
 				}
 				page--
 			} else {
@@ -159,7 +149,7 @@ func selectGatewayLogHost(cmd *cobra.Command, input *bufio.Reader, fetch func(in
 				continue
 			}
 			if match == nil {
-				return nil, &podLogTargetError{"POD_NOT_FOUND", "指定网关中未找到该集群的 Pod，请核对 --pod 和 --cluster-name", []string{}}
+				return nil, &podLogTargetError{"POD_NOT_FOUND", label + "中未找到指定 Pod，请核对 " + selector, []string{}}
 			}
 			return match, nil
 		}
@@ -177,9 +167,9 @@ func selectGatewayLogHost(cmd *cobra.Command, input *bufio.Reader, fetch func(in
 					return nil, err
 				}
 			}
-			return nil, &podLogTargetError{"POD_AMBIGUOUS", "无法唯一确定网关主机，请同时指定 --pod 和 --cluster-name，或用 ml msg host list 查看主机", candidates}
+			return nil, &podLogTargetError{"POD_AMBIGUOUS", "无法唯一确定" + label + "，请指定 " + selector + "，或用 " + lookup + " 查看候选", candidates}
 		}
-		fmt.Fprintf(cmd.ErrOrStderr(), "网关主机 · 第 %d 页\n", page)
+		fmt.Fprintf(cmd.ErrOrStderr(), "%s · 第 %d 页\n", label, page)
 		if err := renderGatewayLogHosts(cmd, rows); err != nil {
 			return nil, err
 		}
@@ -206,4 +196,37 @@ func renderGatewayLogHosts(cmd *cobra.Command, items []platform.Record) error {
 		}
 		return ""
 	})
+}
+
+func gatewayLogFlags(cmd *cobra.Command, q *podLogQuery, node bool) {
+	target := "网关"
+	if node {
+		target = "部署"
+	}
+	flags := cmd.Flags()
+	validate := podLogFlags(cmd, q, gatewayLogCategories, "", !node)
+	addAllBusinessFlag(cmd)
+	setOptionHelp(cmd, allBusinessFlag, "显式跨租户查询指定"+target+"，与默认范围相同")
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		if err := positional(1)(cmd, args); err != nil {
+			return err
+		}
+		if flags.Changed("block-id") && strings.TrimSpace(flags.Lookup("block-id").Value.String()) == "" {
+			return usageError{fmt.Errorf("--block-id 不能为空白")}
+		}
+		if q.list {
+			for _, name := range podLogBodyFlags {
+				if flags.Changed(name) {
+					return usageError{fmt.Errorf("--list 与 --%s 不能同时使用", name)}
+				}
+			}
+		}
+		if err := validate(); err != nil {
+			return err
+		}
+		if q.kind == "" && (q.noInput || agentRequested(cmd) || !fromTerminal(cmd)) {
+			return usageError{fmt.Errorf("非交互检索须通过 --type 指定日志类别")}
+		}
+		return nil
+	}
 }

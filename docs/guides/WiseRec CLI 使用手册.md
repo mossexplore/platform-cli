@@ -200,7 +200,8 @@ ml                                              WiseRec 平台命令行工具
 │   │   ├── hosts                               查看指定模型网关部署的主机映射
 │   │   ├── list                                查询指定模型网关的部署视图
 │   │   ├── node                                查询模型网关部署节点
-│   │   │   └── list                            分页查询指定部署的节点
+│   │   │   ├── list                            分页查询指定部署的节点
+│   │   │   └── log-search                      检索模型网关部署节点的业务日志文件
 │   │   └── yaml                                查看指定模型网关部署的 YAML 模板
 │   ├── host                                    查询模型网关主机
 │   │   ├── list                                分页查询指定模型网关的主机视图
@@ -2256,6 +2257,51 @@ ml msg deployment node list [OPTIONS] DEPLOY_ID
 ml msg deployment node list DEPLOY_ID
 ml msg deployment node list DEPLOY_ID --status 异常 --host HOST_A --host HOST_B
 ml msg deployment node list DEPLOY_ID --status 2 --page 2 --page-size 20 --agent
+```
+
+## 模型网关部署节点日志检索
+
+### 命令格式
+
+```text
+ml msg deployment node log-search [OPTIONS] DEPLOY_ID
+```
+
+### 参数与选项
+
+| 参数或选项 | 用途 |
+| --- | --- |
+| `DEPLOY_ID` | 必填，使用 `ml msg deployment block list BLOCK_ID` 返回的部署 ID |
+| `--pod POD_NAME` | 指定部署节点列表中的完整 Pod 名称，省略时可交互选择 |
+| `--block-id BLOCK_ID` | 用所属 Block 核对部署并获取集群名称 |
+| `--cluster-name CLUSTER_NAME` | 指定部署所属集群，默认从节点或工作负载获取 |
+| `--type TYPE` | 日志类别。支持 `run`（运行）、`interface`（接口）、`gc`（JVM 垃圾回收）、`router`（路由）、`service`（服务）、`switch`（切换）、`stat`（统计）、`access`（访问）。省略时交互选择 |
+| `--file FILE_NAME` | 远端日志文件名，省略时从文件清单选择 |
+| `-k` / `--keyword TEXT` | 检索关键词，可重复指定 |
+| `-n` / `--lines N` | 返回日志行数，默认 200，最小 1 |
+| `--search-order ORDER` | `tail` 从末尾向前（默认），`head` 从开头向后 |
+| `--grep-scope SCOPE` | 关键词上下文方向，`A` 为后，`B` 为前，`C` 为前后（默认） |
+| `--grep-line N` | 上下文行数，默认 0，最小 0 |
+| `--list` | 仅列出文件，与文件名、关键词、行数、检索顺序和上下文选项互斥 |
+| `--no-input` | 禁止交互，目标不明确时停止 |
+| `-A` / `--all-business` | 显式跨租户查询指定部署，与默认范围相同，不切换业务 |
+| `--agent` | 输出紧凑 JSON，禁止交互 |
+| `-h` / `--help` | 查看帮助 |
+
+### 说明
+
+登录 WiseRec 或 WiseMLOps 并选定业务后，仅超级管理员和超级管理员（只读）可查。先用 `ml msg deployment node list DEPLOY_ID` 确认 Pod。节点缺少集群时，命令会尝试用返回的 Block ID 查询工作负载。仍无法确定时，请提供 `--block-id` 或已核实的 `--cluster-name`。归属信息冲突时停止检索。
+
+交互时依次选择节点、类别和文件。每页 10 个节点，输入编号选择，`n` 下一页，`p` 上一页，`q` 退出。只有一个节点或文件时自动选择。非交互和 Agent 模式须指定 `--type`，有多个节点时须指定 `--pod`。
+
+用 `--list` 查看文件编号、名称、大小和北京时间的修改时间，再用 `--file` 指定远端文件名。正文保留原始换行，分享前请脱敏。
+
+### 示例
+
+```bash
+ml msg deployment node log-search DEPLOY_ID --block-id BLOCK_ID
+ml msg deployment node log-search DEPLOY_ID --block-id BLOCK_ID --pod POD_NAME --type run --list --no-input
+ml msg deployment node log-search DEPLOY_ID --block-id BLOCK_ID --pod POD_NAME --type run --file FILE_NAME -k TRACE_ID --grep-line 3 --agent
 ```
 
 ## YAML 模板列表

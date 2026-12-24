@@ -129,6 +129,7 @@ var argumentSpecs = map[string]map[string]argumentSpec{
 	"lm-service deployment yaml":           {"lms_id": {description: "大模型服务 ID"}},
 	"msg deployment block list":             {"block_id": {description: "Block ID，可通过 ml msg deployment list 查询"}},
 	"msg deployment block yaml":             {"block_id": {description: "工作负载所属的 Block ID"}},
+	"msg deployment node log-search":        {"deploy_id": {description: "部署 ID，可通过 ml msg deployment block list 查询"}},
 	"msg deployment node list":              {"deploy_id": {description: "部署 ID，可通过 ml msg deployment block list 查询"}},
 	"msg deployment env":                    {"gateway_id": {description: "模型网关 ID，可通过 ml msg list 查询"}},
 	"msg deployment hosts":                  {"gateway_id": {description: "模型网关 ID，可通过 ml msg list 查询"}},

@@ -138,9 +138,9 @@ type podLogTargetError struct {
 func (e *podLogTargetError) Error() string { return e.message }
 
 type podLogTarget struct {
-	pod, cluster, requestType string
-	gatewayID                 string
-	lmsID                     string // Only set for a verified large-model service Pod.
+	pod, cluster, requestType   string
+	gatewayID, deployID, nodeID string
+	lmsID                       string // Only set for a verified large-model service Pod.
 }
 
 type podLogQuery struct {
@@ -150,13 +150,29 @@ type podLogQuery struct {
 	lines, contextLines      int
 }
 
+func (t podLogTarget) gatewayLogIDs() map[string]string {
+	ids := map[string]string{}
+	if t.gatewayID != "" {
+		ids["gatewayId"] = t.gatewayID
+	}
+	if t.deployID != "" {
+		ids["deployId"] = t.deployID
+	}
+	if t.nodeID != "" {
+		ids["nodeId"] = t.nodeID
+	}
+	return ids
+}
+
 func (t podLogTarget) agentLog(kind, file, content string) map[string]string {
 	result := map[string]string{"content": content}
 	if file != "" {
 		result["fileName"] = file
 	}
-	if t.gatewayID != "" {
-		result["gatewayId"] = t.gatewayID
+	if t.requestType == "gateway" {
+		for k, v := range t.gatewayLogIDs() {
+			result[k] = v
+		}
 		result["podName"], result["clusterName"], result["type"] = t.pod, t.cluster, kind
 	}
 	if t.lmsID != "" {
@@ -169,7 +185,7 @@ func (t podLogTarget) agentLog(kind, file, content string) map[string]string {
 }
 
 func searchPodLogs(cmd *cobra.Command, api *platform.API, target podLogTarget, q podLogQuery, interactive bool, input *bufio.Reader) error {
-	strict := target.lmsID != "" || target.gatewayID != ""
+	strict := target.lmsID != "" || target.requestType == "gateway"
 	result, err := podLogRequest(cmd, api, target, "queryPodAdvanceLogFileList", map[string]string{"type": q.kind})
 	if err != nil {
 		return err
@@ -184,7 +200,7 @@ func searchPodLogs(cmd *cobra.Command, api *platform.API, target podLogTarget, q
 		name := item.Text("fileName")
 		if strict {
 			if strings.TrimSpace(name) == "" {
-				if target.gatewayID != "" {
+				if target.requestType == "gateway" {
 					return &podLogTargetError{"LOG_FILE_INVALID", "日志文件缺少有效的 fileName", []string{}}
 				}
 				return errors.New("日志文件缺少有效的 fileName")
@@ -214,8 +230,11 @@ func searchPodLogs(cmd *cobra.Command, api *platform.API, target podLogTarget, q
 				"updateTime": "更新时间",
 			}, "unpaged", 0, 0, total)
 			v["columns"] = agentColumns(serviceLogFileColumns)
-			if target.gatewayID != "" {
-				v["gatewayId"], v["podName"], v["clusterName"], v["type"] = target.gatewayID, target.pod, target.cluster, q.kind
+			if target.requestType == "gateway" {
+				for k, id := range target.gatewayLogIDs() {
+					v[k] = id
+				}
+				v["podName"], v["clusterName"], v["type"] = target.pod, target.cluster, q.kind
 			}
 			return agentResult(cmd, v)
 		}
@@ -236,12 +255,12 @@ func searchPodLogs(cmd *cobra.Command, api *platform.API, target podLogTarget, q
 		if len(rows) == 0 {
 			return &podLogTargetError{"LOG_FILE_NOT_FOUND", fmt.Sprintf("未找到日志文件 %s，可用文件：%s", q.file, strings.Join(candidates, "、")), candidates}
 		}
-		if len(rows) > 1 && target.gatewayID != "" && q.file != "" {
+		if len(rows) > 1 && target.requestType == "gateway" && q.file != "" {
 			return &podLogTargetError{"LOG_FILE_AMBIGUOUS", "存在重名日志文件，无法唯一定位", candidates}
 		}
 		if len(rows) > 1 && !interactive {
 			message := "存在多个日志文件，请使用 --file 指定"
-			if target.gatewayID != "" && !agentMode(cmd) {
+			if target.requestType == "gateway" && !agentMode(cmd) {
 				message += "，可用文件：" + safeText(strings.Join(candidates, "、"))
 			}
 			return &podLogTargetError{"LOG_FILE_AMBIGUOUS", message, candidates}
@@ -252,7 +271,7 @@ func searchPodLogs(cmd *cobra.Command, api *platform.API, target podLogTarget, q
 		return err
 	}
 	name := rows[index][1]
-	if target.gatewayID != "" && len(rows) > 1 && slices.ContainsFunc(rows, func(row []string) bool { return row[1] == name && row[0] != rows[index][0] }) {
+	if target.requestType == "gateway" && len(rows) > 1 && slices.ContainsFunc(rows, func(row []string) bool { return row[1] == name && row[0] != rows[index][0] }) {
 		return fmt.Errorf("存在重名日志文件，无法唯一定位")
 	}
 	if strings.TrimSpace(name) == "" {
@@ -264,7 +283,7 @@ func searchPodLogs(cmd *cobra.Command, api *platform.API, target podLogTarget, q
 		"logFileName": name, "grepScope": strings.TrimSpace(q.scope), "grepLine": q.contextLines,
 	})
 	if err != nil {
-		if target.gatewayID != "" {
+		if target.requestType == "gateway" {
 			return fmt.Errorf("读取网关日志失败，请用 --list 重新核对文件：%w", err)
 		}
 		return err
@@ -287,7 +306,7 @@ func podLogRequest(cmd *cobra.Command, api *platform.API, target podLogTarget, a
 	data := map[string]any{"podStatus": 0, "podName": target.pod,
 		"clusterName": target.cluster, "serviceLogSearch": search, "belongingService": ""}
 	// Gateway log requests carry the selected business only in the HTTP header.
-	if target.gatewayID == "" {
+	if target.requestType != "gateway" {
 		data["businessId"] = api.BusinessID()
 	}
 	if target.lmsID != "" {
@@ -399,7 +418,7 @@ func chooseServiceLog(cmd *cobra.Command, input *bufio.Reader, headers []string,
 }
 
 // podLogFlags shares search options while keeping each target's categories and default.
-func podLogFlags(cmd *cobra.Command, q *podLogQuery, categories filterOptions, defaultKind string) func() error {
+func podLogFlags(cmd *cobra.Command, q *podLogQuery, categories filterOptions, defaultKind string, pairPodCluster bool) func() error {
 	flags := cmd.Flags()
 	kindHelp := "业务日志类别"
 	if defaultKind == "" {
@@ -432,7 +451,7 @@ func podLogFlags(cmd *cobra.Command, q *podLogQuery, categories filterOptions, d
 		setOptionHelp(cmd, e.name, flags.Lookup(e.name).Usage, e.options.labeledInputs()...)
 	}
 	return func() error {
-		if flags.Changed("pod") != flags.Changed("cluster-name") {
+		if pairPodCluster && flags.Changed("pod") != flags.Changed("cluster-name") {
 			return usageError{errors.New("--pod 和 --cluster-name 须一起使用")}
 		}
 		for _, key := range []string{"pod", "cluster-name", "file"} {

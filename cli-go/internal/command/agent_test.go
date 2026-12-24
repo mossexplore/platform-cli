@@ -134,7 +134,7 @@ func TestAgentRegisteredInvocations(t *testing.T) {
 					args = append(args, "fixture")
 				}
 				switch cmd.CommandPath() {
-				case "ml msg host log-search":
+				case "ml msg host log-search", "ml msg deployment node log-search":
 					args = append(args, "--type", "run")
 				case "ml business":
 					args = append(args, "tenant")

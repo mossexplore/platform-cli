@@ -108,7 +108,7 @@ ml msg deployment node list DEPLOY_ID --status 异常 --host HOST_A --host HOST_
 
 # 分页查询未发布的节点
 ml msg deployment node list DEPLOY_ID --status 2 --page 2 --page-size 20 --agent`}
-	group.AddCommand(list)
+	group.AddCommand(list, newMSGNodeLogs(options, load))
 	q := gatewayHostFlags(list, false)
 	list.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, format string) error {
 		body := map[string]any{
@@ -122,7 +122,13 @@ ml msg deployment node list DEPLOY_ID --status 2 --page 2 --page-size 20 --agent
 		if format == "json" && !agentMode(cmd) {
 			return output.JSON(cmd.OutOrStdout(), p.raw)
 		}
-		return renderGatewayHosts(cmd, p.rows, q.page, q.size, p.listTotal(q.page, q.size), args[0])
+		if err := renderGatewayHosts(cmd, p.rows, q.page, q.size, p.listTotal(q.page, q.size), args[0]); err != nil {
+			return err
+		}
+		if !agentMode(cmd) {
+			return nodeLogHint(cmd, args[0], p.rows)
+		}
+		return nil
 	})
 	return group
 }

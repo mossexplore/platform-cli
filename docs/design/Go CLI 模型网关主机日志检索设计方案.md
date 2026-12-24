@@ -179,3 +179,11 @@ ml msg host log-search GATEWAY_ID --pod POD_NAME --cluster-name CLUSTER_NAME --t
 - 逐一核对八类日志、两个请求体、独立 UUID、空关键词数组、重复关键词、上下文方向和默认值。除主机定位外，`--list` 只发一次文件请求，成功检索正文共发一次文件请求和一次正文请求。
 - 覆盖主机或文件为空、同名 Pod 跨集群、只有一个候选、多候选交互和非交互、指定文件不存在、文件轮转、空正文、缺失字段、中文、多行和字面转义。非交互不得自动取第一条。
 - 开发阶段同步命令树、使用手册、Skill 排障指引与速查表。核对 80 列及宽终端帮助、命令树标点、Go 全量测试和 Skill 校验。真实管理台联调时验证当前租户和跨租户场景下省略请求体业务编码的兼容性。
+
+## 部署节点入口
+
+`ml msg deployment node log-search DEPLOY_ID` 复用主机入口的授权、类别、文件选择、正文检索和输出。部署节点列表在表格下方提示命令，结构化输出保持原有格式。
+
+按部署 ID 分页调用 `queryInfraInfoByDeployId`，每页 10 条。支持交互选择或用 `--pod` 精确匹配。优先使用节点或响应中的集群。缺少集群时，可按返回的 Block ID 回查 `queryDeployByBlockId`，或由用户提供 `--cluster-name`。显式指定 `--block-id` 时总是核对工作负载。部署、Block 或集群冲突以及无法确定集群时，在请求日志前停止。
+
+文件清单和正文均使用网关日志接口，请求头保留当前环境的 `businessid`，请求体省略 `data.businessId`。Agent 输出用部署 ID 和可用的节点 ID 标识来源。

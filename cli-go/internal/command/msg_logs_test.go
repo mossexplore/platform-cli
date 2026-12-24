@@ -21,14 +21,19 @@ const gatewayLogHostResult = `{"code":0,"count":1,"businessId":"other","data":[{
 
 func gatewayLogFixture(t *testing.T, manager string, reply func(string, map[string]any) string) localstate.Paths {
 	t.Helper()
+	return gatewayLogServer(t, manager, "ml msg host log-search", reply)
+}
+
+func gatewayLogServer(t *testing.T, manager, command string, reply func(string, map[string]any) string) localstate.Paths {
+	t.Helper()
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assertBusinessHeader(t, r)
 		if r.URL.Path == "/cli-permission/api/v1/access/check" {
-			assertAccess(t, w, r, "ml msg host log-search")
+			assertAccess(t, w, r, command)
 			return
 		}
 		action := path.Base(r.URL.Path)
-		if r.Method != "POST" || r.URL.Path != "/ai/backend/mep/services/gateway/queryServiceByGatewayId" && r.URL.Path != "/ai/backend/mep/services/queryGatewayHostList" && r.URL.Path != "/ai/backend/mep/services/rtcContainer/"+action {
+		if r.Method != "POST" || r.URL.Path != gatewayNodePath && r.URL.Path != gatewayWorkloadPath && r.URL.Path != "/ai/backend/mep/services/gateway/queryServiceByGatewayId" && r.URL.Path != "/ai/backend/mep/services/queryGatewayHostList" && r.URL.Path != "/ai/backend/mep/services/rtcContainer/"+action {
 			t.Error(r.Method, r.URL.Path)
 		}
 		b := readRequest(t, r)
@@ -203,7 +208,7 @@ func TestGatewayLogInteractivePages(t *testing.T) {
 		result := platform.Record{}
 		return result, result.Put("data", rows)
 	}
-	row, err := selectGatewayLogHost(cmd, bufio.NewReader(strings.NewReader("n\np\nn\n1\n")), fetch, "", "", true)
+	row, err := selectGatewayLogHost(cmd, bufio.NewReader(strings.NewReader("n\np\nn\n1\n")), fetch, "", "", true, false)
 	if err != nil || row.Text("clusterName") != "2" || calls != 2 || !strings.Contains(prompt.String(), "异常") {
 		t.Fatal(err, row, calls, prompt.String())
 	}
@@ -259,7 +264,7 @@ func TestGatewayLogHostRejectsRepeat(t *testing.T) {
 		_ = result.Put("data", []map[string]string{{"nodeName": "pod", "clusterName": "east"}})
 		return result, nil
 	}
-	_, err := selectGatewayLogHost(&cobra.Command{}, nil, fetch, "pod", "east", false)
+	_, err := selectGatewayLogHost(&cobra.Command{}, nil, fetch, "pod", "east", false, false)
 	if err == nil || !strings.Contains(err.Error(), "重复") {
 		t.Fatal(err)
 	}

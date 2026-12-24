@@ -33,7 +33,7 @@ func newLMPodSearch(options Options, load loadConfig) *cobra.Command {
 	flags := cmd.Flags()
 	pod := flags.String("pod", "", "Pod 名称，须与 --cluster-name 一起使用，省略时从当前服务中选择")
 	cluster := flags.String("cluster-name", "", "集群名称，须与 --pod 一起使用")
-	validate := podLogFlags(cmd, &q, lmLogCategories, "run")
+	validate := podLogFlags(cmd, &q, lmLogCategories, "run", true)
 	cmd.RunE = authorized(options, load, func(cmd *cobra.Command, args []string, api *platform.API, _ string) error {
 		if err := validate(); err != nil {
 			return err
