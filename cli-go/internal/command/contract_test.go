@@ -37,6 +37,7 @@ func TestPythonCommandContract(t *testing.T) {
 		"lm-service pod log-search": true, "lm-service pod log-stdout": true, "lm-service pod list": true, "lm-service deployment list": true, "lm-service deployment yaml": true,
 		"lm-service list": true, "lm-service metrics": true, "model trace": true, "service metrics": true, "data-task list": true, "data-task detail": true,
 		"data-task dependency up": true, "data-task dependency down": true,
+		"dataset related task": true, "dataset related data-task": true,
 		"model-build ct list": true, "model-build ct exec list": true, "model-build ct exec detail": true, "model-build ct exec detail latest": true,
 	}
 	root := newRoot(Options{Version: "test"})

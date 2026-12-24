@@ -158,7 +158,10 @@ ml                                              WiseRec 平台命令行工具
 │   ├── files                                   管理数据集目录和文件
 │   │   ├── list                                列出数据集指定目录的内容
 │   │   └── upload                              上传本地文件到数据集指定目录
-│   └── list                                    分页查询当前业务下的数据集
+│   ├── list                                    分页查询当前业务下的数据集
+│   └── related                                 查询数据集关联的任务
+│       ├── data-task                           分页查询数据集的关联数据任务
+│       └── task                                分页查询数据集的关联任务
 ├── service                                     查询服务、监控指标、模拟调用与主机诊断
 │   ├── deployment                              查询服务部署视图
 │   │   ├── block                               分页查询指定部署的 Block 详情
@@ -1529,6 +1532,8 @@ ml service deployment hosts SERVICE_ID --cluster-name CLUSTER_NAME
 ```text
 ml dataset list [--all-business] [OPTIONS]
 ml dataset detail DATASET_ID [-o table|json]
+ml dataset related task DATASET_ID [--page N] [--page-size N] [-o table|json | --agent]
+ml dataset related data-task DATASET_ID [--page N] [--page-size N] [-o table|json | --agent]
 ml dataset files list DATASET_ID [--dir REMOTE_DIR] [-o table|json]
 ml dataset files upload DATASET_ID LOCAL_FILE [--dir REMOTE_DIR] [--timeout SECONDS] [-o table|json]
 ```
@@ -1539,6 +1544,7 @@ ml dataset files upload DATASET_ID LOCAL_FILE [--dir REMOTE_DIR] [--timeout SECO
 | --- | --- |
 | `list` | `--page`、`--page-size`（1 至 200，默认 10）。可用 `--name`、`--exact`（按名称精确查询，须与 `--name` 一起使用）、`--create-user`、`--update-user`、`--bucket-name` 筛选。可选 `--output` / `-o` |
 | `detail` | 必填 `DATASET_ID`；可选 `--output` / `-o` |
+| `related task`、`related data-task` | 必填 `DATASET_ID`。可选 `--page`（从 1 开始，默认 1）、`--page-size`（1 至 200，默认 10）。`--output` / `-o` 默认 `table`，可选 `json`，与 `--agent` 互斥 |
 | `files list` | 必填 `DATASET_ID`；`--dir` 默认 `/`；可选 `--output` / `-o` |
 | `files upload` | 必填 `DATASET_ID`、`LOCAL_FILE`；`--dir` 默认 `/`；`--timeout` 默认 1800 秒，限制单次网络操作等待时间；可选 `--output` / `-o` |
 
@@ -1549,6 +1555,10 @@ Go CLI 的数据集列表支持 `--all-business` / `-A`，默认查询当前业�
 WiseRec 和 MLOps 均可跨租户查数据集。结果沿用原有租户列。
 
 先登录并选择业务。`list` 默认显示第一页 10 条，`detail` 查看指定数据集。大小自动换算，时间按北京时间显示；JSON 保留平台返回的其他字段。
+
+两条 `related` 命令只查当前业务。跨租户找到数据集后，先切换到所属业务。两个列表都展示任务 ID、任务名称、任务类型、创建者、修改者、任务责任人、描述及分页总数。`related task` 在任务类型后另显示执行状态。`related data-task` 仅转换数据导出、数据导入、SparkJar、PySpark 和 SparkSQL 五种类型。未识别的类型或状态保留原值。
+
+使用 `--agent` 获取紧凑 JSON，`items` 保留原码，`fields` 提供映射，`total` 表示关联记录总数。使用 `-o json` 获取完整接口响应。
 
 `files list` 查看当前目录，在表格上方显示“当前位置：完整路径”。支持颜色的终端中，文件夹整行显示为黄色，文件行保持默认颜色。完整路径列可用于下一次查询，例如 `/event/20240815`。空目录也显示当前位置；提示结果不完整时，不代表已列出所有文件。JSON 输出包含 `currentDir` 和保留原字段的 `response`。
 
@@ -1562,6 +1572,10 @@ ml dataset list --name dog_cat --create-user l00123456
 ml dataset list --bucket-name sfs-turbo-mep-guian2 --page 2 --page-size 20
 ml dataset detail DATASET_ID
 ml dataset detail DATASET_ID -o json
+ml dataset related task DATASET_ID
+ml dataset related task DATASET_ID --page 2 --page-size 20 --agent
+ml dataset related data-task DATASET_ID --agent
+ml dataset related data-task DATASET_ID -o json
 ml dataset files list DATASET_ID
 ml dataset files list DATASET_ID --dir /event
 ml dataset files list DATASET_ID --dir /event/20240815 -o json

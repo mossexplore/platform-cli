@@ -35,6 +35,6 @@ func newDataset(options Options, load loadConfig) *cobra.Command {
 		selectData: dataRecord, fields: detailCols,
 	}
 	listCommand := list.build(options, load)
-	group.AddCommand(listCommand, detail.build(options, load), newDatasetFiles(options, load))
+	group.AddCommand(listCommand, detail.build(options, load), newDatasetFiles(options, load), newDatasetRelated(options, load))
 	return group
 }

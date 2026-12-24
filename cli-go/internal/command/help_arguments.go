@@ -23,6 +23,8 @@ var argumentSpecs = map[string]map[string]argumentSpec{
 	"data-task dependency up":     {"task_id": {description: "数据任务 ID"}},
 	"data-task detail":            {"task_id": {description: "数据任务 ID"}},
 	"dataset detail":              {"dataset_id": {description: "数据集 ID"}},
+	"dataset related task":        {"dataset_id": {description: "数据集 ID"}},
+	"dataset related data-task":   {"dataset_id": {description: "数据集 ID"}},
 	"dataset files list":          {"dataset_id": {description: "数据集 ID"}},
 	"dataset files upload": {
 		"dataset_id": {description: "数据集 ID"},

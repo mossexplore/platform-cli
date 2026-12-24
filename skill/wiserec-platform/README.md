@@ -108,6 +108,8 @@ MSI 将正式 Skill 和 `/ml` 安装到上述位置，并停用已知旧入口�
       "ml service deployment list*": "allow",
       "ml dataset list*": "allow",
       "ml dataset detail*": "allow",
+      "ml dataset related task*": "allow",
+      "ml dataset related data-task*": "allow",
       "ml dataset files list*": "allow",
       "ml featureset wide list*": "allow",
       "ml featureset wide config*": "allow",

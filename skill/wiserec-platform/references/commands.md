@@ -154,6 +154,8 @@
 | 命令 | 用途 | 确认 | 副作用 |
 | --- | --- | --- | --- |
 | `ml dataset list [--name NAME] [--exact] [--create-user USER] [--update-user USER] [--bucket-name BUCKET] [--page N] [--page-size N]` / `ml dataset detail DATASET_ID` | 数据集列表 / 详情；列表支持 `-A`，`--exact` 精确查，每页最多 200 条，可查总数 | | |
+| `ml dataset related task DATASET_ID [--page N] [--page-size N]` | 当前业务的数据集关联任务及执行状态，每页最多 200 条，可查总数 | | |
+| `ml dataset related data-task DATASET_ID [--page N] [--page-size N]` | 当前业务的数据集关联数据任务，每页最多 200 条，可查总数 | | |
 | `ml dataset files list DATASET_ID [--dir /]` | 数据集内部目录 | | |
 | `ml dataset files upload DATASET_ID LOCAL_FILE [--dir /]` | 追加单个文件 | | 写（无内置确认）：上传文件 |
 | `ml feature-task list [--name NAME] [--exact] [--category CAT] [--create-user USER] [--page N] [--page-size N]` | 当前业务的特征任务列表，`--exact` 精确查，默认 `--category dpp-all`，每页最多 200 条，可查总数 | | |

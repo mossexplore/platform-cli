@@ -217,6 +217,13 @@ def go_cli_tree(contract_path=CONTRACT):
         *publish_options(),
     ]))
     versions.add_command(click.Command("list", params=[click.Argument(["output_id"]), *publish_options()]))
+    related = click.Group("related")
+    root.commands["dataset"].add_command(related)
+    for kind in ("task", "data-task"):
+        related.add_command(click.Command(kind, params=[
+            click.Argument(["dataset_id"]), click.Option(["--page"]), click.Option(["--page-size"]),
+            click.Option(["--output", "-o"]),
+        ]))
     data_task = click.Group("data-task")
     root.add_command(data_task)
     data_dependency = click.Group("dependency")

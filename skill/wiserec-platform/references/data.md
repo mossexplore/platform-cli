@@ -36,11 +36,15 @@ ml data-task list -A --agent
 ```powershell
 ml dataset list --name DATASET_NAME --exact --agent
 ml dataset detail DATASET_ID --agent
+ml dataset related task DATASET_ID --agent
+ml dataset related data-task DATASET_ID --page 1 --page-size 20 --agent
 ml dataset files list DATASET_ID --dir / --agent
 ml dataset files upload DATASET_ID 'D:\data\sample.csv' --dir / --agent
 ```
 
 - `dataset list` 每页最多 200 条。
+- WiseRec 和 MLOps 登录并选择业务后，用数据集的 `dataSetId` 只读查询关联任务。两条 `related` 命令都不支持 `-A`，跨租户命中时先切换到所属业务。默认 `--page 1 --page-size 10`，每页 1 至 200 条，按 `total` 判断是否需要翻页。
+- 查关联任务及执行状态用 `related task`，按 `category` 和 `jobStatus` 解读任务类型和状态。查关联数据任务用 `related data-task`，无状态列，仅转换 `data_export`、`data_import`、`spark_jar`、`py_spark`、`spark_sql`。两者均展示任务 ID 和名称，使用各自的 `fields` 和 `display`，未知代码原样展示。
 - **路径规则**：以 `/` 表示数据集根目录并用 `/` 分隔（与 Jupyter 路径无关），禁止 `\`、`.`、`..`。
 - **目录与上传**：`files list --agent` 返回顶层 `currentDir`、`hasMore`、`fields`、`items`（含 `fullPath`）；`hasMore=true` 表示结果不完整且无目录分页参数。`files upload` 仅追加单文件（无 `--overwrite`），仅支持 `.txt`/`.csv`/`.zip`/`.tar`/`.gz`/`.json`（≤ 2,000,000,000 字节），文件名以字母/数字开头且仅含字母、数字、`_`、`-`、`.`；**网络超时默认 1800 秒**，工具超时须大于该值，失败/超时先 `files list` 核验再决定是否重试。
 

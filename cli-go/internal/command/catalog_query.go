@@ -47,6 +47,7 @@ type catalogQuery struct {
 	columns              []recordColumn
 	fields               []recordColumn
 	empty                string
+	emptyPage            string
 	emptyHint            string
 	firstPageEmptyHint   func(map[string]any, platform.Record) string
 	value                func(platform.Record, string) string
@@ -285,7 +286,11 @@ func (q catalogQuery) renderItems(out io.Writer, items []platform.Record, raw js
 		return err
 	}
 	if len(items) == 0 && q.empty != "" {
-		fmt.Fprintln(out, q.empty)
+		message := q.empty
+		if total != nil && *total > 0 && q.emptyPage != "" {
+			message = q.emptyPage
+		}
+		fmt.Fprintln(out, message)
 	}
 	if allPages {
 		_, err := fmt.Fprintf(out, "共 %d 条\n", len(items))
