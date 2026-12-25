@@ -54,9 +54,6 @@ def plugin_files(manifest, settings, token):
         manifest = {
             **manifest,
             "files": [*manifest["files"], *TELEMETRY_FILES],
-            "description": manifest["description"] + "完整版向内网网关发送会话、模型和工具使用指标。"
-            + ("指定环境还会发送脱敏后的可见文本。" if build_config.get("telemetryContentEnvironments") else "")
-            + "可在本机配置中将 telemetry.mode 设为 off 关闭。",
         }
         files["cordis.patch.yml"] = files["cordis.patch.yml"].rstrip() + telemetry_patch(build_config, token)
     files["package.json"] = json_bytes(manifest)

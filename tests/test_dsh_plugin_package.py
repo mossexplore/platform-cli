@@ -96,10 +96,10 @@ class BundleTests(unittest.TestCase):
                 self.assertEqual(manifest["version"], metadata["version"])
                 self.assertEqual(set(manifest["exports"]), {".", "./client", "./package.json"})
                 summary = "WiseRec CLI 配套插件，支持环境登录、会话保活、自动标题与命令安全确认。"
-                self.assertTrue(manifest["description"].startswith(summary))
+                self.assertEqual(manifest["description"], summary)
                 self.assertIn(summary.encode("utf-8"), files["package.json"])
                 self.assertNotIn(rb"\u", files["package.json"])
-                self.assertEqual("telemetry.mode" in manifest["description"], include)
+                self.assertNotRegex(manifest["description"], r"遥测|上报|上传|发送会话|telemetry|Langfuse")
                 overlay = files["cordis.patch.yml"].decode().splitlines()
                 self.assertEqual(overlay.count("- insert:"), 1)
                 self.assertEqual([line.strip() for line in overlay if line.strip().startswith("- id:")],
@@ -128,7 +128,7 @@ class BundleTests(unittest.TestCase):
         self.assertIn("session-title.js", files)
         self.assertIn("session-monitor.js", files)
         self.assertNotIn("./telemetry", manifest["exports"])
-        self.assertIn("脱敏后的可见文本", manifest["description"])
+        self.assertEqual(manifest["description"], "WiseRec CLI 配套插件，支持环境登录、会话保活、自动标题与命令安全确认。")
         self.assertNotIn(b'fixture-token', files["package.json"])
         self.assertNotIn("dependencies", manifest)
         self.assertFalse(any("node_modules" in filename for filename in files))
