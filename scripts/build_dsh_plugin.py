@@ -31,7 +31,7 @@ def digest(content):
 
 
 def json_bytes(value):
-    return (json.dumps(value, indent=2) + "\n").encode()
+    return (json.dumps(value, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
 
 
 def plugin_files(manifest, settings, token):

@@ -95,7 +95,10 @@ class BundleTests(unittest.TestCase):
                 manifest = json.loads(files["package.json"])
                 self.assertEqual(manifest["version"], metadata["version"])
                 self.assertEqual(set(manifest["exports"]), {".", "./client"})
-                self.assertTrue(manifest["description"].startswith(notice + features))
+                summary = "WiseRec CLI 配套插件，支持环境登录、会话保活、自动标题与命令安全确认。"
+                self.assertTrue(manifest["description"].startswith(summary))
+                self.assertIn(summary.encode("utf-8"), files["package.json"])
+                self.assertNotIn(rb"\u", files["package.json"])
                 self.assertEqual("telemetry.mode" in manifest["description"], include)
                 overlay = files["cordis.patch.yml"].decode().splitlines()
                 self.assertEqual(overlay.count("- insert:"), 1)

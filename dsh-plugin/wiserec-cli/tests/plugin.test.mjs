@@ -1313,7 +1313,7 @@ test('unavailable or aborted tool cannot leave a claimable prompt', async t => {
   assert.deepEqual(calls, [])
 })
 
-test('button login is bound to a live idle session, expires and aborts on cancellation, archive or disposal', async t => {
+test('button login allows viewing list while running, blocks connect until idle, and aborts on cancellation, archive or disposal', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const signals = []
   const { post, agents, archive, handlers } = loginHost(t, signal => new Promise(resolve => {
@@ -1321,14 +1321,22 @@ test('button login is bound to a live idle session, expires and aborts on cancel
     signal.addEventListener('abort', resolve, { once: true })
   }))
   agents[0].status = 'running'
-  assert.equal((await post('list')).status, 409)
+  const runningList = await post('list')
+  assert.equal(runningList.status, 200)
+  assert.equal((await runningList.json()).busy, true)
+  const blocked = await post('connect', { environment: 'sit' })
+  assert.equal(blocked.status, 409)
+  assert.deepEqual(await blocked.json(), { busy: true })
+  assert.deepEqual(await (await post('result')).json(), { busy: true })
   agents[0].status = 'idle'
-  assert.equal((await post('list')).status, 200)
+  assert.deepEqual(await (await post('result')).json(), { busy: false })
   t.mock.timers.tick(150001)
   assert.equal((await post('connect', { environment: 'sit' })).status, 409)
   for (const end of [() => post('cancel'), () => archive('A', true),
     () => handlers.get('agent/disposed')({ agent: agents[0] })]) {
-    assert.equal((await post('list')).status, 200)
+    const idleList = await post('list')
+    assert.equal(idleList.status, 200)
+    assert.equal((await idleList.json()).busy, false)
     assert.equal((await post('connect', { environment: 'sit' })).status, 200)
     assert.equal(signals.at(-1).aborted, false)
     await end()

@@ -76,7 +76,7 @@ export function registerLogin(ctx, config, archives, run = runLoginCLI, context 
     const id = agent?.session?.header?.id
     if (!id || agentFor(id) !== agent || agent.session.header.origin === 'subagent' ||
         archives.has(id) || signal?.aborted || jobs.has(id) ||
-        (source !== 'tool' && agent.status === 'running')) return
+        (source === 'command' && agent.status === 'running')) return
     clearReceipt(id)
     const job = { id, agent, source, signal, controller: new AbortController(), prompt: randomUUID() }
     job.done = new Promise(resolve => { job.resolve = resolve })
@@ -203,7 +203,7 @@ export function registerLogin(ctx, config, archives, run = runLoginCLI, context 
         const initial = items.some(row => row?.状态 === '默认可见')
         if (!choices.length) finish(job, unknown ? '无法确认授权，请检查权限服务。' : initial ? empty : '暂无已授权环境。')
         else job.allowed = new Set(choices.map(row => row.id))
-        return reply({ choices, current, unknown, initial })
+        return reply({ choices, current, busy: !mayRun(job), unknown, initial })
       } catch (error) {
         finish(job, failed)
         return reply({ error: error.message === 'missing_cli' ? 'missing' : 'list' })
@@ -214,9 +214,9 @@ export function registerLogin(ctx, config, archives, run = runLoginCLI, context 
       job.cancel()
       return reply({})
     }
-    if (action === 'result') return reply({})
+    if (action === 'result') return reply({ busy: !mayRun(job) })
     if (action !== 'connect' || !job.allowed?.has(environment)) return reply(null, 403)
-    if (!mayRun(job)) return reply(null, 409)
+    if (!mayRun(job)) return reply({ busy: true }, 409)
     job.allowed = undefined
     job.environment = environment
     deadline(job, 390000, failed)

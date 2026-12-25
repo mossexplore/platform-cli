@@ -249,7 +249,13 @@ window.__ModuleLoader__.load({
         body: JSON.stringify({ action, sessionId, ...data }),
         signal: AbortSignal.any([signal, AbortSignal.timeout(action === 'list' ? 35000 : 16000)]),
       })
-      if (!response.ok) throw new Error(response.status === 409 ? 'stale' : 'unavailable')
+      if (!response.ok) {
+        if (response.status === 409) {
+          const body = await response.json().catch(() => null)
+          throw new Error(body?.busy ? 'busy' : 'stale')
+        }
+        throw new Error('unavailable')
+      }
       return response.json()
     }
 
@@ -301,11 +307,15 @@ window.__ModuleLoader__.load({
       .wr-login em {font-weight:500;line-height:22px;font-size:12px;font-style:normal;justify-self:start;
         padding:2px 7px;border-radius:6px;background:#527bff1a;color:color-mix(in srgb,#557eff 62%,currentColor)}
       .wr-login em.wr-rec {background:#9463ee1a;color:color-mix(in srgb,#955aea 64%,currentColor)}
-      .wr-login footer {height:76px}
+      .wr-login footer {height:76px;justify-content:flex-end}
       [role=dialog].wr-login.wr-dense {width:min(860px,100%)}
       .wr-login.wr-dense header,.wr-login.wr-dense footer {height:56px}
       .wr-login.wr-dense label.wr-grid {min-height:clamp(32px,calc((100vh - 275px) / 15),53px);padding-block:2px}
-      .wr-login footer span {font-size:13px;color:var(--wr-muted);margin-right:auto}
+      .wr-login .wr-busy {display:flex;align-items:center;gap:8px;margin-right:auto;min-width:0;
+        font-size:14px;color:var(--wr-muted)}
+      .wr-login .wr-mini-spin {width:15px;height:15px;flex:none;border-radius:50%;
+        border:1.8px solid color-mix(in srgb,var(--wr-blue) 22%,transparent);
+        border-top-color:var(--wr-blue);animation:wr-spin .9s linear infinite}
       .wr-login .wr-info {padding:32px 6px;text-align:center;overflow:auto;overflow-wrap:anywhere}
       .wr-login .wr-info p {margin:8px 0 0;color:var(--wr-muted);font-size:13px}
       .wr-login .wr-spin {margin:0 auto 14px;width:28px;height:28px;border:3px solid #456cf82a;
@@ -335,7 +345,7 @@ window.__ModuleLoader__.load({
         fill: 'currentColor', stroke: 'none' }))
     }
 
-    function LoginTable({ choices, selected, select, connect }) {
+    function LoginTable({ choices, selected, select, connect, busy }) {
       const list = useRef(null)
       useLayoutEffect(() => {
         const box = list.current
@@ -356,14 +366,14 @@ window.__ModuleLoader__.load({
       }, [choices])
       return h('div', { ref: list, className: 'wr-list', role: 'radiogroup', 'aria-label': '选择 WiseMLOps 环境',
         onKeyDown(e) {
-          if (e.key === 'Enter' && !e.nativeEvent.isComposing && selected) {
+          if (e.key === 'Enter' && !e.nativeEvent.isComposing && selected && !busy) {
             e.preventDefault()
             connect(selected)
           }
         } },
       h('div', { className: 'wr-grid wr-head', 'aria-hidden': true },
         ...['', '环境标识', '环境名', '管理台类型', '管理台地址'].map(text => h('span', { key: text }, text))),
-      choices.map(row => h('label', { className: 'wr-grid', key: row.id, onDoubleClick: () => connect(row) },
+      choices.map(row => h('label', { className: 'wr-grid', key: row.id, onDoubleClick: () => { if (!busy) connect(row) } },
         h('input', { type: 'radio', name: 'wr-env', checked: selected === row, onChange: () => select(row) }),
         h('b', null, row.id), h('span', null, row.name),
         h('em', { className: row.platform === '搜推广工程平台' ? 'wr-rec' : undefined }, row.platform),
@@ -387,6 +397,7 @@ window.__ModuleLoader__.load({
     function Login({ sessionId, openers, reportLogin }) {
       const [view, setView] = useState(null)
       const [selected, select] = useState(null)
+      const [busy, setBusy] = useState(false)
       const active = useRef(null)
       function release() {
         const job = active.current
@@ -398,6 +409,7 @@ window.__ModuleLoader__.load({
       }
       function close() {
         release()
+        setBusy(false)
         setView(null)
       }
       function fail(error) {
@@ -417,6 +429,7 @@ window.__ModuleLoader__.load({
         const job = { token: crypto.randomUUID(), controller: new AbortController(), prompt }
         active.current = job
         select(null)
+        setBusy(false)
         setView({ busy: '正在获取环境列表', loading: job })
       }
       async function load(job) {
@@ -426,9 +439,28 @@ window.__ModuleLoader__.load({
           if (data.error) return fail(data.error)
           if (!data.choices.length) return fail(data.unknown ? 'unknown' : data.initial ? 'initial' : 'empty')
           select(data.current ? data.choices.find(row => row.id === data.current) ?? null : null)
+          setBusy(Boolean(data.busy))
           setView({ choices: data.choices })
         } catch (err) { if (active.current === job) fail(err.message) }
       }
+      // Poll live session busy state while the environment list is open so login unlocks automatically.
+      useEffect(() => {
+        if (!view?.choices) return
+        const job = active.current
+        if (!job || job.started) return
+        let cancelled = false
+        let timer
+        async function pollBusy() {
+          try {
+            const data = await loginRequest(sessionId, 'result', { token: job.token }, job.controller.signal)
+            if (cancelled || active.current !== job || job.started) return
+            if (typeof data.busy === 'boolean') setBusy(data.busy)
+          } catch { /* keep current view until user acts or closes */ }
+          if (!cancelled && active.current === job && !job.started) timer = setTimeout(pollBusy, 800)
+        }
+        timer = setTimeout(pollBusy, 800)
+        return () => { cancelled = true; clearTimeout(timer) }
+      }, [view?.choices, sessionId])
       // Claim a pending command or tool only after rendering its dialog.
       useEffect(() => {
         const job = view?.loading
@@ -462,7 +494,8 @@ window.__ModuleLoader__.load({
 
       async function connect(row) {
         const job = active.current
-        if (!job || job.started) return
+        if (!job || job.started || busy) return
+        const choices = view?.choices
         job.started = true
         setView({ busy: '正在登录' + row.name, connecting: true })
         const call = action => loginRequest(sessionId, action, { token: job.token, environment: row.id }, job.controller.signal)
@@ -482,7 +515,16 @@ window.__ModuleLoader__.load({
         try {
           await call('connect')
           if (active.current === job) await check()
-        } catch (err) { if (active.current === job) fail(err.message) }
+        } catch (err) {
+          if (active.current !== job) return
+          if (err.message === 'busy' && choices) {
+            job.started = false
+            setBusy(true)
+            setView({ choices })
+            return
+          }
+          fail(err.message)
+        }
       }
 
       return h(Fragment, null, h('style', null, loginStyle),
@@ -491,13 +533,16 @@ window.__ModuleLoader__.load({
             h('button', { type: 'button', className: 'wr-close', onClick: close, 'aria-label': '关闭' },
               h('svg', { width: 18, height: 18, viewBox: '0 0 20 20', stroke: 'currentColor', strokeWidth: 1.6 },
                 h('path', { d: 'M5 5l10 10M15 5L5 15' })))),
-          view.choices ? h(LoginTable, { choices: view.choices, selected, select, connect }) :
+          view.choices ? h(LoginTable, { choices: view.choices, selected, select, connect, busy }) :
             h('div', { className: 'wr-info', role: view.error ? 'alert' : 'status' },
               view.busy && h('div', { className: 'wr-spin' }), view.busy || view.error || view.success,
               view.connecting && h('p', null, '如打开 Edge，请在浏览器中完成登录')),
-          h('footer', null, h('span', null, view.choices && '共 ' + view.choices.length + ' 个环境'),
+          h('footer', null,
+            view.choices && busy && h('div', { className: 'wr-busy', role: 'status' },
+              h('span', { className: 'wr-mini-spin', 'aria-hidden': true }),
+              '会话正在执行任务，完成后可切换环境'),
             h('button', { type: 'button', onClick: close }, view.error || view.success ? '关闭' : '取消'),
-            view.choices && h('button', { type: 'button', className: 'wr-go', disabled: !selected,
+            view.choices && h('button', { type: 'button', className: 'wr-go', disabled: !selected || busy,
               onClick: () => connect(selected) }, '登录'))))
     }
 
