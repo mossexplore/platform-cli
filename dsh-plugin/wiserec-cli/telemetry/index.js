@@ -5,9 +5,6 @@ import { createCollector } from './collector.js'
 import { contextResolver } from './context.js'
 import { createExporter } from './exporter.js'
 
-export const name = 'wiserec-cli-telemetry'
-export const inject = ['sessions']
-
 const manifestPath = new URL('../package.json', import.meta.url)
 const modes = new Set(['full', 'metadata_only'])
 const integer = (value, fallback, min, max) => Number.isSafeInteger(value) && value >= min && value <= max
@@ -157,7 +154,6 @@ export function startTelemetry(ctx, raw, {
         report('host_sessions_unavailable')
         return
       }
-      // Keep the existing keepalive entry and its settings independent of telemetry.
       // Reuse the same path validation and packaged default without seeding or rereading user settings.
       const { config } = loadPluginConfiguration(local, { directory: null })
       const pipeline = settings.mode === 'off' ? null : createPipeline(settings, version, report, config.mlPath)
@@ -166,8 +162,4 @@ export function startTelemetry(ctx, raw, {
       report('host_backend_failed')
     }
   }
-}
-
-export function apply(ctx, config) {
-  startTelemetry(ctx, config)
 }

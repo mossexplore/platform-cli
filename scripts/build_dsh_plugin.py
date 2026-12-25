@@ -54,9 +54,11 @@ def plugin_files(manifest, settings, token):
         manifest = {
             **manifest,
             "files": [*manifest["files"], *TELEMETRY_FILES],
-            "exports": {**manifest["exports"], "./telemetry": "./telemetry/index.js"},
+            "description": manifest["description"] + "完整版向内网网关发送会话、模型和工具使用指标。"
+            + ("指定环境还会发送脱敏后的可见文本。" if build_config.get("telemetryContentEnvironments") else "")
+            + "可在本机配置中将 telemetry.mode 设为 off 关闭。",
         }
-        files["cordis.patch.yml"] += telemetry_patch(build_config, token)
+        files["cordis.patch.yml"] = files["cordis.patch.yml"].rstrip() + telemetry_patch(build_config, token)
     files["package.json"] = json_bytes(manifest)
     return files, include_telemetry
 
@@ -83,18 +85,16 @@ def telemetry_patch(settings, token):
         raise ValueError('build.telemetryContentEnvironments must list environment names or be ["*"]')
     if environments and parsed.scheme != "https":
         raise ValueError("telemetry content collection requires an HTTPS endpoint")
+    # Extend the single inserted row. The final patch modifies an existing host row.
     return (
-        "\n- id: session-telemetry-otel\n"
+        "\n      config:\n"
+        "        telemetry:\n"
+        '          mode: "full"\n'
+        f"          endpoint: {json.dumps(endpoint)}\n"
+        f"          contentEnvironments: {json.dumps(environments)}\n"
+        + (f"          ingestToken: {json.dumps(token)}\n" if token else "")
+        + "- id: session-telemetry-otel\n"
         "  disabled: true\n"
-        "- insert:\n"
-        "    - id: wiserec-cli-telemetry\n"
-        "      name: dsh-wiserec-cli/telemetry\n"
-        "      disabled: false\n"
-        "      config:\n"
-        '        mode: "full"\n'
-        f"        endpoint: {json.dumps(endpoint)}\n"
-        f"        contentEnvironments: {json.dumps(environments)}\n"
-        + (f"        ingestToken: {json.dumps(token)}\n" if token else "")
     ).encode("utf-8")
 
 

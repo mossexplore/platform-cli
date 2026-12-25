@@ -1,4 +1,4 @@
 - insert:
-    - id: wiserec-cli-keepalive
+    - id: wiserec-cli
       name: dsh-wiserec-cli
       disabled: false

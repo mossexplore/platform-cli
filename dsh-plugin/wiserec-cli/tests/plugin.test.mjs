@@ -468,6 +468,46 @@ test('creates user config and layers it over Profile options without overwriting
   }
 })
 
+test('single entry loads the optional module independently and cancels pending imports', { timeout: 5000 }, async t => {
+  const root = await mkdtemp(join(tmpdir(), 'wiserec-single-'))
+  const previous = process.env.LOCALAPPDATA
+  process.env.LOCALAPPDATA = root
+  t.after(async () => {
+    if (previous === undefined) delete process.env.LOCALAPPDATA
+    else process.env.LOCALAPPDATA = previous
+    await rm(root, { recursive: true, force: true })
+  })
+  let warn
+  const warning = new Promise(resolve => { warn = resolve })
+  const effects = []
+  const injections = []
+  const ctx = {
+    logger: { warn },
+    inject([service], activate) {
+      injections.push(service)
+      if (service === 'sessions') activate(ctx)
+    },
+    effect(fn, label) {
+      effects.push({ label, stop: label.includes('telemetry') ? fn() : undefined })
+    },
+  }
+  apply(ctx, { enabled: false })
+  assert.deepEqual(injections, [])
+  const telemetry = { endpoint: 'invalid' }
+  apply(ctx, { enabled: false, telemetry })
+  assert.deepEqual(injections, ['sessions'])
+  effects.pop().stop()
+  await import('../telemetry/index.js')
+  await setImmediate()
+  assert.deepEqual(effects, [])
+  apply(ctx, { enabled: true, telemetry })
+  assert.ok(injections.includes('connection'))
+  assert.ok(effects.some(item => item.label === 'wiserec-cli keepalive'))
+  assert.match(await warning, /telemetry config_invalid/)
+  assert.equal(effects.filter(item => item.label === 'wiserec-cli telemetry').length, 1)
+  for (const item of effects.reverse()) item.stop?.()
+})
+
 test('Windows plugin startup creates config and logs under LOCALAPPDATA', { skip: process.platform !== 'win32' }, async () => {
   const root = await mkdtemp(join(tmpdir(), 'wiserec-localappdata-'))
   const previous = process.env.LOCALAPPDATA

@@ -92,7 +92,20 @@ class BundleTests(unittest.TestCase):
                 self.assertIn(b"invocation_id", files["confirmation.js"])
                 self.assertIn(b"conversation.approval.card", files["client.js"])
                 self.assertIn(b"conversation.input.dock", files["client.js"])
-                self.assertEqual(json.loads(files["package.json"])["description"], notice + features)
+                manifest = json.loads(files["package.json"])
+                self.assertEqual(manifest["version"], metadata["version"])
+                self.assertEqual(set(manifest["exports"]), {".", "./client"})
+                self.assertTrue(manifest["description"].startswith(notice + features))
+                self.assertEqual("telemetry.mode" in manifest["description"], include)
+                overlay = files["cordis.patch.yml"].decode().splitlines()
+                self.assertEqual(overlay.count("- insert:"), 1)
+                self.assertEqual([line.strip() for line in overlay if line.strip().startswith("- id:")],
+                                 ["- id: wiserec-cli"] + (["- id: session-telemetry-otel"] if include else []))
+                self.assertEqual(overlay[2:4], ["      name: dsh-wiserec-cli", "      disabled: false"])
+                if include:
+                    self.assertEqual(overlay[4:7], ["      config:", "        telemetry:", '          mode: "full"'])
+                else:
+                    self.assertEqual(len(overlay), 4)
                 self.assertNotIn("INSTALL.md", files)
                 self.assertNotRegex(readme.decode("utf-8"), r"遥测|上报|上传|Langfuse")
                 with zipfile.ZipFile(self.build(bundle_only=False)) as wrapper:
@@ -111,7 +124,9 @@ class BundleTests(unittest.TestCase):
         self.assertTrue(set(builder.TELEMETRY_FILES) <= files.keys())
         self.assertIn("session-title.js", files)
         self.assertIn("session-monitor.js", files)
-        self.assertEqual(manifest["exports"]["./telemetry"], "./telemetry/index.js")
+        self.assertNotIn("./telemetry", manifest["exports"])
+        self.assertIn("脱敏后的可见文本", manifest["description"])
+        self.assertNotIn(b'fixture-token', files["package.json"])
         self.assertNotIn("dependencies", manifest)
         self.assertFalse(any("node_modules" in filename for filename in files))
         self.assertNotIn("build", json.loads(files["config.json"]))

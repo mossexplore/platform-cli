@@ -2,7 +2,9 @@
 
 插件在 DeepSeek Harness 宿主内定时调用 Go CLI，续期当前会话已经绑定的环境和业务。宿主调用不会发送模型消息。普通交互终端仍使用 Go CLI worker。
 
-完整 Bundle 还会向内网 WiseRec 网关上报会话、模型和工具调用指标。DSH 自动从 Bundle 加载配置，并提供官方会话遥测库。员工只需安装并启用 WiseRec Bundle。完整包默认只上报元数据，只有交付方列出的非生产环境可通过 HTTPS 上报脱敏后的可见文本。
+保活版和完整版在 DSH 插件管理器中均只注册一个 `wiserec-cli` 组件。停用组件会停止整个插件。升级旧版时，若曾单独停用过某一组件，请先在本机配置中保留相应设置（`enabled: false` 或 `telemetry.mode: "off"`），再启用新版。旧组件 ID 的开关不会自动迁移。
+
+完整 Bundle 还会向内网 WiseRec 网关上报会话、模型和工具调用指标。DSH 自动从 Bundle 加载配置，并提供官方会话遥测库。员工只需安装并启用 WiseRec Bundle。完整包默认只上报元数据，交付方可配置通过 HTTPS 上报脱敏可见文本的环境，通配符会包含生产环境。
 
 ## Windows Desktop 离线安装
 

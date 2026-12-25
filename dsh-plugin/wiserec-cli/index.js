@@ -10,7 +10,7 @@ import { createSessionStatus } from './session-status.js'
 import { watchArchives } from './session-monitor.js'
 import { startSessionTitles } from './session-title.js'
 
-export const name = 'wiserec-cli-keepalive'
+export const name = 'wiserec-cli'
 export const inject = ['agents']
 
 const outcomes = new Map([
@@ -186,7 +186,23 @@ export function startScheduler(ctx, config, run = createRunner(config), clock = 
   }
 }
 
+// Only full bundles supply this section and ship the optional module.
+function registerTelemetry(ctx, settings) {
+  ctx.inject(['sessions'], scope => {
+    scope.effect(() => {
+      let active = true
+      void import('./telemetry/index.js').then(({ startTelemetry }) => {
+        if (active) startTelemetry(scope, settings)
+      }).catch(() => {
+        if (active) scope.logger?.warn?.('WiseRec telemetry module_unavailable')
+      })
+      return () => { active = false }
+    }, 'wiserec-cli load telemetry')
+  })
+}
+
 export function apply(ctx, rawConfig) {
+  if (rawConfig?.telemetry) registerTelemetry(ctx, rawConfig.telemetry)
   const { config, issues, logOptions } = loadPluginConfiguration(rawConfig)
   if (!config.enabled) return
   const log = createKeepaliveLog(ctx, logOptions)
