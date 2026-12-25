@@ -406,6 +406,8 @@ test('renders session badge colors and Beijing times through the DSH client modu
     assert.equal(renderedButton.children[0].tag, 'svg')
     assert.equal(renderedButton.children[0].children.length, 2)
     assert.equal(renderedButton.children[1], 'WiseMLOps环境')
+    assert.equal(button({ sessionId: 'session-a' }).children[0].children[1], '切换WiseMLOps环境')
+    assert.equal(button({ sessionId: 'session-b' }).children[0].children[1], 'WiseMLOps环境')
     assert.equal(slots.get('conversation.hero.options'), button)
     assert.equal(slots.get('conversation.input.overlay')({ sessionId: 'A' }).props.sessionId, 'A')
     const text = node => typeof node === 'string' ? node : node?.children?.map(text).join('') ?? ''

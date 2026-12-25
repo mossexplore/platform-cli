@@ -648,14 +648,19 @@ window.__ModuleLoader__.load({
       const openers = new Map()
       function LoginButton({ sessionId }) {
         const [message, setMessage] = useState('')
+        const status = useStatus(sessionId)
         if (!sessionId) return null
+        const signedIn = Boolean(status?.env) &&
+          !['expired', 'login-required', 'unchecked'].includes(status.state) &&
+          (status.login === 'valid' || ['signed-in', 'healthy', 'business-required'].includes(status.state))
         function launch() {
           const open = openers.get(sessionId)
           setMessage(open ? '' : '请先打开当前会话的聊天输入框')
           open?.()
         }
         return h(Fragment, null, h('button', { type: 'button', className: 'wr-login-trigger',
-          onClick: launch }, sparkles(15), 'WiseMLOps环境'), message && h('span', { role: 'alert' }, message))
+          onClick: launch }, sparkles(15), signedIn ? '切换WiseMLOps环境' : 'WiseMLOps环境'),
+        message && h('span', { role: 'alert' }, message))
       }
       function LoginOverlay({ sessionId }) {
         return sessionId ? h(Login, { key: sessionId, sessionId, openers, reportLogin }) : null
