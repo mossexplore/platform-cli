@@ -138,7 +138,8 @@ export function registerLogin(ctx, config, archives, run = runLoginCLI, context 
   }
   const command = {
     name: 'ml-login', description: '登录 WiseRec 或 WiseMLOps 环境', recordInput: false,
-    input: { hint: '[环境标识或名称]' },
+    // DSH rc4 requires a nonempty hint to route /ml-login sit as a command.
+    input: { hint: '\u200b' }, // Zero-width space keeps the placeholder visually empty.
     handler: invocation => invoke('command', invocation, invocation.rawInput.trim()),
   }
 

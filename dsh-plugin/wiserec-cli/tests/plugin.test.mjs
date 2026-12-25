@@ -1163,6 +1163,7 @@ function loginHost(t, connect = async () => true, info = { 当前环境: '未绑
   }
   assert.equal(handlers.has('agent/pre-step'), false)
   assert.equal(registry.commands.name, 'ml-login')
+  assert.equal(registry.commands.input.hint, '\u200b')
   assert.equal(registry.tools.name, 'wiserec_login')
   const controller = new AbortController()
   const exec = { agent: agents[0], signal: controller.signal }
