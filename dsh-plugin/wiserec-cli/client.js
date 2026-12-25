@@ -327,18 +327,21 @@ window.__ModuleLoader__.load({
         .wr-login button {padding:0 12px}
       }
     `
-    function servers(size) {
+    function sparkles(size) {
       return h('svg', { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
-        strokeWidth: 1.8, strokeLinecap: 'round', 'aria-hidden': true },
-      h('rect', { x: 3, y: 3, width: 18, height: 7, rx: 2 }), h('rect', { x: 3, y: 14, width: 18, height: 7, rx: 2 }),
-      h('path', { d: 'M7 6.5h.5M7 17.5h.5M15 6.5h2M15 17.5h2' }))
+        strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
+      h('path', { d: 'M10.2 5.4Q11.26 11.94 17.8 13Q11.26 14.06 10.2 20.6Q9.14 14.06 2.6 13Q9.14 11.94 10.2 5.4Z' }),
+      h('path', { d: 'M18.6 2.5Q19.06 5.34 21.9 5.8Q19.06 6.26 18.6 9.1Q18.14 6.26 15.3 5.8Q18.14 5.34 18.6 2.5Z',
+        fill: 'currentColor', stroke: 'none' }))
     }
 
     function LoginTable({ choices, selected, select, connect }) {
       const list = useRef(null)
       useLayoutEffect(() => {
         const box = list.current
-        box.querySelector('input')?.focus()
+        const target = box.querySelector('input:checked') || box.querySelector('input')
+        target?.focus()
+        if (target?.checked) target.closest('label')?.scrollIntoView?.({ block: 'nearest' })
         if (choices.length <= 15) return
         // A fixed pixel cap would cut through wrapped addresses. Measure the header and 15 actual rows.
         const rows = Array.from(box.children).slice(0, 16)
@@ -351,7 +354,7 @@ window.__ModuleLoader__.load({
         fit()
         return () => observer.disconnect()
       }, [choices])
-      return h('div', { ref: list, className: 'wr-list', role: 'radiogroup', 'aria-label': '选择登录环境',
+      return h('div', { ref: list, className: 'wr-list', role: 'radiogroup', 'aria-label': '选择 WiseMLOps 环境',
         onKeyDown(e) {
           if (e.key === 'Enter' && !e.nativeEvent.isComposing && selected) {
             e.preventDefault()
@@ -375,7 +378,7 @@ window.__ModuleLoader__.load({
         element.showModal()
         return () => element.close()
       }, [])
-      return h('dialog', { ref, className, role: 'dialog', 'aria-label': '登录环境', 'aria-modal': true,
+      return h('dialog', { ref, className, role: 'dialog', 'aria-label': 'WiseMLOps环境', 'aria-modal': true,
         onCancel: e => { e.preventDefault(); onClose() },
         onKeyDown: e => e.stopPropagation(), onClick: e => e.stopPropagation(),
         onMouseDown: e => e.stopPropagation() }, children)
@@ -422,6 +425,7 @@ window.__ModuleLoader__.load({
           if (active.current !== job) return
           if (data.error) return fail(data.error)
           if (!data.choices.length) return fail(data.unknown ? 'unknown' : data.initial ? 'initial' : 'empty')
+          select(data.current ? data.choices.find(row => row.id === data.current) ?? null : null)
           setView({ choices: data.choices })
         } catch (err) { if (active.current === job) fail(err.message) }
       }
@@ -483,7 +487,7 @@ window.__ModuleLoader__.load({
 
       return h(Fragment, null, h('style', null, loginStyle),
         view && h(LoginDialog, { className: view.choices?.length > 10 ? 'wr-login wr-dense' : 'wr-login', onClose: close },
-          h('header', null, h('div', { className: 'wr-icon' }, servers(22)), '登录环境',
+          h('header', null, h('div', { className: 'wr-icon' }, sparkles(22)), 'WiseMLOps环境',
             h('button', { type: 'button', className: 'wr-close', onClick: close, 'aria-label': '关闭' },
               h('svg', { width: 18, height: 18, viewBox: '0 0 20 20', stroke: 'currentColor', strokeWidth: 1.6 },
                 h('path', { d: 'M5 5l10 10M15 5L5 15' })))),
@@ -601,7 +605,7 @@ window.__ModuleLoader__.load({
           open?.()
         }
         return h(Fragment, null, h('button', { type: 'button', className: 'wr-login-trigger',
-          onClick: launch }, servers(15), '登录环境'), message && h('span', { role: 'alert' }, message))
+          onClick: launch }, sparkles(15), 'WiseMLOps环境'), message && h('span', { role: 'alert' }, message))
       }
       function LoginOverlay({ sessionId }) {
         return sessionId ? h(Login, { key: sessionId, sessionId, openers, reportLogin }) : null

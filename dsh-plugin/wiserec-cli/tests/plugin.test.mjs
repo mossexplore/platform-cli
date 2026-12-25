@@ -10,7 +10,7 @@ import { runInNewContext } from 'node:vm'
 import { loadPluginConfiguration } from '../config.js'
 import { apply, startScheduler } from '../index.js'
 import { cleanupKeepaliveLogs, createKeepaliveLog } from '../logging.js'
-import { environmentChoices, registerLogin } from '../login.js'
+import { currentEnvironment, environmentChoices, registerLogin } from '../login.js'
 import { hostEnvironment } from '../runner.js'
 import { watchArchives } from '../session-monitor.js'
 import { createSessionStatus } from '../session-status.js'
@@ -402,7 +402,10 @@ test('renders session badge colors and Beijing times through the DSH client modu
     assert.equal(Mark({ sessionId: 'pending', t }).props.title, 'CLI 命令等待确认')
     assert.equal(typeof slots.get('conversation.input.dock'), 'function')
     const button = slots.get('conversation.session.header.utilities')
-    assert.equal(button({ sessionId: 'A' }).children[0].children[1], '登录环境')
+    const renderedButton = button({ sessionId: 'A' }).children[0]
+    assert.equal(renderedButton.children[0].tag, 'svg')
+    assert.equal(renderedButton.children[0].children.length, 2)
+    assert.equal(renderedButton.children[1], 'WiseMLOps环境')
     assert.equal(slots.get('conversation.hero.options'), button)
     assert.equal(slots.get('conversation.input.overlay')({ sessionId: 'A' }).props.sessionId, 'A')
     const text = node => typeof node === 'string' ? node : node?.children?.map(text).join('') ?? ''
@@ -1148,6 +1151,7 @@ function loginHost(t, connect = async () => true, info = { 当前环境: '未绑
     calls.push([id, env])
     if (env) return connect(signal)
     return ['默认可见', '未授权', '授权状态未知', '登录使用中', '登录已过期', '已授权', '已授权'].map((状态, i) => ({
+      当前在用环境: i === 3 ? '*' : '',
       状态, 环境标识: ['default', 'hidden', 'unknown', 'sit', 'wl', 'mirror', '--help'][i],
       环境名: ['默认', '未授权', '未知', 'SIT', '乌兰镜像环境', '镜像环境', '非法'][i],
       管理台类型: '搜推广工程平台', 管理台地址: longAddress, username: 'private',
@@ -1183,6 +1187,19 @@ test('login groups consoles before comparing environment IDs lexicographically',
   assert.deepEqual(environmentChoices(rows).map(c => c.id), ['env', 'env10', 'env2', 'alpha', 'beta'])
 })
 
+test('login identifies current logged-in session environment only when marked active and signed in', () => {
+  const row = (id, marker, status) => ({
+    当前在用环境: marker, 环境标识: id, 环境名: '测试',
+    管理台类型: '搜推广工程平台', 管理台地址: longAddress, 状态: status,
+  })
+  const active = [row('other', '', '登录使用中'), row('sit', '*', '登录使用中'), row('wl', '', '已授权')]
+  assert.equal(currentEnvironment(active, environmentChoices(active)), 'sit')
+  const expired = [row('other', '', '登录使用中'), row('sit', '*', '登录已过期')]
+  assert.equal(currentEnvironment(expired, environmentChoices(expired)), undefined)
+  const unbound = [row('other', '', '登录使用中'), row('wl', '', '已授权')]
+  assert.equal(currentEnvironment(unbound, environmentChoices(unbound)), undefined)
+})
+
 test('login handoff waits for the same session, keeps ID order for name matches, and enforces a single authorized selection', async t => {
   const { tool, post, calls, agents } = loginHost(t)
   agents[0].status = 'running'
@@ -1193,7 +1210,8 @@ test('login handoff waits for the same session, keeps ID order for name matches,
   assert.ok(prompt)
   assert.equal((await post('list', { prompt, sessionId: 'B' })).status, 409)
   assert.equal((await post('list', { prompt: randomUUID() })).status, 409)
-  const { choices } = await (await post('list', { prompt })).json()
+  const { choices, current } = await (await post('list', { prompt })).json()
+  assert.equal(current, 'sit')
   assert.match(await tool({}), /会话正在/)
   assert.deepEqual(choices.map(c => c.id), ['mirror', 'sit', 'wl'])
   assert.deepEqual(choices[0], { id: 'mirror', name: '镜像环境', platform: '搜推广工程平台', address: longAddress })
@@ -1261,7 +1279,8 @@ test('slash command waits for user choice and reports cancellation without retry
   const { command, post, calls } = loginHost(t)
   const pending = command(' sit')
   const { prompt } = await (await post('watch')).json()
-  const { choices } = await (await post('list', { prompt })).json()
+  const { choices, current } = await (await post('list', { prompt })).json()
+  assert.equal(current, 'sit')
   assert.deepEqual(choices.map(c => c.id), ['mirror', 'sit', 'wl'])
   await post('cancel')
   assert.equal((await pending).kind, 'error')

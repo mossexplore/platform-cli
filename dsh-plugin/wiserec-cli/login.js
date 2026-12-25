@@ -26,6 +26,12 @@ export function environmentChoices(items) {
   })
 }
 
+export function currentEnvironment(items, choices) {
+  const allowed = new Set(choices.map(row => row.id))
+  const match = items.find(item => item?.['当前在用环境'] === '*' && item?.状态 === '登录使用中' && allowed.has(item?.环境标识))
+  return match?.环境标识
+}
+
 const failed = '登录未完成，请核对当前环境和登录状态，不要自动重试。'
 const cancelled = '登录已取消，不要自动重试。'
 const busy = '会话正在处理其他操作，请稍后再试。'
@@ -192,11 +198,12 @@ export function registerLogin(ctx, config, archives, run = runLoginCLI, context 
         const items = await run(config.mlPath, id, undefined, job.controller.signal)
         if (jobs.get(id) !== job) return reply(null, 409)
         const choices = environmentChoices(items)
+        const current = currentEnvironment(items, choices)
         const unknown = items.some(row => row?.状态 === '授权状态未知')
         const initial = items.some(row => row?.状态 === '默认可见')
         if (!choices.length) finish(job, unknown ? '无法确认授权，请检查权限服务。' : initial ? empty : '暂无已授权环境。')
         else job.allowed = new Set(choices.map(row => row.id))
-        return reply({ choices, unknown, initial })
+        return reply({ choices, current, unknown, initial })
       } catch (error) {
         finish(job, failed)
         return reply({ error: error.message === 'missing_cli' ? 'missing' : 'list' })
