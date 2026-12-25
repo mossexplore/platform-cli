@@ -564,7 +564,10 @@ window.__ModuleLoader__.load({
         const notice = result ?? (blank && valid && hidden !== sessionId
           ? { ok: true, text: '已登录环境 ' + status.env } : null)
         if (!notice) return null
-        return h('div', { role: 'status', style: {
+        // Match InputBar's outer clearance and inner card, including percentage caps in embedded views.
+        const bar = h('div', { role: 'status', style: {
+          boxSizing: 'border-box', width: '100%', maxWidth: 'var(--dsh-composer-card-max-width, 100%)',
+          marginInline: 'auto', minWidth: 0,
           display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', fontSize: 13,
           borderRadius: 10, background: notice.ok ? 'rgba(48,163,100,.12)' : 'rgba(199,139,40,.13)',
         } },
@@ -577,6 +580,10 @@ window.__ModuleLoader__.load({
           dismiss(sessionId)
         },
           style: { color: 'inherit', background: 'transparent', border: 0, cursor: 'pointer', fontSize: 16 } }, '×'))
+        return h('div', { style: {
+          boxSizing: 'border-box', width: '100%', minWidth: 0,
+          paddingInline: 'var(--dsh-composer-side-clearance, 0px)',
+        } }, bar)
       }
       const name = 'conversation.input.dock'
       ctx.slots.inject(name, () => ctx.slots.register({ name, id: 'wiserec.login.notice', order: 10 }, Notice))

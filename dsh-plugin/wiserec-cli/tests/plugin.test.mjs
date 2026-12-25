@@ -412,7 +412,13 @@ test('renders session badge colors and Beijing times through the DSH client modu
         return select('product环境 · 应用搜索(agsearch)')
       },
     })
-    assert.match(text(dock('session-a', true)), /已登录环境 product.*product环境 · 应用搜索/)
+    const blankNotice = dock('session-a', true)
+    assert.equal(blankNotice.props.style.paddingInline, 'var(--dsh-composer-side-clearance, 0px)')
+    const bar = blankNotice.children[0]
+    assert.equal(bar.props.style.maxWidth, 'var(--dsh-composer-card-max-width, 100%)')
+    assert.equal(bar.props.style.boxSizing, 'border-box')
+    assert.equal(bar.props.style.marginInline, 'auto')
+    assert.match(text(blankNotice), /已登录环境 product.*product环境 · 应用搜索/)
     assert.equal(dock('session-a'), null)
     assert.equal(dock('session-b', true), null)
     const { reportLogin } = slots.get('conversation.input.overlay')({ sessionId: 'A' }).props
@@ -421,7 +427,7 @@ test('renders session badge colors and Beijing times through the DSH client modu
     assert.deepEqual(prompts, [['A', [{ type: 'text', text: '查看登录状态' }], 'queue', undefined, 'request-A']])
     assert.match(text(dock('A', true)), /已登录环境 product.*开始对话后显示在侧栏/)
     assert.equal(dock('B', true), null)
-    dock('A').children.at(-1).props.onClick()
+    dock('A').children[0].children.at(-1).props.onClick()
     const outcome = { kind: 'success', text: '已登录环境 sit' }
     onCommand('A', 'other', outcome)
     assert.equal(dock('A'), null)
@@ -429,7 +435,7 @@ test('renders session badge colors and Beijing times through the DSH client modu
     assert.equal(dock('B'), null)
     const notice = dock('A')
     assert.match(text(notice), /已登录环境 sit/)
-    notice.children.at(-1).props.onClick()
+    notice.children[0].children.at(-1).props.onClick()
     assert.equal(dock('A'), null)
     onCommand('A', 'ml-login', { kind: 'error', text: '登录已取消' })
     assert.match(text(dock('A')), /登录已取消/)
