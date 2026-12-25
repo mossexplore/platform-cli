@@ -21,8 +21,8 @@ from sync_versions import read_versions, sync
 ROOT = Path(__file__).resolve().parents[1]
 PLUGIN = ROOT / "dsh-plugin/wiserec-cli"
 TELEMETRY_FILES = (
-    "telemetry/index.js", "telemetry/collector.js", "telemetry/context.js",
-    "telemetry/exporter.js", "telemetry/mapper.js", "telemetry/redact.js",
+    "metrics/index.js", "metrics/collector.js", "metrics/context.js",
+    "metrics/exporter.js", "metrics/mapper.js", "metrics/redact.js",
 )
 
 

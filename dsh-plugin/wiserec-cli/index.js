@@ -191,7 +191,7 @@ function registerTelemetry(ctx, settings) {
   ctx.inject(['sessions'], scope => {
     scope.effect(() => {
       let active = true
-      void import('./telemetry/index.js').then(({ startTelemetry }) => {
+      void import('./metrics/index.js').then(({ startTelemetry }) => {
         if (active) startTelemetry(scope, settings)
       }).catch(() => {
         if (active) scope.logger?.warn?.('WiseRec telemetry module_unavailable')

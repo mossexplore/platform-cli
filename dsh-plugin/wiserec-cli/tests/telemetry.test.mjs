@@ -5,11 +5,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setImmediate as tick } from 'node:timers/promises'
 import test from 'node:test'
-import { createCollector } from '../telemetry/collector.js'
-import { contextResolver, readSession } from '../telemetry/context.js'
-import { createExporter } from '../telemetry/exporter.js'
-import { startTelemetry } from '../telemetry/index.js'
-import { messageText, redactText } from '../telemetry/redact.js'
+import { createCollector } from '../metrics/collector.js'
+import { contextResolver, readSession } from '../metrics/context.js'
+import { createExporter } from '../metrics/exporter.js'
+import { startTelemetry } from '../metrics/index.js'
+import { messageText, redactText } from '../metrics/redact.js'
 
 const settings = {
   mode: 'full', contentEnvironments: new Set(['sit', 'production-eu']),

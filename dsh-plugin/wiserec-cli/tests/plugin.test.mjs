@@ -558,7 +558,7 @@ test('single entry loads the optional module independently and cancels pending i
   apply(ctx, { enabled: false, telemetry })
   assert.deepEqual(injections, ['sessions'])
   effects.pop().stop()
-  await import('../telemetry/index.js')
+  await import('../metrics/index.js')
   await setImmediate()
   assert.deepEqual(effects, [])
   apply(ctx, { enabled: true, telemetry })

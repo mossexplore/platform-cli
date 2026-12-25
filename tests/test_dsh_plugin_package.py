@@ -163,7 +163,7 @@ class BundleTests(unittest.TestCase):
         self.assertIn("session-title.js", files)
         self.assertIn("session-monitor.js", files)
         self.assertFalse(json.loads(files["release.json"])["includeTelemetry"])
-        self.assertFalse(any(filename.startswith("telemetry/") for filename in files))
+        self.assertFalse(any(filename.startswith(("metrics/", "telemetry/")) for filename in files))
         self.assertNotIn("./telemetry", json.loads(files["package.json"])["exports"])
         self.assertNotIn("build", json.loads(files["config.json"]))
         self.assertEqual(files["cordis.patch.yml"], (self.plugin / "cordis.patch.yml").read_bytes())
