@@ -28,15 +28,25 @@ const unavailable = '未连接到登录窗口，请打开对应的 DSH 会话并
 const empty = '未查到已确认授权的环境。首次登录请先在终端使用 ml env connect 环境标识。'
 const success = environment => '已登录环境 ' + environment
 
-export function registerLogin(ctx, config, archives, run = runLoginCLI, context = readCLIContext) {
+export function registerLogin(ctx, config, archives, run = runLoginCLI, context = readCLIContext, afterLogin) {
   const watches = new Map()
   const jobs = new Map()
+  const receipts = new Map()
+  function clearReceipt(id) {
+    clearTimeout(receipts.get(id)?.timer)
+    receipts.delete(id)
+  }
   const agentFor = id => Array.from(ctx.agents.list()).find(a => a.session?.header?.id === id)
   const mayRun = job => job.agent.status !== 'running' || job.source === 'tool'
 
   function finish(job, text, ok = false) {
     if (jobs.get(job.id) !== job) return
     jobs.delete(job.id)
+    // Only the popup needs a receipt. Command completion never depends on its next poll.
+    if (job.token && job.environment && (ok || text === failed)) {
+      const timer = setTimeout(() => clearReceipt(job.id), 30000)
+      receipts.set(job.id, { timer, token: job.token, result: ok ? 'success' : 'failed' })
+    }
     clearTimeout(job.timer)
     job.signal?.removeEventListener('abort', job.cancel)
     job.controller.abort()
@@ -47,6 +57,7 @@ export function registerLogin(ctx, config, archives, run = runLoginCLI, context 
     job.timer = setTimeout(() => finish(job, message), ms)
   }
   function dispose(id) {
+    clearReceipt(id)
     watches.get(id)?.(null)
     jobs.get(id)?.cancel()
   }
@@ -55,6 +66,7 @@ export function registerLogin(ctx, config, archives, run = runLoginCLI, context 
     if (!id || agentFor(id) !== agent || agent.session.header.origin === 'subagent' ||
         archives.has(id) || signal?.aborted || jobs.has(id) ||
         (source !== 'tool' && agent.status === 'running')) return
+    clearReceipt(id)
     const job = { id, agent, source, hint, signal, controller: new AbortController(), prompt: randomUUID() }
     job.done = new Promise(resolve => { job.resolve = resolve })
     job.cancel = () => finish(job, cancelled)
@@ -62,6 +74,18 @@ export function registerLogin(ctx, config, archives, run = runLoginCLI, context 
     signal?.addEventListener('abort', job.cancel, { once: true })
     deadline(job, 15000, unavailable)
     return job
+  }
+
+  async function loggedIn(job, environment, snapshot) {
+    if (jobs.get(job.id) !== job) return
+    if (job.agent.session?.header?.id !== job.id) return job.cancel()
+    // Keep slow background probes from delaying an already confirmed login.
+    clearTimeout(job.timer)
+    job.timer = setTimeout(() => finish(job, success(environment), true), 1500)
+    // A title service failure must never turn a confirmed login into a retry.
+    try { await afterLogin?.(job.agent, snapshot) } catch { /* periodic refresh remains active */ }
+    if (jobs.get(job.id) !== job) return
+    finish(job, success(environment), true)
   }
 
   // Command and tool calls wait for the real result, including cancellation.
@@ -82,7 +106,7 @@ export function registerLogin(ctx, config, archives, run = runLoginCLI, context 
           deadline(job, 390000, failed)
           await run(config.mlPath, job.id, current, job.controller.signal)
         }
-        finish(job, success(current), true)
+        void loggedIn(job, current, info['登录状态'] === '有效' ? info : undefined)
       } else {
         job.waiting = true
         deadline(job, 15000, unavailable)
@@ -143,6 +167,12 @@ export function registerLogin(ctx, config, archives, run = runLoginCLI, context 
     if (!agent) return reply(null, 409)
     if (action === 'watch') return watch(id, req.signal)
     if (typeof token !== 'string' || !/^[a-f0-9-]{36}$/.test(token)) return reply(null, 400)
+    const receipt = receipts.get(id)
+    if (action === 'connect' && receipt?.token === token) return reply(null, 403)
+    if (action === 'result' && receipt?.token === token) {
+      clearReceipt(id)
+      return reply({ result: receipt.result })
+    }
     let job = jobs.get(id)
     if (action === 'list') {
       if (prompt) {
@@ -171,18 +201,15 @@ export function registerLogin(ctx, config, archives, run = runLoginCLI, context 
       job.cancel()
       return reply({})
     }
-    if (action === 'result') {
-      if (job.result) finish(job, job.result === 'success' ? success(job.environment) : failed, job.result === 'success')
-      return reply({ result: job.result })
-    }
+    if (action === 'result') return reply({})
     if (action !== 'connect' || !job.allowed?.has(environment)) return reply(null, 403)
     if (!mayRun(job)) return reply(null, 409)
     job.allowed = undefined
     job.environment = environment
     deadline(job, 390000, failed)
     run(config.mlPath, id, environment, job.controller.signal).then(
-      () => { job.result = 'success' },
-      () => { job.result = 'failed' },
+      () => loggedIn(job, environment),
+      () => finish(job, failed),
     )
     return reply({})
   }
@@ -198,6 +225,6 @@ export function registerLogin(ctx, config, archives, run = runLoginCLI, context 
     offRoute()
     offDispose()
     offArchive()
-    for (const id of [...watches.keys(), ...jobs.keys()]) dispose(id)
+    for (const id of [...watches.keys(), ...jobs.keys(), ...receipts.keys()]) dispose(id)
   }
 }

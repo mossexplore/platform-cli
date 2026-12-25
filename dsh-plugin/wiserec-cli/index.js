@@ -220,14 +220,14 @@ export function apply(ctx, rawConfig) {
       return log.close
     }
     const archives = watchArchives(ctx)
-    ctx.inject(['connection'], routeCtx => {
-      routeCtx.effect(() => registerLogin(routeCtx, config, archives), 'WiseRec login')
-    })
     const titleDirectory = logOptions.directory
       ? join(logOptions.directory, '..', '.session-titles')
       : join(homedir(), '.dsh', 'wiserec-cli', 'session-titles')
     const stop = startScheduler(ctx, config, createRunner(config), Date.now, log.record, statuses.update, archives)
     const stopTitles = startSessionTitles(ctx, config, titleDirectory, undefined, log.record, statuses, archives)
+    ctx.inject(['connection'], routeCtx => {
+      routeCtx.effect(() => registerLogin(routeCtx, config, archives, undefined, undefined, stopTitles.afterLogin), 'WiseRec login')
+    })
     return async () => {
       try {
         archives.stop()

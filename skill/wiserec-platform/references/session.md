@@ -6,13 +6,16 @@
 
 用户要看业务目录时按部门分组，按 `childColumns` 中的 `tenants` 和 `tenants.teams` 展示租户和团队，依据 `selected` 标记当前选择。
 
+- **DSH 入口**。用户单独发送 `/wiserec-platform` 表示登录当前环境。按本次会话能否调用 `wiserec_login` 分流，不代发 `/ml-login`。附带具体任务时按原意处理，例如 `/wiserec-platform 查询训练任务` 直接执行 `ml train list --agent`，不预先登录。
 - **平台登录**。用户明确请求平台登录时优先使用会话已提供的 `wiserec_login` 工具。普通只读查询仍直接执行业务命令。
-  - “帮我登一下镜像环境” → 调用 `wiserec_login`，参数为 `{"environment":"镜像环境"}`。登录当前环境传 `{}`。工具名不是终端命令。不要从资源字段推断目标。
+  - “帮我登一下镜像环境” → 调用 `wiserec_login`，参数为 `{"environment":"镜像环境"}`。单独发送 `/wiserec-platform` 时传 `{}`，等待工具复用凭据、重新连接或弹窗选环境。工具名不是终端命令。不要从资源字段推断目标。
   - 等待工具结果，以用户实际选中的环境为准。用户取消或工具未成功时停止，不自动改用其他方式登录。用户也可自行点击「登录环境」或输入 DSH 命令 `/ml-login sit`。不要代替用户发送斜杠命令。
   - 仅登录时直接回复实际结果。复合任务先核对环境，用户选择与原目标不一致时暂停并确认。工具结果缺少业务信息且任务需要核对时用 `ml context --agent`，后续遵守原有预检与确认要求。
 - **未提供登录工具时**，直接使用 CLI，不探测插件或版本。
   - “帮我登一下镜像环境” → `ml env connect '镜像环境' --agent`。把目标作为一个参数交给 CLI 匹配，不预查列表，不自行推断标识。精确标识直接定位。
-  - “登录当前环境” → `ml env connect --agent`。若返回 `ENV_NOT_BOUND` 或指定名称返回 `ENV_NOT_FOUND`，用 `ml env list --agent` 展示候选供用户选择。授权查询失败时停止，不猜测。
+  - 单独发送 `/wiserec-platform` 或要求登录当前环境 → `ml env connect --agent`。仅当未绑定环境（`ENV_NOT_BOUND`）或指定目标不存在（`ENV_NOT_FOUND`）时，执行一次 `ml env list --agent`。
+  - 在会话中按返回顺序编号，列出状态为“已授权”“登录使用中”“登录已过期”的环境，展示环境标识、环境名、管理台类型和完整管理台地址。授权查询失败或没有可选项时说明原因并停止。即使只有一项也等待用户明确选择，不使用全局默认环境。
+  - 用户选择序号或标识后，在同一会话用该行的精确标识执行 `ml env connect NAME --agent`。选择不明确时请用户确认，取消时停止。
   - 若返回 `ENV_AMBIGUOUS`，即使有完全同名的环境，也按 `error.candidates` 的顺序列出全部候选，例如“镜像环境”和“乌兰镜像环境”。不再查列表。等用户选择标识或序号后，在同一会话用对应的 `environment` 作为 NAME 执行 `ml env connect NAME --agent`。
   - 仅登录时，连接成功就回复，例如“已登录镜像环境（mirror），尚未选择业务。” `loginReused=true` 表示已复用有效凭据，`ready=false` 表示尚未绑定业务，无需重新登录或查业务目录。
   - “登录 SIT 并查询训练任务” → 先连接 SIT，若 `ready=true` 且业务符合目标，直接执行 `ml train list --agent`。需要选择业务时按下方规则处理。写操作、长任务及跨租户查询仍须完成规定检查。

@@ -495,6 +495,49 @@ window.__ModuleLoader__.load({
               onClick: () => connect(selected) }, '登录'))))
     }
 
+    // A slash command alone does not move DSH out of the blank conversation view.
+    function registerLoginNotice(ctx) {
+      const notices = new Map()
+      const listeners = new Set()
+      function subscribe(fn) {
+        listeners.add(fn)
+        return () => listeners.delete(fn)
+      }
+      function notify() {
+        for (const fn of listeners) fn()
+      }
+      function dismiss(id) {
+        clearTimeout(notices.get(id)?.timer)
+        notices.delete(id)
+        notify()
+      }
+      ctx.on('command/executed', (id, name, result) => {
+        if (name !== 'ml-login' || !result?.text) return
+        clearTimeout(notices.get(id)?.timer)
+        const timer = setTimeout(() => dismiss(id), 12000)
+        notices.set(id, { timer, text: result.text, ok: result.kind === 'success' })
+        notify()
+      })
+      ctx.effect(() => () => {
+        for (const notice of notices.values()) clearTimeout(notice.timer)
+        notices.clear()
+      })
+      function Notice({ sessionId }) {
+        const notice = useSyncExternalStore(subscribe, () => notices.get(sessionId))
+        if (!notice) return null
+        return h('div', { role: 'status', style: {
+          display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', fontSize: 13,
+          borderRadius: 10, background: notice.ok ? 'rgba(48,163,100,.12)' : 'rgba(199,139,40,.13)',
+        } },
+        h('b', { 'aria-hidden': true, style: { color: notice.ok ? '#329663' : '#b88016' } }, notice.ok ? '✓' : '!'),
+        h('span', { style: { flex: 1, overflowWrap: 'anywhere' } }, notice.text),
+        h('button', { type: 'button', 'aria-label': '关闭登录提示', onClick: () => dismiss(sessionId),
+          style: { color: 'inherit', background: 'transparent', border: 0, cursor: 'pointer', fontSize: 16 } }, '×'))
+      }
+      const name = 'conversation.input.dock'
+      ctx.slots.inject(name, () => ctx.slots.register({ name, id: 'wiserec.login.notice', order: 10 }, Notice))
+    }
+
     function apply(ctx) {
       const openers = new Map()
       function LoginButton({ sessionId }) {
@@ -518,6 +561,7 @@ window.__ModuleLoader__.load({
       ]) {
         ctx.slots.inject(name, () => ctx.slots.register({ name, id: 'wiserec.login', order: -2 }, Component))
       }
+      registerLoginNotice(ctx)
       const usePending = registerConfirmation(ctx)
       let entries = new Map()
       const listeners = new Set()

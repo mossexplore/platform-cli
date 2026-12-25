@@ -350,12 +350,20 @@ test('renders session badge colors and Beijing times through the DSH client modu
       useEffect() {}, useState: () => [checkedAt + 120000], Fragment: 'fragment',
     }
   })
+  let onCommand, Notice
   client.apply({
+    on(name, handler) {
+      assert.equal(name, 'command/executed')
+      onCommand = handler
+    },
     locale: { register(_namespace, dictionaries) { dictionary = dictionaries.zh } },
     effect(activate) { disposers.push(activate()) },
     slots: {
       inject(_name, activate) { activate() },
-      register({ name }, component) { slots.set(name, component) },
+      register({ name, id }, component) {
+        if (id === 'wiserec.login.notice') Notice = component
+        else slots.set(name, component)
+      },
     },
   })
   const t = (key, options) => dictionary[key].replace('{value}', options?.value)
@@ -381,6 +389,17 @@ test('renders session badge colors and Beijing times through the DSH client modu
     assert.equal(slots.get('conversation.hero.options'), button)
     assert.equal(slots.get('conversation.input.overlay')({ sessionId: 'A' }).props.sessionId, 'A')
     const text = node => typeof node === 'string' ? node : node?.children?.map(text).join('') ?? ''
+    const outcome = { kind: 'success', text: '已登录环境 sit' }
+    onCommand('A', 'other', outcome)
+    assert.equal(Notice({ sessionId: 'A' }), null)
+    onCommand('A', 'ml-login', outcome)
+    assert.equal(Notice({ sessionId: 'B' }), null)
+    const notice = Notice({ sessionId: 'A' })
+    assert.match(text(notice), /已登录环境 sit/)
+    notice.children.at(-1).props.onClick()
+    assert.equal(Notice({ sessionId: 'A' }), null)
+    onCommand('A', 'ml-login', { kind: 'error', text: '登录已取消' })
+    assert.match(text(Notice({ sessionId: 'A' })), /登录已取消/)
     const detail = id => text(Detail({ sessionId: id, t }))
     const normal = detail('session-a')
     for (const field of ['WiseRec CLI', '保活正常', '生产环境 product', '管理台搜推广工程平台',
@@ -767,6 +786,7 @@ for (const withScope of [true, false]) {
       useState: initial => [initial === null ? item : typeof initial === 'function' ? initial() : initial, () => {}],
     }
     module.factory(id => id === 'react' ? react : { Tag: 'tag' }).apply({
+      on() {},
       effect(fn) { const stop = fn(); if (stop) t.after(stop) },
       locale: { register() {} },
       slots: { inject: (_, fn) => fn(), register({ name }, view) { if (name === 'conversation.input.dock') Dock = view } },
@@ -1004,7 +1024,7 @@ test('hover combines scoped details and poll slots, with no credentials or stale
 })
 
 const longAddress = 'https://' + 'long-domain-'.repeat(12) + 'example.test:8443/console'
-function loginHost(t, connect = async () => true, info = { 当前环境: '未绑定' }) {
+function loginHost(t, connect = async () => true, info = { 当前环境: '未绑定' }, afterLogin) {
   const registry = {}
   const handlers = new Map()
   const agents = [agent('A'), agent('B')]
@@ -1029,7 +1049,7 @@ function loginHost(t, connect = async () => true, info = { 当前环境: '未绑
       环境名: ['默认', '未授权', '未知', 'SIT', '乌兰镜像环境', '镜像环境', '非法'][i],
       管理台类型: '搜推广工程平台', 管理台地址: longAddress, username: 'private',
     }))
-  }, async () => info)
+  }, async () => info, afterLogin)
   t.after(stop)
   const token = randomUUID()
   function post(action, data = {}) {
@@ -1073,6 +1093,53 @@ test('login handoff waits for the same session, ranks matches, and enforces a si
   assert.deepEqual(await (await post('result')).json(), { result: 'success' })
   assert.equal(await pending, '已登录环境 wl')
   assert.deepEqual(calls, [['A', undefined], ['A', 'wl']])
+})
+
+test('slash login refreshes the title before returning, even without a popup result poll', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'wiserec-login-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const info = { '会话 ID': 'A', 当前环境: '未绑定', 当前租户: '', 登录状态: '未登录' }
+  const { agents, command, post } = loginHost(t, async () => {
+    Object.assign(info, { 当前环境: 'sit', 当前租户: '搜索', 登录状态: '有效' })
+  }, info, (...args) => stop.afterLogin(...args))
+  const { ctx } = host([agents[0]])
+  let title, reads = 0
+  ctx.sessionTitle = {
+    get: () => title,
+    rename: (_, text) => (title = { title: text, eventSeq: 1, updatedAt: 1, source: { kind: 'user' } }),
+  }
+  const stop = startSessionTitles(ctx, config, dir, async () => { reads++; return { ...info } })
+  t.after(stop)
+  const pending = command('sit')
+  const { prompt } = await (await post('watch')).json()
+  await post('list', { prompt })
+  await post('connect', { environment: 'sit' })
+  assert.deepEqual(await pending, { kind: 'success', text: '已登录环境 sit' })
+  assert.equal(title.title, 'sit环境 · 搜索')
+  assert.deepEqual(await (await post('result')).json(), { result: 'success' })
+  assert.equal((await post('result')).status, 409)
+  const previousReads = reads
+  title = { ...title, title: '手动标题', eventSeq: 2 }
+  info.当前租户 = '推荐'
+  assert.equal((await command('')).kind, 'success')
+  assert.equal(title.title, '手动标题')
+  assert.equal(reads, previousReads)
+})
+
+test('a slow title refresh cannot hold up a confirmed login', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { command } = loginHost(t, undefined, { 当前环境: 'sit', 登录状态: '有效' },
+    () => new Promise(() => {}))
+  const pending = command('')
+  await setImmediate()
+  t.mock.timers.tick(1500)
+  assert.equal((await pending).kind, 'success')
+})
+
+test('title refresh failures do not invalidate a successful login', async t => {
+  const { command } = loginHost(t, undefined, { 当前环境: 'sit', 登录状态: '有效' },
+    async () => { throw new Error('title unavailable') })
+  assert.equal((await command('')).kind, 'success')
 })
 
 test('slash command waits for user choice and reports cancellation without retrying', async t => {

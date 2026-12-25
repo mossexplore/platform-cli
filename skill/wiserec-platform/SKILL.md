@@ -1,6 +1,6 @@
 ---
 name: wiserec-platform
-description: 用 WiseRec CLI（ml）在 WiseRec 或 WiseMLOps 登录、切换业务、查询、部署和排障。支持检查 CLI 更新、升级或强制重装 CLI，也支持训练任务与日志、训练看板、离线实验、Trial 与持续训练、算法仓、模型发布与输出版本、模型、模板和组件包。也用于模型网关、大模型服务、Pod 业务日志检索、标准输出和部署 YAML 查询、部署 YAML 模板管理与风险项查询、服务监控、Pod 事件、Mock 测试、数据任务、样本任务、特征任务、数据集、特征集、质量监控、Web Studio、Jupyter、内网 Wiki 阅读和 wiki-cli 管理。
+description: 在 DSH 中单独发送 /wiserec-platform 即请求登录当前环境。用 WiseRec CLI（ml）在 WiseRec 或 WiseMLOps 登录、切换业务、查询、部署和排障。支持检查 CLI 更新、升级或强制重装 CLI，也支持训练任务与日志、训练看板、离线实验、Trial 与持续训练、算法仓、模型发布与输出版本、模型、模板和组件包。也用于模型网关、大模型服务、Pod 业务日志检索、标准输出和部署 YAML 查询、部署 YAML 模板管理与风险项查询、服务监控、Pod 事件、Mock 测试、数据任务、样本任务、特征任务、数据集、特征集、质量监控、Web Studio、Jupyter、内网 Wiki 阅读和 wiki-cli 管理。
 metadata:
   category: domain-ai
   granularity: functional
@@ -64,6 +64,7 @@ HTTP 403：服务端拒绝命令
 
 ## 首次调用与任务分流
 
+- **DSH 默认入口**。仅当用户本条消息去掉首尾空白后只有 `/wiserec-platform` 时，视为明确要求登录当前环境，直接走下方平台登录流程。附带任务时按任务分流，例如 `/wiserec-platform 登录 sit` 指定目标，`/wiserec-platform 查询训练任务` 直接查询。自动加载 Skill 或在对话中提及入口不会触发登录。
 - **平台登录**。用户明确要求登录 WiseRec 或 WiseMLOps 时，若会话提供 `wiserec_login` 工具，直接调用一次。指定目标时将用户给出的标识或名称传给 `environment`，登录当前环境时省略。等待用户完成选择和登录。不要先定位 CLI、检查版本或另开登录进程。Wiki、Web Studio、强制刷新凭据、换号和仅查询状态各走原流程。
 - **工具结果**。仅登录时按实际返回的环境简短回复。取消、失败、超时或结果不明时停止，不换用 CLI 重试。若还要执行业务任务，先确认实际登录环境符合用户目标，业务范围不明时再查 `ml context --agent`。写操作、长任务和跨租户查询仍须预检。
 - **仅在没有登录工具时直接连接**。指定环境时先执行一次 `ml env connect NAME --agent`，名称、简称或标识作为单个参数传入。只说“登录”或要求登录当前环境时用 `ml env connect --agent`。不前置 `ml env list`、`ml env show`、`ml context`、`ml auth status` 或 `ml env use`。允许 CLI 复用凭据，给可能打开 Edge 的命令预留至少 600 秒。
@@ -89,7 +90,7 @@ HTTP 403：服务端拒绝命令
 
 | 错误码或状态 | 处理 |
 | --- | --- |
-| `ENV_NOT_BOUND`、`ENV_NOT_FOUND` | 用 `ml env list --agent` 展示候选，用户明确选择后连接。DSH 新会话不回退全局环境 |
+| `ENV_NOT_BOUND`、`ENV_NOT_FOUND` | CLI 返回该错误时用 `ml env list --agent` 在会话中按序号展示已授权环境的标识、名称、管理台类型和完整地址。等待用户选择序号或标识，再用精确标识执行 `ml env connect NAME --agent`。DSH 新会话不回退全局环境 |
 | `ENV_AMBIGUOUS` | 直接按 `error.candidates` 原顺序编号列出环境名、标识、管理台和状态，不再查列表。等用户选择后用对应的精确标识连接 |
 | `AUTH_REQUIRED`、`AUTH_EXPIRED` | 当前环境执行 `ml env connect --agent`。若 `error.refreshRequired=true`，平台已拒绝缓存凭据，改用 `ml login --agent` |
 | 后续任务需要业务且出现 `BUSINESS_NOT_BOUND`、`ready=false` 或目标业务不同 | 明确切换租户时直接用 `ml business use TENANT --agent`。未给目标、恢复选择或需定位团队时用 `ml business list --agent` 查候选，按[业务选择与恢复](references/session.md#业务选择与恢复)区分租户级和团队级。恢复时匹配原维度和 `businessId`，有歧义先请用户选择。核对切换结果后再继续 |

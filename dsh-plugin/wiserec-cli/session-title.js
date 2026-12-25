@@ -37,6 +37,7 @@ async function saveOwnership(path, accepted, desired) {
 export function startSessionTitles(ctx, config, directory, readContext = readCLIContext, log = () => {}, statuses, archives) {
   const service = name => ctx.get ? ctx.get(name) : ctx[name]
   const records = new Map()
+  const logins = new Map()
   const urgent = new Set()
   const pending = new Set()
   const lifetime = new AbortController()
@@ -61,14 +62,14 @@ export function startSessionTitles(ctx, config, directory, readContext = readCLI
     log(event, { sessionID: record.id, reason })
   }
 
-  async function update(record, signal) {
+  async function update(record, signal, snapshot) {
     const { id, agent } = record
     const session = agent?.session
     const stale = () => signal.aborted || archives?.has(id) || (agent &&
       (agent.session !== session || session.header?.id !== id))
     let context
     try {
-      context = await readContext(id, config.mlPath, signal)
+      context = snapshot ?? await readContext(id, config.mlPath, signal)
     } catch (error) {
       if (!stale()) warn(record, 'title_context_failed', failureReason(error?.message))
       return
@@ -126,15 +127,19 @@ export function startSessionTitles(ctx, config, directory, readContext = readCLI
   function drain() {
     if (closed || active) return
     const queue = urgent.size ? urgent : pending
-    const record = queue.values().next().value
+    const record = logins.keys().next().value ?? queue.values().next().value
     if (!record) return
-    queue.delete(record)
+    urgent.delete(record)
+    pending.delete(record)
+    const login = logins.get(record)
+    logins.delete(record)
     const controller = new AbortController()
-    const done = update(record, controller.signal)
+    const done = update(record, controller.signal, login?.snapshot)
       .catch(() => {
         if (!controller.signal.aborted) warn(record, 'title_update_failed')
       })
       .finally(() => {
+        login?.resolve()
         active = undefined
         drain()
       })
@@ -155,6 +160,8 @@ export function startSessionTitles(ctx, config, directory, readContext = readCLI
   function remove(id) {
     const record = records.get(id)
     if (!record) return
+    logins.get(record)?.resolve()
+    logins.delete(record)
     records.delete(id)
     files.forget(id)
     pending.delete(record)
@@ -250,15 +257,28 @@ export function startSessionTitles(ctx, config, directory, readContext = readCLI
   refreshAll()
   const timer = setInterval(refreshAll, config.pollSeconds * 1000)
   timer.unref()
-  return async () => {
+  async function stop() {
     closed = true
     clearInterval(timer)
     for (const dispose of listeners) dispose()
     lifetime.abort()
     files.close()
+    for (const login of logins.values()) login.resolve()
+    logins.clear()
     pending.clear()
     urgent.clear()
     active?.controller.abort()
     await active?.done
   }
+  // Serialize with any in-flight title write, ahead of background checks.
+  stop.afterLogin = (agent, snapshot) => {
+    const record = track(agent.session?.header?.id, agent)
+    if (!record) return
+    logins.get(record)?.resolve()
+    return new Promise(resolve => {
+      logins.set(record, { snapshot, resolve })
+      enqueue(record, true)
+    })
+  }
+  return stop
 }
