@@ -319,7 +319,7 @@ test('renders session badge colors and Beijing times through the DSH client modu
   const checkedAt = Date.parse('2026-11-22T06:30:00Z')
   const state = {
     'session-a': { state: 'healthy', env: 'product', alias: '生产环境', tone: 'warning',
-      platform: '搜推广工程平台', tenant: '应用搜索(agsearch)', team: '未选择（租户级）',
+      platform: '搜推广工程平台', login: 'valid', tenant: '应用搜索(agsearch)', team: '未选择（租户级）',
       checkedAt, lastConfirmed: '2026-11-22 14:29:00', expiresAt: checkedAt + 454 * 60000,
       nextAt: checkedAt + 600000 },
     pending: { state: 'healthy', env: 'uat', platform: 'WiseMLOps平台', team: '搜索推荐团队' },
@@ -347,11 +347,28 @@ test('renders session badge colors and Beijing times through the DSH client modu
     return {
       createElement: (tag, props, ...children) => ({ tag, props, children }),
       useSyncExternalStore: (_subscribe, getSnapshot) => getSnapshot(),
-      useEffect() {}, useState: () => [checkedAt + 120000], Fragment: 'fragment',
+      useEffect() {}, useState: () => [checkedAt + 120000, () => {}], Fragment: 'fragment',
     }
   })
   let onCommand, Notice
+  const bindings = new Map()
+  const prompts = []
+  function bind(id, overrides = {}, response = { ok: true }) {
+    const session = {
+      getSnapshot: () => ({ sessionId: id, blank: true, pendingSubmissions: [], ...overrides }),
+      beginSubmission(input) {
+        assert.deepEqual(JSON.parse(JSON.stringify(input)), { mode: 'queue', text: '查看登录状态', attachments: [] })
+        return { requestId: 'request-' + id, abandon() {} }
+      },
+      async prompt(content, mode, signal, requestId) {
+        prompts.push([id, JSON.parse(JSON.stringify(content)), mode, signal, requestId])
+        return response
+      },
+    }
+    bindings.set(id, { session })
+  }
   client.apply({
+    sessions: { binding: id => bindings.get(id) },
     on(name, handler) {
       assert.equal(name, 'command/executed')
       onCommand = handler
@@ -389,17 +406,52 @@ test('renders session badge colors and Beijing times through the DSH client modu
     assert.equal(slots.get('conversation.hero.options'), button)
     assert.equal(slots.get('conversation.input.overlay')({ sessionId: 'A' }).props.sessionId, 'A')
     const text = node => typeof node === 'string' ? node : node?.children?.map(text).join('') ?? ''
+    const dock = (sessionId, blank = false) => Notice({
+      sessionId, session: { blank }, useProjection(key, select) {
+        assert.equal(key, 'title')
+        return select('product环境 · 应用搜索(agsearch)')
+      },
+    })
+    assert.match(text(dock('session-a', true)), /已登录环境 product.*product环境 · 应用搜索/)
+    assert.equal(dock('session-a'), null)
+    assert.equal(dock('session-b', true), null)
+    const { reportLogin } = slots.get('conversation.input.overlay')({ sessionId: 'A' }).props
+    bind('A')
+    reportLogin('A', { kind: 'success', text: '已登录环境 product' })
+    assert.deepEqual(prompts, [['A', [{ type: 'text', text: '查看登录状态' }], 'queue', undefined, 'request-A']])
+    assert.match(text(dock('A', true)), /已登录环境 product.*开始对话后显示在侧栏/)
+    assert.equal(dock('B', true), null)
+    dock('A').children.at(-1).props.onClick()
     const outcome = { kind: 'success', text: '已登录环境 sit' }
     onCommand('A', 'other', outcome)
-    assert.equal(Notice({ sessionId: 'A' }), null)
+    assert.equal(dock('A'), null)
     onCommand('A', 'ml-login', outcome)
-    assert.equal(Notice({ sessionId: 'B' }), null)
-    const notice = Notice({ sessionId: 'A' })
+    assert.equal(dock('B'), null)
+    const notice = dock('A')
     assert.match(text(notice), /已登录环境 sit/)
     notice.children.at(-1).props.onClick()
-    assert.equal(Notice({ sessionId: 'A' }), null)
+    assert.equal(dock('A'), null)
     onCommand('A', 'ml-login', { kind: 'error', text: '登录已取消' })
-    assert.match(text(Notice({ sessionId: 'A' })), /登录已取消/)
+    assert.match(text(dock('A')), /登录已取消/)
+    assert.equal(prompts.length, 1)
+    for (const state of [{ blank: false }, { running: true }, { removed: true }, { subagent: {} },
+      { pendingSubmissions: [{}] }, { awaitingFirstTurn: true }, { sessionId: 'C' }]) {
+      bind('B', state)
+      onCommand('B', 'ml-login', outcome)
+    }
+    bind('B')
+    onCommand('B', 'ml-login', { kind: 'error', text: '登录已取消' })
+    onCommand('B', 'other', outcome)
+    assert.equal(prompts.length, 1)
+    onCommand('B', 'ml-login', outcome)
+    onCommand('B', 'ml-login', outcome)
+    assert.deepEqual(prompts[1], ['B', [{ type: 'text', text: '查看登录状态' }], 'queue', undefined, 'request-B'])
+    assert.equal(prompts.length, 2)
+    bind('C', {}, { ok: false })
+    onCommand('C', 'ml-login', outcome)
+    await setImmediate()
+    assert.match(text(dock('C')), /已登录环境 sit.*未确认送达/)
+    assert.equal(prompts.length, 3)
     const detail = id => text(Detail({ sessionId: id, t }))
     const normal = detail('session-a')
     for (const field of ['WiseRec CLI', '保活正常', '生产环境 product', '管理台搜推广工程平台',
@@ -829,7 +881,12 @@ for (const withScope of [true, false]) {
       on() {},
       effect(fn) { const stop = fn(); if (stop) t.after(stop) },
       locale: { register() {} },
-      slots: { inject: (_, fn) => fn(), register({ name }, view) { if (name === 'conversation.input.dock') Dock = view } },
+      slots: {
+        inject: (_, fn) => fn(),
+        register({ name, id }, view) {
+          if (name === 'conversation.input.dock' && id === 'wiserec.confirm') Dock = view
+        },
+      },
     })
     await setImmediate()
     const render = node => node.tag(node.props)

@@ -381,7 +381,7 @@ window.__ModuleLoader__.load({
         onMouseDown: e => e.stopPropagation() }, children)
     }
 
-    function Login({ sessionId, openers }) {
+    function Login({ sessionId, openers, reportLogin }) {
       const [view, setView] = useState(null)
       const [selected, select] = useState(null)
       const active = useRef(null)
@@ -468,6 +468,8 @@ window.__ModuleLoader__.load({
             if (active.current !== job) return
             if (!data.result) job.timer = setTimeout(check, 600)
             else if (data.result === 'success') {
+              // Button logins have no command/executed event.
+              if (!job.prompt) reportLogin(sessionId, { kind: 'success', text: '已登录环境 ' + row.id })
               setView({ success: '已登录' + row.name })
               job.timer = setTimeout(close, 1500)
             } else fail('failed')
@@ -495,8 +497,7 @@ window.__ModuleLoader__.load({
               onClick: () => connect(selected) }, '登录'))))
     }
 
-    // A slash command alone does not move DSH out of the blank conversation view.
-    function registerLoginNotice(ctx) {
+    function registerLoginNotice(ctx, useStatus) {
       const notices = new Map()
       const listeners = new Set()
       function subscribe(fn) {
@@ -511,31 +512,75 @@ window.__ModuleLoader__.load({
         notices.delete(id)
         notify()
       }
-      ctx.on('command/executed', (id, name, result) => {
-        if (name !== 'ml-login' || !result?.text) return
+      // Use the retained session directly. Never submit the composer's draft or attachments.
+      const requested = new WeakSet()
+      async function requestStatus(id, notice) {
+        let submission
+        try {
+          const session = ctx.sessions.binding(id)?.session
+          if (!session || requested.has(session)) return
+          const state = session.getSnapshot()
+          if (state.sessionId !== id || !state.blank || state.running || state.removed ||
+              state.subagent || state.awaitingFirstTurn || state.pendingSubmissions.length) return
+          requested.add(session)
+          const text = '查看登录状态'
+          submission = session.beginSubmission({ mode: 'queue', text, attachments: [] })
+          const receipt = await session.prompt([{ type: 'text', text }], 'queue', undefined, submission.requestId)
+          if (receipt.ok) return
+        } catch {
+          submission?.abandon()
+        }
+        if (notices.get(id) === notice) {
+          notices.set(id, { ...notice, text: notice.text + '。状态查询未确认送达，请在会话中查看。' })
+          notify()
+        }
+      }
+      function reportLogin(id, result) {
         clearTimeout(notices.get(id)?.timer)
         const timer = setTimeout(() => dismiss(id), 12000)
-        notices.set(id, { timer, text: result.text, ok: result.kind === 'success' })
+        const notice = { timer, text: result.text, ok: result.kind === 'success' }
+        notices.set(id, notice)
         notify()
+        if (notice.ok) void requestStatus(id, notice)
+      }
+      ctx.on('command/executed', (id, name, result) => {
+        if (name === 'ml-login' && result?.text) reportLogin(id, result)
       })
       ctx.effect(() => () => {
         for (const notice of notices.values()) clearTimeout(notice.timer)
         notices.clear()
       })
-      function Notice({ sessionId }) {
-        const notice = useSyncExternalStore(subscribe, () => notices.get(sessionId))
+      function Notice({ sessionId, session, useProjection }) {
+        const result = useSyncExternalStore(subscribe, () => notices.get(sessionId))
+        const status = useStatus(sessionId)
+        const title = useProjection('title', value => value)
+        const [hidden, hide] = useState(null)
+        useEffect(() => { if (result) hide(null) }, [result])
+        // DSH hides the title and trailing status until the first turn/start.
+        // After the transient result, show only live, session-scoped login data.
+        const blank = session.blank
+        const valid = status?.login === 'valid' && status.env &&
+          !['expired', 'login-required', 'unchecked'].includes(status.state)
+        const notice = result ?? (blank && valid && hidden !== sessionId
+          ? { ok: true, text: '已登录环境 ' + status.env } : null)
         if (!notice) return null
         return h('div', { role: 'status', style: {
           display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', fontSize: 13,
           borderRadius: 10, background: notice.ok ? 'rgba(48,163,100,.12)' : 'rgba(199,139,40,.13)',
         } },
         h('b', { 'aria-hidden': true, style: { color: notice.ok ? '#329663' : '#b88016' } }, notice.ok ? '✓' : '!'),
-        h('span', { style: { flex: 1, overflowWrap: 'anywhere' } }, notice.text),
-        h('button', { type: 'button', 'aria-label': '关闭登录提示', onClick: () => dismiss(sessionId),
+        h('span', { style: { flex: 1, overflowWrap: 'anywhere' } }, notice.text,
+          blank && notice.ok && title && h('span', { style: { display: 'block', marginTop: 3 } },
+            '会话标题：' + title + '（开始对话后显示在侧栏）')),
+        h('button', { type: 'button', 'aria-label': '关闭登录提示', onClick: () => {
+          hide(sessionId)
+          dismiss(sessionId)
+        },
           style: { color: 'inherit', background: 'transparent', border: 0, cursor: 'pointer', fontSize: 16 } }, '×'))
       }
       const name = 'conversation.input.dock'
       ctx.slots.inject(name, () => ctx.slots.register({ name, id: 'wiserec.login.notice', order: 10 }, Notice))
+      return reportLogin
     }
 
     function apply(ctx) {
@@ -552,7 +597,7 @@ window.__ModuleLoader__.load({
           onClick: launch }, servers(15), '登录环境'), message && h('span', { role: 'alert' }, message))
       }
       function LoginOverlay({ sessionId }) {
-        return sessionId ? h(Login, { key: sessionId, sessionId, openers }) : null
+        return sessionId ? h(Login, { key: sessionId, sessionId, openers, reportLogin }) : null
       }
       for (const [name, Component] of [
         ['conversation.session.header.utilities', LoginButton],
@@ -561,7 +606,6 @@ window.__ModuleLoader__.load({
       ]) {
         ctx.slots.inject(name, () => ctx.slots.register({ name, id: 'wiserec.login', order: -2 }, Component))
       }
-      registerLoginNotice(ctx)
       const usePending = registerConfirmation(ctx)
       let entries = new Map()
       const listeners = new Set()
@@ -569,6 +613,7 @@ window.__ModuleLoader__.load({
         listeners.add(listener)
         return () => listeners.delete(listener)
       }
+      const reportLogin = registerLoginNotice(ctx, useStatus)
       function useStatus(sessionId) {
         return useSyncExternalStore(subscribe, () => entries.get(sessionId))
       }
@@ -687,6 +732,6 @@ window.__ModuleLoader__.load({
       }
     }
 
-    return { apply, inject: ['slots', 'locale'] }
+    return { apply, inject: ['slots', 'locale', 'sessions'] }
   },
 })
