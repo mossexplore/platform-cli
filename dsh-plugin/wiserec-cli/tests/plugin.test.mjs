@@ -1191,15 +1191,19 @@ test('login groups consoles before comparing environment IDs lexicographically',
   assert.equal(choices[4].tone, 'success')
 })
 
-test('login identifies current logged-in session environment only when marked active and signed in', () => {
+test('login identifies current session environment across signed-in, no-tenant, and expired states', () => {
   const row = (id, marker, status) => ({
     当前在用环境: marker, 环境标识: id, 环境名: '测试',
     管理台类型: '搜推广工程平台', 管理台地址: longAddress, 状态: status,
   })
   const active = [row('other', '', '登录使用中'), row('sit', '*', '登录使用中'), row('wl', '', '已授权')]
   assert.equal(currentEnvironment(active, environmentChoices(active)), 'sit')
+  const noTenant = [row('other', '', '登录使用中'), row('sit', '*', '已授权')]
+  assert.equal(currentEnvironment(noTenant, environmentChoices(noTenant)), 'sit')
   const expired = [row('other', '', '登录使用中'), row('sit', '*', '登录已过期')]
-  assert.equal(currentEnvironment(expired, environmentChoices(expired)), undefined)
+  assert.equal(currentEnvironment(expired, environmentChoices(expired)), 'sit')
+  const denied = [row('other', '', '登录使用中'), row('sit', '*', '未授权')]
+  assert.equal(currentEnvironment(denied, environmentChoices(denied)), undefined)
   const unbound = [row('other', '', '登录使用中'), row('wl', '', '已授权')]
   assert.equal(currentEnvironment(unbound, environmentChoices(unbound)), undefined)
 })

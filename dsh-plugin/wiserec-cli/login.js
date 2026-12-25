@@ -30,7 +30,7 @@ export function environmentChoices(items, colors = {}) {
 
 export function currentEnvironment(items, choices) {
   const allowed = new Set(choices.map(row => row.id))
-  const match = items.find(item => item?.['当前在用环境'] === '*' && item?.状态 === '登录使用中' && allowed.has(item?.环境标识))
+  const match = items.find(item => item?.['当前在用环境'] === '*' && allowed.has(item?.环境标识))
   return match?.环境标识
 }
 
