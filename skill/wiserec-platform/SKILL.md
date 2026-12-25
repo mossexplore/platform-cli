@@ -64,9 +64,10 @@ HTTP 403：服务端拒绝命令
 
 ## 首次调用与任务分流
 
-- **平台登录**。DSH 弹窗已接管本次登录时，不重复连接，用户取消后停止。收到待处理的登录请求直接按下方规则执行，不探测插件或版本，不等待弹窗。Wiki、Web Studio 登录按各自流程处理。
-- **快速连接**。指定环境时先执行一次 `ml env connect NAME --agent`，名称、简称或标识作为单个参数传入。只说“登录”或要求登录当前环境时用 `ml env connect --agent`。不前置 `ml env list`、`ml env show`、`ml context`、`ml auth status` 或 `ml env use`。允许 CLI 复用凭据，给可能打开 Edge 的命令预留至少 600 秒。
-- **只要求登录**。连接成功且 `loginStatus=有效` 时，直接用返回的 `environmentName`、`environment` 和 `tenant` 简短回复。`ready=false` 时说明尚未选择业务，到此结束。不追加状态检查、业务列表或刷新登录。若还有后续任务，按[按需认证与登录](#按需认证与登录)处理。
+- **平台登录**。用户明确要求登录 WiseRec 或 WiseMLOps 时，若会话提供 `wiserec_login` 工具，直接调用一次。指定目标时将用户给出的标识或名称传给 `environment`，登录当前环境时省略。等待用户完成选择和登录。不要先定位 CLI、检查版本或另开登录进程。Wiki、Web Studio、强制刷新凭据、换号和仅查询状态各走原流程。
+- **工具结果**。仅登录时按实际返回的环境简短回复。取消、失败、超时或结果不明时停止，不换用 CLI 重试。若还要执行业务任务，先确认实际登录环境符合用户目标，业务范围不明时再查 `ml context --agent`。写操作、长任务和跨租户查询仍须预检。
+- **仅在没有登录工具时直接连接**。指定环境时先执行一次 `ml env connect NAME --agent`，名称、简称或标识作为单个参数传入。只说“登录”或要求登录当前环境时用 `ml env connect --agent`。不前置 `ml env list`、`ml env show`、`ml context`、`ml auth status` 或 `ml env use`。允许 CLI 复用凭据，给可能打开 Edge 的命令预留至少 600 秒。
+- **仅通过 CLI 登录**。连接成功且 `loginStatus=有效` 时，直接用返回的 `environmentName`、`environment` 和 `tenant` 简短回复。`ready=false` 时说明尚未选择业务，到此结束。不追加状态检查、业务列表或刷新登录。若还有后续任务，按[按需认证与登录](#按需认证与登录)处理。
 
 - **升级 CLI**。用户明确说“帮我升级 CLI”时运行 `ml upgrade --agent`，明确要求强制升级或重装才加 `--force`，仅检查更新用 `ml upgrade --check --agent`。按[升级 CLI](references/session.md#升级-cli)等待任务并复核。此本机维护流程允许只读轮询该命令返回的任务状态文件，安装由用户亲自确认。禁止代点协议、编辑安装文件或重放原业务命令。权限拒绝后必须先停止，等用户另行指示。
 

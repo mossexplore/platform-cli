@@ -10,7 +10,7 @@ import { runInNewContext } from 'node:vm'
 import { loadPluginConfiguration } from '../config.js'
 import { apply, startScheduler } from '../index.js'
 import { cleanupKeepaliveLogs, createKeepaliveLog } from '../logging.js'
-import { loginHint, registerLogin } from '../login.js'
+import { registerLogin } from '../login.js'
 import { hostEnvironment } from '../runner.js'
 import { watchArchives } from '../session-monitor.js'
 import { createSessionStatus } from '../session-status.js'
@@ -376,7 +376,10 @@ test('renders session badge colors and Beijing times through the DSH client modu
     assert.equal(Mark({ sessionId: 'unknown', t }), null)
     assert.equal(Mark({ sessionId: 'pending', t }).props.title, 'CLI 命令等待确认')
     assert.equal(typeof slots.get('conversation.input.dock'), 'function')
-    assert.equal(typeof slots.get('conversation.session.header.utilities'), 'function')
+    const button = slots.get('conversation.session.header.utilities')
+    assert.equal(button({ sessionId: 'A' }).children[0].children[1], '登录环境')
+    assert.equal(slots.get('conversation.hero.options'), button)
+    assert.equal(slots.get('conversation.input.overlay')({ sessionId: 'A' }).props.sessionId, 'A')
     const text = node => typeof node === 'string' ? node : node?.children?.map(text).join('') ?? ''
     const detail = id => text(Detail({ sessionId: id, t }))
     const normal = detail('session-a')
@@ -1000,40 +1003,15 @@ test('hover combines scoped details and poll slots, with no credentials or stale
   assert.equal((await get()).tone, undefined)
 })
 
-function loginInput(text, id = 'A') {
-  return { step: 1, agent: agent(id), signal: new AbortController().signal,
-    messages: [{ role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text }] }] }
-}
-
-test('only standalone owner login prompts are consumed', () => {
-  for (const [text, hint] of [['登录', ''], ['登录环境', ''], ['请帮我登录 SIT 环境！', 'SIT'],
-    ['登录镜像环境', '镜像'], ['重新登录 wl-mirror', 'wl-mirror'], ['登录日志环境', '日志'],
-    ['登录并发测试环境', '并发测试'], ['登录 SIT', 'SIT'], ['登录查询环境', '查询']]) {
-    assert.equal(loginHint(loginInput(text)), hint)
-  }
-  for (const text of ['为什么登录失败', '登录状态', '登录 Wiki', '登录 SIT 并查询训练任务',
-    '登录生产环境后部署', '登录后查看日志', '登录\n查询', '登录测试环境吗？', 'ml env connect dev',
-    '登录后查看生产环境', '登录 SIT 并切换到其他环境', '登录失败', '登录状态如何']) {
-    assert.equal(loginHint(loginInput(text)), undefined, text)
-  }
-  const input = loginInput('登录')
-  const [user] = input.messages
-  assert.equal(loginHint({ ...input, step: 2 }), undefined)
-  assert.equal(loginHint({ ...input, messages: [user, user] }), undefined)
-  user.source.principal = { kind: 'guest' }
-  assert.equal(loginHint(input), undefined)
-  user.source = { kind: 'user' }
-  user.content.push({ type: 'image' })
-  assert.equal(loginHint(input), undefined)
-})
-
 const longAddress = 'https://' + 'long-domain-'.repeat(12) + 'example.test:8443/console'
-function loginHost(t, connect = async () => true) {
+function loginHost(t, connect = async () => true, info = { 当前环境: '未绑定' }) {
+  const registry = {}
   const handlers = new Map()
   const agents = [agent('A'), agent('B')]
   let api, archive
   const calls = []
   const stop = registerLogin({
+    inject([name], fn) { fn({ [name]: { register(def) { registry[name] = def } } }) },
     agents: { list: () => agents },
     on(name, fn) { handlers.set(name, fn); return () => handlers.delete(name) },
     connection: { fetch: { register(route) {
@@ -1051,7 +1029,7 @@ function loginHost(t, connect = async () => true) {
       环境名: ['默认', '未授权', '未知', 'SIT', '乌兰镜像环境', '镜像环境', '非法'][i],
       管理台类型: '搜推广工程平台', 管理台地址: longAddress, username: 'private',
     }))
-  })
+  }, async () => info)
   t.after(stop)
   const token = randomUUID()
   function post(action, data = {}) {
@@ -1060,20 +1038,28 @@ function loginHost(t, connect = async () => true) {
       body: JSON.stringify({ sessionId: 'A', token, action, ...data }),
     }))
   }
-  return { step: handlers.get('agent/pre-step'), post, calls, archive, agents, handlers }
+  assert.equal(handlers.has('agent/pre-step'), false)
+  assert.equal(registry.commands.name, 'ml-login')
+  assert.equal(registry.tools.name, 'wiserec_login')
+  const controller = new AbortController()
+  const exec = { agent: agents[0], signal: controller.signal }
+  return { post, calls, archive, agents, handlers, controller,
+    command: rawInput => registry.commands.handler({ ...exec, rawInput }),
+    tool: args => registry.tools.execute(args, exec) }
 }
 
 test('login handoff waits for the same session, ranks matches, and enforces a single authorized selection', async t => {
-  const { step, post, calls } = loginHost(t)
+  const { tool, post, calls, agents } = loginHost(t)
+  agents[0].status = 'running'
   const watch = post('watch')
   await setImmediate()
-  const pending = step(loginInput('登录镜像环境'), () => assert.fail('unexpected inference'))
+  const pending = tool({ environment: '镜像环境' })
   const { prompt } = await (await watch).json()
   assert.ok(prompt)
   assert.equal((await post('list', { prompt, sessionId: 'B' })).status, 409)
   assert.equal((await post('list', { prompt: randomUUID() })).status, 409)
   const { choices } = await (await post('list', { prompt })).json()
-  assert.deepEqual(await pending, { kind: 'enter', messages: [] })
+  assert.match(await tool({}), /会话正在/)
   assert.deepEqual(choices.map(c => c.id), ['mirror', 'wl', 'sit'])
   assert.deepEqual(choices[0], { id: 'mirror', name: '镜像环境', platform: '搜推广工程平台', address: longAddress })
   assert.deepEqual(calls, [['A', undefined]])
@@ -1085,18 +1071,44 @@ test('login handoff waits for the same session, ranks matches, and enforces a si
   assert.equal((await post('connect', { environment: 'wl' })).status, 200)
   assert.equal((await post('connect', { environment: 'wl' })).status, 403)
   assert.deepEqual(await (await post('result')).json(), { result: 'success' })
+  assert.equal(await pending, '已登录环境 wl')
   assert.deepEqual(calls, [['A', undefined], ['A', 'wl']])
 })
 
-test('unavailable modal delegates once and late handoff cannot start a login', async t => {
-  t.mock.timers.enable({ apis: ['setTimeout'] })
-  const { step, post, calls } = loginHost(t)
-  let delegated = 0
-  const pending = step(loginInput('登录'), () => ++delegated)
+test('slash command waits for user choice and reports cancellation without retrying', async t => {
+  const { command, post, calls } = loginHost(t)
+  const pending = command(' sit')
   const { prompt } = await (await post('watch')).json()
-  t.mock.timers.tick(2000)
-  assert.equal(await pending, 1)
+  const { choices } = await (await post('list', { prompt })).json()
+  assert.equal(choices[0].id, 'sit')
+  await post('cancel')
+  assert.equal((await pending).kind, 'error')
+  assert.deepEqual(calls, [['A', undefined]])
+})
+
+test('current session reuses valid login, reconnects expired credentials, and rejects extra tool parameters', async t => {
+  const info = { 当前环境: 'sit', 登录状态: '有效' }
+  const { tool, command, calls } = loginHost(t, undefined, info)
+  assert.equal(await tool({}), '已登录环境 sit')
+  assert.equal((await command(' sit')).kind, 'success')
+  assert.match(await tool({ sessionId: 'B' }), /参数无效/)
+  assert.deepEqual(calls, [])
+  info.登录状态 = '已过期'
+  assert.equal(await tool({ environment: 'sit' }), '已登录环境 sit')
+  assert.deepEqual(calls, [['A', 'sit']])
+})
+
+test('unavailable or aborted tool cannot leave a claimable prompt', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { tool, post, calls, controller } = loginHost(t)
+  const pending = tool({})
+  const { prompt } = await (await post('watch')).json()
+  t.mock.timers.tick(16000)
+  assert.match(await pending, /未连接到登录窗口/)
   assert.equal((await post('list', { prompt })).status, 409)
+  const next = tool({})
+  controller.abort()
+  assert.match(await next, /取消/)
   assert.deepEqual(calls, [])
 })
 
@@ -1111,7 +1123,7 @@ test('button login is bound to a live idle session, expires and aborts on cancel
   assert.equal((await post('list')).status, 409)
   agents[0].status = 'idle'
   assert.equal((await post('list')).status, 200)
-  t.mock.timers.tick(120001)
+  t.mock.timers.tick(150001)
   assert.equal((await post('connect', { environment: 'sit' })).status, 409)
   for (const end of [() => post('cancel'), () => archive('A', true),
     () => handlers.get('agent/disposed')({ agent: agents[0] })]) {

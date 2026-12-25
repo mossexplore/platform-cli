@@ -1,32 +1,9 @@
 import { randomUUID } from 'node:crypto'
-import { runLoginCLI } from './runner.js'
+import { readCLIContext, runLoginCLI } from './runner.js'
 
 const visible = new Set(['已授权', '登录使用中', '登录已过期'])
 const clean = value => typeof value === 'string' && value.trim() && !/[\p{Cc}\p{Cf}]/u.test(value)
 const reply = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } })
-
-// Only a standalone user request. Never consume steering, tools, images or a batch of messages.
-export function loginHint({ step, messages }) {
-  if (step !== 1 || messages?.length !== 1) return
-  const [message] = messages
-  if (message.role !== 'user' || message.source?.kind !== 'user' || message.source.principal ||
-      message.content?.length !== 1) return
-  const [part] = message.content
-  if (part.type !== 'text' || typeof part.text !== 'string') return
-  const match = /^(?:请 *)?(?:帮我 *)?(?:重新)?登录(?:一下)?[ \t]*(.{0,80}?)[。！!]?$/u.exec(part.text.trim())
-  if (!match) return
-  const target = match[1].trim()
-  if (!target || target === '环境' || target === '当前环境') return ''
-  // Explicit names may themselves contain words such as 日志、查询 or 并发.
-  if (target.endsWith('环境')) {
-    const name = target.slice(0, -2).trim()
-    if (!/^[\p{Script=Han}a-zA-Z0-9_. -]+$/u.test(name)) return
-    if (/环境|(?:然后|并|再|后)(?:帮我|请|查询|查看|执行|切换|选择|部署)/u.test(name)) return
-    return name
-  }
-  // With no 环境 suffix, only accept a single CLI identifier, not free-form text.
-  if (/^[a-z0-9][a-z0-9_.-]*$/i.test(target) && !/^(wiki|jupyter|studio|github)$/i.test(target)) return target
-}
 
 export function environmentChoices(items, hint) {
   const choices = []
@@ -36,7 +13,7 @@ export function environmentChoices(items, hint) {
     if (![id, name, platform, address].every(clean) || id.trim() !== id || id.startsWith('-')) continue
     choices.push({ id, name, platform, address })
   }
-  const key = hint.toLowerCase()
+  const key = hint.toLowerCase().replace(/环境$/, '').trim()
   function rank(row) {
     const names = [row.id.toLowerCase(), row.name.toLowerCase().replace(/环境$/, '')]
     return names.includes(key) ? 0 : names.some(n => n.includes(key)) ? 1 : 2
@@ -44,65 +21,112 @@ export function environmentChoices(items, hint) {
   return key ? choices.sort((a, b) => rank(a) - rank(b)) : choices
 }
 
-export function registerLogin(ctx, config, archives, run = runLoginCLI) {
+const failed = '登录未完成，请核对当前环境和登录状态，不要自动重试。'
+const cancelled = '登录已取消，不要自动重试。'
+const busy = '会话正在处理其他操作，请稍后再试。'
+const unavailable = '未连接到登录窗口，请打开对应的 DSH 会话并检查插件。'
+const empty = '未查到已确认授权的环境。首次登录请先在终端使用 ml env connect 环境标识。'
+const success = environment => '已登录环境 ' + environment
+
+export function registerLogin(ctx, config, archives, run = runLoginCLI, context = readCLIContext) {
   const watches = new Map()
-  const prompts = new Map()
-  const dialogs = new Map()
+  const jobs = new Map()
   const agentFor = id => Array.from(ctx.agents.list()).find(a => a.session?.header?.id === id)
-  function clear(id) {
-    const dialog = dialogs.get(id)
-    if (dialog) {
-      clearTimeout(dialog.timer)
-      dialog.controller.abort()
-      dialogs.delete(id)
-    }
+  const mayRun = job => job.agent.status !== 'running' || job.source === 'tool'
+
+  function finish(job, text, ok = false) {
+    if (jobs.get(job.id) !== job) return
+    jobs.delete(job.id)
+    clearTimeout(job.timer)
+    job.signal?.removeEventListener('abort', job.cancel)
+    job.controller.abort()
+    job.resolve({ kind: ok ? 'success' : 'error', text })
+  }
+  function deadline(job, ms, message) {
+    clearTimeout(job.timer)
+    job.timer = setTimeout(() => finish(job, message), ms)
   }
   function dispose(id) {
     watches.get(id)?.(null)
-    prompts.get(id)?.finish(false)
-    clear(id)
+    jobs.get(id)?.cancel()
+  }
+  function start(agent, source, hint, signal) {
+    const id = agent?.session?.header?.id
+    if (!id || agentFor(id) !== agent || agent.session.header.origin === 'subagent' ||
+        archives.has(id) || signal?.aborted || jobs.has(id) ||
+        (source !== 'tool' && agent.status === 'running')) return
+    const job = { id, agent, source, hint, signal, controller: new AbortController(), prompt: randomUUID() }
+    job.done = new Promise(resolve => { job.resolve = resolve })
+    job.cancel = () => finish(job, cancelled)
+    jobs.set(id, job)
+    signal?.addEventListener('abort', job.cancel, { once: true })
+    deadline(job, 15000, unavailable)
+    return job
   }
 
-  // Wait for a mounted dialog to claim this specific prompt before skipping inference.
-  // A missing, disconnected or incompatible client leaves the normal flow intact.
-  const offStep = ctx.on('agent/pre-step', async (payload, next) => {
-    const id = payload.agent?.session?.header?.id
-    const hint = loginHint(payload)
-    const { signal } = payload
-    if (hint === undefined || !id || signal.aborted || archives.has(id) || prompts.has(id) || dialogs.has(id)) return next()
-    const token = randomUUID()
-    const claimed = await new Promise(resolve => {
-      const abort = () => finish(false)
-      const timer = setTimeout(abort, 1800)
-      function finish(ok) {
-        clearTimeout(timer)
-        signal.removeEventListener('abort', abort)
-        prompts.delete(id)
-        resolve(ok)
+  // Command and tool calls wait for the real result, including cancellation.
+  async function invoke(source, { agent, signal }, input) {
+    if (typeof input !== 'string' || input.length > 256 || (input && !clean(input))) {
+      return { kind: 'error', text: '只接受一个环境标识或名称。' }
+    }
+    const hint = input.trim()
+    const job = start(agent, source, hint, signal)
+    if (!job) return { kind: 'error', text: busy }
+    try {
+      const info = await context(job.id, config.mlPath, job.controller.signal)
+      if (jobs.get(job.id) !== job) return job.done
+      const current = info['当前环境']
+      if (current && current !== '未绑定' && (!hint || hint === current)) {
+        if (info['登录状态'] !== '有效') {
+          if (!mayRun(job) || current.startsWith('-')) throw new Error('busy')
+          deadline(job, 390000, failed)
+          await run(config.mlPath, job.id, current, job.controller.signal)
+        }
+        finish(job, success(current), true)
+      } else {
+        job.waiting = true
+        deadline(job, 15000, unavailable)
+        watches.get(job.id)?.(job.prompt)
       }
-      prompts.set(id, { token, hint, finish })
-      signal.addEventListener('abort', abort, { once: true })
-      watches.get(id)?.(token)
-    })
-    signal.throwIfAborted()
-    return claimed ? { kind: 'enter', messages: [] } : next()
-  }, { prepend: true })
+    } catch { finish(job, failed) }
+    return job.done
+  }
 
-  // One outstanding long poll per visible session. No CLI calls while idle.
+  // Use the public ToolDefinition JSON schema contract without bundling a second host SDK.
+  const tool = {
+    name: 'wiserec_login', host: 'independent', timeoutMs: 600000,
+    description: '仅在用户明确要求登录 WiseRec 或 WiseMLOps 时调用。未绑定或切换环境时等待用户选择。失败或取消后停止。',
+    parameters: { type: 'object', additionalProperties: false, properties: {
+      environment: { type: 'string', description: '用户给出的环境标识或名称，登录当前环境时省略' },
+    } },
+    output: { schema: { type: 'string' }, render: (_, text) => [{ type: 'text', text }] },
+    async execute(args, exec) {
+      if (!args || typeof args !== 'object' || Array.isArray(args) ||
+          Object.keys(args).some(k => k !== 'environment')) return '参数无效，请仅提供环境标识或名称。'
+      const result = await invoke('tool', exec, args.environment === undefined ? '' : args.environment)
+      return result.text
+    },
+  }
+  const command = {
+    name: 'ml-login', description: '登录 WiseRec 或 WiseMLOps 环境', recordInput: false,
+    input: { hint: '[环境标识或名称]' },
+    handler: invocation => invoke('command', invocation, invocation.rawInput.trim()),
+  }
+
   function watch(id, signal) {
-    const prompt = prompts.get(id)
-    if (prompt || signal.aborted) return reply({ prompt: prompt?.token })
+    const job = jobs.get(id)
+    if (job?.waiting || signal.aborted) return reply({ prompt: job?.waiting ? job.prompt : null })
     watches.get(id)?.(null)
     return new Promise(resolve => {
-      const abort = () => finish(null)
+      const abort = () => resolveWatch(null)
       const timer = setTimeout(abort, 12000)
-      function finish(token) {
+      function resolveWatch(prompt) {
         clearTimeout(timer)
         signal.removeEventListener('abort', abort)
         watches.delete(id)
-        resolve(reply({ prompt: token }))
+        resolve(reply({ prompt }))
       }
-      watches.set(id, finish)
+      watches.set(id, resolveWatch)
       signal.addEventListener('abort', abort, { once: true })
     })
   }
@@ -119,43 +143,46 @@ export function registerLogin(ctx, config, archives, run = runLoginCLI) {
     if (!agent) return reply(null, 409)
     if (action === 'watch') return watch(id, req.signal)
     if (typeof token !== 'string' || !/^[a-f0-9-]{36}$/.test(token)) return reply(null, 400)
-    const current = dialogs.get(id)
+    let job = jobs.get(id)
     if (action === 'list') {
-      const pending = prompts.get(id)
-      if (current || (prompt ? prompt !== pending?.token : pending || agent.status === 'running')) return reply(null, 409)
-      pending?.finish(true)
-      const dialog = { token, controller: new AbortController(), timer: setTimeout(() => clear(id), 120000) }
-      dialogs.set(id, dialog)
+      if (prompt) {
+        if (!job?.waiting || job.prompt !== prompt || job.agent !== agent) return reply(null, 409)
+      } else job = start(agent, 'button', '')
+      if (!job) return reply(null, 409)
+      job.waiting = false
+      job.token = token
+      deadline(job, 150000, cancelled)
       try {
-        const items = await run(config.mlPath, id, undefined, dialog.controller.signal)
-        if (dialogs.get(id) !== dialog) return reply(null, 409)
-        const choices = environmentChoices(items, pending?.hint ?? '')
-        dialog.allowed = new Set(choices.map(row => row.id))
-        return reply({ choices, unknown: items.some(row => row?.状态 === '授权状态未知'),
-          initial: items.some(row => row?.状态 === '默认可见') })
+        const items = await run(config.mlPath, id, undefined, job.controller.signal)
+        if (jobs.get(id) !== job) return reply(null, 409)
+        const choices = environmentChoices(items, job.hint)
+        const unknown = items.some(row => row?.状态 === '授权状态未知')
+        const initial = items.some(row => row?.状态 === '默认可见')
+        if (!choices.length) finish(job, unknown ? '无法确认授权，请检查权限服务。' : initial ? empty : '暂无已授权环境。')
+        else job.allowed = new Set(choices.map(row => row.id))
+        return reply({ choices, unknown, initial })
       } catch (error) {
-        if (dialogs.get(id) === dialog) clear(id)
+        finish(job, failed)
         return reply({ error: error.message === 'missing_cli' ? 'missing' : 'list' })
       }
     }
-    if (!current || current.token !== token) return reply(null, 409)
+    if (!job || job.token !== token || job.agent !== agent) return reply(null, 409)
     if (action === 'cancel') {
-      clear(id)
+      job.cancel()
       return reply({})
     }
     if (action === 'result') {
-      if (current.result) clear(id)
-      return reply({ result: current.result })
+      if (job.result) finish(job, job.result === 'success' ? success(job.environment) : failed, job.result === 'success')
+      return reply({ result: job.result })
     }
-    if (action !== 'connect' || !current.allowed?.has(environment)) return reply(null, 403)
-    if (agent.status === 'running') return reply(null, 409)
-    // Consume the allowlist synchronously. Browser login can outlive the HTTP request.
-    current.allowed = undefined
-    clearTimeout(current.timer)
-    current.timer = setTimeout(() => clear(id), 390000)
-    run(config.mlPath, id, environment, current.controller.signal).then(
-      () => { current.result = 'success' },
-      () => { current.result = 'failed' },
+    if (action !== 'connect' || !job.allowed?.has(environment)) return reply(null, 403)
+    if (!mayRun(job)) return reply(null, 409)
+    job.allowed = undefined
+    job.environment = environment
+    deadline(job, 390000, failed)
+    run(config.mlPath, id, environment, job.controller.signal).then(
+      () => { job.result = 'success' },
+      () => { job.result = 'failed' },
     )
     return reply({})
   }
@@ -163,13 +190,14 @@ export function registerLogin(ctx, config, archives, run = runLoginCLI) {
   const offRoute = ctx.connection.fetch.register({
     path: '/api/wiserec-cli/login', methods: ['POST'], requestBody: 'buffered', fetch: handle,
   })
+  ctx.inject(['commands'], scope => { scope.commands.register(command) })
+  ctx.inject(['tools'], scope => { scope.tools.register(tool) })
   const offDispose = ctx.on('agent/disposed', ({ agent }) => dispose(agent.session?.header?.id))
   const offArchive = archives.subscribe((id, hidden) => { if (hidden) dispose(id) })
   return () => {
-    offStep()
     offRoute()
     offDispose()
     offArchive()
-    for (const id of [...watches.keys(), ...prompts.keys(), ...dialogs.keys()]) dispose(id)
+    for (const id of [...watches.keys(), ...jobs.keys()]) dispose(id)
   }
 }

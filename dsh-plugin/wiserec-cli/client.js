@@ -254,10 +254,16 @@ window.__ModuleLoader__.load({
     }
 
     const loginStyle = `
+      dialog.wr-login::backdrop {background:rgba(14,20,33,.34);backdrop-filter:blur(3px)}
+      dialog.wr-login[open] {display:flex;flex-direction:column;position:fixed;inset:0;margin:auto;
+        box-sizing:border-box;border:none;border-radius:18px;overflow:hidden;pointer-events:auto;
+        background:var(--dsw-alias-bg-layer-2,Canvas);box-shadow:0 14px 38px #10192e29;
+        max-width:calc(100vw - 40px);max-height:calc(100dvh - 48px);-webkit-app-region:no-drag}
+
       [role=dialog].wr-login {
         --wr-edge:var(--dsw-alias-border-l2,#8883); --wr-muted:var(--dsw-alias-label-secondary,#747986);
         --wr-wash:var(--dsw-alias-interactive-bg-hover,#85899512); --wr-blue:#456cf8;
-        width:min(720px,100%); max-height:100%; padding:0 22px; gap:0; container-type:inline-size;
+        width:min(720px,100%); padding:0 22px; gap:0; container-type:inline-size;
         color:var(--dsw-alias-label-primary,inherit); font-size:14px; line-height:1.5;
       }
       .wr-login * {box-sizing:border-box}
@@ -361,11 +367,24 @@ window.__ModuleLoader__.load({
         h('small', null, row.address.split(/(?<=[./-])/).map((part, i) => h(Fragment, { key: i }, part, h('wbr')))))))
     }
 
-    function Login({ sessionId, Modal, running }) {
+    // Chromium's top layer escapes the composer's clipping and stacking contexts.
+    function LoginDialog({ className, onClose, children }) {
+      const ref = useRef(null)
+      useLayoutEffect(() => {
+        const element = ref.current
+        element.showModal()
+        return () => element.close()
+      }, [])
+      return h('dialog', { ref, className, role: 'dialog', 'aria-label': '登录环境', 'aria-modal': true,
+        onCancel: e => { e.preventDefault(); onClose() },
+        onKeyDown: e => e.stopPropagation(), onClick: e => e.stopPropagation(),
+        onMouseDown: e => e.stopPropagation() }, children)
+    }
+
+    function Login({ sessionId, openers }) {
       const [view, setView] = useState(null)
       const [selected, select] = useState(null)
       const active = useRef(null)
-      const trigger = useRef(null)
       function release() {
         const job = active.current
         if (!job) return
@@ -377,7 +396,6 @@ window.__ModuleLoader__.load({
       function close() {
         release()
         setView(null)
-        trigger.current?.focus()
       }
       function fail(error) {
         const text = {
@@ -407,7 +425,7 @@ window.__ModuleLoader__.load({
           setView({ choices: data.choices })
         } catch (err) { if (active.current === job) fail(err.message) }
       }
-      // Acknowledge the intercepted turn only after the modal has mounted.
+      // Claim a pending command or tool only after rendering its dialog.
       useEffect(() => {
         const job = view?.loading
         if (job && !job.requested) {
@@ -428,13 +446,19 @@ window.__ModuleLoader__.load({
           } catch { /* Unavailable client: do not claim the prompt. */ }
           if (!signal.aborted) timer = setTimeout(watch, 700)
         }
+        openers.set(sessionId, open)
         void watch()
-        return () => { controller.abort(); clearTimeout(timer); release() }
+        return () => {
+          if (openers.get(sessionId) === open) openers.delete(sessionId)
+          controller.abort()
+          clearTimeout(timer)
+          release()
+        }
       }, [sessionId])
 
       async function connect(row) {
         const job = active.current
-        if (!job || job.started || running) return
+        if (!job || job.started) return
         job.started = true
         setView({ busy: '正在登录' + row.name, connecting: true })
         const call = action => loginRequest(sessionId, action, { token: job.token, environment: row.id }, job.controller.signal)
@@ -456,10 +480,7 @@ window.__ModuleLoader__.load({
       }
 
       return h(Fragment, null, h('style', null, loginStyle),
-        h('button', { ref: trigger, type: 'button', className: 'wr-login-trigger', disabled: running,
-          onClick: () => open() }, servers(15), '登录环境'),
-        view && h(Modal, { open: true, headless: true, className: view.choices?.length > 10 ? 'wr-login wr-dense' : 'wr-login',
-          title: '登录环境', onClose: close },
+        view && h(LoginDialog, { className: view.choices?.length > 10 ? 'wr-login wr-dense' : 'wr-login', onClose: close },
           h('header', null, h('div', { className: 'wr-icon' }, servers(22)), '登录环境',
             h('button', { type: 'button', className: 'wr-close', onClick: close, 'aria-label': '关闭' },
               h('svg', { width: 18, height: 18, viewBox: '0 0 20 20', stroke: 'currentColor', strokeWidth: 1.6 },
@@ -470,21 +491,33 @@ window.__ModuleLoader__.load({
               view.connecting && h('p', null, '如打开 Edge，请在浏览器中完成登录')),
           h('footer', null, h('span', null, view.choices && '共 ' + view.choices.length + ' 个环境'),
             h('button', { type: 'button', onClick: close }, view.error || view.success ? '关闭' : '取消'),
-            view.choices && h('button', { type: 'button', className: 'wr-go', disabled: !selected || running,
+            view.choices && h('button', { type: 'button', className: 'wr-go', disabled: !selected,
               onClick: () => connect(selected) }, '登录'))))
     }
 
-    function LoginEntry({ sessionId, useSession, useAccess }) {
-      const running = useSession(s => s.running)
-      const allowed = useAccess('session/prompt')
-      if (!sessionId || !allowed) return null
-      const { Modal } = require('@deepseek-ai/dsh-client-ui-primitives')
-      return Modal ? h(Login, { key: sessionId, sessionId, running, Modal }) : null
-    }
-
     function apply(ctx) {
-      const header = 'conversation.session.header.utilities'
-      ctx.slots.inject(header, () => ctx.slots.register({ name: header, id: 'wiserec.login', order: 20 }, LoginEntry))
+      const openers = new Map()
+      function LoginButton({ sessionId }) {
+        const [message, setMessage] = useState('')
+        if (!sessionId) return null
+        function launch() {
+          const open = openers.get(sessionId)
+          setMessage(open ? '' : '请先打开当前会话的聊天输入框')
+          open?.()
+        }
+        return h(Fragment, null, h('button', { type: 'button', className: 'wr-login-trigger',
+          onClick: launch }, servers(15), '登录环境'), message && h('span', { role: 'alert' }, message))
+      }
+      function LoginOverlay({ sessionId }) {
+        return sessionId ? h(Login, { key: sessionId, sessionId, openers }) : null
+      }
+      for (const [name, Component] of [
+        ['conversation.session.header.utilities', LoginButton],
+        ['conversation.hero.options', LoginButton],
+        ['conversation.input.overlay', LoginOverlay],
+      ]) {
+        ctx.slots.inject(name, () => ctx.slots.register({ name, id: 'wiserec.login', order: -2 }, Component))
+      }
       const usePending = registerConfirmation(ctx)
       let entries = new Map()
       const listeners = new Set()
