@@ -1343,3 +1343,74 @@ test('button login allows viewing list while running, blocks connect until idle,
     assert.equal(signals.at(-1).aborted, true)
   }
 })
+
+test('login and tenant switch immediately trigger keepalive without waiting for the next poll interval', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'wiserec-trigger-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const agent = { status: 'idle', session: { header: { id: 'session-1', title: '' } } }
+  const { ctx, emit } = host([agent])
+  let now = 1_000_000
+  const ticks = []
+  let context = {
+    '会话 ID': 'session-1', 当前环境: '未绑定', 登录状态: '未登录',
+    当前租户: '', 当前业务: '未绑定', 登录到期时间: '',
+  }
+  const stopScheduler = startScheduler(ctx, { pollSeconds: 600, idleWindowMinutes: 120 }, async (action, _hostID, id) => {
+    if (action === 'tick') ticks.push([id, context.当前环境, context.当前租户])
+    return { state: context.当前业务 === '未绑定' ? 'waiting_business' : 'confirmed', env: context.当前环境 }
+  }, () => now)
+  const stopTitles = startSessionTitles(ctx, { pollSeconds: 600, idleWindowMinutes: 120 }, dir,
+    async () => ({ ...context }), () => {}, undefined, undefined, stopScheduler.trigger)
+  t.after(async () => { await stopTitles(); await stopScheduler() })
+  await setImmediate()
+  await setImmediate()
+  assert.equal(ticks.length, 1)
+
+  // Login without business selected yet: do not trigger an unnecessary tick.
+  context = {
+    '会话 ID': 'session-1', 当前环境: 'sit', 登录状态: '有效',
+    当前租户: '', 当前业务: '未绑定', 登录到期时间: '2026-12-26 10:00:00',
+  }
+  await stopTitles.afterLogin(agent, { ...context })
+  await setImmediate()
+  assert.equal(ticks.length, 1)
+
+  // Selecting a tenant/business triggers keepalive immediately within the 10-minute window.
+  now += 5_000
+  context = {
+    '会话 ID': 'session-1', 当前环境: 'sit', 登录状态: '有效',
+    当前租户: '推荐平台', 当前业务: 'biz-1', 登录到期时间: '2026-12-26 10:00:00',
+  }
+  emit('agent/status', agent, 'idle')
+  await delay(20)
+  assert.equal(ticks.length, 2)
+  assert.deepEqual(ticks[1], ['session-1', 'sit', '推荐平台'])
+
+  // Unchanged context refresh does not trigger another tick.
+  now += 5_000
+  emit('agent/status', agent, 'idle')
+  await delay(20)
+  assert.equal(ticks.length, 2)
+
+  // Switching tenant immediately triggers another keepalive tick.
+  now += 5_000
+  context = {
+    '会话 ID': 'session-1', 当前环境: 'sit', 登录状态: '有效',
+    当前租户: '搜索平台', 当前业务: 'biz-2', 登录到期时间: '2026-12-26 10:00:00',
+  }
+  emit('agent/status', agent, 'idle')
+  await delay(20)
+  assert.equal(ticks.length, 3)
+  assert.deepEqual(ticks[2], ['session-1', 'sit', '搜索平台'])
+
+  // Switching to another logged-in environment with bound business triggers immediately via afterLogin.
+  now += 5_000
+  context = {
+    '会话 ID': 'session-1', 当前环境: 'uat', 登录状态: '有效',
+    当前租户: '搜索平台', 当前业务: 'biz-2', 登录到期时间: '2026-12-26 12:00:00',
+  }
+  await stopTitles.afterLogin(agent, { ...context })
+  await setImmediate()
+  assert.equal(ticks.length, 4)
+  assert.deepEqual(ticks[3], ['session-1', 'uat', '搜索平台'])
+})

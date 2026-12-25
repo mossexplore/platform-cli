@@ -34,7 +34,7 @@ async function saveOwnership(path, accepted, desired) {
   }
 }
 
-export function startSessionTitles(ctx, config, directory, readContext = readCLIContext, log = () => {}, statuses, archives) {
+export function startSessionTitles(ctx, config, directory, readContext = readCLIContext, log = () => {}, statuses, archives, onKeepaliveTrigger) {
   const service = name => ctx.get ? ctx.get(name) : ctx[name]
   const records = new Map()
   const logins = new Map()
@@ -62,7 +62,7 @@ export function startSessionTitles(ctx, config, directory, readContext = readCLI
     log(event, { sessionID: record.id, reason })
   }
 
-  async function update(record, signal, snapshot) {
+  async function update(record, signal, snapshot, forceTrigger = false) {
     const { id, agent } = record
     const session = agent?.session
     const stale = () => signal.aborted || archives?.has(id) || (agent &&
@@ -83,6 +83,14 @@ export function startSessionTitles(ctx, config, directory, readContext = readCLI
     }
     const env = context['当前环境']
     const login = context['登录状态']
+    const tenant = context['当前租户']
+    const business = context['当前业务']
+    const expires = context['登录到期时间']
+    const contextChanged = record.seenContext && (
+      record.env !== env || record.login !== login ||
+      record.tenant !== tenant || record.business !== business ||
+      record.expires !== expires
+    )
     if (env && env !== '未绑定' && record.env === env && record.login !== login && !record.followUp) {
       for (const peer of records.values()) {
         if (peer !== record && peer.env === env && peer.login !== login) {
@@ -92,9 +100,18 @@ export function startSessionTitles(ctx, config, directory, readContext = readCLI
       }
     }
     record.followUp = false
+    record.seenContext = true
     record.env = env
     record.login = login
+    record.tenant = tenant
+    record.business = business
+    record.expires = expires
     statuses?.context(id, context)
+    if (agent && (contextChanged || forceTrigger) &&
+        env && env !== '未绑定' && login === '有效' &&
+        business && business !== '未绑定') {
+      onKeepaliveTrigger?.(id)
+    }
     const desired = desiredTitle(context, id)
     if (!agent || !desired) return
     const titles = service('sessionTitle')
@@ -134,7 +151,7 @@ export function startSessionTitles(ctx, config, directory, readContext = readCLI
     const login = logins.get(record)
     logins.delete(record)
     const controller = new AbortController()
-    const done = update(record, controller.signal, login?.snapshot)
+    const done = update(record, controller.signal, login?.snapshot, Boolean(login))
       .catch(() => {
         if (!controller.signal.aborted) warn(record, 'title_update_failed')
       })

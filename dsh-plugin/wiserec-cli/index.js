@@ -164,9 +164,18 @@ export function startScheduler(ctx, config, run = createRunner(config), clock = 
       if (agent) refresh(agent)
     }
   }))
+  function trigger(id) {
+    if (closed || !id || archives?.has(id)) return
+    const record = sessions.get(id)
+    if (!record || record.paused) return
+    record.lastTick = -Infinity
+    record.activity = clock()
+    queueMicrotask(cycle)
+  }
+
   for (const agent of ctx.agents.list()) refresh(agent)
   log('scheduler_started')
-  return async () => {
+  const stop = async () => {
     closed = true
     clearTimeout(timer)
     for (const disposeListener of listeners) disposeListener()
@@ -184,6 +193,8 @@ export function startScheduler(ctx, config, run = createRunner(config), clock = 
       }
     }
   }
+  stop.trigger = trigger
+  return stop
 }
 
 // Only full bundles supply this section and ship the optional module.
@@ -240,7 +251,7 @@ export function apply(ctx, rawConfig) {
       ? join(logOptions.directory, '..', '.session-titles')
       : join(homedir(), '.dsh', 'wiserec-cli', 'session-titles')
     const stop = startScheduler(ctx, config, createRunner(config), Date.now, log.record, statuses.update, archives)
-    const stopTitles = startSessionTitles(ctx, config, titleDirectory, undefined, log.record, statuses, archives)
+    const stopTitles = startSessionTitles(ctx, config, titleDirectory, undefined, log.record, statuses, archives, stop.trigger)
     ctx.inject(['connection'], routeCtx => {
       routeCtx.effect(() => registerLogin(routeCtx, config, archives, undefined, undefined, stopTitles.afterLogin), 'WiseRec login')
     })
