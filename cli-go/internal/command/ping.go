@@ -166,7 +166,15 @@ func nextPingTime(entry keepalive.Entry, interval time.Duration) time.Time {
 }
 
 func startAutoPing(cmd *cobra.Command, paths localstate.Paths, cfg localstate.Config, version string, automatic bool) {
-	if !cfg.PingEnabled() || !canStartPing(cmd, paths) {
+	if !cfg.PingEnabled() {
+		return
+	}
+	if !canStartPing(cmd, paths) {
+		if !automatic {
+			if profile, err := cfg.RequireProfile(); err == nil {
+				_ = keepalive.ClearManualStop(paths, profile.Name)
+			}
+		}
 		return
 	}
 	message, err := keepalive.Start(cmd.Context(), paths, cfg, version, automatic)

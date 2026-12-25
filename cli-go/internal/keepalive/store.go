@@ -226,6 +226,22 @@ func Touch(paths localstate.Paths, profile, username, endpoint string) {
 	})
 }
 
+// ClearManualStop removes a prior manual-stop flag after an explicit login or connect.
+func ClearManualStop(paths localstate.Paths, profile string) error {
+	if profile == "" {
+		return nil
+	}
+	return update(paths, func(entries map[string]Entry) error {
+		entry, exists := entries[profile]
+		if !exists || !entry.ManualStop {
+			return nil
+		}
+		entry.ManualStop = false
+		entries[profile] = entry
+		return nil
+	})
+}
+
 func resetLogin(entry Entry, username, endpoint string) Entry {
 	return Entry{Endpoint: endpoint, Username: username, ManualStop: entry.ManualStop, InFlight: entry.InFlight}
 }

@@ -260,3 +260,21 @@ func TestHostDoesNotRetryPlatformRejectionForTheSameLogin(t *testing.T) {
 	f.bind(t, paths, "tenant-a")
 	mustTick(t, f, "host-a", "dsh-a", "tick", "confirmed")
 }
+
+func TestClearManualStopResumesHostTick(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		acceptProbe(w)
+	}))
+	defer server.Close()
+	f := newKeepaliveFixture(t, server.URL, "global-tenant")
+	paths := hostPaths(f, "dsh-a")
+	f.bind(t, paths, "tenant-a")
+	if err := Stop(f.base, f.profile.Name); err != nil {
+		t.Fatal(err)
+	}
+	mustTick(t, f, "host-a", "dsh-a", "tick", "stopped")
+	if err := ClearManualStop(f.base, f.profile.Name); err != nil {
+		t.Fatal(err)
+	}
+	mustTick(t, f, "host-a", "dsh-a", "tick", "confirmed")
+}

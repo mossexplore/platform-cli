@@ -142,8 +142,8 @@ func newConnect(options Options, load loadConfig, login loginFunc) *cobra.Comman
 			if err != nil {
 				return err
 			}
-			startAutoPing(cmd, paths, cfg, options.Version, false)
 		}
+		startAutoPing(cmd, paths, cfg, options.Version, false)
 		entry, err := paths.SelectedBusinessEntry(creds)
 		if err != nil && !businessMissing(err) {
 			return err
