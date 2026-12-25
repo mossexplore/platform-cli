@@ -302,6 +302,10 @@ window.__ModuleLoader__.load({
         border-radius:50%;cursor:pointer;background:var(--dsw-alias-bg-layer-2,Canvas)}
       .wr-login input:checked {border:5px solid var(--wr-blue)}
       .wr-login b {font-weight:550}
+      .wr-login .wr-env-danger {color:color-mix(in srgb,#e5484d 80%,currentColor);font-weight:550}
+      .wr-login .wr-env-warning {color:color-mix(in srgb,#e07b15 82%,currentColor);font-weight:550}
+      .wr-login .wr-env-success {color:color-mix(in srgb,#2e9e5b 80%,currentColor);font-weight:550}
+      .wr-login .wr-env-info {color:color-mix(in srgb,#3d75f5 80%,currentColor);font-weight:550}
       .wr-login small {min-width:0;white-space:normal;word-break:normal;overflow-wrap:anywhere;hyphens:none;
         font:12.5px/1.55 ui-monospace,Consolas,monospace;color:color-mix(in srgb,currentColor 70%,var(--wr-muted))}
       .wr-login em {font-weight:500;line-height:22px;font-size:12px;font-style:normal;justify-self:start;
@@ -375,7 +379,8 @@ window.__ModuleLoader__.load({
         ...['', '环境标识', '环境名', '管理台类型', '管理台地址'].map(text => h('span', { key: text }, text))),
       choices.map(row => h('label', { className: 'wr-grid', key: row.id, onDoubleClick: () => { if (!busy) connect(row) } },
         h('input', { type: 'radio', name: 'wr-env', checked: selected === row, onChange: () => select(row) }),
-        h('b', null, row.id), h('span', null, row.name),
+        h('b', null, row.id),
+        h('span', { className: ['danger', 'warning', 'success', 'info'].includes(row.tone) ? 'wr-env-' + row.tone : undefined }, row.name),
         h('em', { className: row.platform === '搜推广工程平台' ? 'wr-rec' : undefined }, row.platform),
         h('small', null, row.address.split(/(?<=[./-])/).map((part, i) => h(Fragment, { key: i }, part, h('wbr')))))))
     }

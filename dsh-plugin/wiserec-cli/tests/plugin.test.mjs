@@ -1184,7 +1184,11 @@ test('login groups consoles before comparing environment IDs lexicographically',
     row('beta', 'WiseMLOps平台'), row('env2', '搜推广工程平台'), row('alpha', 'WiseMLOps平台'),
     row('env10', '搜推广工程平台'), row('env', '搜推广工程平台'),
   ]
-  assert.deepEqual(environmentChoices(rows).map(c => c.id), ['env', 'env10', 'env2', 'alpha', 'beta'])
+  const choices = environmentChoices(rows, { env: 'warning', beta: 'success' })
+  assert.deepEqual(choices.map(c => c.id), ['env', 'env10', 'env2', 'alpha', 'beta'])
+  assert.equal(choices[0].tone, 'warning')
+  assert.equal(choices[1].tone, undefined)
+  assert.equal(choices[4].tone, 'success')
 })
 
 test('login identifies current logged-in session environment only when marked active and signed in', () => {

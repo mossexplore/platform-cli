@@ -11,13 +11,15 @@ function platformOrder(platform) {
   return 1
 }
 
-export function environmentChoices(items) {
+export function environmentChoices(items, colors = {}) {
   const choices = []
   for (const item of items) {
     if (!visible.has(item?.状态)) continue
     const { 环境标识: id, 环境名: name, 管理台类型: platform, 管理台地址: address } = item
     if (![id, name, platform, address].every(clean) || id.trim() !== id || id.startsWith('-')) continue
-    choices.push({ id, name, platform, address })
+    const choice = { id, name, platform, address }
+    if (Object.hasOwn(colors, id)) choice.tone = colors[id]
+    choices.push(choice)
   }
   return choices.sort((a, b) => {
     const group = platformOrder(a.platform) - platformOrder(b.platform)
@@ -197,7 +199,7 @@ export function registerLogin(ctx, config, archives, run = runLoginCLI, context 
       try {
         const items = await run(config.mlPath, id, undefined, job.controller.signal)
         if (jobs.get(id) !== job) return reply(null, 409)
-        const choices = environmentChoices(items)
+        const choices = environmentChoices(items, config.environmentColors)
         const current = currentEnvironment(items, choices)
         const unknown = items.some(row => row?.状态 === '授权状态未知')
         const initial = items.some(row => row?.状态 === '默认可见')
