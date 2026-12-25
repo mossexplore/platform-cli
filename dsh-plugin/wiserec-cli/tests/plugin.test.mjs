@@ -10,7 +10,7 @@ import { runInNewContext } from 'node:vm'
 import { loadPluginConfiguration } from '../config.js'
 import { apply, startScheduler } from '../index.js'
 import { cleanupKeepaliveLogs, createKeepaliveLog } from '../logging.js'
-import { registerLogin } from '../login.js'
+import { environmentChoices, registerLogin } from '../login.js'
 import { hostEnvironment } from '../runner.js'
 import { watchArchives } from '../session-monitor.js'
 import { createSessionStatus } from '../session-status.js'
@@ -1108,7 +1108,18 @@ function loginHost(t, connect = async () => true, info = { 当前环境: '未绑
     tool: args => registry.tools.execute(args, exec) }
 }
 
-test('login handoff waits for the same session, ranks matches, and enforces a single authorized selection', async t => {
+test('login groups consoles before comparing environment IDs lexicographically', () => {
+  const row = (id, platform) => ({
+    环境标识: id, 环境名: '测试', 管理台类型: platform, 管理台地址: longAddress, 状态: '已授权',
+  })
+  const rows = [
+    row('beta', 'WiseMLOps平台'), row('env2', '搜推广工程平台'), row('alpha', 'WiseMLOps平台'),
+    row('env10', '搜推广工程平台'), row('env', '搜推广工程平台'),
+  ]
+  assert.deepEqual(environmentChoices(rows).map(c => c.id), ['env', 'env10', 'env2', 'alpha', 'beta'])
+})
+
+test('login handoff waits for the same session, keeps ID order for name matches, and enforces a single authorized selection', async t => {
   const { tool, post, calls, agents } = loginHost(t)
   agents[0].status = 'running'
   const watch = post('watch')
@@ -1120,7 +1131,7 @@ test('login handoff waits for the same session, ranks matches, and enforces a si
   assert.equal((await post('list', { prompt: randomUUID() })).status, 409)
   const { choices } = await (await post('list', { prompt })).json()
   assert.match(await tool({}), /会话正在/)
-  assert.deepEqual(choices.map(c => c.id), ['mirror', 'wl', 'sit'])
+  assert.deepEqual(choices.map(c => c.id), ['mirror', 'sit', 'wl'])
   assert.deepEqual(choices[0], { id: 'mirror', name: '镜像环境', platform: '搜推广工程平台', address: longAddress })
   assert.deepEqual(calls, [['A', undefined]])
   for (const environment of ['hidden', 'unknown', 'default', '--help', '镜像环境']) {
@@ -1187,7 +1198,7 @@ test('slash command waits for user choice and reports cancellation without retry
   const pending = command(' sit')
   const { prompt } = await (await post('watch')).json()
   const { choices } = await (await post('list', { prompt })).json()
-  assert.equal(choices[0].id, 'sit')
+  assert.deepEqual(choices.map(c => c.id), ['mirror', 'sit', 'wl'])
   await post('cancel')
   assert.equal((await pending).kind, 'error')
   assert.deepEqual(calls, [['A', undefined]])

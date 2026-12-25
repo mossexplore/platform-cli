@@ -22,7 +22,7 @@ try {
   assert.deepEqual(release.cli_context_args, ['context', '-o', 'json'])
   for (const id of ['session-a', 'session-b']) {
     const rows = await runLoginCLI(binary, id, undefined, AbortSignal.timeout(10000))
-    assert.deepEqual(environmentChoices(rows, ''), []) // No credentials, so default visibility is insufficient.
+    assert.deepEqual(environmentChoices(rows), []) // No credentials, so default visibility is insufficient.
     const context = await readCLIContext(id, binary)
     assert.equal(context['会话 ID'], id)
     assert.equal(context['CLI 版本'], release.cli_version)

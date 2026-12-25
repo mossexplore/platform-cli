@@ -300,7 +300,7 @@ window.__ModuleLoader__.load({
         font:12.5px/1.55 ui-monospace,Consolas,monospace;color:color-mix(in srgb,currentColor 70%,var(--wr-muted))}
       .wr-login em {font-weight:500;line-height:22px;font-size:12px;font-style:normal;justify-self:start;
         padding:2px 7px;border-radius:6px;background:#527bff1a;color:color-mix(in srgb,#557eff 62%,currentColor)}
-      .wr-login em.wr-ops {background:#9463ee1a;color:color-mix(in srgb,#955aea 64%,currentColor)}
+      .wr-login em.wr-rec {background:#9463ee1a;color:color-mix(in srgb,#955aea 64%,currentColor)}
       .wr-login footer {height:76px}
       [role=dialog].wr-login.wr-dense {width:min(860px,100%)}
       .wr-login.wr-dense header,.wr-login.wr-dense footer {height:56px}
@@ -363,7 +363,7 @@ window.__ModuleLoader__.load({
       choices.map(row => h('label', { className: 'wr-grid', key: row.id, onDoubleClick: () => connect(row) },
         h('input', { type: 'radio', name: 'wr-env', checked: selected === row, onChange: () => select(row) }),
         h('b', null, row.id), h('span', null, row.name),
-        h('em', { className: /mlops/i.test(row.platform) ? 'wr-ops' : undefined }, row.platform),
+        h('em', { className: row.platform === '搜推广工程平台' ? 'wr-rec' : undefined }, row.platform),
         h('small', null, row.address.split(/(?<=[./-])/).map((part, i) => h(Fragment, { key: i }, part, h('wbr')))))))
     }
 

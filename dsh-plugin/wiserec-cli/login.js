@@ -5,7 +5,13 @@ const visible = new Set(['已授权', '登录使用中', '登录已过期'])
 const clean = value => typeof value === 'string' && value.trim() && !/[\p{Cc}\p{Cf}]/u.test(value)
 const reply = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } })
 
-export function environmentChoices(items, hint) {
+function platformOrder(platform) {
+  if (platform === '搜推广工程平台') return 0
+  if (platform === 'WiseMLOps平台') return 2
+  return 1
+}
+
+export function environmentChoices(items) {
   const choices = []
   for (const item of items) {
     if (!visible.has(item?.状态)) continue
@@ -13,12 +19,11 @@ export function environmentChoices(items, hint) {
     if (![id, name, platform, address].every(clean) || id.trim() !== id || id.startsWith('-')) continue
     choices.push({ id, name, platform, address })
   }
-  const key = hint.toLowerCase().replace(/环境$/, '').trim()
-  function rank(row) {
-    const names = [row.id.toLowerCase(), row.name.toLowerCase().replace(/环境$/, '')]
-    return names.includes(key) ? 0 : names.some(n => n.includes(key)) ? 1 : 2
-  }
-  return key ? choices.sort((a, b) => rank(a) - rank(b)) : choices
+  return choices.sort((a, b) => {
+    const group = platformOrder(a.platform) - platformOrder(b.platform)
+    if (group) return group
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
+  })
 }
 
 const failed = '登录未完成，请核对当前环境和登录状态，不要自动重试。'
@@ -61,13 +66,13 @@ export function registerLogin(ctx, config, archives, run = runLoginCLI, context 
     watches.get(id)?.(null)
     jobs.get(id)?.cancel()
   }
-  function start(agent, source, hint, signal) {
+  function start(agent, source, signal) {
     const id = agent?.session?.header?.id
     if (!id || agentFor(id) !== agent || agent.session.header.origin === 'subagent' ||
         archives.has(id) || signal?.aborted || jobs.has(id) ||
         (source !== 'tool' && agent.status === 'running')) return
     clearReceipt(id)
-    const job = { id, agent, source, hint, signal, controller: new AbortController(), prompt: randomUUID() }
+    const job = { id, agent, source, signal, controller: new AbortController(), prompt: randomUUID() }
     job.done = new Promise(resolve => { job.resolve = resolve })
     job.cancel = () => finish(job, cancelled)
     jobs.set(id, job)
@@ -94,7 +99,7 @@ export function registerLogin(ctx, config, archives, run = runLoginCLI, context 
       return { kind: 'error', text: '只接受一个环境标识或名称。' }
     }
     const hint = input.trim()
-    const job = start(agent, source, hint, signal)
+    const job = start(agent, source, signal)
     if (!job) return { kind: 'error', text: busy }
     try {
       const info = await context(job.id, config.mlPath, job.controller.signal)
@@ -177,7 +182,7 @@ export function registerLogin(ctx, config, archives, run = runLoginCLI, context 
     if (action === 'list') {
       if (prompt) {
         if (!job?.waiting || job.prompt !== prompt || job.agent !== agent) return reply(null, 409)
-      } else job = start(agent, 'button', '')
+      } else job = start(agent, 'button')
       if (!job) return reply(null, 409)
       job.waiting = false
       job.token = token
@@ -185,7 +190,7 @@ export function registerLogin(ctx, config, archives, run = runLoginCLI, context 
       try {
         const items = await run(config.mlPath, id, undefined, job.controller.signal)
         if (jobs.get(id) !== job) return reply(null, 409)
-        const choices = environmentChoices(items, job.hint)
+        const choices = environmentChoices(items)
         const unknown = items.some(row => row?.状态 === '授权状态未知')
         const initial = items.some(row => row?.状态 === '默认可见')
         if (!choices.length) finish(job, unknown ? '无法确认授权，请检查权限服务。' : initial ? empty : '暂无已授权环境。')
