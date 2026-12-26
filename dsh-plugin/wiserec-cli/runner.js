@@ -157,10 +157,42 @@ export async function runLoginCLI(mlPath, sessionID, environment, signal) {
   const list = environment === undefined
   const args = list ? ['env', 'list', '--agent'] : ['env', 'connect', environment, '--agent']
   const stdout = await execute(binary, args, {
-    sessionID, signal, timeout: list ? 30000 : 360000, maxBuffer: 1024 * 1024,
+    sessionID, signal, timeout: list ? 30000 : 600000, maxBuffer: 1024 * 1024,
   })
   const result = parseResponse(stdout)
   if (list && Array.isArray(result.items)) return result.items
   if (!list && result.environment === environment && result.loginStatus === '有效') return true
   throw new Error('invalid_response')
+}
+
+// Only fixed operations are available to the session tools. Never accept a command line.
+export async function runSessionCLI(mlPath, sessionID, signal, operation, target = {}) {
+  const { department, tenant, team, environment } = target
+  const commands = {
+    ping: ['auth', 'ping', 'status'],
+    environment: ['env', 'use', environment],
+    catalog: ['business', 'list'],
+    match: ['business', 'use', tenant],
+    select: ['business', 'use', '--department', department, '--tenant', tenant, ...(team ? ['--team', team] : [])],
+    refresh: ['business', 'refresh'],
+    check: ['upgrade', '--check'],
+    upgrade: ['upgrade'],
+    force: ['upgrade', '--force'],
+    version: ['--version'],
+  }
+  const args = commands[operation]
+  if (!Array.isArray(args) || [department, tenant, team, environment].some(value =>
+    value !== undefined && (typeof value !== 'string' || !value.trim() || /^\s*-|[\p{Cc}\p{Cf}]/u.test(value)))) {
+    throw new Error('invalid_target')
+  }
+  const binary = await findCLI(mlPath)
+  if (operation === 'version') {
+    const text = await execute(binary, args, { sessionID, signal, timeout: 6000 })
+    return /^ml (\d+\.\d+\.\d+(?:\.\d+)?)$/.exec(text.trim())?.[1]
+  }
+  const stdout = await execute(binary, [...args, '--agent'], {
+    sessionID, signal, timeout: ['refresh', 'upgrade', 'force'].includes(operation) ? 600000 : 60000,
+    maxBuffer: 8 * 1024 * 1024, acceptErrorResponse: true,
+  })
+  return parseResponse(stdout)
 }

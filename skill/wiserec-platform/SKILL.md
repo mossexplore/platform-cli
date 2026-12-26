@@ -1,6 +1,6 @@
 ---
 name: wiserec-platform
-description: 在 DSH 中单独发送 /wiserec-platform 即请求登录当前环境。用 WiseRec CLI（ml）在 WiseRec 或 WiseMLOps 登录、切换业务、查询、部署和排障。支持检查 CLI 更新、升级或强制重装 CLI，也支持训练任务与日志、训练看板、离线实验、Trial 与持续训练、算法仓、模型发布与输出版本、模型、模板和组件包。也用于模型网关、大模型服务、Pod 业务日志检索、标准输出和部署 YAML 查询、部署 YAML 模板管理与风险项查询、服务监控、Pod 事件、Mock 测试、数据任务、样本任务、特征任务、数据集、特征集、质量监控、Web Studio、Jupyter、内网 Wiki 阅读和 wiki-cli 管理。
+description: 在 DSH 中单独发送 /wiserec-platform 即请求登录当前环境。用 WiseRec CLI（ml）在 WiseRec 或 WiseMLOps 登录、切换环境、切换租户和团队、刷新业务目录、查看登录状态、查询、部署和排障。支持检查 CLI 更新、升级或强制重装 CLI，也支持训练任务与日志、训练看板、离线实验、Trial 与持续训练、算法仓、模型发布与输出版本、模型、模板和组件包。也用于模型网关、大模型服务、Pod 业务日志检索、标准输出和部署 YAML 查询、部署 YAML 模板管理与风险项查询、服务监控、Pod 事件、Mock 测试、数据任务、样本任务、特征任务、数据集、特征集、质量监控、Web Studio、Jupyter、内网 Wiki 阅读和 wiki-cli 管理。
 metadata:
   category: domain-ai
   granularity: functional
@@ -10,7 +10,7 @@ metadata:
 
 # WiseRec 平台 CLI
 
-用户要查询或操作 WiseRec、WiseMLOps 资源，或阅读内网 Wiki 时使用。只调用已安装的 `ml`，不切换到其他 Agent，不扩大权限。
+用户要查询或操作 WiseRec、WiseMLOps 资源，或阅读内网 Wiki 时使用。通过 DSH 会话工具或直接调用已安装的 `ml`，不切换到其他 Agent，不扩大权限。
 
 ## 术语
 
@@ -20,7 +20,7 @@ metadata:
 | 管理台 | WiseRec 或 WiseMLOps（简称 MLOps）。算法仓和模型构建仅 WiseRec 支持 |
 | 业务 | 当前选择的租户或团队。租户级的 `businessId` 等于租户 ID，团队级等于该团队的 `businessId` |
 | 跨租户 | 支持的列表加 `-A`（`--all-business`），仅超级管理员或超级管理员（只读）可用 |
-| DSH | DeepSeek Harness，接入 CLI 的 Agent 宿主。WiseRec 插件可提供环境登录弹窗、登录保活、会话标题和人工确认卡片 |
+| DSH | DeepSeek Harness，接入 CLI 的 Agent 宿主。WiseRec 插件可提供会话工具、环境和业务选择弹窗、登录保活、会话标题和人工确认卡片 |
 | 强制确认 | 平台或环境策略要求的人工确认，`--yes`、`--agent` 都不能跳过 |
 
 ## 核心红线
@@ -64,13 +64,16 @@ HTTP 403：服务端拒绝命令
 
 ## 首次调用与任务分流
 
+- **DSH 会话工具优先**。先理解用户意图，按本次会话实际提供的工具逐项分流，不按插件版本判断。直接调用对应工具，不先跑 Shell、查路径或版本。仅缺少对应工具时沿用下文 CLI 流程，旧插件只有登录工具时也适用。工具取消、失败、拒绝、超时或结果未知立即停止，不换渠道、不申请完整访问权限重试。平台写操作和跨租户查询仍按原规则预检。
+- **切换与刷新**。只切换环境用 `wiserec_environment`（`environment`）。切换租户或团队用 `wiserec_business`，`action` 分别为 `tenant` 或 `team`。仅传用户给出的 `department`、`tenant`、`team` 名称或 ID。明确刷新业务目录用 `{"action":"refresh"}`。例如“我想去 xx 租户”传 `{"action":"tenant","tenant":"xx"}`，不补全简称，不代选，等待弹窗返回。目标类型不清时先问。详见[会话工具](references/session.md#dsh-会话工具)。
+- **状态和版本**。查看登录状态调用 `wiserec_context`，用下方 7 行模板回复。有效但未绑定业务时由 `wiserec_business` 的 `guide` 引导。检查更新、升级 CLI、明确强制升级或重装分别用 `wiserec_upgrade` 的 `action=check|upgrade|force`，安装由用户确认，等待工具复核结果。
 - **DSH 默认入口**。仅当用户本条消息去掉首尾空白后只有 `/wiserec-platform` 时，视为明确要求登录当前环境，直接走下方平台登录流程。附带任务时按任务分流，例如 `/wiserec-platform 登录 sit` 指定目标，`/wiserec-platform 查询训练任务` 直接查询。自动加载 Skill 或在对话中提及入口不会触发登录。
 - **平台登录**。用户明确要求登录 WiseRec 或 WiseMLOps 时，若会话提供 `wiserec_login` 工具，直接调用一次。指定目标时将用户给出的标识或名称传给 `environment`，登录当前环境时省略。等待用户完成选择和登录。不要先定位 CLI、检查版本或另开登录进程。Wiki、Web Studio、强制刷新凭据、换号和仅查询状态各走原流程。
 - **工具结果**。仅登录时按实际返回的环境简短回复。取消、失败、超时或结果不明时停止，不换用 CLI 重试。若还要执行业务任务，先确认实际登录环境符合用户目标，业务范围不明时再查 `ml context --agent`。写操作、长任务和跨租户查询仍须预检。
 - **仅在没有登录工具时直接连接**。指定环境时先执行一次 `ml env connect NAME --agent`，名称、简称或标识作为单个参数传入。只说“登录”或要求登录当前环境时用 `ml env connect --agent`。不前置 `ml env list`、`ml env show`、`ml context`、`ml auth status` 或 `ml env use`。允许 CLI 复用凭据，给可能打开 Edge 的命令预留至少 600 秒。
 - **仅通过 CLI 登录**。连接成功且 `loginStatus=有效` 时，直接用返回的 `environmentName`、`environment` 和 `tenant` 简短回复。`ready=false` 时说明尚未选择业务，到此结束。不追加状态检查、业务列表或刷新登录。若还有后续任务，按[按需认证与登录](#按需认证与登录)处理。
 
-- **升级 CLI**。用户明确说“帮我升级 CLI”时运行 `ml upgrade --agent`，明确要求强制升级或重装才加 `--force`，仅检查更新用 `ml upgrade --check --agent`。按[升级 CLI](references/session.md#升级-cli)等待任务并复核。此本机维护流程允许只读轮询该命令返回的任务状态文件，安装由用户亲自确认。禁止代点协议、编辑安装文件或重放原业务命令。权限拒绝后必须先停止，等用户另行指示。
+- **没有 `wiserec_upgrade` 时升级 CLI**。用户明确说“帮我升级 CLI”时运行 `ml upgrade --agent`，明确要求强制升级或重装才加 `--force`，仅检查更新用 `ml upgrade --check --agent`。按[升级 CLI](references/session.md#升级-cli)等待任务并复核。此本机维护流程允许只读轮询该命令返回的任务状态文件，安装由用户亲自确认。禁止代点协议、编辑安装文件或重放原业务命令。权限拒绝后必须先停止，等用户另行指示。
 
 - **定位 CLI**：复用已确认的绝对路径。Windows 首次调用按[定位 CLI](references/session.md#定位-cli)依次查 PATH、MSI 注册表、默认目录。首次登录可在同一次 PowerShell 调用中定位并连接，找不到时停止，请用户检查安装或提供便携包路径。勿在 Skill 安装目录保存用户文件。
 - **内网文档链接**：用户直接给出内网文档链接时，按[内网 Wiki 原文](references/wiki.md)用 `ml wiki get "URL" --agent` 读取，无需平台登录或绑定业务。仅 `not_authenticated` 时自动发起一次 Wiki 登录。安装、重装须确认，退出须用户明确要求。Wiki 操作不触发平台登录或退出。
@@ -84,8 +87,8 @@ HTTP 403：服务端拒绝命令
 - **普通只读查询直接执行业务命令**，首次和连续查询均不前置 `ml context`、`ml auth status`、`ml env list` 或登录。成功后从顶层 `context.environment`、`context.businessId`、`context.tenant` 读取本次登录环境、当前业务和租户，资源字段仅描述资源。用户指定租户或团队时先按[业务选择与恢复](references/session.md#业务选择与恢复)核对目标。
 - **Edge 证书警告**。提示用户自行核实地址和证书，保持当前登录进程等待。禁止代点继续访问、关闭证书校验或重复发起登录。
 - **登录后继续任务**。连接成功且 `ready=true`、业务符合目标时，直接执行后续普通只读查询。指定租户或团队时核对目标，未绑定或不匹配时按下表处理。
-- **区分操作**。仅切换不登录用 `ml env use NAME --agent`（精确标识）。明确要求在当前环境强制刷新登录或换号用 `ml login --agent`。仅查询登录状态用 `ml context --agent` 与 `ml auth ping status`（同一条 shell 调用中执行）。
-- **查看登录状态与登录后租户引导**。用户发送「查看登录状态」时，严格按[查看登录状态模板与租户引导](references/session.md#查看登录状态模板与租户引导)输出固定 7 行表格（环境标识、环境名、管理台类型、当前租户/团队、登录状态、是否开启自动保活、CLI版本），不输出内部路径。若登录有效但当前业务未绑定，执行一次 `ml business list --agent` 快速引导：仅 1 个可用租户时直接用明确 `TENANT_ID` 和 `DEPARTMENT_ID` 自动绑定租户级；有多个可用租户（≥ 2 个）时，**禁止输出租户列表表格、禁止统计总租户数、禁止遍历部门或团队**，直接从靠前的可用租户中任取 1 个真实 `businessId` 和 1 个真实租户名作为示例，在 7 行表格下方仅打印一行提示引导用户回复目标租户名称或 `businessId`。目录查询失败时说明原因并停止，不重试。
+- **CLI 分流（缺少对应工具时）**。仅切换不登录用 `ml env use NAME --agent`（精确标识）。明确要求在当前环境强制刷新登录或换号用 `ml login --agent`。仅查询登录状态用 `ml context --agent` 与 `ml auth ping status`（同一条 shell 调用中执行）。
+- **查看登录状态与登录后租户引导**。用户发送「查看登录状态」时，严格按[查看登录状态模板与租户引导](references/session.md#查看登录状态模板与租户引导)输出固定 7 行表格（环境标识、环境名、管理台类型、当前租户/团队、登录状态、是否开启自动保活、CLI版本），不输出内部路径。若登录有效但当前业务未绑定且没有 `wiserec_business`，执行一次 `ml business list --agent` 快速引导：仅 1 个可用租户时直接用明确 `TENANT_ID` 和 `DEPARTMENT_ID` 自动绑定租户级；有多个可用租户（≥ 2 个）时，**禁止输出租户列表表格、禁止统计总租户数、禁止遍历部门或团队**，直接从靠前的可用租户中任取 1 个真实 `businessId` 和 1 个真实租户名作为示例，在 7 行表格下方仅打印一行提示引导用户回复目标租户名称或 `businessId`。目录查询失败时说明原因并停止，不重试。
 - **写操作、长任务和跨租户（`-A`）** 必须依次执行 `ml context --agent` 和 `ml auth status --agent`，核对环境、管理台、账号、业务、租户、团队、角色和有效期。不得自动重放写操作。
 - **失败时**先判断是否属于权限拒绝或确认失败，排除后才按下表处理。仅在认证或绑定恢复、核对目标一致后重试原普通只读命令一次。再次失败或错误未分类时原样报告错误并停止，禁止循环登录。
 
@@ -94,7 +97,7 @@ HTTP 403：服务端拒绝命令
 | `ENV_NOT_BOUND`、`ENV_NOT_FOUND` | CLI 返回该错误时用 `ml env list --agent` 在会话中按序号展示已授权环境的标识、名称、管理台类型和完整地址。等待用户选择序号或标识，再用精确标识执行 `ml env connect NAME --agent`。DSH 新会话不回退全局环境 |
 | `ENV_AMBIGUOUS` | 直接按 `error.candidates` 原顺序编号列出环境名、标识、管理台和状态，不再查列表。等用户选择后用对应的精确标识连接 |
 | `AUTH_REQUIRED`、`AUTH_EXPIRED` | 当前环境执行 `ml env connect --agent`。若 `error.refreshRequired=true`，平台已拒绝缓存凭据，改用 `ml login --agent` |
-| 后续任务需要业务且出现 `BUSINESS_NOT_BOUND`、`ready=false` 或目标业务不同 | 明确切换租户时直接用 `ml business use TENANT --agent`。未给目标、恢复选择或需定位团队时用 `ml business list --agent` 查候选，按[业务选择与恢复](references/session.md#业务选择与恢复)区分租户级和团队级。恢复时匹配原维度和 `businessId`，有歧义先请用户选择。核对切换结果后再继续 |
+| 后续任务需要业务且出现 `BUSINESS_NOT_BOUND`、`ready=false` 或目标业务不同 | 明确切换优先使用 `wiserec_business`，无工具时切换租户用 `ml business use TENANT --agent`。未给目标、恢复选择或需定位团队时用 `ml business list --agent` 查候选，按[业务选择与恢复](references/session.md#业务选择与恢复)区分租户级和团队级。恢复时匹配原维度和 `businessId`，有歧义先请用户选择。核对切换结果后再继续 |
 | `TENANT_AMBIGUOUS`、`TENANT_CONFIRM_REQUIRED`、`TENANT_NOT_FOUND` | 按[租户切换规则](references/session.md#业务选择与恢复)处理，保持原业务，禁止猜测目标 |
 | `DEPLOYMENT_AMBIGUOUS` | 展示候选，等待用户选择。普通服务用 Block ID，大模型部署用大模型集群 ID |
 | `ENV_UNREACHABLE`、`EDGE_START_FAILED` | 立即停止本轮登录或刷新，网络预检仅检查 TCP 连通性。按 `error.message` 提示检查企业 VPN、目标端口、登录服务或 Edge。禁止自动重试、改用其他登录命令或切换环境。仅当用户明确要求跳过预检时，才可在原命令加 `--skip-preflight` 执行一次。等待用户明确确认恢复后再执行原命令一次 |
@@ -147,9 +150,9 @@ HTTP 403：服务端拒绝命令
 
 ## 常用命令
 
-**快速切换租户**。用户说“切换到 XX 租户”时，直接执行一次 `ml business use TENANT --agent`，把用户给出的名称、简称或 ID 作为单个参数。切换本地业务不前置 `context`、`auth status`、`business list` 或 `business show`。成功后核对返回的名称、ID 和选择维度，不追加查询。后续平台写操作仍按规定预检。
+**快速切换租户**。优先调用 `wiserec_business`。没有该工具且用户说“切换到 XX 租户”时，直接执行一次 `ml business use TENANT --agent`，把用户给出的名称、简称或 ID 作为单个参数。切换本地业务不前置 `context`、`auth status`、`business list` 或 `business show`。成功后核对返回的名称、ID 和选择维度，不追加查询。后续平台写操作仍按规定预检。
 
-遇到 `TENANT_AMBIGUOUS` 或 `TENANT_CONFIRM_REQUIRED`，用 `error.candidates` 展示编号、部门及租户名称和 ID，等用户选择，单个模糊候选也须确认。按[业务选择与恢复](references/session.md#业务选择与恢复)使用明确 ID 切换。`TENANT_NOT_FOUND` 时提示核对输入，不自动拉取目录或刷新。以下示例按需选一。
+CLI 遇到 `TENANT_AMBIGUOUS` 或 `TENANT_CONFIRM_REQUIRED`，用 `error.candidates` 展示编号、部门及租户名称和 ID，等用户选择，单个模糊候选也须确认。按[业务选择与恢复](references/session.md#业务选择与恢复)使用明确 ID 切换。`TENANT_NOT_FOUND` 时提示核对输入，不自动拉取目录或刷新。以下示例按需选一。
 
 ```powershell
 ml business use TENANT --agent                            # 租户名称或 ID

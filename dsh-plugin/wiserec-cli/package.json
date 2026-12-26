@@ -15,6 +15,7 @@
     "client.js",
     "confirmation.js",
     "login.js",
+    "operations.js",
     "config.js",
     "config.json",
     "logging.js",

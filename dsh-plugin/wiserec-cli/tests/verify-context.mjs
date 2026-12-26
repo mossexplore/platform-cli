@@ -12,7 +12,7 @@ const root = await mkdtemp(join(tmpdir(), 'wiserec-context-'))
 try {
   Object.assign(process.env, { HOME: root, APPDATA: root, XDG_CONFIG_HOME: root,
     ML_SESSION_ID: 'unrelated', DSH_SESSION_ID: 'parent', DSH_SHELL: '1' })
-  const { readCLIContext, confirmationPipe, runLoginCLI } = await import(pathToFileURL(join(bundle, 'runner.js')))
+  const { readCLIContext, confirmationPipe, runLoginCLI, runSessionCLI } = await import(pathToFileURL(join(bundle, 'runner.js')))
   const { environmentChoices } = await import(pathToFileURL(join(bundle, 'login.js')))
   const release = JSON.parse(await readFile(join(bundle, 'release.json'), 'utf8'))
   const capabilities = JSON.parse(execFileSync(binary, ['auth', 'ping', 'tick', '--capabilities'], { encoding: 'utf8' }))
@@ -23,6 +23,10 @@ try {
   for (const id of ['session-a', 'session-b']) {
     const rows = await runLoginCLI(binary, id, undefined, AbortSignal.timeout(10000))
     assert.deepEqual(environmentChoices(rows), []) // No credentials, so default visibility is insufficient.
+    const ping = await runSessionCLI(binary, id, AbortSignal.timeout(10000), 'ping')
+    assert.equal(ping.环境, '未绑定')
+    assert.ok(ping.状态)
+    assert.equal(await runSessionCLI(binary, id, AbortSignal.timeout(10000), 'version'), release.cli_version)
     const context = await readCLIContext(id, binary)
     assert.equal(context['会话 ID'], id)
     assert.equal(context['CLI 版本'], release.cli_version)

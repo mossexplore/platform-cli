@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { readCLIContext, runLoginCLI } from './runner.js'
+import { readCLIContext, runLoginCLI, runSessionCLI } from './runner.js'
+import { matchEnvironments, operation, sessionTools } from './operations.js'
 
 const visible = new Set(['已授权', '登录使用中', '登录已过期'])
 const clean = value => typeof value === 'string' && value.trim() && !/[\p{Cc}\p{Cf}]/u.test(value)
@@ -36,12 +37,13 @@ export function currentEnvironment(items, choices) {
 
 const failed = '登录未完成，请核对当前环境和登录状态，不要自动重试。'
 const cancelled = '登录已取消，不要自动重试。'
+const incomplete = '操作结果未确认，请检查当前状态，不要自动重试。'
 const busy = '会话正在处理其他操作，请稍后再试。'
 const unavailable = '未连接到登录窗口，请打开对应的 DSH 会话并检查插件。'
 const empty = '未查到已确认授权的环境。首次登录请先在终端使用 ml env connect 环境标识。'
 const success = environment => '已登录环境 ' + environment
 
-export function registerLogin(ctx, config, archives, run = runLoginCLI, context = readCLIContext, afterLogin) {
+export function registerLogin(ctx, config, archives, run = runLoginCLI, context = readCLIContext, afterLogin, sessionCLI = runSessionCLI) {
   const watches = new Map()
   const jobs = new Map()
   const receipts = new Map()
@@ -82,7 +84,7 @@ export function registerLogin(ctx, config, archives, run = runLoginCLI, context 
     clearReceipt(id)
     const job = { id, agent, source, signal, controller: new AbortController(), prompt: randomUUID() }
     job.done = new Promise(resolve => { job.resolve = resolve })
-    job.cancel = () => finish(job, cancelled)
+    job.cancel = () => finish(job, job.picker ? '操作已取消，不要自动重试。' : job.operation ? incomplete : cancelled)
     jobs.set(id, job)
     signal?.addEventListener('abort', job.cancel, { once: true })
     deadline(job, 15000, unavailable)
@@ -101,9 +103,59 @@ export function registerLogin(ctx, config, archives, run = runLoginCLI, context 
     finish(job, success(environment), true)
   }
 
+  function sameContext(before, after) {
+    return ['当前环境', '当前业务', '当前租户', '当前团队', '登录状态', '登录到期时间'].every(k => before[k] === after[k])
+  }
+
+  async function invokeOperation(name, args, { agent, signal }) {
+    const job = start(agent, 'tool', signal)
+    if (!job) return busy
+    const abort = job.controller.signal
+    job.operation = true
+    const guard = () => {
+      abort.throwIfAborted()
+      if (agentFor(job.id) !== agent || archives.has(job.id)) throw new Error('session_changed')
+    }
+    const snapshot = () => {
+      guard()
+      return context(job.id, config.mlPath, abort)
+    }
+    async function pick(kind, rows, missed, before) {
+      guard()
+      job.waiting = true
+      job.picker = { kind, rows, missed }
+      deadline(job, 15000, '未连接到选择窗口，请打开对应的 DSH 会话。')
+      const choice = await new Promise((resolve, reject) => {
+        job.picker.resolve = resolve
+        abort.addEventListener('abort', () => reject(abort.reason), { once: true })
+        watches.get(job.id)?.(job.prompt)
+      })
+      deadline(job, 660000, incomplete)
+      if (!sameContext(before, await snapshot())) {
+        finish(job, '会话环境或业务已变化，本次操作已停止。')
+        abort.throwIfAborted()
+      }
+      return choice
+    }
+    deadline(job, 660000, incomplete)
+    operation(name, args, {
+      signal: abort, pick, context: snapshot,
+      environments: async () => environmentChoices(await run(config.mlPath, job.id, undefined, abort), config.environmentColors),
+      call(action, target) {
+        guard()
+        return sessionCLI(config.mlPath, job.id, abort, action, target)
+      },
+    }).then(result => {
+      if (jobs.get(job.id) !== job) return
+      if (result.changed) void Promise.resolve().then(() => afterLogin?.(agent)).catch(() => {})
+      finish(job, result.text ?? result, true)
+    }).catch(error => finish(job, error.message === 'missing_cli' ? '未找到 WiseRec CLI，请检查安装路径。' : incomplete))
+    return (await job.done).text
+  }
+
   // Command and tool calls wait for the real result, including cancellation.
   async function invoke(source, { agent, signal }, input) {
-    if (typeof input !== 'string' || input.length > 256 || (input && !clean(input))) {
+    if (typeof input !== 'string' || input.trim().startsWith('-') || input.length > 256 || (input && !clean(input))) {
       return { kind: 'error', text: '只接受一个环境标识或名称。' }
     }
     const hint = input.trim()
@@ -116,11 +168,27 @@ export function registerLogin(ctx, config, archives, run = runLoginCLI, context 
       if (current && current !== '未绑定' && (!hint || hint === current)) {
         if (info['登录状态'] !== '有效') {
           if (!mayRun(job) || current.startsWith('-')) throw new Error('busy')
-          deadline(job, 390000, failed)
+          deadline(job, 610000, failed)
           await run(config.mlPath, job.id, current, job.controller.signal)
         }
         void loggedIn(job, current, info['登录状态'] === '有效' ? info : undefined)
       } else {
+        if (source === 'tool' && hint) {
+          deadline(job, 45000, failed)
+          const items = await run(config.mlPath, job.id, undefined, job.controller.signal)
+          if (jobs.get(job.id) !== job) return job.done
+          const choices = environmentChoices(items, config.environmentColors)
+          const match = matchEnvironments(choices, hint)
+          if (match.unique) {
+            const target = match.rows[0].id
+            deadline(job, 610000, failed)
+            await run(config.mlPath, job.id, target, job.controller.signal)
+            void loggedIn(job, target)
+            return job.done
+          }
+          job.list = { items, choices: match.rows, missed: match.missed }
+        }
+        job.before = info
         job.waiting = true
         deadline(job, 15000, unavailable)
         watches.get(job.id)?.(job.prompt)
@@ -131,8 +199,8 @@ export function registerLogin(ctx, config, archives, run = runLoginCLI, context 
 
   // Use the public ToolDefinition JSON schema contract without bundling a second host SDK.
   const tool = {
-    name: 'wiserec_login', host: 'independent', timeoutMs: 600000,
-    description: '仅在用户明确要求登录 WiseRec 或 WiseMLOps 时调用。未绑定或切换环境时等待用户选择。失败或取消后停止。',
+    name: 'wiserec_login', host: 'independent', timeoutMs: 900000,
+    description: '仅在用户明确要求登录 WiseRec 或 WiseMLOps 时调用。唯一精确匹配直接登录，模糊时等待用户选择。失败或取消后停止。',
     parameters: { type: 'object', additionalProperties: false, properties: {
       environment: { type: 'string', description: '用户给出的环境标识或名称，登录当前环境时省略' },
     } },
@@ -195,17 +263,29 @@ export function registerLogin(ctx, config, archives, run = runLoginCLI, context 
       if (!job) return reply(null, 409)
       job.waiting = false
       job.token = token
+      if (job.picker) {
+        // The browser only returns a one-use handle. All CLI arguments stay on the host.
+        const { kind, rows, missed } = job.picker
+        deadline(job, 150000, '选择已超时，本次操作已停止。')
+        job.allowed = new Map()
+        const choices = rows.map(({ value, cells }) => {
+          const id = randomUUID()
+          job.allowed.set(id, value)
+          return cells ? { id, cells } : { ...value, id, label: value.id }
+        })
+        return reply({ kind, choices, missed })
+      }
       deadline(job, 150000, cancelled)
       try {
-        const items = await run(config.mlPath, id, undefined, job.controller.signal)
+        const items = job.list?.items ?? await run(config.mlPath, id, undefined, job.controller.signal)
         if (jobs.get(id) !== job) return reply(null, 409)
-        const choices = environmentChoices(items, config.environmentColors)
-        const current = currentEnvironment(items, choices)
+        const choices = job.list?.choices ?? environmentChoices(items, config.environmentColors)
+        const current = job.list ? undefined : currentEnvironment(items, choices)
         const unknown = items.some(row => row?.状态 === '授权状态未知')
         const initial = items.some(row => row?.状态 === '默认可见')
         if (!choices.length) finish(job, unknown ? '无法确认授权，请检查权限服务。' : initial ? empty : '暂无已授权环境。')
         else job.allowed = new Set(choices.map(row => row.id))
-        return reply({ choices, current, busy: !mayRun(job), unknown, initial })
+        return reply({ choices, current, missed: job.list?.missed, busy: !mayRun(job), unknown, initial })
       } catch (error) {
         finish(job, failed)
         return reply({ error: error.message === 'missing_cli' ? 'missing' : 'list' })
@@ -219,10 +299,25 @@ export function registerLogin(ctx, config, archives, run = runLoginCLI, context 
     if (action === 'result') return reply({ busy: !mayRun(job) })
     if (action !== 'connect' || !job.allowed?.has(environment)) return reply(null, 403)
     if (!mayRun(job)) return reply({ busy: true }, 409)
+    if (job.picker) {
+      const value = job.allowed.get(environment)
+      job.allowed = undefined
+      job.token = undefined
+      job.picker.resolve(value)
+      job.picker = undefined
+      return reply({ selected: true })
+    }
     job.allowed = undefined
     job.environment = environment
-    deadline(job, 390000, failed)
-    run(config.mlPath, id, environment, job.controller.signal).then(
+    deadline(job, 610000, failed)
+    const connect = async () => {
+      if (job.before && !sameContext(job.before, await context(id, config.mlPath, job.controller.signal))) {
+        throw new Error('context_changed')
+      }
+      job.controller.signal.throwIfAborted()
+      return run(config.mlPath, id, environment, job.controller.signal)
+    }
+    connect().then(
       () => loggedIn(job, environment),
       () => finish(job, failed),
     )
@@ -233,7 +328,10 @@ export function registerLogin(ctx, config, archives, run = runLoginCLI, context 
     path: '/api/wiserec-cli/login', methods: ['POST'], requestBody: 'buffered', fetch: handle,
   })
   ctx.inject(['commands'], scope => { scope.commands.register(command) })
-  ctx.inject(['tools'], scope => { scope.tools.register(tool) })
+  ctx.inject(['tools'], scope => {
+    for (const definition of sessionTools(invokeOperation)) scope.tools.register(definition)
+    scope.tools.register(tool)
+  })
   const offDispose = ctx.on('agent/disposed', ({ agent }) => dispose(agent.session?.header?.id))
   const offArchive = archives.subscribe((id, hidden) => { if (hidden) dispose(id) })
   return () => {

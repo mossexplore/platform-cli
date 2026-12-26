@@ -11,6 +11,7 @@ import { loadPluginConfiguration } from '../config.js'
 import { apply, startScheduler } from '../index.js'
 import { cleanupKeepaliveLogs, createKeepaliveLog } from '../logging.js'
 import { currentEnvironment, environmentChoices, registerLogin } from '../login.js'
+import { verifyUpgrade } from '../operations.js'
 import { hostEnvironment } from '../runner.js'
 import { watchArchives } from '../session-monitor.js'
 import { createSessionStatus } from '../session-status.js'
@@ -1132,14 +1133,14 @@ test('hover combines scoped details and poll slots, with no credentials or stale
 })
 
 const longAddress = 'https://' + 'long-domain-'.repeat(12) + 'example.test:8443/console'
-function loginHost(t, connect = async () => true, info = { 当前环境: '未绑定' }, afterLogin) {
+function loginHost(t, connect = async () => true, info = { 当前环境: '未绑定' }, afterLogin, sessionCLI) {
   const registry = {}
   const handlers = new Map()
   const agents = [agent('A'), agent('B')]
   let api, archive
   const calls = []
   const stop = registerLogin({
-    inject([name], fn) { fn({ [name]: { register(def) { registry[name] = def } } }) },
+    inject([name], fn) { fn({ [name]: { register(def) { registry[name] = registry[def.name] = def } } }) },
     agents: { list: () => agents },
     on(name, fn) { handlers.set(name, fn); return () => handlers.delete(name) },
     connection: { fetch: { register(route) {
@@ -1158,7 +1159,7 @@ function loginHost(t, connect = async () => true, info = { 当前环境: '未绑
       环境名: ['默认', '未授权', '未知', 'SIT', '乌兰镜像环境', '镜像环境', '非法'][i],
       管理台类型: '搜推广工程平台', 管理台地址: longAddress, username: 'private',
     }))
-  }, async () => info, afterLogin)
+  }, async () => ({ ...info }), afterLogin, sessionCLI)
   t.after(stop)
   const token = randomUUID()
   function post(action, data = {}) {
@@ -1175,6 +1176,7 @@ function loginHost(t, connect = async () => true, info = { 当前环境: '未绑
   const exec = { agent: agents[0], signal: controller.signal }
   return { post, calls, archive, agents, handlers, controller,
     command: rawInput => registry.commands.handler({ ...exec, rawInput }),
+    invoke: (name, args) => registry['wiserec_' + name].execute(args, exec),
     tool: args => registry.tools.execute(args, exec) }
 }
 
@@ -1210,23 +1212,23 @@ test('login identifies current session environment across signed-in, no-tenant, 
   assert.equal(currentEnvironment(unbound, environmentChoices(unbound)), undefined)
 })
 
-test('login handoff waits for the same session, keeps ID order for name matches, and enforces a single authorized selection', async t => {
+test('login handoff waits for the same session, keeps ID order for partial matches, and enforces a single authorized selection', async t => {
   const { tool, post, calls, agents } = loginHost(t)
   agents[0].status = 'running'
   const watch = post('watch')
   await setImmediate()
-  const pending = tool({ environment: '镜像环境' })
+  const pending = tool({ environment: '镜像' })
   const { prompt } = await (await watch).json()
   assert.ok(prompt)
   assert.equal((await post('list', { prompt, sessionId: 'B' })).status, 409)
   assert.equal((await post('list', { prompt: randomUUID() })).status, 409)
   const { choices, current } = await (await post('list', { prompt })).json()
-  assert.equal(current, 'sit')
+  assert.equal(current, undefined)
   assert.match(await tool({}), /会话正在/)
-  assert.deepEqual(choices.map(c => c.id), ['mirror', 'sit', 'wl'])
+  assert.deepEqual(choices.map(c => c.id), ['mirror', 'wl'])
   assert.deepEqual(choices[0], { id: 'mirror', name: '镜像环境', platform: '搜推广工程平台', address: longAddress })
   assert.deepEqual(calls, [['A', undefined]])
-  for (const environment of ['hidden', 'unknown', 'default', '--help', '镜像环境']) {
+  for (const environment of ['hidden', 'unknown', 'default', '--help', '镜像环境', 'sit']) {
     assert.equal((await post('connect', { environment })).status, 403)
   }
   assert.equal((await post('connect', { environment: 'wl', token: randomUUID() })).status, 409)
@@ -1423,4 +1425,150 @@ test('login and tenant switch immediately trigger keepalive without waiting for 
   await setImmediate()
   assert.equal(ticks.length, 4)
   assert.deepEqual(ticks[3], ['session-1', 'uat', '搜索平台'])
+})
+
+function operationHost(t, respond, info = { 当前环境: 'sit', 登录状态: '有效', 当前业务: 'old' }) {
+  const actions = []
+  const host = loginHost(t, undefined, info, undefined, async (_, id, signal, action, target) => {
+    assert.equal(id, 'A')
+    assert.ok(!signal.aborted)
+    actions.push(action)
+    return respond(action, target)
+  })
+  async function popup() {
+    const { prompt } = await (await host.post('watch')).json()
+    assert.ok(prompt)
+    return (await host.post('list', { prompt })).json()
+  }
+  return { ...host, actions, popup, info }
+}
+
+const tenantResult = { status: 'switched', department_id: 'dept', tenant_id: 'pps', team_id: '', businessId: 'pps' }
+const tenantCandidate = { department_id: 'dept', department_name: '部门', tenant_id: 'pps', tenant_name: '推广' }
+
+test('exact login and switching use authorized IDs, fuzzy environment selection never logs in', async t => {
+  const { invoke, tool, popup, calls, actions, post } = operationHost(t, (_, target) =>
+    ({ environment: target.environment, loginStatus: '未登录' }))
+  assert.equal(await tool({ environment: '镜像环境' }), '已登录环境 mirror')
+  assert.match(await invoke('environment', { environment: 'wl' }), /wl.*未登录/)
+  const pending = invoke('environment', { environment: '乌兰' })
+  const { choices, kind } = await popup()
+  assert.equal(kind, 'environment')
+  assert.deepEqual(choices.map(r => r.label), ['wl'])
+  assert.equal((await post('connect', { environment: 'sit' })).status, 403)
+  await post('connect', { environment: choices[0].id })
+  assert.match(await pending, /wl/)
+  assert.deepEqual(actions, ['environment', 'environment'])
+  assert.deepEqual(calls.filter(([, env]) => env), [['A', 'mirror']])
+})
+
+test('tenant fast path makes one call, even one partial candidate requires same-session selection', async t => {
+  const { invoke, popup, post, actions } = operationHost(t, (action, target) => {
+    if (action === 'match' && target.tenant === '推广') return tenantResult
+    if (action === 'match') return { error: { code: 'TENANT_CONFIRM_REQUIRED', environment: 'sit', candidates: [tenantCandidate] } }
+    assert.equal(target.department, 'dept')
+    assert.equal(target.tenant, 'pps')
+    return tenantResult
+  })
+  assert.equal(JSON.parse(await invoke('business', { action: 'tenant', tenant: '推广' })).businessId, 'pps')
+  const pending = invoke('business', { action: 'tenant', tenant: '推' })
+  const { choices, kind } = await popup()
+  assert.equal(kind, 'tenant')
+  assert.deepEqual(choices[0].cells, ['pps', '推广', '部门', 'dept'])
+  assert.deepEqual(actions, ['match', 'match'])
+  const environment = choices[0].id
+  assert.equal((await post('connect', { environment, sessionId: 'B' })).status, 409)
+  assert.equal((await post('connect', { environment: 'pps' })).status, 403)
+  assert.deepEqual(await (await post('connect', { environment })).json(), { selected: true })
+  assert.equal((await post('connect', { environment })).status, 409)
+  assert.match(await pending, /switched/)
+  assert.deepEqual(actions, ['match', 'match', 'select'])
+})
+
+test('team choices honor current tenant, availability, cancellation and context changes', async t => {
+  const team = { name: '搜索团队', id: 's', status: 'available', businessId: 'biz' }
+  const { invoke, popup, info, post, actions } = operationHost(t, action => action === 'catalog'
+    ? { selected: tenantResult, items: [{ id: 'dept', tenants: [
+      { id: 'pps', teams: [team, { ...team, id: 'disabled', status: 'disabled' }] },
+      { id: 'other', teams: [team] },
+    ] }] } : { ...tenantResult, team_id: 's', businessId: 'biz' })
+  assert.match(await invoke('business', { action: 'team', team: '搜索团队' }), /biz/)
+  for (const hint of ['搜索', '无匹配']) {
+    const pending = invoke('business', { action: 'team', team: hint })
+    const { choices, kind, missed } = await popup()
+    assert.equal(kind, 'team')
+    assert.equal(Boolean(missed), hint === '无匹配')
+    assert.deepEqual(choices.map(r => r.cells[0]), ['s'])
+    if (missed) {
+      info.当前环境 = 'prod'
+      await post('connect', { environment: choices[0].id })
+      assert.match(await pending, /已变化/)
+    } else {
+      await post('cancel')
+      assert.match(await pending, /取消/)
+    }
+  }
+  assert.deepEqual(actions, ['catalog', 'select', 'catalog', 'catalog'])
+})
+
+test('status strips paths, refresh and guide are scoped, rejected requests never fall back', async t => {
+  const { invoke, info, actions } = operationHost(t, action => ({
+    ping: { 环境: 'sit', 状态: 'DSH 插件托管', token: 'private' },
+    refresh: { status: 'refreshed', environment: 'sit' },
+    match: { error: { code: 'PERMISSION_DENIED', message: 'private' } },
+    catalog: { items: [{ id: 'dept', tenants: [{ id: 'pps' }] }] },
+    select: tenantResult,
+  })[action])
+  info.状态目录 = 'private'
+  const status = await invoke('context', {})
+  assert.doesNotMatch(status, /private/)
+  assert.equal(JSON.parse(status).自动保活, 'DSH 插件托管')
+  for (const args of [{ action: 'tenant', tenant: '--help' }, { action: 'refresh', team: 'x' },
+    { action: 'exec' }, { action: 'tenant', sessionId: 'B' }]) assert.match(await invoke('business', args), /参数无效/)
+  assert.match(await invoke('business', { action: 'refresh' }), /已刷新/)
+  assert.match(await invoke('business', { action: 'tenant', tenant: 'x' }), /PERMISSION_DENIED/)
+  info.当前业务 = '未绑定'
+  assert.match(await invoke('business', { action: 'guide' }), /switched/)
+  assert.deepEqual(actions, ['ping', 'refresh', 'match', 'catalog', 'select'])
+})
+
+test('upgrade requires approval, matching local task and verified installed version', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'wr-upgrade-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const id = randomUUID()
+  const check = { current_version: '1.1.7', recommended_version: '1.1.8', status: 'available' }
+  const task = { ...check, status: 'starting', task_id: id, state_file: join(dir, 'upgrade-' + id + '.json') }
+  const host = operationHost(t, action => ({ check, upgrade: task, version: '1.1.8' })[action], { 状态目录: dir })
+  assert.match(await host.invoke('upgrade', { action: 'check' }), /有可用更新/)
+  const force = host.invoke('upgrade', { action: 'force' })
+  assert.equal((await host.popup()).kind, 'upgrade')
+  await host.post('cancel')
+  assert.match(await force, /取消/)
+  const pending = host.invoke('upgrade', { action: 'upgrade' })
+  const { choices } = await host.popup()
+  assert.deepEqual(host.actions, ['check', 'check', 'check'])
+  await writeFile(task.state_file, JSON.stringify({ ...task, status: 'success', actual_version: '1.1.8.0', msi_exit_code: 0 }))
+  await host.post('connect', { environment: choices[0].id })
+  assert.match(await pending, /升级成功/)
+  assert.deepEqual(host.actions.slice(-2), ['upgrade', 'version'])
+  const signal = new AbortController().signal
+  assert.match(await verifyUpgrade(task, dir, () => '1.1.7', signal), /不一致/)
+  await writeFile(task.state_file, JSON.stringify({ ...task, task_id: randomUUID() }))
+  assert.match(await verifyUpgrade(task, dir, assert.fail, signal), /未确认/)
+})
+
+test('a missing tenant opens catalog choices and duplicate tenants retain department IDs', async t => {
+  const items = ['a', 'b'].map(id => ({ id, tenants: [{ id: 'pps', name: '推广' }] }))
+  const { invoke, popup, post, actions } = operationHost(t, (action, target) => {
+    if (action === 'match') return { error: { code: 'TENANT_NOT_FOUND', environment: 'sit' } }
+    if (action === 'catalog') return { items }
+    return { ...tenantResult, department_id: target.department }
+  })
+  const pending = invoke('business', { action: 'tenant', tenant: 'unknown' })
+  const { choices, missed } = await popup()
+  assert.equal(missed, true)
+  assert.deepEqual(choices.map(row => row.cells[3]), ['a', 'b'])
+  await post('connect', { environment: choices[1].id })
+  assert.equal(JSON.parse(await pending).department_id, 'b')
+  assert.deepEqual(actions, ['match', 'catalog', 'select'])
 })

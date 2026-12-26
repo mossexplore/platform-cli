@@ -349,7 +349,13 @@ window.__ModuleLoader__.load({
         fill: 'currentColor', stroke: 'none' }))
     }
 
-    function LoginTable({ choices, selected, select, connect, busy }) {
+    const titles = { tenant: '选择租户', team: '选择团队', environment: '切换环境', upgrade: '确认升级 CLI' }
+    const columns = {
+      tenant: ['租户 ID', '租户名', '部门名', '部门 ID'],
+      team: ['团队 ID', '团队名', '所属租户', '所属部门'],
+    }
+
+    function LoginTable({ kind, choices, selected, select, connect, busy }) {
       const list = useRef(null)
       useLayoutEffect(() => {
         const box = list.current
@@ -368,7 +374,7 @@ window.__ModuleLoader__.load({
         fit()
         return () => observer.disconnect()
       }, [choices])
-      return h('div', { ref: list, className: 'wr-list', role: 'radiogroup', 'aria-label': '选择 WiseMLOps 环境',
+      return h('div', { ref: list, className: 'wr-list', role: 'radiogroup', 'aria-label': titles[kind] || '选择 WiseMLOps 环境',
         onKeyDown(e) {
           if (e.key === 'Enter' && !e.nativeEvent.isComposing && selected && !busy) {
             e.preventDefault()
@@ -376,24 +382,28 @@ window.__ModuleLoader__.load({
           }
         } },
       h('div', { className: 'wr-grid wr-head', 'aria-hidden': true },
-        ...['', '环境标识', '环境名', '管理台类型', '管理台地址'].map(text => h('span', { key: text }, text))),
+        ...['', ...(columns[kind] || ['环境标识', '环境名', '管理台类型', '管理台地址'])].map(text => h('span', { key: text }, text))),
       choices.map(row => h('label', { className: 'wr-grid', key: row.id, onDoubleClick: () => { if (!busy) connect(row) } },
         h('input', { type: 'radio', name: 'wr-env', checked: selected === row, onChange: () => select(row) }),
-        h('b', null, row.id),
+        row.cells ? h(Fragment, null,
+          h('b', null, row.cells[0]), h('span', null, row.cells[1]),
+          h('em', null, row.cells[2]), h('small', null, row.cells[3])) :
+        h(Fragment, null,
+        h('b', null, row.label || row.id),
         h('span', { className: ['danger', 'warning', 'success', 'info'].includes(row.tone) ? 'wr-env-' + row.tone : undefined }, row.name),
         h('em', { className: row.platform === '搜推广工程平台' ? 'wr-rec' : undefined }, row.platform),
-        h('small', null, row.address.split(/(?<=[./-])/).map((part, i) => h(Fragment, { key: i }, part, h('wbr')))))))
+        h('small', null, row.address.split(/(?<=[./-])/).map((part, i) => h(Fragment, { key: i }, part, h('wbr'))))))))
     }
 
     // Chromium's top layer escapes the composer's clipping and stacking contexts.
-    function LoginDialog({ className, onClose, children }) {
+    function LoginDialog({ className, onClose, children, title }) {
       const ref = useRef(null)
       useLayoutEffect(() => {
         const element = ref.current
         element.showModal()
         return () => element.close()
       }, [])
-      return h('dialog', { ref, className, role: 'dialog', 'aria-label': 'WiseMLOps环境', 'aria-modal': true,
+      return h('dialog', { ref, className, role: 'dialog', 'aria-label': title, 'aria-modal': true,
         onCancel: e => { e.preventDefault(); onClose() },
         onKeyDown: e => e.stopPropagation(), onClick: e => e.stopPropagation(),
         onMouseDown: e => e.stopPropagation() }, children)
@@ -410,7 +420,7 @@ window.__ModuleLoader__.load({
         active.current = null
         clearTimeout(job.timer)
         job.controller.abort()
-        void loginRequest(sessionId, 'cancel', { token: job.token }, AbortSignal.timeout(3000)).catch(() => {})
+        if (!job.accepted) void loginRequest(sessionId, 'cancel', { token: job.token }, AbortSignal.timeout(3000)).catch(() => {})
       }
       function close() {
         release()
@@ -435,7 +445,7 @@ window.__ModuleLoader__.load({
         active.current = job
         select(null)
         setBusy(false)
-        setView({ busy: '正在获取环境列表', loading: job })
+        setView({ busy: prompt ? '正在加载' : '正在获取环境列表', loading: job })
       }
       async function load(job) {
         try {
@@ -443,9 +453,9 @@ window.__ModuleLoader__.load({
           if (active.current !== job) return
           if (data.error) return fail(data.error)
           if (!data.choices.length) return fail(data.unknown ? 'unknown' : data.initial ? 'initial' : 'empty')
-          select(data.current ? data.choices.find(row => row.id === data.current) ?? null : null)
+          select(data.kind === 'upgrade' ? data.choices[0] : data.current ? data.choices.find(row => row.id === data.current) ?? null : null)
           setBusy(Boolean(data.busy))
-          setView({ choices: data.choices })
+          setView({ choices: data.choices, kind: data.kind, missed: data.missed })
         } catch (err) { if (active.current === job) fail(err.message) }
       }
       // Poll live session busy state while the environment list is open so login unlocks automatically.
@@ -460,7 +470,7 @@ window.__ModuleLoader__.load({
             const data = await loginRequest(sessionId, 'result', { token: job.token }, job.controller.signal)
             if (cancelled || active.current !== job || job.started) return
             if (typeof data.busy === 'boolean') setBusy(data.busy)
-          } catch { /* keep current view until user acts or closes */ }
+          } catch (err) { if (!cancelled && !job.started && err.message === 'stale') return close() }
           if (!cancelled && active.current === job && !job.started) timer = setTimeout(pollBusy, 800)
         }
         timer = setTimeout(pollBusy, 800)
@@ -502,7 +512,7 @@ window.__ModuleLoader__.load({
         if (!job || job.started || busy) return
         const choices = view?.choices
         job.started = true
-        setView({ busy: '正在登录' + row.name, connecting: true })
+        setView(view.kind ? { kind: view.kind, busy: '正在确认' } : { busy: '正在登录' + row.name, connecting: true })
         const call = action => loginRequest(sessionId, action, { token: job.token, environment: row.id }, job.controller.signal)
         async function check() {
           try {
@@ -518,7 +528,11 @@ window.__ModuleLoader__.load({
           } catch (err) { if (active.current === job) fail(err.message) }
         }
         try {
-          await call('connect')
+          const response = await call('connect')
+          if (active.current === job && response.selected) {
+            job.accepted = true
+            return close()
+          }
           if (active.current === job) await check()
         } catch (err) {
           if (active.current !== job) return
@@ -532,13 +546,20 @@ window.__ModuleLoader__.load({
         }
       }
 
+      const title = titles[view?.kind] || 'WiseMLOps环境'
+      const upgrade = view?.kind === 'upgrade'
       return h(Fragment, null, h('style', null, loginStyle),
-        view && h(LoginDialog, { className: view.choices?.length > 10 ? 'wr-login wr-dense' : 'wr-login', onClose: close },
-          h('header', null, h('div', { className: 'wr-icon' }, sparkles(22)), 'WiseMLOps环境',
+        view && h(LoginDialog, { title, className: view.choices?.length > 10 ? 'wr-login wr-dense' : 'wr-login', onClose: close },
+          h('header', null, h('div', { className: 'wr-icon' }, sparkles(22)), title,
             h('button', { type: 'button', className: 'wr-close', onClick: close, 'aria-label': '关闭' },
               h('svg', { width: 18, height: 18, viewBox: '0 0 20 20', stroke: 'currentColor', strokeWidth: 1.6 },
                 h('path', { d: 'M5 5l10 10M15 5L5 15' })))),
-          view.choices ? h(LoginTable, { choices: view.choices, selected, select, connect, busy }) :
+          view.missed && h('p', { role: 'status' }, '未找到匹配项，请从可用列表中选择。'),
+          view.choices && upgrade ? h('div', { className: 'wr-info' },
+            h('strong', null, view.choices[0].cells.join(' · ')),
+            h('p', null, '请先结束其他 CLI 任务，并移出 wiserec-platform 中的个人文件。'),
+            h('p', null, '安装将暂停保活、替换 Skill 并更新 /ml。请在安装窗口中自行确认。')) :
+          view.choices ? h(LoginTable, { kind: view.kind, choices: view.choices, selected, select, connect, busy }) :
             h('div', { className: 'wr-info', role: view.error ? 'alert' : 'status' },
               view.busy && h('div', { className: 'wr-spin' }), view.busy || view.error || view.success,
               view.connecting && h('p', null, '如打开 Edge，请在浏览器中完成登录')),
@@ -548,7 +569,7 @@ window.__ModuleLoader__.load({
               '会话正在执行任务，完成后可切换环境'),
             h('button', { type: 'button', onClick: close }, view.error || view.success ? '关闭' : '取消'),
             view.choices && h('button', { type: 'button', className: 'wr-go', disabled: !selected || busy,
-              onClick: () => connect(selected) }, '登录'))))
+              onClick: () => connect(selected) }, upgrade ? '继续安装' : view.kind ? '切换' : '登录'))))
     }
 
     function registerLoginNotice(ctx, useStatus) {

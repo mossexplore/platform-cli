@@ -2,6 +2,23 @@
 
 权限拒绝或人工确认失败时按[核心红线](../SKILL.md#核心红线)立即停止，不触发登录恢复。其他认证问题见 [SKILL.md](../SKILL.md)，证书或保活异常见 [故障排查](troubleshooting.md)。
 
+## DSH 会话工具
+
+按会话提供的工具逐个判断，只有对应工具不存在时才执行下方 CLI 步骤。旧插件可只提供登录工具，也可没有工具。不要先探测插件版本、定位 CLI 或调用 Shell。取消、拒绝、失败、超时或结果不明后立即停止，不换渠道或申请完整权限重试。
+
+| 用户意图 | 工具 | 参数示例 |
+| --- | --- | --- |
+| 登录指定环境 | `wiserec_login` | `{"environment":"sit"}` |
+| 仅切换环境 | `wiserec_environment` | `{"environment":"镜像"}` |
+| 我想去 xx 租户 | `wiserec_business` | `{"action":"tenant","tenant":"xx"}` |
+| 切换到当前租户的搜索团队 | `wiserec_business` | `{"action":"team","team":"搜索"}` |
+| 切到指定部门、租户下的团队 | `wiserec_business` | `{"action":"team","department":"部门名","tenant":"租户名","team":"团队名"}` |
+| 刷新业务目录 | `wiserec_business` | `{"action":"refresh"}` |
+| 查看登录状态 | `wiserec_context` | `{}` |
+| 检查更新、升级 CLI、明确强制升级或重装 | `wiserec_upgrade` | 分别传 `{"action":"check"}`、`{"action":"upgrade"}`、`{"action":"force"}` |
+
+只取用户原话中的标识、名称或简称，未指定的字段省略。“切换租户”不带目标用 `{"action":"tenant"}`。切团队未指定租户时限当前租户。操作类型不明确时先澄清。模糊、重名、找不到匹配时等待用户在弹窗选择，即使仅一项也不代选。以实际结果回复，复合任务须核对所选目标再继续。刷新可能打开 Edge。升级前提醒关闭其他 CLI 任务、移出 Skill 中的个人文件，用户自己确认安装，等待工具复核版本，不另起轮询。
+
 ## 环境与业务切换补充
 
 用户要看业务目录时按部门分组，按 `childColumns` 中的 `tenants` 和 `tenants.teams` 展示租户和团队，依据 `selected` 标记当前选择。
@@ -20,12 +37,12 @@
   - 仅登录时，连接成功就回复，例如“已登录镜像环境（mirror），尚未选择业务。” `loginReused=true` 表示已复用有效凭据，`ready=false` 表示尚未绑定业务，无需重新登录或查业务目录。
   - “登录 SIT 并查询训练任务” → 先连接 SIT，若 `ready=true` 且业务符合目标，直接执行 `ml train list --agent`。需要选择业务时按下方规则处理。写操作、长任务及跨租户查询仍须完成规定检查。
 - **登录连接失败**。连接复用有效凭据时跳过预检。需要打开 Edge 时，最多用 5 秒检查 TCP 端口，不发 HTTP 请求或进行 TLS 握手。裸 `IP:端口` 按 HTTP 打开，显式 HTTPS 地址沿用 HTTPS。首次导航请求最多等待 15 秒。若 Edge 显示证书警告，提示用户核实并自行处理，沿用原登录超时等待，不另开窗口。遇到 `ENV_UNREACHABLE` 或 `EDGE_START_FAILED`，停止当前流程，提示用户按错误信息检查。用户确认恢复后再执行原命令一次，禁止自动重试、换命令或换环境。若用户确认 Edge 能打开同一地址且明确要求跳过直连检查，可按原命令加 `--skip-preflight` 执行一次，例如 `ml env connect ENV_NAME --skip-preflight --agent`。不要自动添加该选项。
-- **会话隔离**。同一登录环境的凭据跨会话共享，隔离会话的环境与业务选择独立。连接切换后若 Edge 登录失败，已切换的环境仍会保留。仅要求切换且不登录时用 `ml env use NAME --agent`。禁止将查询结果中的资源属性作为 NAME。
+- **会话隔离**。同一登录环境的凭据跨会话共享，隔离会话的环境与业务选择独立。连接切换后若 Edge 登录失败，已切换的环境仍会保留。仅切换环境时优先用 `wiserec_environment`，缺少工具时用 `ml env use NAME --agent`。禁止将查询结果中的资源属性作为 NAME。
 - **退出登录**：仅在用户明确要求或排障需要时执行 `ml logout --agent`（清除登录态，保留上次业务选择）。
 
 ## 查看登录状态模板与租户引导
 
-当用户发送「查看登录状态」时，在同一条命令中执行 `ml context --agent` 与 `ml auth ping status`（纯本地读取），严格按以下固定 7 行表格输出，保证整齐且快速，不输出本地路径或会话文件等内部调试字段：
+当用户发送「查看登录状态」时，调用 `wiserec_context`。仅缺少该工具时在同一条命令中执行 `ml context --agent` 与 `ml auth ping status`（纯本地读取），严格按以下固定 7 行表格输出，保证整齐且快速，不输出本地路径或会话文件等内部调试字段：
 
 ```markdown
 ### 当前登录状态
@@ -40,6 +57,8 @@
 | 是否开启自动保活 | 已开启 / 等待选择业务 / 未开启 / 已手动停止（取自 `ml auth ping status`） |
 | CLI版本 | <CLI 版本> |
 ```
+
+工具返回的“自动保活”中，DSH 插件托管显示已开启，等待有效业务上下文显示等待选择业务，已手动停止和未知按原值显示，其余未运行状态显示未开启。登录有效但当前业务未绑定且提供 `wiserec_business` 时，调用一次 `{"action":"guide"}`。返回 `switched` 或 `already_selected` 时按实际租户展示，返回 `choose_tenant` 时使用 `exampleId` 和 `exampleName` 套用下方提示。失败时停止。已有工具结果不再执行下面的目录查询或绑定命令。
 
 按登录与租户绑定情况补充下方引导，**追求响应快、结论准，不展开团队列表，不遍历统计总租户数或全部部门**：
 
@@ -58,7 +77,7 @@
 
 普通只读查询沿用当前业务。用户指定目标时，已有信息足以确认一致就直接继续。需要核对当前选择时，`ml business show --agent` 返回 `department_id`、`tenant_id`、`team_id`、`businessId`，不返回名称。核对名称用 `ml context --agent` 的“当前租户”“当前团队”，或按 ID 对照业务目录。
 
-明确要求切换租户时，直接将用户提供的租户 ID 或名称作为单个参数执行 `ml business use TENANT --agent`，不前置查询。完整名称或 ID 唯一匹配时直接切换，未指定团队时选择租户级。返回 `switched` 表示已切换，`already_selected` 表示原本已选中。不要无参数调用 `ml business use --agent`。
+明确切换租户或团队、刷新业务目录优先使用 `wiserec_business`。以下为缺少该工具时的流程。明确要求切换租户时，直接将用户提供的租户 ID 或名称作为单个参数执行 `ml business use TENANT --agent`，不前置查询。完整名称或 ID 唯一匹配时直接切换，未指定团队时选择租户级。返回 `switched` 表示已切换，`already_selected` 表示原本已选中。不要无参数调用 `ml business use --agent`。
 
 仅在未指定目标、需要定位团队或恢复原选择时，按需用 `ml business list --agent` 查看当前环境的目录和 `selected`。目录缺失或失效时用 `ml business refresh --agent` 刷新后重查（打开 Edge，超时至少 600 秒）。权限拒绝（含 HTTP 403）或人工确认失败立即停止，禁止换业务重试。
 
@@ -109,7 +128,7 @@ Windows 用户可用 `ml context` 核对重定向后的配置路径。MSI 修复
 
 ## 升级 CLI
 
-WiseRec 和 WiseMLOps 均可使用。沿用当前登录环境和已选业务，由权限系统确定推荐版本。只查看本机版本用 `ml --version`。检查更新执行 `ml upgrade --check --agent`，不下载。旧客户端缺少命令时提示从管理员取得 MSI 手动过渡。
+优先使用 `wiserec_upgrade`。以下流程用于缺少该工具时。WiseRec 和 WiseMLOps 均可使用。沿用当前登录环境和已选业务，由权限系统确定推荐版本。只查看本机版本用 `ml --version`。检查更新执行 `ml upgrade --check --agent`，不下载。旧客户端缺少命令时提示从管理员取得 MSI 手动过渡。
 
 1. 本机安装需要 Windows x64 交互桌面及当前用户的 MSI 安装。提醒用户先结束其他 CLI 任务、将个人文件移出 `wiserec-platform`。安装会暂停保活、替换 Skill 并更新 `/ml`，保留配置和登录信息。
 2. 用户要求升级时运行 `ml upgrade --agent`。明确要求强制升级或同版本重装时运行 `ml upgrade --force --agent`。禁止降级，不能同时使用 `--check` 与 `--force`。
