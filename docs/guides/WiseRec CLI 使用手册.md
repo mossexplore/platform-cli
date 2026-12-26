@@ -3301,7 +3301,7 @@ ml quality wide-featureset label-assemble feature list --set-id SET_ID --definit
 ### 命令格式
 
 ```text
-ml upgrade [--check | --force] [--agent]
+ml upgrade [--check | --diagnose | --force] [--agent]
 ```
 
 ### 参数与选项
@@ -3309,12 +3309,17 @@ ml upgrade [--check | --force] [--agent]
 | 选项 | 说明 |
 | --- | --- |
 | `--check` | 仅检查更新，不下载或安装 |
-| `--force` | 重新下载并允许同版本重装，不能与 `--check` 同用，不允许降级 |
+| `--diagnose` | 下载推荐的 MSI 到临时目录，检查响应和文件头后清理，不启动安装 |
+| `--force` | 重新下载并允许同版本重装，不允许降级 |
 | `--agent` | 返回紧凑 JSON，启动安装后包含任务 ID 和状态文件路径 |
 
 ### 说明
 
-先登录并选择业务。默认按当前环境和业务检查更新，有更新时下载并打开安装窗口，无需更新时跳过。自动安装仅适用于当前用户通过 MSI 安装的 Windows x64 客户端。
+先登录并选择业务。`--check`、`--diagnose` 和 `--force` 互斥。默认按当前环境和业务检查更新，有更新时下载并打开安装窗口，无需更新时跳过。自动安装仅适用于当前用户通过 MSI 安装的 Windows x64 客户端。
+
+下载失败时可单独运行 `ml upgrade --diagnose`。即使当前已是推荐版本，也会发起一次实际下载，最多 256 MiB。诊断不暂停保活，不启动安装。文件头匹配仅说明响应具有预期的复合文件头，产品、架构和版本仍需在安装前校验。
+
+诊断显示下载协议、代理来源、重定向次数、HTTP 状态码、内容类型与编码、声明长度、已读字节数及文件头检查结果。声明长度未知时以实际读取情况为准。若返回网页、压缩包或 OBS 错误响应，请核对下载对象、代理和临时链接有效期。排障时请勿分享签名链接。使用 `--agent` 时查看 `download` 中的诊断字段，失败时查看 `error`，命令返回非零退出码。
 
 请先结束其他 CLI 任务，将个人文件移出 `wiserec-platform` 目录。安装会暂停保活，替换该目录并更新 `/ml` 快捷命令，保留登录信息和业务选择。请在窗口中阅读并同意使用规范，重装时按提示确认。等待安装结果，任务启动不代表安装成功。
 
@@ -3322,6 +3327,7 @@ ml upgrade [--check | --force] [--agent]
 
 ```bash
 ml upgrade --check
+ml upgrade --diagnose
 ml upgrade
 ml upgrade --force
 ```

@@ -2,6 +2,7 @@ package platform
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"net/http"
 	"os"
@@ -36,7 +37,7 @@ func TestSaveUpgradeMSI(t *testing.T) {
 				if total != test.size {
 					t.Fatalf("reported total %d, want %d", total, test.size)
 				}
-			})
+			}, &UpgradeDownload{})
 			if test.err != "" {
 				if err == nil || !strings.Contains(err.Error(), test.err) {
 					t.Fatalf("expected %q, got %v", test.err, err)
@@ -51,5 +52,29 @@ func TestSaveUpgradeMSI(t *testing.T) {
 				t.Fatalf("downloaded file: %q %v", got, err)
 			}
 		})
+	}
+}
+
+type interruptedHeader struct{}
+
+func (interruptedHeader) Read([]byte) (int, error) { return 0, io.ErrUnexpectedEOF }
+
+func TestUpgradeFailureDetails(t *testing.T) {
+	for _, tc := range []struct{ data, want string }{
+		{"", "不足 8 字节"}, {"abc", "不足 8 字节"}, {"PK\x03\x04test", "ZIP 压缩包"},
+		{"\x1f\x8b123456", "Gzip 压缩数据"}, {`{"Code":"ExpiredToken","Message":"private"}`, "ExpiredToken"},
+		{"<html>private</html>", "HTML 网页"}, {"<Error><Code>private</Code></Error>", "XML"},
+	} {
+		resp := &http.Response{StatusCode: 200, ContentLength: int64(len(tc.data)), Body: io.NopCloser(strings.NewReader(tc.data)),
+			Header: http.Header{"Content-Type": {"application/private"}, "Content-Encoding": {"private"}}}
+		err := saveUpgradeMSI(resp, "", nil, &UpgradeDownload{})
+		if err == nil || !strings.Contains(err.Error(), tc.want) || strings.Contains(err.Error(), "private") {
+			t.Fatal(err)
+		}
+	}
+	resp := &http.Response{StatusCode: 200, Body: io.NopCloser(io.MultiReader(strings.NewReader("abc"), interruptedHeader{}))}
+	err := saveUpgradeMSI(resp, "", nil, &UpgradeDownload{})
+	if !errors.Is(err, ErrUpgradeRetry) || !strings.Contains(err.Error(), "读取 MSI 文件头中断") {
+		t.Fatal(err)
 	}
 }

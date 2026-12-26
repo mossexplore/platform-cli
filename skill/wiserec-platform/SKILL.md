@@ -67,6 +67,7 @@ HTTP 403：服务端拒绝命令
 - **DSH 会话工具优先**。先理解用户意图，按本次会话实际提供的工具逐项分流，不按插件版本判断。直接调用对应工具，不先跑 Shell、查路径或版本。仅缺少对应工具时沿用下文 CLI 流程，旧插件只有登录工具时也适用。工具取消、失败、拒绝、超时或结果未知立即停止，不换渠道、不申请完整访问权限重试。平台写操作和跨租户查询仍按原规则预检。
 - **切换与刷新**。只切换环境用 `wiserec_environment`（`environment`）。切换租户或团队用 `wiserec_business`，`action` 分别为 `tenant` 或 `team`。仅传用户给出的 `department`、`tenant`、`team` 名称或 ID。明确刷新业务目录用 `{"action":"refresh"}`。例如“我想去 xx 租户”传 `{"action":"tenant","tenant":"xx"}`，不补全简称，不代选，等待弹窗返回。目标类型不清时先问。详见[会话工具](references/session.md#dsh-会话工具)。
 - **状态和版本**。查看登录状态调用 `wiserec_context`，用下方 7 行模板回复。如已返回“租户引导”，直接复用。否则登录有效且未绑定业务时优先用 `wiserec_business` 的 `guide` 引导。检查更新、普通升级、明确强制升级或重装分别调用一次 `wiserec_upgrade` 的 `check`、`upgrade`、`force`。用户说“确定强制升级”也属于明确强制升级。同版允许重装，不能因版本相同改为普通检查或拒绝执行。已有未确认任务时遵循[升级 CLI](references/session.md#升级-cli)，不重复发起。安装由用户确认，等待工具复核。
+- **诊断升级包下载**。用户明确要求诊断 CLI 下载、检查 OBS 安装包响应时，按[升级 CLI](references/session.md#升级-cli)单独执行 `ml upgrade --diagnose --agent`，会实际下载并清理临时文件，不安装。不要用升级、强制重装或查询安装任务代替。禁止在失败后自动追加下载诊断。
 - **查看 CLI 升级状态**。仅在工具参数声明支持 `status` 时调用 `wiserec_upgrade({"action":"status"})` 核对已有任务。旧插件不支持时仅复核已有任务信息，不把查询当成再次升级。失败时保留阶段、原因和退出码，不猜测根因或换渠道重试。
 - **DSH 默认入口**。仅当用户本条消息去掉首尾空白后只有 `/wiserec-platform` 时，视为明确要求登录当前环境，直接走下方平台登录流程。附带任务时按任务分流，例如 `/wiserec-platform 登录 sit` 指定目标，`/wiserec-platform 查询训练任务` 直接查询。自动加载 Skill 或在对话中提及入口不会触发登录。
 - **平台登录**。用户明确要求登录 WiseRec 或 WiseMLOps 时，若会话提供 `wiserec_login` 工具，直接调用一次。指定目标时将用户给出的标识或名称传给 `environment`，登录当前环境时省略。等待用户完成选择和登录。不要先定位 CLI、检查版本或另开登录进程。Wiki、Web Studio、强制刷新凭据、换号和仅查询状态各走原流程。

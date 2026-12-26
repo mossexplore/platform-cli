@@ -47,7 +47,7 @@ def go_cli_tree(contract_path=CONTRACT):
         params = [click.Option([opt], is_flag=True) for opt in options if opt.startswith("-")]
         group.add_command(click.Command(path[-1], params=params))
     root.add_command(click.Command("upgrade", params=[
-        click.Option(["--check"], is_flag=True), click.Option(["--force"], is_flag=True),
+        click.Option([flag], is_flag=True) for flag in ("--check", "--diagnose", "--force")
     ]))
     service_deployment = root.commands["service"].commands["deployment"]
     for action, flags in {

@@ -18,16 +18,29 @@ type logProxySettings struct {
 var errInvalidDownloadProxy = errors.New("下载代理地址无效，请检查代理配置")
 
 func signedDownloadTransport(ctx context.Context) *http.Transport {
+	return signedTransport(ctx, nil)
+}
+
+func signedTransport(ctx context.Context, report *UpgradeDownload) *http.Transport {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.Proxy = signedDownloadProxy(ctx)
+	transport.Proxy = downloadProxy(ctx, report)
 	return transport
 }
 
 func signedDownloadProxy(ctx context.Context) func(*http.Request) (*url.URL, error) {
+	return downloadProxy(ctx, nil)
+}
+
+func downloadProxy(ctx context.Context, report *UpgradeDownload) func(*http.Request) (*url.URL, error) {
+	source := "环境变量"
 	settings := selectLogProxy(os.Environ(), func() logProxySettings {
+		source = "系统设置"
 		return systemLogProxy(ctx)
 	})
 	if settings.address == "" {
+		if report != nil {
+			report.Proxy = "直连"
+		}
 		return nil
 	}
 	address := settings.address
@@ -38,7 +51,13 @@ func signedDownloadProxy(ctx context.Context) func(*http.Request) (*url.URL, err
 	valid := err == nil && proxy.Hostname() != "" && supportedLogProxyScheme(proxy.Scheme)
 	return func(req *http.Request) (*url.URL, error) {
 		if bypassLogProxy(req.URL, settings.bypass) {
+			if report != nil {
+				report.Proxy = "直连（代理例外）"
+			}
 			return nil, nil
+		}
+		if report != nil {
+			report.Proxy = source
 		}
 		if !valid {
 			return nil, errInvalidDownloadProxy

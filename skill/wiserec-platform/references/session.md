@@ -139,6 +139,11 @@ Windows 用户可用 `ml context` 核对重定向后的配置路径。MSI 修复
 
 ## 升级 CLI
 
+用户明确要求诊断升级包下载时，先确认已登录且已选择业务。直接运行 `ml upgrade --diagnose --agent`，不传下载地址。此操作独立于 DSH 安装任务查询，不能与 `--check` 或 `--force` 同用。即使同版本也会实际请求推荐安装包，最多 256 MiB，预留至少 600 秒。临时文件在诊断后清理，不启动安装、不暂停保活。旧 CLI 不支持该选项时说明限制并停止。
+
+- 读取 `download` 中的 `protocol`、`proxy`、`redirects`、`http_status`、`content_type`、`content_encoding`、`content_length`、`bytes_read`、`response_type`、`msi_header_matched` 和可选 `obs_code`。长度为 -1 表示未知，非安装包只检查有限的响应前缀。
+- 失败时即使退出码非零也要读取已有 JSON 的 `error.message` 和诊断内容。区分 HTTP 失败、网页响应、压缩数据、文件头读取中断与传输不完整。文件头匹配无法证明产品、架构或版本正确。报告结果后停止，不自动重试或安装，不索取签名 URL、代理地址或响应正文。
+
 按当前会话的工具参数分流，同为 0.0.3 的插件构建也可能不同。提醒用户先结束其他 CLI 任务，将个人文件移出 `wiserec-platform`，安装会替换 Skill 并更新 `/ml`。
 
 - **有 `wiserec_upgrade`**。只检查推荐版本用 `check`。普通升级用 `upgrade`。明确强制升级或重装用 `force`，即使当前版本等于推荐版本也可重新安装。禁止降级。不要先另行检查版本或用 Shell 重放。用户分别在 DSH 和 Windows 安装窗口确认，等待工具复核。

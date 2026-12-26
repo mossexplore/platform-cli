@@ -91,7 +91,8 @@ func TestSignedDownloadsUseAllProxyForHTTPS(t *testing.T) {
 		})
 	}
 	t.Run("MSI", func(t *testing.T) {
-		transport := signedDownloadTransport(t.Context())
+		report := &UpgradeDownload{}
+		transport := signedTransport(t.Context(), report)
 		defer transport.CloseIdleConnections()
 		roots := x509.NewCertPool()
 		roots.AddCert(storage.Certificate())
@@ -99,8 +100,11 @@ func TestSignedDownloadsUseAllProxyForHTTPS(t *testing.T) {
 		client := &http.Client{Transport: transport}
 		destination := filepath.Join(t.TempDir(), "upgrade.msi")
 		address := "https://" + downloadHost + "/objects/%61bc?Signature=a%2bb&Expires=123"
-		if err := downloadUpgradeMSI(t.Context(), client, address, destination, nil); err != nil {
+		if err := downloadUpgradeMSI(t.Context(), client, address, destination, nil, report); err != nil {
 			t.Fatal(err)
+		}
+		if report.Proxy != "环境变量" {
+			t.Fatalf("unexpected proxy source %q", report.Proxy)
 		}
 		if data, err := os.ReadFile(destination); err != nil || string(data) != string(msiFileHeader)+content {
 			t.Fatalf("saved MSI: %q %v", data, err)
