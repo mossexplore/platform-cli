@@ -134,6 +134,8 @@ func TestAgentRegisteredInvocations(t *testing.T) {
 					args = append(args, "fixture")
 				}
 				switch cmd.CommandPath() {
+				case "ml message send user", "ml message send group":
+					args = append(args, "--text", "fixture")
 				case "ml msg host log-search", "ml msg deployment node log-search":
 					args = append(args, "--type", "run")
 				case "ml business":
@@ -144,7 +146,7 @@ func TestAgentRegisteredInvocations(t *testing.T) {
 					args = append(args, "--name", "fixture")
 				}
 				var result, diagnostic bytes.Buffer
-				code = Run(context.Background(), Options{Args: args, Version: "test", Stdout: &result, Stderr: &diagnostic, KBSettings: paths.KBSettings, Paths: func() (localstate.Paths, error) { return localstate.Paths{}, errors.New("fixture unavailable") }})
+				code = Run(context.Background(), Options{Args: args, Stdin: strings.NewReader("fixture"), Version: "test", Stdout: &result, Stderr: &diagnostic, KBSettings: paths.KBSettings, Paths: func() (localstate.Paths, error) { return localstate.Paths{}, errors.New("fixture unavailable") }})
 				switch cmd.CommandPath() {
 				case "ml train logs download":
 					var failure struct{ Status, Stage, Error string }

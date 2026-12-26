@@ -103,7 +103,7 @@ def test_invalid_version_cannot_partially_update_files(tmp_path):
     assert (root / 'cli-python/pyproject.toml').read_bytes() == before
 
 
-@pytest.mark.parametrize('go_version', ['1.0.9.7', '1.256.1', '1.0.65536', '01.0.10', '1.0.9'])
+@pytest.mark.parametrize('go_version', ['1.0.9.0', '1.0.9.65536', '1.0.9.1.0', '1.256.1', '1.0.65536', '01.0.10', '1.0.9'])
 def test_go_version_must_fit_msi_and_differ_from_python(tmp_path, go_version):
     root = checkout(tmp_path)
     manifest = root / 'versions.toml'

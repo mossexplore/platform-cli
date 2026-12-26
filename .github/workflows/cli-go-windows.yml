@@ -107,7 +107,7 @@ jobs:
 
           path = Path("../versions.toml")
           text = path.read_text(encoding="utf-8")
-          match = re.search(r'^cli_go = "(\d+)\.(\d+)\.(\d+)"$', text, re.M)
+          match = re.search(r'^cli_go = "(\d+)\.(\d+)\.(\d+)(?:\.\d+)?"$', text, re.M)
           major, minor, patch = map(int, match.groups())
           version = f"{major}.{minor}.{patch + 1}"
           python_version = re.search(r'^cli = "([^"]+)"$', text, re.M).group(1)

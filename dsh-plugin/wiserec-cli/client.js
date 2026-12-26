@@ -92,6 +92,199 @@ window.__ModuleLoader__.load({
         return () => { controller.abort(); clearTimeout(timer) }
       }, 'WiseRec pending confirmations')
 
+      // Scoped to the active conversation. All external values are React text nodes.
+      const pickerStyle = `
+        .wr-msg{--edge:color-mix(in srgb,currentColor 16%,transparent);--accent:light-dark(#175ad6,#86b4ff);
+          border:1px solid var(--edge);border-radius:16px;overflow:hidden;display:flex;flex-direction:column;
+          font-size:14px;line-height:1.55;max-height:80vh;color:inherit;background:inherit}
+        .wr-msg header,.wr-msg footer,.wr-msg nav,.wr-msg form{display:flex;align-items:center;gap:10px}
+        .wr-msg header,.wr-msg footer{padding:12px 18px;flex-shrink:0}
+        .wr-msg header{background:#4384ff14;justify-content:space-between;font-size:16px}
+        .wr-msg footer{justify-content:flex-end;border-top:1px solid var(--edge)}
+        .wr-msg button,.wr-msg input{font:inherit;color:inherit;border:1px solid var(--edge);border-radius:9px;background:transparent;padding:6px 14px}
+        .wr-msg input[type=search]{min-width:0;flex:1}
+        .wr-msg button{cursor:pointer}
+        .wr-msg button:hover,.wr-msg tbody tr:hover{background-color:#458cff12}
+        .wr-msg button:disabled{opacity:.45;cursor:default}
+        .wr-msg button.primary{background:#14161b;color:white;border:1px solid #8886}
+        .wr-msg nav{border-bottom:1px solid var(--edge);margin-bottom:12px}
+        .wr-msg nav button,.wr-msg .link{border:0;border-radius:0;padding:7px 10px}
+        .wr-msg nav button[aria-pressed=true]{border-bottom:2px solid var(--accent);color:var(--accent);font-weight:600}
+        .wr-msg .body{overflow:auto;padding:10px 18px 16px}
+        .wr-msg .preview{background:color-mix(in srgb,currentColor 5%,transparent);border-radius:10px;padding:10px 14px;margin-top:12px}
+        .wr-msg .text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;overflow:auto}
+        .wr-msg .link{color:var(--accent);padding:2px 8px 2px 0}
+        .wr-msg .list{overflow:auto;max-height:230px;margin-top:12px}
+        .wr-msg table{width:100%;border-collapse:collapse;text-align:left;font-size:inherit}
+        .wr-msg th,.wr-msg td{padding:8px;overflow-wrap:anywhere;border-bottom:1px solid var(--edge)}
+        .wr-msg th{background:color-mix(in srgb,currentColor 6%,transparent)}
+        .wr-msg tbody tr{cursor:pointer}
+        .wr-msg tr[aria-selected=true]{background:#408cff20;color:var(--accent)}
+        .wr-msg small{opacity:.76;font-size:13px}
+        .wr-msg input[type=radio]{accent-color:var(--accent);padding:0}
+      `
+      function Preview({ text }) {
+        const ref = useRef(null)
+        const [expanded, expand] = useState(false)
+        const [long, setLong] = useState(false)
+        const [copy, setCopy] = useState('复制全文')
+        useLayoutEffect(() => {
+          const el = ref.current
+          const measure = () => setLong(el.scrollHeight > parseFloat(getComputedStyle(el).lineHeight) * 4 + 1)
+          const observer = new ResizeObserver(measure)
+          observer.observe(el)
+          measure()
+          return () => observer.disconnect()
+        }, [text])
+        async function copyFull() {
+          try { await navigator.clipboard.writeText(text); setCopy('已复制') }
+          catch { setCopy('请手动复制') }
+        }
+        return h('div', { className: 'preview' }, h('small', null, '消息预览'),
+          h('div', { className: 'text', ref, style: expanded ? { maxHeight: 280 } : { maxHeight: '6.4em', overflow: 'hidden' } }, text),
+          long && h(Fragment, null, h('button', { className: 'link', 'aria-expanded': expanded, onClick: () => expand(!expanded) }, expanded ? '收起' : '展开全文'),
+            h('button', { className: 'link', onClick: copyFull }, copy)))
+      }
+
+      function MessageCard({ item }) {
+        const q = item.query
+        const sending = q.mode === 'send'
+        const compose = q.mode === 'compose'
+        const [reminder, remind] = useState('none')
+        const [memberKey, setMemberKey] = useState('')
+        const [member, setMember] = useState('')
+        const [memberDirty, setMemberDirty] = useState(true)
+        function clearReminder() {
+          remind('none')
+          setMemberKey('')
+          setMember('')
+          setMemberDirty(true)
+        }
+        const [kind, setKind] = useState(q.kind)
+        const [keyword, setKeyword] = useState(q.keyword)
+        const [choice, select] = useState('')
+        const [dirty, setDirty] = useState(false)
+        const [failure, fail] = useState(false)
+        const [done, finish] = useState(false)
+        const [pending, setPending] = useState(null)
+        const lock = useRef(false)
+        const edits = useRef(0)
+        const group = kind === 'group'
+        const title = compose ? '发送消息' : sending ? '确认发送' : q.mode === 'pick' ? '选择接收对象' : group ? '选择群组' : '选择联系人'
+        const visible = !dirty && !q.busy && !pending && q.kind === kind && keyword.trim() === q.keyword
+        function edit(nextKind, next) {
+          clearReminder()
+          edits.current++
+          setDirty(true)
+          setKind(nextKind)
+          setKeyword(next)
+          select('')
+        }
+        useEffect(() => {
+          if (pending && !q.busy && q.revision > pending.revision) {
+            lock.current = false
+            setDirty(edits.current !== pending.edits)
+            setPending(null)
+          }
+        }, [q.revision, pending])
+        async function respond(action) {
+          if (done || failure || (lock.current && action !== 'cancel')) return
+          if (action === 'search' && (!keyword.trim() || keyword.trim().startsWith('-'))) return
+          lock.current = true
+          if (['search','member','install','login'].includes(action)) {
+            if (action === 'search') { select(''); clearReminder() }
+            if (action === 'member') { setMember(''); setMemberDirty(false) }
+            setPending({ revision: q.revision, edits: edits.current })
+          } else finish(true)
+          const { sessionId, confirmationId, nonce } = item
+          try {
+            const res = await fetch(base + '/message', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ sessionId, confirmationId, nonce, revision: q.revision, action,
+                ...(action === 'search' ? { keyword: keyword.trim(), kind } : {}),
+                ...(action === 'select' ? { choiceId: choice } : {}),
+                ...(action === 'member' ? { choiceId: choice, keyword: memberKey.trim() } : {}),
+                ...(compose && action === 'confirm' ? { choiceId: choice, all: reminder === 'all',
+                  memberId: reminder === 'one' ? member : '' } : {}) }),
+              signal: AbortSignal.timeout(5000),
+            })
+            if (!res.ok && action === 'cancel' && res.status === 403) {
+              // A search may have completed between the last poll and cancellation.
+              const next = await fetch(base + '/detail?sessionId=' + encodeURIComponent(sessionId), {
+                cache: 'no-store', signal: AbortSignal.timeout(3000),
+              }).then(r => r.json())
+              if (next?.confirmationId === confirmationId) {
+                const retry = await fetch(base + '/message', {
+                  method: 'POST', headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ sessionId, confirmationId, nonce: next.nonce, revision: next.query.revision, action }),
+                  signal: AbortSignal.timeout(3000),
+                })
+                if (!retry.ok) fail(true)
+              }
+            } else if (!res.ok) fail(true)
+          } catch { fail(true) }
+        }
+        if (failure) return h('div', { role: 'alert' }, '交互结果未确认，请核对 CLI 输出，不要重复发送')
+        if (done || Date.now() >= item.expiresAt) return null
+        const cancel = () => respond('cancel')
+        const headings = group ? ['群号','群名','群主'] : ['姓名','账号','部门']
+        function choose(value) {
+          if (value !== choice) clearReminder()
+          select(value)
+        }
+        const results = visible && q.rows.length > 0
+          ? h('table', null, h('thead', null, h('tr', null, h('th', { 'aria-label': '选择' }),
+            ...headings.map(name => h('th', { key: name }, name)))),
+          h('tbody', null, ...q.rows.map(({ cells, choiceId }, i) =>
+            h('tr', { key: choiceId || i, 'aria-selected': !!choiceId && choiceId === choice, onClick: () => choiceId && choose(choiceId) },
+              h('td', null, h('input', { type: 'radio', name: item.confirmationId, 'aria-label': cells.join(' '),
+                disabled: !choiceId, checked: !!choiceId && choiceId === choice, onChange: () => choose(choiceId) })),
+              ...cells.map((value, j) => h('td', { key: j }, value || '未提供'))))))
+          : h('small', { role: 'status' }, q.busy || q.prompt ? q.busy || q.error : pending ? '正在搜索…' : (visible && q.error) || '请输入关键词并搜索')
+        return h('section', { className: 'wr-msg', 'aria-label': (q.tool || '') + ' ' + title,
+          onKeyDown: e => { e.stopPropagation(); if (e.key === 'Escape' && !e.nativeEvent.isComposing) cancel() } },
+          h('style', null, pickerStyle),
+          h('header', null, h('strong', null, q.tool ? q.tool + ' · ' + title : title), h('button', { className: 'link', onClick: cancel, 'aria-label': '关闭' }, '×')),
+          h('div', { className: 'body' }, sending
+            ? h(Fragment, null, h('strong', null, group ? '接收群号　' : '接收账号　', q.target),
+              q.at && h('div', null, '提醒成员　', q.at),
+              q.all && h('div', { role: 'alert', style: { color: '#dc681a', fontWeight: 600 } }, '将提醒群内所有成员'))
+            : h(Fragment, null,
+              (compose || q.mode === 'pick') && h('nav', null, ...['person','group'].map(k =>
+                h('button', { key: k, 'aria-pressed': k === kind, onClick: () => k !== kind && edit(k, '') }, k === 'group' ? '群组' : '联系人'))),
+              h('form', { onSubmit: e => { e.preventDefault(); e.stopPropagation(); if (!q.busy && !q.prompt) respond('search') } },
+                h('input', { type: 'search', value: keyword, 'aria-label': '关键词', placeholder: group ? '搜索群组' : '搜索联系人',
+                  onKeyDown: e => { if (e.key === 'Enter' && e.nativeEvent.isComposing) e.preventDefault() },
+                  onChange: e => edit(kind, e.target.value) }),
+                h('button', { type: 'submit', disabled: !!pending || !!q.busy || !!q.prompt || !keyword.trim() || keyword.trim().startsWith('-') }, visible && q.error && !q.prompt ? '重新搜索' : '搜索')),
+              h('div', { className: 'list' }, results),
+              visible && q.more && h('small', null, '仅显示部分候选，请缩小搜索范围'),
+              compose && visible && group && choice && h('div', null,
+                h('label', null, '群内提醒　', h('select', { value: reminder, onChange: e => {
+                  clearReminder()
+                  remind(e.target.value)
+                } }, h('option', { value: 'none' }, '不提醒'), h('option', { value: 'one' }, '指定成员'),
+                h('option', { value: 'all' }, '所有人'))),
+                reminder === 'all' && h('strong', { role: 'alert' }, ' 将提醒群内所有成员'),
+                reminder === 'one' && h(Fragment, null,
+                  h('form', { onSubmit: e => { e.preventDefault(); e.stopPropagation(); respond('member') } },
+                    h('input', { type: 'search', placeholder: '搜索提醒对象', value: memberKey,
+                      onKeyDown: e => { if (e.key === 'Enter' && e.nativeEvent.isComposing) e.preventDefault() },
+                      onChange: e => { setMemberKey(e.target.value); setMember(''); setMemberDirty(true) } }),
+                    h('button', { type: 'submit', disabled: !memberKey.trim() || memberKey.trim().startsWith('-') }, '查找成员')),
+                  !memberDirty && h('small', { role: 'status' }, q.error || '请核对成员身份，搜索无法验证群成员关系'),
+                  ...(!memberDirty && q.members || []).map(r => h('div', { key: r.choiceId }, h('label', null,
+                    h('input', { type: 'radio', name: 'member-' + item.confirmationId, checked: member === r.choiceId,
+                      onChange: () => setMember(r.choiceId) }), r.cells.join(' · '))))))),
+
+          q.text && h(Preview, { text: q.text })),
+          h('footer', null, h('button', { onClick: cancel }, '取消'),
+            q.prompt ? h('button', { className: 'primary', onClick: () => respond(q.prompt) },
+              q.prompt === 'install' ? '同意安装' : '打开登录窗口') :
+            h('button', { className: 'primary', disabled: !sending && (!visible || !choice || (reminder === 'one' && !member)),
+              onClick: () => respond(sending || compose ? 'confirm' : 'select') }, sending || compose ? '确认发送' : '确认选择')))
+      }
+
       function Card({ sessionId, renderFactorySlot }) {
         const [item, setItem] = useState(null)
         useEffect(() => {
@@ -115,6 +308,9 @@ window.__ModuleLoader__.load({
           void load()
           return () => { controller.abort(); clearTimeout(timer) }
         }, [sessionId])
+        if (item?.sessionId === sessionId && item.query?.protocol === 'dsh-message-v1') {
+          return h(MessageCard, { key: item.confirmationId, item })
+        }
         return item?.sessionId === sessionId ? h(Decision, { key: item.confirmationId, item, renderFactorySlot }) : null
       }
 

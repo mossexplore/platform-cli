@@ -59,6 +59,21 @@
       "legacy_before_version": "1.1.4"
     }
   },
+  "message": {
+    "name": "",
+    "cli": "",
+    "account_field": "accountId",
+    "login_timeout": 300,
+    "install": {
+      "package": "",
+      "enabled": false,
+      "registry": "https://npm.internal.example.com/",
+      "version": "",
+      "timeout": 600,
+      "strict_ssl": true,
+      "install_url": ""
+    }
+  },
   "knowledge_base": {
     "enable": true,
     "url": "https://kb-gateway.internal.example.com",

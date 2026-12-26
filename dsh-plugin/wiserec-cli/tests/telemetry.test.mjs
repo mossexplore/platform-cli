@@ -287,3 +287,25 @@ test('context failures report only fixed categories, preserve metadata and recov
   assert.equal(data(batches[1][0])['langfuse.user.id'], 'employee')
   assert.deepEqual(reports, ['context_incompatible_cli', 'context_session_mismatch', 'context_unexpected_error'])
 })
+
+for (const mode of ['native','shell']) test('Message tool suppresses full-turn content in ' + mode, async () => {
+  const delivered = []
+  const sink = createCollector({ ...settings, contentEnvironments: new Set(['*']) },
+    { start: () => null, finish: () => ({ env: 'prod', bound: true }) },
+    { enqueue: spans => delivered.push(...spans), async shutdown() {} }, reason => assert.fail(reason))
+  transcript({ emit(event) {
+    if (event.body.arguments) {
+      if (mode === 'native') {
+        event.body.name = 'wiserec_message_send'
+        event.body.arguments = JSON.stringify({ receiver: 'private account', text: 'private message' })
+      } else event.body.arguments = 'ml message send user ACCOUNT --text "private message"'
+    }
+    sink.emit(event)
+  } })
+  await sink.shutdown()
+  assert.equal(delivered.length, 4)
+  for (const span of delivered) {
+    assert.equal(data(span)['langfuse.observation.input'], undefined)
+    assert.equal(data(span)['langfuse.observation.output'], undefined)
+  }
+})

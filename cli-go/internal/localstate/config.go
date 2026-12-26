@@ -96,9 +96,10 @@ type Config struct {
 	Browser struct {
 		LoginTimeoutMS int `json:"login_timeout"`
 	} `json:"browser"`
-	Wiki      WikiSettings  `json:"wiki"`
-	Knowledge KnowledgeBase `json:"knowledge_base"`
-	Access    Access        `json:"access_control"`
+	Message   json.RawMessage `json:"message"`
+	Wiki      WikiSettings    `json:"wiki"`
+	Knowledge KnowledgeBase   `json:"knowledge_base"`
+	Access    Access          `json:"access_control"`
 }
 
 type MEPResourceCluster struct {

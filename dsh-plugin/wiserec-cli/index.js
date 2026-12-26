@@ -2,10 +2,11 @@ import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { loadPluginConfiguration } from './config.js'
+import { messageTool } from './message.js'
 import { startConfirmation } from './confirmation.js'
 import { registerLogin } from './login.js'
 import { createUpgradeControl } from './upgrade.js'
-import { confirmationPipe, createRunner, readCLIContext } from './runner.js'
+import { runMessageCLI, confirmationPipe, createRunner, readCLIContext } from './runner.js'
 import { createKeepaliveLog, failureReason } from './logging.js'
 import { createSessionStatus } from './session-status.js'
 import { watchArchives } from './session-monitor.js'
@@ -227,16 +228,25 @@ export function apply(ctx, rawConfig) {
   for (const issue of issues) log.record('config_invalid', issue)
   const statuses = createSessionStatus(config.pollSeconds * 1000, Date.now, config.environmentColors)
   ctx.inject(['connection'], routeCtx => statuses.register(routeCtx))
+  let messageService, archiveState
   if (process.platform === 'win32') {
+    ctx.inject(['tools'], scope => {
+      scope.tools.register(messageTool(() => messageService))
+    })
     ctx.inject(['connection'], routeCtx => {
       routeCtx.effect(() => {
         const controller = new AbortController()
         const ready = upgrades.wrap(confirmationPipe)(config.mlPath, controller.signal).then(path => {
-          if (!controller.signal.aborted) return startConfirmation(routeCtx, path, 60000, config.environmentColors)
+          if (!controller.signal.aborted) {
+            const run = upgrades.wrap(runMessageCLI.bind(null, config.mlPath))
+            return startConfirmation(routeCtx, path, 60000, config.environmentColors, run, log.record, archiveState)
+          }
         }).catch(() => {
           if (!controller.signal.aborted) log.record('cli_failed', { reason: 'incompatible_cli' })
         })
+        messageService = ready
         return async () => {
+          if (messageService === ready) messageService = undefined
           controller.abort()
           const service = await ready
           await service?.stop()
@@ -254,6 +264,7 @@ export function apply(ctx, rawConfig) {
       return log.close
     }
     const archives = watchArchives(ctx)
+    archiveState = archives
     const titleDirectory = join(pluginDirectory, '.session-titles')
     const stop = startScheduler(ctx, config, upgrades.wrap(createRunner(config)), Date.now, log.record, statuses.update, archives)
     const stopTitles = startSessionTitles(ctx, config, titleDirectory, readBackgroundContext, log.record, statuses, archives, stop.trigger)

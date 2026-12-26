@@ -13,6 +13,7 @@ const activeClaims = new Set()
 const levels = new Map([
   ['scheduler_started', 'info'],
   ['cli_upgrade', 'info'],
+  ['message_stage', 'info'],
   ['title_started', 'info'],
   ['title_updated', 'info'],
   ['title_context_failed', 'warn'],
@@ -53,6 +54,13 @@ function isCleanupEvent(event) {
 function logFields(event, source) {
   if (event === 'cli_upgrade') return { event, ...upgradeFields(source) }
   const fields = { event }
+  if (event === 'message_stage') {
+    if (requestIDFormat.test(source.requestID)) fields.requestID = source.requestID
+    if (['opened','search','results','confirmed','submitted','finished'].includes(source.stage)) fields.stage = source.stage
+    if (Number.isSafeInteger(source.elapsedMs) && source.elapsedMs >= 0) fields.elapsedMs = source.elapsedMs
+    if (/^[a-z_]{2,32}$/.test(source.status || '')) fields.status = source.status
+    return fields
+  }
   if (isCleanupEvent(event)) {
     if (source.trigger === 'startup' || source.trigger === 'periodic') fields.trigger = source.trigger
     for (const key of ['expired_deleted', 'capacity_deleted']) {

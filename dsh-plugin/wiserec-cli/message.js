@@ -1,0 +1,274 @@
+import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
+
+const protocol = 'dsh-message-v1'
+const token = () => randomBytes(32).toString('hex')
+const id = value => typeof value === 'string' && /^[0-9a-f]{32}$/.test(value)
+const plain = v => typeof v === 'string' && !/[\p{Cc}\p{Cf}]/u.test(v)
+const kind = v => v === 'person' || v === 'group'
+
+function valid(q) {
+  if (!q || q.protocol !== protocol || !id(q.confirmationId) || !plain(q.sessionId) || !q.sessionId ||
+    !plain(q.keyword) || typeof q.text !== 'string' || !plain(q.target) || !plain(q.at) ||
+    typeof q.all !== 'boolean' || !Array.isArray(q.rows) || !['pick', 'search', 'send'].includes(q.mode)) return false
+  if (q.mode === 'send') return !!q.target && !!q.text.trim() && !q.rows.length &&
+    (q.kind === 'group' ? !(q.all && q.at) : q.kind === 'user' && !q.all && !q.at)
+  return kind(q.kind) && q.rows.every(r => r && (r.choiceId === '' || id(r.choiceId)) &&
+    Array.isArray(r.cells) && r.cells.length === 3 && r.cells.every(plain))
+}
+
+// One live CLI connection owns the candidate snapshots. The browser submits
+// opaque row IDs only. Neither search nor select can approve a send.
+export function openMessage(socket, frame, pending, running) {
+  if (!valid(frame) || frame.revision !== 0) return socket.destroy()
+  const { sessionId, confirmationId } = frame
+  const agent = running(sessionId)
+  if (!agent || pending.has(sessionId) || pending.size >= 16) return socket.destroy()
+  const lifetime = 300000
+  const item = { agent, socket, confirmationId, nonce: token(), query: frame, expiresAt: Date.now() + lifetime, finish }
+  const timer = setTimeout(() => finish('cancel'), lifetime)
+  function finish(action) {
+    if (pending.get(sessionId) !== item) return
+    clearTimeout(timer)
+    pending.delete(sessionId)
+    if (action && !socket.destroyed) socket.end(JSON.stringify({
+      protocol, confirmationId, revision: item.query.revision, action: 'cancel',
+    }) + '\n')
+  }
+  let waiting
+  item.update = next => {
+    if (!waiting || !valid(next) || next.sessionId !== sessionId || next.confirmationId !== confirmationId ||
+      next.mode !== frame.mode || next.text !== frame.text || next.kind !== waiting.kind ||
+      next.keyword !== waiting.keyword || next.revision !== item.query.revision + 1) return socket.destroy()
+    item.query = next
+    item.nonce = token()
+    waiting = undefined
+  }
+  item.respond = body => {
+    const { action, revision, nonce, choiceId } = body
+    const q = item.query
+    if (revision !== q.revision || typeof nonce !== 'string' || !/^[0-9a-f]{64}$/.test(nonce) ||
+      !timingSafeEqual(Buffer.from(nonce), Buffer.from(item.nonce))) return false
+    if (action === 'cancel') { finish('cancel'); return true }
+    if (waiting) return false
+    const answer = { protocol, confirmationId, revision, action }
+    if (q.mode === 'send') {
+      if (action !== 'confirm') return false
+    } else if (action === 'search') {
+      if (!kind(body.kind) || (q.mode === 'search' && body.kind !== q.kind) ||
+        !plain(body.keyword) || !body.keyword.trim() || body.keyword.trim().startsWith('-')) return false
+      answer.kind = body.kind
+      answer.keyword = body.keyword.trim()
+      waiting = answer
+      socket.write(JSON.stringify(answer) + '\n')
+      return true
+    } else if (action === 'select' && id(choiceId) && q.rows.some(r => r.choiceId === choiceId)) {
+      answer.choiceId = choiceId
+    } else return false
+    finish()
+    socket.end(JSON.stringify(answer) + '\n')
+    return true
+  }
+  pending.set(sessionId, item)
+  socket.once('end', () => finish())
+  socket.once('close', () => finish())
+}
+
+// The host owns the draft, identity and candidate snapshots. Only a confirmed
+// draft may answer a matching challenge from the child process it launched.
+const opaque = () => randomBytes(16).toString('hex')
+const validKeyword = value => plain(value) && value.trim() && !value.trim().startsWith('-')
+const budget = 300000
+const unknown = '发送结果未知，请在通信工具中核对，禁止自动重发。'
+const cancelled = '操作已取消，未发送。'
+const fields = {
+  tool_name: { type: 'string', description: '仅填写用户明确指定的通信工具名称' },
+  receiver: { type: 'string', description: '姓名、账号、群名或群号，省略时由用户搜索' },
+  receiver_type: { type: 'string', enum: ['person', 'group', 'unknown'] },
+  text: { type: 'string', description: '完整消息正文，保留原文和换行' },
+}
+
+export function messageTool(service) {
+  return {
+    name: 'wiserec_message_send', host: 'independent', timeoutMs: 1800000,
+    description: '用户明确要求发送消息、通知联系人或群组、转发或同步结果时调用一次。打开选择和发送确认卡片。仅拟稿、咨询、查人或预览时不要调用。',
+    parameters: { type: 'object', properties: fields, required: ['text'], additionalProperties: false },
+    output: { schema: { type: 'string' }, render: (_, text) => [{ type: 'text', text }] },
+    async execute(args, exec) {
+      if (!args || typeof args !== 'object' || Array.isArray(args) ||
+          Object.keys(args).some(k => !Object.hasOwn(fields, k)) ||
+          typeof args.text !== 'string' || !args.text.trim() || /[\0\p{Cs}]/u.test(args.text) ||
+          args.tool_name !== undefined && (!plain(args.tool_name) || !args.tool_name.trim()) ||
+          args.receiver !== undefined && !validKeyword(args.receiver) ||
+          args.receiver_type !== undefined && !fields.receiver_type.enum.includes(args.receiver_type)) {
+        return '消息参数无效，请核对接收对象和完整正文。'
+      }
+      const host = await service()
+      return host?.compose(args, exec) ?? '消息交互不可用，请检查插件和 CLI，未发送。'
+    },
+  }
+}
+
+export function composeMessage(pending, running, run, args, { agent, signal }, record = () => {}) {
+  const sessionId = agent?.session?.header?.id
+  if (!sessionId || running(sessionId) !== agent || agent.session.header.origin === 'subagent' ||
+      pending.has(sessionId) || pending.size >= 16 || signal?.aborted) return '当前会话不可用或正在处理其他操作，未发送。'
+
+  const requestID = randomUUID()
+  const started = Date.now()
+  const trace = (stage, status) => record('message_stage', { requestID, stage, status, elapsedMs: Date.now() - started })
+  const controller = new AbortController()
+  const confirmationId = opaque()
+  const text = args.text
+  const q = { protocol, mode: 'compose', revision: 0, kind: args.receiver_type === 'group' ? 'group' : 'person',
+    keyword: args.receiver?.trim() || '', text, rows: [], busy: '正在准备…' }
+  const item = { agent, confirmationId, query: q, nonce: token(), finish, respond, authorize, begin }
+  const env = { ML_MESSAGE_CONFIG: '', ML_MESSAGE_NAME: args.tool_name?.trim() || '' }
+  let timer, resolve, identity, approved, submitted = false, loginTried = false, installed = false
+  const result = new Promise(done => { resolve = done })
+  const current = () => pending.get(sessionId) === item && running(sessionId) === agent && !signal?.aborted
+  const abort = () => finish('cancelled')
+  function deadline(ms) {
+    clearTimeout(timer)
+    item.expiresAt = Date.now() + ms
+    timer = setTimeout(() => finish('timeout'), ms)
+  }
+  function finish(reason, message) {
+    if (pending.get(sessionId) !== item) return
+    pending.delete(sessionId)
+    trace('finished', reason || (submitted ? 'send_unknown' : 'stopped'))
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', abort)
+    controller.abort()
+    resolve(message || (submitted ? unknown : reason === 'timeout' ? '交互超时，未发送。' : cancelled))
+  }
+  function update(changes) {
+    Object.assign(q, { error: '', busy: '', prompt: '' }, changes)
+    q.revision++
+    item.nonce = token()
+  }
+  async function call(argv, input, ticket) {
+    if (!current()) throw Error('closed')
+    const r = await run(sessionId, argv, input, { ...env, ML_MESSAGE_TICKET: ticket || '' }, controller.signal)
+    if (!current()) throw Error('closed')
+    if (!r || typeof r.status !== 'string') throw Error('invalid_result')
+    if (r.status === 'tool_mismatch' || r.status === 'not_configured' ||
+        env.ML_MESSAGE_CONFIG && r.config_id !== env.ML_MESSAGE_CONFIG) {
+      finish(null, (r.status === 'not_configured' ? '请先配置通信工具' : '工具配置不匹配，当前工具为 ' + (r.tool_name || '未知')) + '，未发送。')
+      throw Error('configuration')
+    }
+    return r
+  }
+  function launch(operation) {
+    operation().catch(() => finish(null, submitted ? unknown : '通信工具调用异常，请检查 CLI 和插件，未发送。'))
+  }
+  function begin() {
+    trace('opened')
+    item.begin = undefined
+    deadline(budget)
+    launch(() => prepare('status'))
+  }
+  async function prepare(action) {
+    const r = await call(action === 'install' ? ['install', '--yes'] : [action])
+    deadline(budget)
+    if (['login_success','install_success','already_installed'].includes(r.status) && action !== 'status') return prepare('status')
+    if (!r.config_id || !r.tool_name) throw Error('incompatible')
+    env.ML_MESSAGE_CONFIG = r.config_id
+    q.tool = r.tool_name
+    if (r.status === 'not_installed' && r.install_available && !installed) {
+      const version = r.install_version || '默认版本'
+      return update({ prompt: 'install', error: '将从 ' + r.registry + ' 全局安装 ' + r.package + '（' + version + '）' +
+        (r.insecure ? '，警告：已关闭证书校验' : '，启用证书校验') })
+    }
+    if (r.status === 'not_authenticated' && !loginTried) return update({ prompt: 'login', error: '请在独立 CMD 窗口中完成认证。' })
+    if (!['ready','refresh_pending'].includes(r.status)) return finish(null, (r.message || '通信工具不可用') + (r.install_url ? ' ' + r.install_url : '') + '，未发送。')
+    identity = { uid: r.uid, environment: r.environment }
+    if (q.keyword) return search(q.kind, q.keyword)
+    update({})
+  }
+  async function search(type, keyword, member = false) {
+    trace('search')
+    update(member ? { busy: '正在搜索提醒对象…', members: [] } :
+      { busy: '正在搜索…', kind: type, keyword, rows: [], members: [], more: false })
+    const r = await call(['search', type, keyword])
+    if (r.status === 'not_authenticated' && !loginTried) {
+      return update({ rows: [], members: [], prompt: 'login', error: '请重新登录后核对接收对象。' })
+    }
+    if (r.status === 'auth_unknown' || r.uid && identity.uid && r.uid !== identity.uid ||
+        r.environment && identity.environment && r.environment !== identity.environment) {
+      return finish(null, '登录身份变化或无法核实，请重新选择，未发送。')
+    }
+    trace('results', r.status)
+    const rows = []
+    if (r.status === 'success') {
+      if (!r.uid || !r.environment || r.type !== type || !Array.isArray(r.items)) throw Error('snapshot')
+      identity = { uid: r.uid, environment: r.environment }
+      for (const c of r.items) {
+        if (!validKeyword(c.id)) continue
+        const cells = type === 'group' ? [c.id, c.name, c.owner] : [c.name, c.id, c.department]
+        rows.push({ choiceId: opaque(), cells: cells.map(v => v || '') })
+      }
+    }
+    const error = rows.length ? '' : r.message || '未找到匹配对象，请修改关键词。'
+    update(member ? { members: rows, error } : { rows, error, more: !!r.more_results })
+  }
+  function authorize(socket, frame) {
+    if (!approved || !current() || submitted || Date.now() >= item.expiresAt || !valid(frame) ||
+        Object.entries(approved).some(([key, value]) => frame[key] !== value)) return socket.destroy()
+    trace('submitted')
+    submitted = true
+    approved = null
+    socket.end(JSON.stringify({ protocol, confirmationId: frame.confirmationId, revision: 0, action: 'confirm' }) + '\n')
+  }
+  async function send(target, at, all) {
+    const type = q.kind === 'group' ? 'group' : 'user'
+    const ticket = token()
+    approved = { sessionId, mode: 'send', revision: 0, ticket, text, kind: type, target, at, all,
+      uid: identity.uid, environment: identity.environment, configId: env.ML_MESSAGE_CONFIG, tool: q.tool }
+    const argv = ['send', type, target, '--sender-uid', identity.uid, '--text-stdin']
+    if (at) argv.push('--at', at)
+    if (all) argv.push('--at-all')
+    const r = await call(argv, text, ticket)
+    if (submitted && r.status === 'sent' && r.message_ids?.length) return finish('sent', '通信服务已接受消息，回执：' + r.message_ids.join('、'))
+    if (r.status === 'send_failed') return finish('send_failed', '通信服务拒绝发送，请核对权限。')
+    finish(null, submitted || r.status === 'send_unknown' ? unknown : '发送确认或身份校验未完成，未发送。')
+  }
+  function respond(body) {
+    if (!current() || body.nonce !== item.nonce || body.revision !== q.revision) return false
+    if (body.action === 'cancel') { finish('cancelled'); return true }
+    if (q.busy || item.begin) return false
+    if (q.prompt) {
+      if (body.action !== q.prompt) return false
+      const install = q.prompt === 'install'
+      if (install) installed = true
+      else loginTried = true
+      update({ busy: install ? '正在安装…' : '请在 CMD 完成登录…' })
+      deadline(install ? 660000 : 360000)
+      launch(() => prepare(body.action))
+      return true
+    }
+    if (body.action === 'search' && kind(body.kind) && validKeyword(body.keyword)) {
+      launch(() => search(body.kind, body.keyword.trim()))
+      return true
+    }
+    const row = q.rows.find(r => r.choiceId === body.choiceId)
+    if (!row) return false
+    const group = q.kind === 'group'
+    if (body.action === 'member' && group && validKeyword(body.keyword)) {
+      item.memberGroup = body.choiceId
+      launch(() => search('person', body.keyword.trim(), true))
+      return true
+    }
+    if (body.action !== 'confirm' || typeof body.all !== 'boolean' ||
+        (!group && (body.all || body.memberId)) || body.all && body.memberId) return false
+    const member = q.members?.find(r => r.choiceId === body.memberId)
+    if (body.memberId && (!member || item.memberGroup !== body.choiceId)) return false
+    trace('confirmed')
+    update({ busy: '正在发送…' })
+    launch(() => send(row.cells[group ? 0 : 1], member?.cells[1] || '', body.all))
+    return true
+  }
+  pending.set(sessionId, item)
+  signal?.addEventListener('abort', abort, { once: true })
+  deadline(15000) // Wait for a connected client before invoking any external command.
+  return result
+}

@@ -11,8 +11,9 @@ export function hostEnvironment(environment) {
   return Object.fromEntries(Object.entries(environment).filter(([key]) => !sessionVariables.has(key.toUpperCase())))
 }
 
-function execute(binary, args, { timeout, signal, input, sessionID, acceptErrorResponse = false, upgrade = false, installer = false, maxBuffer = 16 * 1024 }) {
+function execute(binary, args, { timeout, signal, input, sessionID, messageEnv, acceptErrorResponse = false, upgrade = false, installer = false, maxBuffer = 16 * 1024 }) {
   const env = hostEnvironment(process.env)
+  if (messageEnv) Object.assign(env, messageEnv)
   if (sessionID !== undefined) {
     for (const key of Object.keys(env)) {
       if (key.toUpperCase() === 'ML_HISTORY') delete env[key]
@@ -223,4 +224,13 @@ export async function runSessionCLI(mlPath, sessionID, signal, operation, target
     maxBuffer: 8 * 1024 * 1024, acceptErrorResponse: true,
   })
   return parseResponse(stdout)
+}
+
+export async function runMessageCLI(path, sessionID, args, input, messageEnv, signal) {
+  const binary = await findCLI(path)
+  const timeout = args[0] === 'install' ? 660000 : args[0] === 'login' ? 360000 : 150000
+  const raw = await execute(binary, ['message', ...args, '--agent'], {
+    sessionID, signal, input, timeout, messageEnv, acceptErrorResponse: true, maxBuffer: 1024 * 1024,
+  })
+  return JSON.parse(raw)
 }

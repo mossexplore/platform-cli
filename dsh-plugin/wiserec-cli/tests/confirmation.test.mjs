@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { createConnection } from 'node:net'
 import { once } from 'node:events'
 import { setTimeout as wait } from 'node:timers/promises'
+import { messageTool } from '../message.js'
 import { startConfirmation } from '../confirmation.js'
 
 const base = '/api/wiserec-cli/confirmations'
@@ -13,7 +14,7 @@ function probe(sessionId, environment = 'sit', overrides = {}) {
   return { socket: request.socket, result: request.result.then(reply => reply?.decision ?? 'closed') }
 }
 
-async function host(t, timeout, colors) {
+async function host(t, timeout, colors, run) {
   const routes = new Map()
   const events = new Map()
   const agents = ['A', 'B'].map(id => ({ session: { header: { id } }, status: 'running' }))
@@ -24,7 +25,7 @@ async function host(t, timeout, colors) {
       routes.set(route.path, route)
       return () => routes.delete(route.path)
     } } },
-  }, path, timeout, colors)
+  }, path, timeout, colors, run)
   await once(service.server, 'listening')
   let closing
   const stop = () => closing ??= service.stop()
@@ -46,7 +47,7 @@ async function host(t, timeout, colors) {
     }
     throw Error('missing card for ' + id)
   }
-  return { stop, summary, list, agents, events, detail, decide: body => request('/decide', body) }
+  return { service, stop, summary, list, agents, events, detail, choose: body => request('/message', body), decide: body => request('/decide', body) }
 }
 
 test('concurrent requests, isolated decisions, busy, nonce and replay', async t => {
@@ -272,4 +273,178 @@ test('plugin unload withdraws the pending decision and releases the pipe', async
   assert.equal((await next.decide({ ...item, decision: 'approved' })).status, 403)
   assert.equal((await next.decide({ ...current, decision: 'rejected' })).status, 200)
   assert.equal((await after.result).decision, 'rejected')
+})
+
+function messageFrame(overrides = {}) {
+  return { protocol: 'dsh-message-v1', sessionId: 'A', confirmationId: 'a'.repeat(32), revision: 0,
+    mode: 'pick', keyword: '张三', text: '会议\n通知', kind: 'person', target: '', at: '', all: false,
+    rows: [{ choiceId: '1'.repeat(32), cells: ['张三', '001', '研发'] }], ...overrides }
+}
+function messageSocket(t, frame) {
+  const socket = createConnection(path)
+  t.after(() => socket.destroy())
+  socket.write(JSON.stringify(frame) + '\n')
+  return socket
+}
+test('Message picker isolates sessions, keeps preview, rejects stale choices and never grants approval', async t => {
+  const { detail, choose, decide, summary } = await host(t)
+  const socket = messageSocket(t, messageFrame())
+  const first = await detail('A')
+  assert.equal(first.query.text, '会议\n通知')
+  assert.doesNotMatch(JSON.stringify(await summary()), /会议|张三|001/)
+  assert.equal((await decide({ ...first, decision: 'approved' })).status, 403)
+  const action = { ...first, action: 'search', revision: 0, kind: 'group', keyword: '项目' }
+  for (const invalid of [{ sessionId: 'B' }, { action: 'confirm' }, { keyword: '' }, { revision: 2 }, { nonce: 'bad' }]) {
+    assert.equal((await choose({ ...action, ...invalid })).status, 403)
+  }
+  const query = once(socket, 'data')
+  assert.ok((await choose(action)).ok)
+  assert.equal(JSON.parse((await query)[0]).keyword, '项目')
+  assert.equal((await choose(action)).status, 403)
+  const choiceId = '2'.repeat(32)
+  socket.write(JSON.stringify(messageFrame({ revision: 1, keyword: '项目', kind: 'group',
+    rows: [{ choiceId, cells: ['009','项目组','001'] }] })) + '\n')
+  let next
+  for (let i=0; i<50; i++) {
+    next = await detail('A')
+    if (next.query.revision === 1) break
+    await wait(10)
+  }
+  assert.notEqual(next.nonce, first.nonce)
+  const select = { ...next, revision: 1, action: 'select', choiceId }
+  assert.equal((await choose({ ...select, choiceId: first.query.rows[0].choiceId })).status, 403)
+  const result = once(socket, 'data')
+  assert.ok((await choose(select)).ok)
+  assert.equal(JSON.parse((await result)[0]).choiceId, choiceId)
+  assert.equal((await choose(select)).status, 403)
+})
+test('Message confirmation and cancellation are independent of search and single use', async t => {
+  const { detail, choose } = await host(t)
+  for (const action of ['cancel','confirm']) {
+    const socket = messageSocket(t, messageFrame({ mode:'send', kind:'group', target:'0001', rows:[], all:true }))
+    const item = await detail('A')
+    const answer = { ...item, revision:0, action }
+    assert.equal((await choose({ ...answer, action:'search', kind:'person', keyword:'x' })).status, 403)
+    const result = once(socket, 'data')
+    assert.ok((await choose(answer)).ok)
+    assert.equal(JSON.parse((await result)[0]).action, action)
+    assert.equal((await choose(answer)).status, 403)
+  }
+})
+
+async function settled(detail) {
+  for (let i = 0; i < 100; i++) {
+    const item = await detail('A')
+    if (!item.query.busy) return item
+    await wait(5)
+  }
+  assert.fail('card did not leave loading state')
+}
+
+const identity = { tool_name: 'Demo', config_id: 'config', uid: '0001', environment: 'pro' }
+const actionFor = ({ sessionId, confirmationId, query, nonce }, action, fields = {}) =>
+  ({ sessionId, confirmationId, revision: query.revision, nonce, action, ...fields })
+
+test('message tool opens before search, retries in place, binds a single group confirmation to its child', async t => {
+  const calls = []
+  const text = '会议\n通知'
+  let attempts = 0
+  const { service, agents, detail, choose } = await host(t, undefined, {}, async (session, argv, input, env) => {
+    calls.push(argv)
+    assert.equal(session, 'A')
+    assert.equal(env.ML_MESSAGE_NAME, 'Demo')
+    if (argv[0] === 'status') return { ...identity, status: 'ready' }
+    assert.equal(env.ML_MESSAGE_CONFIG, 'config')
+    if (argv[0] === 'search') {
+      if (++attempts === 1) return { ...identity, status: 'verification_failed', message: '验证失败' }
+      return { ...identity, status: 'success', type: argv[1], items: [{ name: '同名', id: argv[1] === 'group' ? '012' : '007' }] }
+    }
+    assert.deepEqual(argv, ['send', 'group', '012', '--sender-uid', '0001', '--text-stdin', '--at', '007'])
+    assert.equal(input, text)
+    const frame = messageFrame({ mode: 'send', target: '012', kind: 'group', at: '007', rows: [],
+      tool: 'Demo', ticket: env.ML_MESSAGE_TICKET, uid: '0001', environment: 'pro', configId: 'config' })
+    for (const bad of [{ target: '013' }, { uid: '2' }, { ticket: 'forged' }, { text: '改写' }, { all: true }]) {
+      const socket = messageSocket(t, { ...frame, ...bad })
+      const [data] = await Promise.race([once(socket, 'data'), once(socket, 'end')])
+      assert.equal(data, undefined)
+    }
+    const socket = messageSocket(t, frame)
+    assert.equal(JSON.parse((await once(socket, 'data'))[0]).action, 'confirm')
+    const replay = messageSocket(t, frame)
+    const [again] = await Promise.race([once(replay, 'data'), once(replay, 'end')])
+    assert.equal(again, undefined)
+    return { ...identity, status: 'sent', message_ids: ['M1'] }
+  })
+  const tool = messageTool(() => service)
+  assert.equal(tool.name, 'wiserec_message_send')
+  const done = tool.execute({ receiver: '研发', receiver_type: 'group', text, tool_name: 'Demo' }, { agent: agents[0] })
+  await wait(0)
+  assert.deepEqual(calls, [])
+  const initial = await detail('A')
+  assert.equal(initial.query.busy, '正在准备…')
+  assert.equal(initial.query.text, text)
+  const failed = await settled(detail)
+  assert.equal(failed.query.error, '验证失败')
+  assert.equal(failed.query.rows.length, 0)
+  const retry = actionFor(failed, 'search', { keyword: '研发', kind: 'group' })
+  assert.ok((await choose(retry)).ok)
+  assert.equal((await choose(retry)).status, 403)
+  const group = await settled(detail)
+  const choiceId = group.query.rows[0].choiceId
+  assert.ok((await choose(actionFor(group, 'member', { choiceId, keyword: '同名' }))).ok)
+  const last = await settled(detail)
+  const submit = actionFor(last, 'confirm', { choiceId, memberId: last.query.members[0].choiceId, all: false })
+  for (const bad of [{ all: true }, { nonce: group.nonce }, { choiceId: '013' }, { memberId: '007' }]) {
+    assert.equal((await choose({ ...submit, ...bad })).status, 403)
+  }
+  assert.ok((await choose(submit)).ok)
+  assert.equal((await choose(submit)).status, 403)
+  assert.match(await done, /M1/)
+  assert.equal(calls.filter(([cmd]) => cmd === 'send').length, 1)
+})
+
+test('message tool rejects injection and requires explicit install, login and send actions', async t => {
+  const calls = []
+  const { service, agents, detail, choose } = await host(t, undefined, {}, async (_, args) => {
+    calls.push(args)
+    const status = ['not_installed', 'install_success', 'not_authenticated', 'login_success', 'ready'][calls.length - 1]
+    return { ...identity, status, package: '@demo/tool', registry: 'https://registry.example.org', install_available: true, insecure: true }
+  })
+  const exec = { agent: agents[0] }
+  const tool = messageTool(() => service)
+  for (const args of [{ text: ' ' }, { text: 'hi', confirmed: true }, { text: 'x', receiver: '--help' }]) {
+    assert.match(await tool.execute(args, exec), /无效/)
+  }
+  const done = tool.execute({ text: 'hi' }, exec)
+  await detail('A')
+  const install = await settled(detail)
+  assert.match(install.query.error, /关闭证书/)
+  assert.equal((await choose(actionFor(install, 'login'))).status, 403)
+  assert.ok((await choose(actionFor(install, 'install'))).ok)
+  const login = await settled(detail)
+  assert.equal(login.query.prompt, 'login')
+  assert.ok((await choose(actionFor(login, 'login'))).ok)
+  const card = await settled(detail)
+  assert.equal(card.query.keyword, '')
+  assert.ok((await choose(actionFor(card, 'cancel'))).ok)
+  assert.match(await done, /取消/)
+  assert.deepEqual(calls, [['status'], ['install','--yes'], ['status'], ['login'], ['status']])
+})
+
+test('message tool stops on tool mismatch, account changes or session disposal', async t => {
+  let status = 'tool_mismatch'
+  const { service, agents, detail, events } = await host(t, undefined, {}, async (_, args) =>
+    ({ ...identity, uid: args[0] === 'status' ? '0001' : '0002', status }))
+  const send = () => messageTool(() => service).execute({ receiver: '张三', text: 'abc' }, { agent: agents[0] })
+  const first = send()
+  await detail('A')
+  assert.match(await first, /不匹配/)
+  status = 'ready'
+  const second = send()
+  await detail('A')
+  assert.match(await second, /身份变化/)
+  const third = send()
+  await wait(0)
+  events.get('agent/disposed')({ agent: agents[0] })
+  assert.match(await third, /取消/)
 })

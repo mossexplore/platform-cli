@@ -19,6 +19,7 @@ func TestPythonCommandContract(t *testing.T) {
 		"msg deployment block list": true, "msg deployment block yaml": true, "msg deployment node list": true, "msg deployment node log-search": true,
 		"msg deployment list": true, "msg deployment yaml": true, "msg deployment env": true, "msg deployment hosts": true,
 		"msg list": true, "msg host list": true, "msg host log-search": true, "yaml list": true, "yaml detail": true, "yaml risk": true,
+		"message status": true, "message install": true, "message login": true, "message search person": true, "message search group": true, "message pick": true, "message send user": true, "message send group": true,
 		"wiki logout": true, "wiki login": true, "wiki install": true, "wiki get": true, "wiki status": true,
 		"upgrade":                         true,
 		"env connect":                     true,

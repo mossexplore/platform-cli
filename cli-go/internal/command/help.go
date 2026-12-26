@@ -32,7 +32,7 @@ var rootCommandGroups = []struct {
 	{title: "训练与实验", commands: []string{"train", "model-build", "algorithm", "sample-task", "data-task", "mtp"}},
 	{title: "数据与特征", commands: []string{"dataset", "featureset", "feature-task", "quality"}},
 	{title: "模型与服务", commands: []string{"model-publish", "model", "service", "lm-service", "msg", "mep-cluster", "yaml", "deployment", "resource", "component-pkg"}},
-	{title: "开发环境与工具", commands: []string{"webstudio", "jupyter", "kb", "wiki"}},
+	{title: "开发环境与工具", commands: []string{"webstudio", "jupyter", "kb", "wiki", "message"}},
 }
 
 func showHelp(cmd *cobra.Command, _ []string) {
