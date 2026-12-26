@@ -275,3 +275,111 @@ func TestMessageChildConfirmation(t *testing.T) {
 		t.Fatal(r)
 	}
 }
+
+func TestMessageAttachmentDispatch(t *testing.T) {
+	p := messagePaths(t)
+	tool := msgTool{program: fixtureMessage(t)}
+	dir := t.TempDir()
+	var expected strings.Builder
+	for _, kind := range []string{"image", "file"} {
+		name := map[string]string{"file": "计划 A&B.pdf", "image": "设计图 (2).png"}[kind]
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte("private-data"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		a, ok := inspectAttachment(kind, path)
+		if !ok {
+			t.Fatal("inspect failed")
+		}
+		code, out, diag := run(t, p, "message", "send", "user", "0001", "--"+kind, path, "--agent")
+		var r msgResult
+		if code != 0 || json.Unmarshal([]byte(out), &r) != nil || r.Status != "sent" || r.MessageType != kind || strings.Contains(out+diag, dir) {
+			t.Fatal(out, diag)
+		}
+		expected.WriteString("im\nsend-to-user\n--receiver\n0001\n--" + kind + "\n" + path + "\n")
+		code, out, diag = run(t, p, "message", "send", "group", "002", "--"+kind, path, "--agent")
+		if code == 0 || !strings.Contains(out, "confirmation_required") || strings.Contains(out+diag, dir) {
+			t.Fatal(out, diag)
+		}
+		in := msgInput{action: "send", kind: "group", target: "002", confirm: true, attachment: a}
+		t.Setenv("ML_MESSAGE_TICKET", "one-use")
+		left, right := net.Pipe()
+		_ = right.SetDeadline(time.Now().Add(3 * time.Second))
+		done := make(chan struct{})
+		var result msgResult
+		go func() {
+			defer close(done)
+			defer left.Close()
+			exchangeMessage(context.Background(), left, "test", tool, in, &result)
+		}()
+		var frame msgFrame
+		if err := json.NewDecoder(right).Decode(&frame); err != nil {
+			t.Fatal(err)
+		}
+		raw, _ := json.Marshal(frame)
+		if frame.AttachmentName != name || frame.AttachmentType != kind || frame.AttachmentKey != a.key || frame.Text != "" || bytes.Contains(raw, []byte("private-data")) || bytes.Contains(raw, []byte(filepath.Base(dir)+"/")) {
+			t.Fatal(string(raw))
+		}
+		if err := json.NewEncoder(right).Encode(msgAction{Protocol: msgProtocol, ConfirmationID: frame.ID, Action: "confirm"}); err != nil {
+			t.Fatal(err)
+		}
+		<-done
+		right.Close()
+		if result.Status != "confirmed" {
+			t.Fatal(result)
+		}
+		tool.send(context.Background(), in, &result)
+		if result.Status != "sent" || result.MessageType != kind {
+			t.Fatal(result)
+		}
+		expected.WriteString("im\nsend-to-group\n--group-id\n002\n--" + kind + "\n" + path + "\n")
+		if err := os.WriteFile(path, []byte("private-edit"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		tool.send(context.Background(), in, &result)
+		if result.Status != "attachment_changed" {
+			t.Fatal(result)
+		}
+	}
+	got, err := os.ReadFile(os.Getenv("MSG_LOG"))
+	if err != nil || string(got) != expected.String() {
+		t.Fatal(string(got), err)
+	}
+}
+
+func TestMessageAttachmentValidation(t *testing.T) {
+	p := messagePaths(t)
+	fixtureMessage(t)
+	dir := t.TempDir()
+	path := filepath.Join(dir, "报告.pdf")
+	if err := os.WriteFile(path, []byte("file contents"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"send", "user", "A", "--file", path, "--text", "x"},
+		{"send", "group", "G", "--image", path, "--at", "U"},
+		{"send", "group", "G", "--file", path, "--at-all"},
+		{"pick", "--image", path, "--text-stdin"},
+		{"send", "user", "A", "--image", path, "--file", path},
+		{"send", "user", "A", "--file", dir},
+		{"send", "user", "A", "--image", path + ".missing"},
+		{"send", "user", "A", "--file", ""},
+	} {
+		code, out, diag := run(t, p, append([]string{"message", "--agent"}, args...)...)
+		if code == 0 || strings.Contains(out+diag, dir) {
+			t.Fatal(args, code, out, diag)
+		}
+	}
+	if _, err := os.Stat(os.Getenv("MSG_LOG")); !os.IsNotExist(err) {
+		t.Fatal("unexpected send")
+	}
+	t.Setenv("DSH_SHELL", "1")
+	t.Setenv("ML_MESSAGE_PREVIEW", "file")
+	var out bytes.Buffer
+	code := Run(context.Background(), Options{Args: []string{"message", "status", "--agent"}, Stdin: strings.NewReader(path), Stdout: &out, Stderr: &out, Paths: func() (localstate.Paths, error) { return p, nil }})
+	var status msgResult
+	a, _ := inspectAttachment("file", path)
+	if code != 0 || json.Unmarshal(out.Bytes(), &status) != nil || status.AttachmentName != "报告.pdf" || status.AttachmentKey != a.key || strings.Contains(out.String(), "file contents") || strings.Contains(out.String(), dir) {
+		t.Fatal(code, out.String())
+	}
+}

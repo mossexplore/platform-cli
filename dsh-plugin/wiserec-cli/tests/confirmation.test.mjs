@@ -448,3 +448,59 @@ test('message tool stops on tool mismatch, account changes or session disposal',
   events.get('agent/disposed')({ agent: agents[0] })
   assert.match(await third, /取消/)
 })
+
+for (const targetType of ['user', 'group']) {
+  for (const media of ['image', 'file']) {
+    test('compose ' + media + ' for ' + targetType + ' shows only basename and binds attachment to approval', async t => {
+      const name = media === 'file' ? '评审 A&B.pdf' : '设计图 (2).png'
+      const source = (process.platform === 'win32' ? 'D:/private-dir/' : '/private-dir/') + name
+      const key = 'a'.repeat(64)
+      const kind = targetType === 'group' ? 'group' : 'person'
+      const calls = []
+      const { service, agents, detail, choose } = await host(t, undefined, {}, async (_, argv, input, env) => {
+        calls.push(argv[0])
+        if (argv[0] === 'status') {
+          assert.equal(input, source)
+          assert.equal(env.ML_MESSAGE_PREVIEW, media)
+          return { ...identity, status: 'ready', attachment_name: name, attachment_key: key }
+        }
+        if (argv[0] === 'search') return { ...identity, status: 'success', type: kind, items: [{ name: '测试', id: '002' }] }
+        assert.deepEqual(argv, ['send', targetType, '002', '--sender-uid', '0001', '--' + media, source])
+        assert.equal(input, undefined)
+        const frame = messageFrame({ mode: 'send', text: '', rows: [], kind: targetType, target: '002',
+          tool: 'Demo', ticket: env.ML_MESSAGE_TICKET, uid: '0001', environment: 'pro', configId: 'config',
+          attachmentType: media, attachmentName: name, attachmentKey: key })
+        for (const invalid of [{ attachmentKey: 'b'.repeat(64) }, { attachmentName: 'other.pdf' },
+          { attachmentType: media === 'file' ? 'image' : 'file' }, { text: 'unexpected' }]) {
+          const socket = messageSocket(t, { ...frame, ...invalid })
+          const [answer] = await Promise.race([once(socket, 'data'), once(socket, 'end')])
+          assert.equal(answer, undefined)
+        }
+        const socket = messageSocket(t, frame)
+        assert.equal(JSON.parse((await once(socket, 'data'))[0]).action, 'confirm')
+        return { ...identity, status: 'sent', message_ids: ['M2'] }
+      })
+      const done = messageTool(() => service).execute({ receiver: '测试', receiver_type: kind, [media]: source }, { agent: agents[0] })
+      const card = await settled(detail)
+      assert.equal(card.query.attachmentName, name)
+      assert.equal(card.query.attachmentType, media)
+      assert.equal(card.query.text, '')
+      assert.doesNotMatch(JSON.stringify(card), /private-dir|a{64}/)
+      const confirm = actionFor(card, 'confirm', { choiceId: card.query.rows[0].choiceId, all: false })
+      assert.equal((await choose({ ...confirm, all: true })).status, 403)
+      assert.equal((await choose({ ...confirm, action: 'member', keyword: 'X' })).status, 403)
+      assert.ok((await choose(confirm)).ok)
+      assert.equal((await choose(confirm)).status, 403)
+      assert.match(await done, /M2/)
+      assert.deepEqual(calls, ['status', 'search', 'send'])
+    })
+  }
+}
+
+test('message tool rejects missing, mixed, remote and relative attachment inputs', async () => {
+  const tool = messageTool(() => assert.fail('invalid input must not launch a job'))
+  for (const args of [{}, { file: '' }, { image: null }, { text: 'x', file: '/a' }, { file: '/a', image: '/b' },
+    { image: 'a.png' }, { file: 'https://example.org/file' }, { file: '//host/share/a' }, { file: ['a'] }]) {
+    assert.match(await tool.execute(args, {}), /无效/)
+  }
+})

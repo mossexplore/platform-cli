@@ -24,7 +24,7 @@ ml                                              WiseRec 平台命令行工具
 │   ├── search                                  搜索通信工具联系人和群组
 │   │   ├── group                               搜索通信工具群组
 │   │   └── person                              搜索通信工具联系人
-│   ├── send                                    发送通信工具文本消息
+│   ├── send                                    发送文本、图片或文件
 │   │   ├── group                               向群组发送通信工具消息
 │   │   └── user                                向个人发送通信工具消息
 │   └── status                                  检查通信工具安装和登录状态
@@ -3353,9 +3353,9 @@ ml message install [--upgrade | --reinstall] [--yes]
 ml message login
 ml message search person KEYWORD [--select]
 ml message search group KEYWORD [--select]
-ml message pick [KEYWORD] [--type person|group] --text-stdin
-ml message send user ACCOUNT (--text TEXT | --text-stdin) [--confirm] [--sender-uid UID]
-ml message send group GROUP_ID (--text TEXT | --text-stdin) [--at ACCOUNT | --at-all] [--sender-uid UID]
+ml message pick [KEYWORD] [--type person|group] (--text-stdin | --image LOCAL_PATH | --file LOCAL_PATH)
+ml message send user ACCOUNT (--text TEXT | --text-stdin | --image LOCAL_PATH | --file LOCAL_PATH) [--confirm] [--sender-uid UID]
+ml message send group GROUP_ID (--text TEXT | --text-stdin | --image LOCAL_PATH | --file LOCAL_PATH) [--at ACCOUNT | --at-all] [--sender-uid UID]
 ```
 
 ### 参数与选项
@@ -3365,9 +3365,10 @@ ml message send group GROUP_ID (--text TEXT | --text-stdin) [--at ACCOUNT | --at
 | `KEYWORD` | 姓名或群名关键词。选择器省略时从空搜索框开始 |
 | `--type`、`--select` | 选择器默认从联系人 person 开始，可指定群组 group。搜索时加 --select 仅在指定类型中单选 |
 | `ACCOUNT`、`GROUP_ID` | 用户账号、群号，保留前导零。不要用姓名、群名或群主账号替代 |
-| `--text`、`--text-stdin` | 发送时二选一。直接指定正文，或从标准输入读取完整 UTF-8 文本。pick 仅从标准输入读取预览 |
+| `--text`、`--text-stdin` | 直接指定正文，或从标准输入读取完整 UTF-8 文本。`pick` 只支持从标准输入读取正文 |
+| `--image`、`--file` | 分别按图片或普通附件发送，填写本地文件路径。与两个正文选项互斥，每次只能选一种内容 |
 | `--sender-uid`、`--confirm` | 填写选择时返回的发送人 UID，身份变化时停止。个人消息加任一选项都要求确认 |
-| `--at`、`--at-all` | 提醒一位指定成员或所有人，不能同时使用 |
+| `--at`、`--at-all` | 仅群组文本可以提醒一位指定成员或所有人，不能同时使用 |
 | `--yes`、`--upgrade`、`--reinstall` | 确认全局安装。按需更新或重装，二者互斥 |
 | `-o`、`--output`、`--agent` | 全部命令默认输出表格，可选 table、json。紧凑 JSON 使用 --agent，不能同时指定输出格式 |
 
@@ -3379,7 +3380,7 @@ ml message send group GROUP_ID (--text TEXT | --text-stdin) [--at ACCOUNT | --at
 
 在 DSH 中可直接说“给研发群发送消息，下午三点开会”。会话卡片先展示正文，再搜索接收对象。搜索失败可原地重试，群内提醒可选择一位成员或所有人。点击「确认发送」后才会发送。
 
-独立终端中，直接指定账号的个人消息默认立即发送。群消息、根据选择结果发送或需要预览的个人消息应由本人在卡片确认，普通终端按提示输入小写 `yes`。仅支持单个目标的文本。原生工具使用命令行参数传递正文，请勿发送敏感信息。成功回执不代表已读。若结果未知，请先在通信工具核对，避免重复发送。
+独立终端中，直接指定账号的个人消息默认立即发送。群消息、根据选择结果发送或需要预览的个人消息应由本人在卡片确认，普通终端按提示输入小写 `yes`。每次向一个对象发送一条文本、一张图片或一个文件。附件必须是本地可读的普通文件，卡片只显示文件名，不展示内容、大小及目录。附件变化后请重新核对。原生工具使用命令行参数传递正文或附件路径，请勿发送敏感信息。成功回执不代表已读。若结果未知，请先在通信工具核对，避免重复发送。
 
 ### 示例
 
@@ -3394,6 +3395,11 @@ ml message search group "项目组"
 ml message pick "项目组" --type group --text-stdin < message.txt
 ml message send user ACCOUNT --text "请确认会议时间" --confirm
 ml message send group GROUP_ID --sender-uid UID --at ACCOUNT --text-stdin < message.txt
+ml message pick --type group --file "LOCAL_FILE_PATH"
+ml message send user ACCOUNT --image "LOCAL_IMAGE_PATH" --confirm
+ml message send user ACCOUNT --file "LOCAL_FILE_PATH" --confirm
+ml message send group GROUP_ID --image "LOCAL_IMAGE_PATH"
+ml message send group GROUP_ID --file "LOCAL_FILE_PATH"
 ```
 
 ## 内网 Wiki 文档

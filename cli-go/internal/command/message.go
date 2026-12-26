@@ -16,6 +16,8 @@ import (
 
 var messageKinds = filterOptions{{Input: "person", APICode: "person", Label: "联系人"}, {Input: "group", APICode: "group", Label: "群组"}}
 var messageStates = EnumSpec{
+	{Code: "invalid_attachment", Label: "附件无效，请检查本地文件是否存在、可读且为普通文件"},
+	{Code: "attachment_changed", Label: "附件已变更或不可读，请重新选择并确认，未发送"},
 	{Code: "ready", Label: "已登录"}, {Code: "success", Label: "搜索完成"}, {Code: "selected", Label: "已选择"}, {Code: "sent", Label: "发送成功"},
 	{Code: "not_installed", Label: "未找到通信工具，请检查 PATH 或运行 ml message install"},
 	{Code: "invalid_cli", Label: "无法识别通信工具，请检查安装来源和版本"},
@@ -53,6 +55,8 @@ func (c msgContact) cells(kind string) []string {
 }
 
 type msgResult struct {
+	AttachmentKey    string            `json:"attachment_key,omitempty"`
+	AttachmentName   string            `json:"attachment_name,omitempty"`
 	Tool             string            `json:"tool_name,omitempty"`
 	ConfigID         string            `json:"config_id,omitempty"`
 	Package          string            `json:"package,omitempty"`
@@ -81,6 +85,7 @@ type msgResult struct {
 	Fields           map[string]string `json:"fields,omitempty"`
 }
 type msgInput struct {
+	attachment                                           messageAttachment
 	action, kind, keyword, text, target, at, uid         string
 	choose, all, confirm, yes, upgrade, reinstall, stdin bool
 }
@@ -88,7 +93,7 @@ type msgInput struct {
 func newMessage(paths func() (localstate.Paths, error)) *cobra.Command {
 	root := &cobra.Command{Use: "message", Short: "管理通信工具登录、联系人和消息"}
 	search := &cobra.Command{Use: "search", Short: "搜索通信工具联系人和群组"}
-	send := &cobra.Command{Use: "send", Short: "发送通信工具文本消息"}
+	send := &cobra.Command{Use: "send", Short: "发送文本、图片或文件"}
 	root.AddCommand(search, send)
 	leaf := func(parent *cobra.Command, use, short, example string, n int) *cobra.Command {
 		cmd := &cobra.Command{Use: use, Short: short, Example: example, Args: positional(n)}
@@ -120,30 +125,37 @@ func newMessage(paths func() (localstate.Paths, error)) *cobra.Command {
 		c := leaf(search, k.Input+" KEYWORD", "搜索通信工具"+k.Label, "# 查询"+k.Label+"\nml message search "+k.Input+" KEYWORD\n\n# 选择一个结果\nml message search "+k.Input+" KEYWORD --select", 1)
 		c.Flags().Bool("select", false, "选择一个结果，不发送消息")
 	}
-	pick := leaf(root, "pick [KEYWORD]", "选择通信工具接收对象并预览消息", "# 从标准输入读取正文并选择接收对象\nml message pick --text-stdin < message.txt\n\n# 优先搜索群组\nml message pick KEYWORD --type group --text-stdin < message.txt", 0)
+	pick := leaf(root, "pick [KEYWORD]", "选择通信工具接收对象并预览消息", "# 从标准输入读取正文并选择接收对象\nml message pick --text-stdin < message.txt\n\n# 优先搜索群组\nml message pick KEYWORD --type group --text-stdin < message.txt\n\n# 仅选择群组并核对文件名\nml message pick KEYWORD --type group --file LOCAL_PATH", 0)
 	pick.Args = maximumArgs(1)
-	pick.Long = "选择通信工具接收对象并预览消息。\n\n仅返回选择结果，不发送消息。使用 DSH 插件可切换联系人和群组并重新搜索。"
+	pick.Long = "选择通信工具接收对象并预览消息。\n\n仅返回选择结果，不发送消息。图片和文件只显示文件名。使用 DSH 插件可切换联系人和群组并重新搜索。"
 	pick.Flags().String("type", "person", "初始接收对象类型")
 	setOptionHelp(pick, "type", "初始接收对象类型", messageKinds.labeledInputs()...)
 	pick.Flags().Bool("text-stdin", false, "从标准输入读取预览正文")
-	_ = pick.MarkFlagRequired("text-stdin")
-	user := leaf(send, "user ACCOUNT", "向个人发送通信工具消息", "# 发送指定文本\nml message send user ACCOUNT --text \"请确认\"\n\n# 预览并确认发送\nml message send user ACCOUNT --text-stdin --confirm < message.txt", 1)
-	group := leaf(send, "group GROUP_ID", "向群组发送通信工具消息", "# 提醒指定成员\nml message send group GROUP_ID --text \"请确认\" --at ACCOUNT\n\n# 提醒所有成员\nml message send group GROUP_ID --text \"会议通知\" --at-all", 1)
+	messageContentFlags(pick, "text-stdin")
+	user := leaf(send, "user ACCOUNT", "向个人发送通信工具消息", "# 发送指定文本\nml message send user ACCOUNT --text \"请确认\"\n\n# 预览并确认发送\nml message send user ACCOUNT --text-stdin --confirm < message.txt\n\n# 确认后发送本地图片\nml message send user ACCOUNT --image LOCAL_PATH --confirm", 1)
+	group := leaf(send, "group GROUP_ID", "向群组发送通信工具消息", "# 提醒指定成员\nml message send group GROUP_ID --text \"请确认\" --at ACCOUNT\n\n# 提醒所有成员\nml message send group GROUP_ID --text \"会议通知\" --at-all\n\n# 向群组发送本地文件\nml message send group GROUP_ID --file LOCAL_PATH", 1)
 	for _, c := range []*cobra.Command{user, group} {
 		f := c.Flags()
 		f.String("text", "", "消息正文")
 		f.Bool("text-stdin", false, "从标准输入读取正文，保留换行")
 		f.String("sender-uid", "", "核对选择时的通信工具发送人 UID，变化时停止")
-		c.MarkFlagsOneRequired("text", "text-stdin")
-		c.MarkFlagsMutuallyExclusive("text", "text-stdin")
+		messageContentFlags(c, "text", "text-stdin")
 	}
 	user.Long = "向个人发送通信工具消息。\n\n独立终端默认立即发送，DSH 内须确认。根据选择结果或生成内容发送时请加 --confirm。"
 	user.Flags().Bool("confirm", false, "发送前预览并确认")
-	group.Long = "向群组发送通信工具消息。\n\n需交互确认后发送，提醒所有人会通知整个群组。"
+	group.Long = "向群组发送通信工具消息。\n\n需交互确认后发送。群内提醒仅适用于文本，提醒所有人会通知整个群组。"
 	group.Flags().String("at", "", "需要提醒的群成员账号")
 	group.Flags().Bool("at-all", false, "提醒群内所有成员")
 	group.MarkFlagsMutuallyExclusive("at", "at-all")
 	return root
+}
+
+func messageContentFlags(c *cobra.Command, textFlags ...string) {
+	c.Flags().String("image", "", "本地图片路径")
+	c.Flags().String("file", "", "本地文件路径")
+	options := append(textFlags, "image", "file")
+	c.MarkFlagsOneRequired(options...)
+	c.MarkFlagsMutuallyExclusive(options...)
 }
 
 func msgValidID(s string) bool {
@@ -178,9 +190,20 @@ func parseMessage(cmd *cobra.Command, args []string) (msgInput, error) {
 			return in, errors.New("接收对象类型无效")
 		}
 		in.kind = k.APICode
-		if !in.stdin {
-			return in, errors.New("请通过 --text-stdin 提供正文")
+	}
+	for _, kind := range []string{"image", "file"} {
+		if !f.Changed(kind) {
+			continue
 		}
+		if in.at != "" || in.all {
+			return in, errors.New("群内提醒仅适用于文本消息")
+		}
+		a, ok := inspectAttachment(kind, str(kind))
+		if !ok {
+			return in, errors.New(messageStates.Label("invalid_attachment"))
+		}
+		in.attachment = a
+		return in, nil
 	}
 	if in.stdin {
 		raw, e := io.ReadAll(cmd.InOrStdin())

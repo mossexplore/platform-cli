@@ -1853,6 +1853,7 @@ test('Message dock keeps text, clears selection on tab change and suppresses sta
   assert.equal(button('确认选择').disabled, false)
   button('群组').onClick()
   assert.equal(button('确认选择').disabled, true)
+  assert.equal(render().some(n => n.props?.className === 'recipient'), false)
   assert.equal(search().value, '')
   search().onChange({ target: { value: '项目组' } })
   render().find(n => n.tag === 'form').props.onSubmit({ preventDefault() {}, stopPropagation() {} })
@@ -1875,6 +1876,10 @@ test('Message dock keeps text, clears selection on tab change and suppresses sta
   Object.assign(item.query, { error: '', revision: 3, rows: [{ choiceId: 'opaque', cells: ['012', '项目组', '0002'] }] })
   render().find(n => n.props?.type === 'radio').props.onChange()
   assert.equal(button('确认发送').disabled, false)
+  const summary = render().find(n => n.props?.className === 'recipient')
+  assert.equal(summary.children[1].children[0], '项目组')
+  assert.equal(summary.children[2], '012')
+  assert.equal(render().find(n => n.props?.className === 'brand').children[0], 'Demo')
   render().find(n => n.tag === 'select').props.onChange({ target: { value: 'one' } })
   assert.equal(button('确认发送').disabled, true)
   render().find(n => n.tag === 'select').props.onChange({ target: { value: 'all' } })
@@ -1886,4 +1891,17 @@ test('Message dock keeps text, clears selection on tab change and suppresses sta
   assert.equal(sent[2].all, true)
   assert.equal(sent[2].choiceId, 'opaque')
   assert.equal(sent[2].text, undefined)
+
+  for (const attachmentType of ['image', 'file']) {
+    hooks.length = 0
+    Object.assign(item.query, { text: '', attachmentType, attachmentName: '测试 文件.abc' })
+    render().find(n => n.props?.type === 'radio').props.onChange()
+    const card = render()
+    assert.equal(card.some(n => n.tag.name === 'Preview' || ['a','img','select'].includes(n.tag)), false)
+    const filename = card.find(n => n.children.includes('测试 文件.abc'))
+    assert.equal(filename.tag, 'span')
+    assert.equal(filename.props.title, undefined)
+    assert.equal(filename.props.onClick, undefined)
+    assert.equal(button('确认发送').disabled, false)
+  }
 })

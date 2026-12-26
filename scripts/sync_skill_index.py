@@ -303,10 +303,10 @@ def go_cli_tree(contract_path=CONTRACT):
     for group, name, flags in (
         (message, "status", []), (message, "login", []),
         (message, "install", ["--yes", "--upgrade", "--reinstall"]),
-        (message, "pick", ["--type", "--text-stdin"]),
+        (message, "pick", ["--type", "--text-stdin", "--image", "--file"]),
         (search, "person", ["--select"]), (search, "group", ["--select"]),
-        (send, "user", ["--text", "--text-stdin", "--sender-uid", "--confirm"]),
-        (send, "group", ["--text", "--text-stdin", "--sender-uid", "--at", "--at-all"]),
+        (send, "user", ["--text", "--text-stdin", "--image", "--file", "--sender-uid", "--confirm"]),
+        (send, "group", ["--text", "--text-stdin", "--image", "--file", "--sender-uid", "--at", "--at-all"]),
     ):
         group.add_command(click.Command(name, params=[click.Option(["--output", "-o"]),
                                                       *(click.Option([flag]) for flag in flags)]))

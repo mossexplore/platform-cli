@@ -19,24 +19,27 @@ import (
 const msgProtocol = "dsh-message-v1"
 
 type msgFrame struct {
-	Tool        string   `json:"tool,omitempty"`
-	Ticket      string   `json:"ticket,omitempty"`
-	UID         string   `json:"uid,omitempty"`
-	Environment string   `json:"environment,omitempty"`
-	ConfigID    string   `json:"configId,omitempty"`
-	Protocol    string   `json:"protocol"`
-	Session     string   `json:"sessionId"`
-	ID          string   `json:"confirmationId"`
-	Revision    int      `json:"revision"`
-	Kind        string   `json:"kind"`
-	Mode        string   `json:"mode"`
-	Keyword     string   `json:"keyword"`
-	Text        string   `json:"text"`
-	Target      string   `json:"target"`
-	At          string   `json:"at"`
-	All         bool     `json:"all"`
-	Error       string   `json:"error,omitempty"`
-	Rows        []msgRow `json:"rows"`
+	AttachmentType string   `json:"attachmentType,omitempty"`
+	AttachmentName string   `json:"attachmentName,omitempty"`
+	AttachmentKey  string   `json:"attachmentKey,omitempty"`
+	Tool           string   `json:"tool,omitempty"`
+	Ticket         string   `json:"ticket,omitempty"`
+	UID            string   `json:"uid,omitempty"`
+	Environment    string   `json:"environment,omitempty"`
+	ConfigID       string   `json:"configId,omitempty"`
+	Protocol       string   `json:"protocol"`
+	Session        string   `json:"sessionId"`
+	ID             string   `json:"confirmationId"`
+	Revision       int      `json:"revision"`
+	Kind           string   `json:"kind"`
+	Mode           string   `json:"mode"`
+	Keyword        string   `json:"keyword"`
+	Text           string   `json:"text"`
+	Target         string   `json:"target"`
+	At             string   `json:"at"`
+	All            bool     `json:"all"`
+	Error          string   `json:"error,omitempty"`
+	Rows           []msgRow `json:"rows"`
 }
 type msgRow struct {
 	ID    string   `json:"choiceId"`
@@ -128,6 +131,9 @@ func interactMessage(cmd *cobra.Command, t msgTool, in msgInput, r *msgResult) {
 	} else if msgTable(out, r.Kind, r.Items, true) != nil {
 		return
 	}
+	if in.attachment.kind != "" {
+		fmt.Fprintln(out, "附件", in.attachment.name)
+	}
 	if in.text != "" {
 		fmt.Fprintln(out, "消息预览\n"+wikiText(in.text))
 	}
@@ -158,7 +164,9 @@ func interactMessage(cmd *cobra.Command, t msgTool, in msgInput, r *msgResult) {
 // Only the live CLI owns the mapping from opaque choices to actual recipients.
 func exchangeMessage(ctx context.Context, pipe io.ReadWriter, session string, t msgTool, in msgInput, r *msgResult) {
 	frame := msgFrame{Tool: r.Tool, Protocol: msgProtocol, Session: session, ID: msgID(), Mode: in.action, Target: in.target, At: in.at, All: in.all, Text: in.text, Kind: in.kind, Keyword: in.keyword}
+	frame.AttachmentName, frame.AttachmentType = in.attachment.name, in.attachment.kind
 	if in.action == "send" && os.Getenv("ML_MESSAGE_TICKET") != "" {
+		frame.AttachmentKey = in.attachment.key
 		frame.Ticket = os.Getenv("ML_MESSAGE_TICKET")
 		frame.UID, frame.Environment, frame.ConfigID = r.UID, r.Environment, r.ConfigID
 	}

@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
+import { isAbsolute, basename } from 'node:path'
 
 const protocol = 'dsh-message-v1'
 const token = () => randomBytes(32).toString('hex')
@@ -6,11 +7,17 @@ const id = value => typeof value === 'string' && /^[0-9a-f]{32}$/.test(value)
 const plain = v => typeof v === 'string' && !/[\p{Cc}\p{Cf}]/u.test(v)
 const kind = v => v === 'person' || v === 'group'
 
+const attachmentKind = value => value === 'image' || value === 'file'
+const safeName = name => plain(name) && !!name.trim() && name !== '.' && name !== '..' && !/[\\/]/.test(name)
+
 function valid(q) {
   if (!q || q.protocol !== protocol || !id(q.confirmationId) || !plain(q.sessionId) || !q.sessionId ||
     !plain(q.keyword) || typeof q.text !== 'string' || !plain(q.target) || !plain(q.at) ||
     typeof q.all !== 'boolean' || !Array.isArray(q.rows) || !['pick', 'search', 'send'].includes(q.mode)) return false
-  if (q.mode === 'send') return !!q.target && !!q.text.trim() && !q.rows.length &&
+  if (q.attachmentType !== undefined || q.attachmentName !== undefined) {
+    if (!attachmentKind(q.attachmentType) || !safeName(q.attachmentName) || q.text || q.all || q.at || q.mode === 'search') return false
+  } else if (q.mode === 'send' && !q.text.trim()) return false
+  if (q.mode === 'send') return !!q.target && !q.rows.length &&
     (q.kind === 'group' ? !(q.all && q.at) : q.kind === 'user' && !q.all && !q.at)
   return kind(q.kind) && q.rows.every(r => r && (r.choiceId === '' || id(r.choiceId)) &&
     Array.isArray(r.cells) && r.cells.length === 3 && r.cells.every(plain))
@@ -37,7 +44,9 @@ export function openMessage(socket, frame, pending, running) {
   let waiting
   item.update = next => {
     if (!waiting || !valid(next) || next.sessionId !== sessionId || next.confirmationId !== confirmationId ||
-      next.mode !== frame.mode || next.text !== frame.text || next.kind !== waiting.kind ||
+      next.mode !== frame.mode || next.text !== frame.text ||
+      next.attachmentType !== frame.attachmentType || next.attachmentName !== frame.attachmentName ||
+      next.kind !== waiting.kind ||
       next.keyword !== waiting.keyword || next.revision !== item.query.revision + 1) return socket.destroy()
     item.query = next
     item.nonce = token()
@@ -85,22 +94,31 @@ const fields = {
   receiver: { type: 'string', description: '姓名、账号、群名或群号，省略时由用户搜索' },
   receiver_type: { type: 'string', enum: ['person', 'group', 'unknown'] },
   text: { type: 'string', description: '完整消息正文，保留原文和换行' },
+  image: { type: 'string', description: '作为图片发送的本地文件绝对路径' },
+  file: { type: 'string', description: '作为附件发送的本地文件绝对路径' },
 }
 
 export function messageTool(service) {
   return {
     name: 'wiserec_message_send', host: 'independent', timeoutMs: 1800000,
-    description: '用户明确要求发送消息、通知联系人或群组、转发或同步结果时调用一次。打开选择和发送确认卡片。仅拟稿、咨询、查人或预览时不要调用。',
-    parameters: { type: 'object', properties: fields, required: ['text'], additionalProperties: false },
+    description: '用户明确要求给联系人或群组发消息、发送图片或文件、通知或同步结果时调用一次。text、image、file 必须三选一。打开选择和发送确认卡片。仅拟稿、咨询、查人或预览时不要调用。',
+    parameters: { type: 'object', properties: fields, oneOf: ['text', 'image', 'file'].map(key => ({ required: [key] })), additionalProperties: false },
     output: { schema: { type: 'string' }, render: (_, text) => [{ type: 'text', text }] },
     async execute(args, exec) {
       if (!args || typeof args !== 'object' || Array.isArray(args) ||
           Object.keys(args).some(k => !Object.hasOwn(fields, k)) ||
-          typeof args.text !== 'string' || !args.text.trim() || /[\0\p{Cs}]/u.test(args.text) ||
+          ['text', 'image', 'file'].filter(key => Object.hasOwn(args, key)).length !== 1 ||
+          Object.hasOwn(args, 'text') && (typeof args.text !== 'string' || !args.text.trim() || /[\0\p{Cs}]/u.test(args.text)) ||
           args.tool_name !== undefined && (!plain(args.tool_name) || !args.tool_name.trim()) ||
           args.receiver !== undefined && !validKeyword(args.receiver) ||
           args.receiver_type !== undefined && !fields.receiver_type.enum.includes(args.receiver_type)) {
-        return '消息参数无效，请核对接收对象和完整正文。'
+        return '消息参数无效，请核对接收对象，并且仅提供一条正文、一张图片或一个文件。'
+      }
+      for (const key of ['file', 'image']) {
+        if (!Object.hasOwn(args, key)) continue
+        const path = args[key]
+        if (!plain(path) || !isAbsolute(path) || !safeName(basename(path)) || /^[\\/]{2}|[\\/]$/.test(path) ||
+            process.platform === 'win32' && !/^[a-z]:[\\/]/i.test(path)) return '附件路径无效，请提供单个本地文件的绝对路径。'
       }
       const host = await service()
       return host?.compose(args, exec) ?? '消息交互不可用，请检查插件和 CLI，未发送。'
@@ -118,9 +136,16 @@ export function composeMessage(pending, running, run, args, { agent, signal }, r
   const trace = (stage, status) => record('message_stage', { requestID, stage, status, elapsedMs: Date.now() - started })
   const controller = new AbortController()
   const confirmationId = opaque()
-  const text = args.text
+  const text = args.text ?? ''
+  const media = args.image ? 'image' : args.file ? 'file' : null
+  const path = media && args[media]
+  let attachmentKey
   const q = { protocol, mode: 'compose', revision: 0, kind: args.receiver_type === 'group' ? 'group' : 'person',
     keyword: args.receiver?.trim() || '', text, rows: [], busy: '正在准备…' }
+  if (media) {
+    q.attachmentType = media
+    q.attachmentName = basename(path)
+  }
   const item = { agent, confirmationId, query: q, nonce: token(), finish, respond, authorize, begin }
   const env = { ML_MESSAGE_CONFIG: '', ML_MESSAGE_NAME: args.tool_name?.trim() || '' }
   let timer, resolve, identity, approved, submitted = false, loginTried = false, installed = false
@@ -148,7 +173,10 @@ export function composeMessage(pending, running, run, args, { agent, signal }, r
   }
   async function call(argv, input, ticket) {
     if (!current()) throw Error('closed')
-    const r = await run(sessionId, argv, input, { ...env, ML_MESSAGE_TICKET: ticket || '' }, controller.signal)
+    const preview = media && argv[0] === 'status'
+    const r = await run(sessionId, argv, preview ? path : input, {
+      ...env, ML_MESSAGE_TICKET: ticket || '', ML_MESSAGE_PREVIEW: preview ? media : '',
+    }, controller.signal)
     if (!current()) throw Error('closed')
     if (!r || typeof r.status !== 'string') throw Error('invalid_result')
     if (r.status === 'tool_mismatch' || r.status === 'not_configured' ||
@@ -181,6 +209,13 @@ export function composeMessage(pending, running, run, args, { agent, signal }, r
     }
     if (r.status === 'not_authenticated' && !loginTried) return update({ prompt: 'login', error: '请在独立 CMD 窗口中完成认证。' })
     if (!['ready','refresh_pending'].includes(r.status)) return finish(null, (r.message || '通信工具不可用') + (r.install_url ? ' ' + r.install_url : '') + '，未发送。')
+    if (media) {
+      if (r.attachment_name !== q.attachmentName || !/^[a-f0-9]{64}$/.test(r.attachment_key || '')) {
+        return finish(null, '无法核对附件，请检查文件和 CLI 是否支持附件发送。')
+      }
+      if (attachmentKey && attachmentKey !== r.attachment_key) return finish(null, '附件已变更，请重新确认，未发送。')
+      attachmentKey = r.attachment_key
+    }
     identity = { uid: r.uid, environment: r.environment }
     if (q.keyword) return search(q.kind, q.keyword)
     update({})
@@ -224,10 +259,17 @@ export function composeMessage(pending, running, run, args, { agent, signal }, r
     const ticket = token()
     approved = { sessionId, mode: 'send', revision: 0, ticket, text, kind: type, target, at, all,
       uid: identity.uid, environment: identity.environment, configId: env.ML_MESSAGE_CONFIG, tool: q.tool }
-    const argv = ['send', type, target, '--sender-uid', identity.uid, '--text-stdin']
+    const argv = ['send', type, target, '--sender-uid', identity.uid]
+    if (media) {
+      Object.assign(approved, { attachmentType: media, attachmentName: q.attachmentName, attachmentKey })
+      argv.push('--' + media, path)
+    } else argv.push('--text-stdin')
     if (at) argv.push('--at', at)
     if (all) argv.push('--at-all')
-    const r = await call(argv, text, ticket)
+    const r = await call(argv, media ? undefined : text, ticket)
+    if (media && (r.status === 'attachment_changed' || !submitted && r.status === 'confirmation_required')) {
+      return finish(null, '附件已变更或无法核对，请重新选择并确认，未发送。')
+    }
     if (submitted && r.status === 'sent' && r.message_ids?.length) return finish('sent', '通信服务已接受消息，回执：' + r.message_ids.join('、'))
     if (r.status === 'send_failed') return finish('send_failed', '通信服务拒绝发送，请核对权限。')
     finish(null, submitted || r.status === 'send_unknown' ? unknown : '发送确认或身份校验未完成，未发送。')
@@ -250,6 +292,7 @@ export function composeMessage(pending, running, run, args, { agent, signal }, r
       launch(() => search(body.kind, body.keyword.trim()))
       return true
     }
+    if (media && (body.action === 'member' || body.all || body.memberId)) return false
     const row = q.rows.find(r => r.choiceId === body.choiceId)
     if (!row) return false
     const group = q.kind === 'group'

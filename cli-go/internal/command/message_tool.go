@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -245,6 +246,21 @@ func runMessage(cmd *cobra.Command, in msgInput, cfg localstate.MessageSettings)
 	}
 	t.auth(ctx, &r)
 	if in.action == "status" {
+		// The plugin supplies a private stdin path on the first status call. The
+		// subsequent send challenge must match this draft, even after login.
+		if kind := os.Getenv("ML_MESSAGE_PREVIEW"); kind != "" && os.Getenv("DSH_SHELL") == "1" && agentMode(cmd) {
+			raw, err := io.ReadAll(io.LimitReader(cmd.InOrStdin(), 128*1024))
+			if err != nil || !filepath.IsAbs(string(raw)) {
+				r.Status = "invalid_attachment"
+				return r
+			}
+			a, ok := inspectAttachment(kind, string(raw))
+			if !ok {
+				r.Status = "invalid_attachment"
+				return r
+			}
+			r.AttachmentName, r.AttachmentKey = a.name, a.key
+		}
 		return r
 	}
 	if in.action == "login" {
@@ -428,7 +444,15 @@ func (t msgTool) send(ctx context.Context, in msgInput, r *msgResult) {
 	if in.kind == "group" {
 		targetFlag = "--group-id"
 	}
-	args := []string{"im", "send-to-" + in.kind, targetFlag, in.target, "--text", in.text}
+	kind, value := "text", in.text
+	if a := in.attachment; a.kind != "" {
+		if key, err := a.fingerprint(); err != nil || key != a.key {
+			r.Status = "attachment_changed"
+			return
+		}
+		kind, value = a.kind, a.path
+	}
+	args := []string{"im", "send-to-" + in.kind, targetFlag, in.target, "--" + kind, value}
 	if in.at != "" {
 		args = append(args, "--atuserList", in.at)
 	}
@@ -451,7 +475,7 @@ func (t msgTool) send(ctx context.Context, in msgInput, r *msgResult) {
 		return
 	}
 
-	r.MessageType = "text"
+	r.MessageType = kind
 	data, _ := m["respData"].(map[string]any)
 	ids, _ := data["msgIds"].([]any)
 	for _, v := range ids {

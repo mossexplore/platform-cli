@@ -94,35 +94,123 @@ window.__ModuleLoader__.load({
 
       // Scoped to the active conversation. All external values are React text nodes.
       const pickerStyle = `
-        .wr-msg{--edge:color-mix(in srgb,currentColor 16%,transparent);--accent:light-dark(#175ad6,#86b4ff);
-          border:1px solid var(--edge);border-radius:16px;overflow:hidden;display:flex;flex-direction:column;
-          font-size:14px;line-height:1.55;max-height:80vh;color:inherit;background:inherit}
-        .wr-msg header,.wr-msg footer,.wr-msg nav,.wr-msg form{display:flex;align-items:center;gap:10px}
-        .wr-msg header,.wr-msg footer{padding:12px 18px;flex-shrink:0}
-        .wr-msg header{background:#4384ff14;justify-content:space-between;font-size:16px}
-        .wr-msg footer{justify-content:flex-end;border-top:1px solid var(--edge)}
-        .wr-msg button,.wr-msg input{font:inherit;color:inherit;border:1px solid var(--edge);border-radius:9px;background:transparent;padding:6px 14px}
-        .wr-msg input[type=search]{min-width:0;flex:1}
-        .wr-msg button{cursor:pointer}
-        .wr-msg button:hover,.wr-msg tbody tr:hover{background-color:#458cff12}
-        .wr-msg button:disabled{opacity:.45;cursor:default}
-        .wr-msg button.primary{background:#14161b;color:white;border:1px solid #8886}
-        .wr-msg nav{border-bottom:1px solid var(--edge);margin-bottom:12px}
-        .wr-msg nav button,.wr-msg .link{border:0;border-radius:0;padding:7px 10px}
-        .wr-msg nav button[aria-pressed=true]{border-bottom:2px solid var(--accent);color:var(--accent);font-weight:600}
-        .wr-msg .body{overflow:auto;padding:10px 18px 16px}
-        .wr-msg .preview{background:color-mix(in srgb,currentColor 5%,transparent);border-radius:10px;padding:10px 14px;margin-top:12px}
-        .wr-msg .text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;overflow:auto}
-        .wr-msg .link{color:var(--accent);padding:2px 8px 2px 0}
-        .wr-msg .list{overflow:auto;max-height:230px;margin-top:12px}
-        .wr-msg table{width:100%;border-collapse:collapse;text-align:left;font-size:inherit}
-        .wr-msg th,.wr-msg td{padding:8px;overflow-wrap:anywhere;border-bottom:1px solid var(--edge)}
-        .wr-msg th{background:color-mix(in srgb,currentColor 6%,transparent)}
+        .wr-msg {
+          --surface:light-dark(#fff,#22252c);--ink:light-dark(#192337,#f0f3fc);--muted:light-dark(#606f85,#afbbce);
+          --line:light-dark(#e3e8f0,#3b404c);--soft:light-dark(#f5f7fb,#2b2f39);
+          --accent:light-dark(#275cde,#9ebcff);--tint:light-dark(#edf4ff,#2c3d60);
+          container:message-card / inline-size;box-sizing:border-box;width:100%;min-width:0;max-height:80vh;
+          display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--line);border-radius:16px;
+          background:var(--surface);color:var(--ink);box-shadow:0 5px 18px #1423420a,0 1px 3px #14234208;
+          font-family:inherit;font-size:14px;line-height:1.55;text-align:left
+        }
+        .wr-msg *{box-sizing:border-box}
+        .wr-msg :is(header,footer,nav,form,.toolbar,.recipient,.reminder,.name,.caption,.state,.member-row){
+          display:flex;align-items:center;gap:8px;min-width:0}
+        .wr-msg :is(button,select,input){font:inherit;color:inherit;border:0;padding:0;background:none;margin:0}
+        .wr-msg :is(button,select){cursor:pointer;white-space:nowrap}
+        .wr-msg button{display:inline-flex;align-items:center;justify-content:center;gap:6px;
+          font-size:13px;font-weight:500;border-radius:8px;padding:0 12px;min-height:34px}
+        .wr-msg button:enabled:hover{background:var(--soft)}
+        .wr-msg button:disabled{opacity:.46;cursor:not-allowed}
+        .wr-msg :is(button,select,input):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+        .wr-msg svg{flex:none}
+        .wr-msg header,.wr-msg footer{flex:none;padding:14px 20px}
+        .wr-msg header{gap:10px;padding-block:16px 14px}
+        .wr-msg header strong{font-size:16px;font-weight:650;flex:none}
+        .wr-msg .brand{color:var(--muted);font-size:13px;border-left:1px solid var(--line);padding-left:11px;
+          overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+        .wr-msg .symbol,.wr-msg .avatar{display:inline-grid;place-items:center;flex:none;width:30px;height:30px;
+          color:var(--accent);background:var(--tint);border-radius:9px}
+        .wr-msg .close{margin-left:auto;min-height:30px;width:30px;padding:0;color:var(--muted)}
+        .wr-msg .body{overflow:auto;overscroll-behavior:contain;padding:2px 20px 16px}
+        .wr-msg .toolbar{gap:14px}
+        .wr-msg nav{background:var(--soft);padding:3px;border-radius:10px;gap:2px;flex:none}
+        .wr-msg nav button{min-height:30px;color:var(--muted);border-radius:7px;flex-direction:row-reverse}
+        .wr-msg nav button[aria-pressed=true]{background:var(--surface);color:var(--accent);font-weight:600;box-shadow:0 1px 4px #14234222}
+        .wr-msg form{margin:0;flex:1;border:1px solid var(--line);border-radius:10px;height:36px;padding:0 4px 0 11px;color:var(--muted)}
+        .wr-msg form:focus-within{border-color:var(--accent);box-shadow:0 0 0 2px var(--tint)}
+        .wr-msg form input[type=search]{min-width:0;width:100%;flex:1;color:var(--ink);outline:none;appearance:none}
+        .wr-msg input::placeholder{color:var(--muted)}
+        .wr-msg form button{min-height:26px;color:var(--accent);padding:0 10px;border-radius:6px}
+        .wr-msg form button:before{content:"";width:1px;height:14px;background:var(--line);margin-right:4px}
+        .wr-msg .list{overflow:auto;max-height:min(228px,32vh);margin-top:12px}
+        .wr-msg table{border-spacing:0 2px;table-layout:fixed;width:100%;text-align:left;font:inherit}
+        .wr-msg th,.wr-msg td{text-align:left;padding:8px 6px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+        .wr-msg th{font-weight:500;font-size:12px;color:var(--muted);position:sticky;top:0;background:var(--surface);padding-block:4px;z-index:1}
+        .wr-msg th:first-child,.wr-msg td:first-child{width:34px;padding-inline:10px 4px;border-radius:9px 0 0 9px}
+        .wr-msg th:nth-child(2){width:30%}
+        .wr-msg th:nth-child(3){width:24%}
+        .wr-msg .groups th:nth-child(2){width:24%}
+        .wr-msg .groups th:nth-child(3){width:44%}
+        .wr-msg td:last-child{border-radius:0 9px 9px 0}
+        .wr-msg td{color:var(--muted);font-size:13px}
+        .wr-msg .name{font-size:14px;color:var(--ink);font-weight:550;gap:9px}
+        .wr-msg .avatar{border-radius:50%;font-size:13px;background:light-dark(#e6edff,#354973);color:light-dark(#365ec4,#c4d6ff)}
+        .wr-msg tr:nth-child(3n+2) .avatar{background:light-dark(#dbf4ed,#20473f);color:light-dark(#087564,#9be6d4)}
+        .wr-msg tr:nth-child(3n) .avatar{background:light-dark(#f1eaff,#4d376c);color:light-dark(#764cb4,#e2c8ff)}
+        .wr-msg .groups .avatar{border-radius:9px}
         .wr-msg tbody tr{cursor:pointer}
-        .wr-msg tr[aria-selected=true]{background:#408cff20;color:var(--accent)}
-        .wr-msg small{opacity:.76;font-size:13px}
-        .wr-msg input[type=radio]{accent-color:var(--accent);padding:0}
+        .wr-msg tbody tr:hover td,.wr-msg .member-row:hover{background:var(--soft)}
+        .wr-msg tbody tr[aria-selected=true] td{background:var(--tint)}
+        .wr-msg tbody tr[aria-selected=true] .name{color:var(--accent)}
+        .wr-msg input[type=radio]{appearance:none;cursor:pointer;vertical-align:middle;flex:none;width:16px;height:16px;
+          border:1.5px solid light-dark(#adbacd,#8492a9);border-radius:50%}
+        .wr-msg input[type=radio]:checked{background:#3065e6;border-color:#3065e6}
+        .wr-msg input[type=radio]:checked:after{content:"";display:block;width:4px;height:8px;
+          border:solid white;border-width:0 1.7px 1.7px 0;transform:translate(5px,1px) rotate(45deg)}
+        .wr-msg small,.wr-msg .caption,.wr-msg .recipient,.wr-msg .reminder,.wr-msg .state{color:var(--muted);font-size:13px}
+        .wr-msg .state{justify-content:center;padding:24px 8px;overflow-wrap:anywhere}
+        .wr-msg .reminder{margin:10px 0;flex-wrap:wrap}
+        .wr-msg select{background:var(--soft);color:var(--ink);border-radius:7px;padding:5px 8px}
+        .wr-msg .warning{color:light-dark(#ad4d11,#ffbc80)}
+        .wr-msg .member-row{cursor:pointer;padding:7px;border-radius:8px;overflow-wrap:anywhere}
+        .wr-msg .preview{margin-top:14px;background:var(--soft);border-radius:11px;padding:12px 14px}
+        .wr-msg .attachment{display:flex;align-items:center;gap:10px;overflow-wrap:anywhere;white-space:pre-wrap}
+        .wr-msg .attachment .symbol{background:var(--surface)}
+        .wr-msg .caption{gap:6px;font-weight:500;font-size:12px;margin-bottom:5px}
+        .wr-msg .text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;overflow:auto}
+        .wr-msg .link{color:var(--accent);min-height:26px;padding:0;margin:5px 14px 0 0}
+        .wr-msg footer{border-top:1px solid var(--line);justify-content:flex-end}
+        .wr-msg .recipient{flex:1;overflow-wrap:anywhere;gap:6px;flex-wrap:wrap;line-height:1.35}
+        .wr-msg .recipient strong{color:var(--ink);font-weight:600;max-height:3em;overflow:auto}
+        .wr-msg footer .primary{background:#2e62df;color:white;min-height:36px;padding:0 17px;font-weight:600;flex-direction:row-reverse}
+        .wr-msg footer .primary:enabled:hover{background:#204fc5}
+        @container message-card (max-width:495px){
+          .wr-msg header,.wr-msg footer,.wr-msg .body{padding-inline:13px}
+          .wr-msg .toolbar{flex-direction:column;align-items:stretch;gap:9px}
+          .wr-msg .toolbar form{flex:none}
+          .wr-msg nav button{flex:1}
+          .wr-msg table,.wr-msg tbody{display:block}
+          .wr-msg thead{position:absolute;clip-path:inset(100%);width:1px;height:1px;overflow:hidden;white-space:nowrap}
+          .wr-msg tbody tr{display:grid;grid-template-columns:30px minmax(0,1fr) minmax(74px,32%);align-items:center;
+            padding:8px 6px;border-radius:9px;gap:3px 6px}
+          .wr-msg tbody tr:hover{background:var(--soft)}
+          .wr-msg tbody tr[aria-selected=true]{background:var(--tint)}
+          .wr-msg tbody tr td,.wr-msg tbody tr:hover td,.wr-msg tbody tr[aria-selected=true] td{padding:0;background:transparent}
+          .wr-msg td:first-child{width:auto;padding:0;grid-column:1;grid-row:1/3;text-align:center}
+          .wr-msg td.identity{grid-column:2;grid-row:1}
+          .wr-msg td.account{grid-column:3;grid-row:1;text-align:right;font-size:12px}
+          .wr-msg td:last-child{grid-column:2/4;grid-row:2;font-size:12px}
+          .wr-msg .groups td.detail:before{content:"群主 · "}
+          .wr-msg .avatar{display:none}
+          .wr-msg footer{flex-wrap:wrap;gap:6px}
+          .wr-msg .recipient{flex-basis:100%}
+        }
+        @media (forced-colors:active){.wr-msg input[type=radio]{appearance:auto}.wr-msg input[type=radio]:after{display:none}}
       `
+      const paths = {
+        file: 'M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8l-5-5ZM14 3v6h5M9 13h6M9 17h4',
+        image: 'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM3 17l5-5 4 4 4-5 5 6M14 9h.1',
+        send: 'M21 3 3 10.5l7.5 3L13.5 21 21 3ZM10.5 13.5 21 3',
+        person: 'M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1',
+        group: 'M13 8a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0ZM2 20v-1a5 5 0 0 1 5-5h5a5 5 0 0 1 5 5v1M16 5a3.5 3.5 0 0 1 0 6.5M18 14a5 5 0 0 1 4 5v1',
+        search: 'M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 1 1 13 0ZM16 16l5 5',
+        close: 'M6 6l12 12M18 6 6 18',
+        text: 'M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4V6a2 2 0 0 1 2-2ZM7 9h10M7 13h6',
+      }
+      const icon = (name, size = 16) => h('svg', { 'aria-hidden': true, width: size, height: size, viewBox: '0 0 24 24',
+        fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round' },
+      h('path', { d: paths[name] }))
       function Preview({ text }) {
         const ref = useRef(null)
         const [expanded, expand] = useState(false)
@@ -140,7 +228,7 @@ window.__ModuleLoader__.load({
           try { await navigator.clipboard.writeText(text); setCopy('已复制') }
           catch { setCopy('请手动复制') }
         }
-        return h('div', { className: 'preview' }, h('small', null, '消息预览'),
+        return h('div', { className: 'preview' }, h('div', { className: 'caption' }, icon('text', 15), '消息预览'),
           h('div', { className: 'text', ref, style: expanded ? { maxHeight: 280 } : { maxHeight: '6.4em', overflow: 'hidden' } }, text),
           long && h(Fragment, null, h('button', { className: 'link', 'aria-expanded': expanded, onClick: () => expand(!expanded) }, expanded ? '收起' : '展开全文'),
             h('button', { className: 'link', onClick: copyFull }, copy)))
@@ -232,35 +320,45 @@ window.__ModuleLoader__.load({
           if (value !== choice) clearReminder()
           select(value)
         }
+        const selected = visible && q.rows.find(row => choice && row.choiceId === choice)
+        const nameIndex = group ? 1 : 0
+        const accountIndex = group ? 0 : 1
         const results = visible && q.rows.length > 0
-          ? h('table', null, h('thead', null, h('tr', null, h('th', { 'aria-label': '选择' }),
+          ? h('table', { className: group ? 'groups' : 'people' }, h('thead', null, h('tr', null, h('th', { 'aria-label': '选择' }),
             ...headings.map(name => h('th', { key: name }, name)))),
           h('tbody', null, ...q.rows.map(({ cells, choiceId }, i) =>
             h('tr', { key: choiceId || i, 'aria-selected': !!choiceId && choiceId === choice, onClick: () => choiceId && choose(choiceId) },
               h('td', null, h('input', { type: 'radio', name: item.confirmationId, 'aria-label': cells.join(' '),
                 disabled: !choiceId, checked: !!choiceId && choiceId === choice, onChange: () => choose(choiceId) })),
-              ...cells.map((value, j) => h('td', { key: j }, value || '未提供'))))))
-          : h('small', { role: 'status' }, q.busy || q.prompt ? q.busy || q.error : pending ? '正在搜索…' : (visible && q.error) || '请输入关键词并搜索')
+              ...cells.map((value, j) => j === nameIndex
+                ? h('td', { key: j, className: 'identity' }, h('div', { className: 'name' },
+                  h('span', { className: 'avatar', 'aria-hidden': true }, group ? icon('group', 17) : Array.from(value || '?')[0]),
+                  value || '未提供'))
+                : h('td', { key: j, className: j === accountIndex ? 'account' : 'detail' }, value || '未提供'))))))
+          : h('div', { className: 'state', role: 'status' }, icon('search'), q.busy || q.prompt ? q.busy || q.error : pending ? '正在搜索…' : (visible && q.error) || '请输入关键词并搜索')
         return h('section', { className: 'wr-msg', 'aria-label': (q.tool || '') + ' ' + title,
           onKeyDown: e => { e.stopPropagation(); if (e.key === 'Escape' && !e.nativeEvent.isComposing) cancel() } },
           h('style', null, pickerStyle),
-          h('header', null, h('strong', null, q.tool ? q.tool + ' · ' + title : title), h('button', { className: 'link', onClick: cancel, 'aria-label': '关闭' }, '×')),
+          h('header', null, h('span', { className: 'symbol' }, icon('send', 18)), h('strong', null, title),
+            q.tool && h('span', { className: 'brand', title: q.tool }, q.tool),
+            h('button', { className: 'close', onClick: cancel, 'aria-label': '关闭' }, icon('close', 18))),
           h('div', { className: 'body' }, sending
             ? h(Fragment, null, h('strong', null, group ? '接收群号　' : '接收账号　', q.target),
               q.at && h('div', null, '提醒成员　', q.at),
-              q.all && h('div', { role: 'alert', style: { color: '#dc681a', fontWeight: 600 } }, '将提醒群内所有成员'))
+              q.all && h('div', { role: 'alert', className: 'warning' }, '将提醒群内所有成员'))
             : h(Fragment, null,
-              (compose || q.mode === 'pick') && h('nav', null, ...['person','group'].map(k =>
-                h('button', { key: k, 'aria-pressed': k === kind, onClick: () => k !== kind && edit(k, '') }, k === 'group' ? '群组' : '联系人'))),
-              h('form', { onSubmit: e => { e.preventDefault(); e.stopPropagation(); if (!q.busy && !q.prompt) respond('search') } },
-                h('input', { type: 'search', value: keyword, 'aria-label': '关键词', placeholder: group ? '搜索群组' : '搜索联系人',
-                  onKeyDown: e => { if (e.key === 'Enter' && e.nativeEvent.isComposing) e.preventDefault() },
-                  onChange: e => edit(kind, e.target.value) }),
-                h('button', { type: 'submit', disabled: !!pending || !!q.busy || !!q.prompt || !keyword.trim() || keyword.trim().startsWith('-') }, visible && q.error && !q.prompt ? '重新搜索' : '搜索')),
+              h('div', { className: 'toolbar' },
+                (compose || q.mode === 'pick') && h('nav', null, ...['person','group'].map(k =>
+                  h('button', { key: k, 'aria-pressed': k === kind, onClick: () => k !== kind && edit(k, '') }, k === 'group' ? '群组' : '联系人', icon(k)))),
+                h('form', { onSubmit: e => { e.preventDefault(); e.stopPropagation(); if (!q.busy && !q.prompt) respond('search') } },
+                  icon('search', 17), h('input', { type: 'search', value: keyword, 'aria-label': '关键词', placeholder: group ? '搜索群组' : '搜索联系人',
+                    onKeyDown: e => { if (e.key === 'Enter' && e.nativeEvent.isComposing) e.preventDefault() },
+                    onChange: e => edit(kind, e.target.value) }),
+                  h('button', { type: 'submit', disabled: !!pending || !!q.busy || !!q.prompt || !keyword.trim() || keyword.trim().startsWith('-') }, visible && q.error && !q.prompt && !q.rows.length ? '重新搜索' : '搜索'))),
               h('div', { className: 'list' }, results),
               visible && q.more && h('small', null, '仅显示部分候选，请缩小搜索范围'),
-              compose && visible && group && choice && h('div', null,
-                h('label', null, '群内提醒　', h('select', { value: reminder, onChange: e => {
+              compose && !q.attachmentType && visible && group && choice && h('div', null,
+                h('label', { className: 'reminder' }, '群内提醒', h('select', { value: reminder, onChange: e => {
                   clearReminder()
                   remind(e.target.value)
                 } }, h('option', { value: 'none' }, '不提醒'), h('option', { value: 'one' }, '指定成员'),
@@ -268,21 +366,28 @@ window.__ModuleLoader__.load({
                 reminder === 'all' && h('strong', { role: 'alert' }, ' 将提醒群内所有成员'),
                 reminder === 'one' && h(Fragment, null,
                   h('form', { onSubmit: e => { e.preventDefault(); e.stopPropagation(); respond('member') } },
-                    h('input', { type: 'search', placeholder: '搜索提醒对象', value: memberKey,
+                    h('input', { type: 'search', placeholder: '搜索提醒对象', 'aria-label': '搜索提醒对象', value: memberKey,
                       onKeyDown: e => { if (e.key === 'Enter' && e.nativeEvent.isComposing) e.preventDefault() },
                       onChange: e => { setMemberKey(e.target.value); setMember(''); setMemberDirty(true) } }),
                     h('button', { type: 'submit', disabled: !memberKey.trim() || memberKey.trim().startsWith('-') }, '查找成员')),
                   !memberDirty && h('small', { role: 'status' }, q.error || '请核对成员身份，搜索无法验证群成员关系'),
-                  ...(!memberDirty && q.members || []).map(r => h('div', { key: r.choiceId }, h('label', null,
+                  ...(!memberDirty && q.members || []).map(r => h('div', { key: r.choiceId }, h('label', { className: 'member-row' },
                     h('input', { type: 'radio', name: 'member-' + item.confirmationId, checked: member === r.choiceId,
                       onChange: () => setMember(r.choiceId) }), r.cells.join(' · '))))))),
 
-          q.text && h(Preview, { text: q.text })),
-          h('footer', null, h('button', { onClick: cancel }, '取消'),
+          q.attachmentType
+            ? h('div', { className: 'preview attachment' },
+              h('span', { className: 'symbol' }, icon(q.attachmentType, 18)),
+              h('span', { 'aria-label': q.attachmentType === 'image' ? '图片' : '文件' }, q.attachmentName))
+            : q.text && h(Preview, { text: q.text })),
+          h('footer', null,
+            selected && h('div', { className: 'recipient', 'aria-live': 'polite' }, compose ? '发送给' : '已选择',
+              h('strong', null, selected.cells[nameIndex]), selected.cells[accountIndex]),
+            h('button', { onClick: cancel }, '取消'),
             q.prompt ? h('button', { className: 'primary', onClick: () => respond(q.prompt) },
               q.prompt === 'install' ? '同意安装' : '打开登录窗口') :
             h('button', { className: 'primary', disabled: !sending && (!visible || !choice || (reminder === 'one' && !member)),
-              onClick: () => respond(sending || compose ? 'confirm' : 'select') }, sending || compose ? '确认发送' : '确认选择')))
+              onClick: () => respond(sending || compose ? 'confirm' : 'select') }, sending || compose ? '确认发送' : '确认选择', (sending || compose) && icon('send', 15))))
       }
 
       function Card({ sessionId, renderFactorySlot }) {
