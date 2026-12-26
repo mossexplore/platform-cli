@@ -92,6 +92,145 @@ window.__ModuleLoader__.load({
         return () => { controller.abort(); clearTimeout(timer) }
       }, 'WiseRec pending confirmations')
 
+      // Scoped to the active conversation. All external values are React text nodes.
+      const pickerStyle = `
+        .wr-wl{--edge:color-mix(in srgb,currentColor 16%,transparent);--accent:light-dark(#175ad6,#86b4ff);
+          border:1px solid var(--edge);border-radius:16px;overflow:hidden;display:flex;flex-direction:column;
+          font-size:14px;line-height:1.55;max-height:80vh;color:inherit;background:inherit}
+        .wr-wl header,.wr-wl footer,.wr-wl nav,.wr-wl form{display:flex;align-items:center;gap:10px}
+        .wr-wl header,.wr-wl footer{padding:12px 18px;flex-shrink:0}
+        .wr-wl header{background:#4384ff14;justify-content:space-between;font-size:16px}
+        .wr-wl footer{justify-content:flex-end;border-top:1px solid var(--edge)}
+        .wr-wl button,.wr-wl input{font:inherit;color:inherit;border:1px solid var(--edge);border-radius:9px;background:transparent;padding:6px 14px}
+        .wr-wl input[type=search]{min-width:0;flex:1}
+        .wr-wl button{cursor:pointer}
+        .wr-wl button:hover,.wr-wl tbody tr:hover{background-color:#458cff12}
+        .wr-wl button:disabled{opacity:.45;cursor:default}
+        .wr-wl button.primary{background:#14161b;color:white;border:1px solid #8886}
+        .wr-wl nav{border-bottom:1px solid var(--edge);margin-bottom:12px}
+        .wr-wl nav button,.wr-wl .link{border:0;border-radius:0;padding:7px 10px}
+        .wr-wl nav button[aria-pressed=true]{border-bottom:2px solid var(--accent);color:var(--accent);font-weight:600}
+        .wr-wl .body{overflow:auto;padding:10px 18px 16px}
+        .wr-wl .preview{background:color-mix(in srgb,currentColor 5%,transparent);border-radius:10px;padding:10px 14px;margin-top:12px}
+        .wr-wl .text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;overflow:auto}
+        .wr-wl .link{color:var(--accent);padding:2px 8px 2px 0}
+        .wr-wl .list{overflow:auto;max-height:230px;margin-top:12px}
+        .wr-wl table{width:100%;border-collapse:collapse;text-align:left;font-size:inherit}
+        .wr-wl th,.wr-wl td{padding:8px;overflow-wrap:anywhere;border-bottom:1px solid var(--edge)}
+        .wr-wl th{background:color-mix(in srgb,currentColor 6%,transparent)}
+        .wr-wl tbody tr{cursor:pointer}
+        .wr-wl tr[aria-selected=true]{background:#408cff20;color:var(--accent)}
+        .wr-wl small{opacity:.76;font-size:13px}
+        .wr-wl input[type=radio]{accent-color:var(--accent);padding:0}
+      `
+      function Preview({ text }) {
+        const ref = useRef(null)
+        const [expanded, expand] = useState(false)
+        const [long, setLong] = useState(false)
+        const [copy, setCopy] = useState('复制全文')
+        useLayoutEffect(() => {
+          const el = ref.current
+          const measure = () => setLong(el.scrollHeight > parseFloat(getComputedStyle(el).lineHeight) * 4 + 1)
+          const observer = new ResizeObserver(measure)
+          observer.observe(el)
+          measure()
+          return () => observer.disconnect()
+        }, [text])
+        async function copyFull() {
+          try { await navigator.clipboard.writeText(text); setCopy('已复制') }
+          catch { setCopy('请手动复制') }
+        }
+        return h('div', { className: 'preview' }, h('small', null, '消息预览'),
+          h('div', { className: 'text', ref, style: expanded ? { maxHeight: 280 } : { maxHeight: '6.4em', overflow: 'hidden' } }, text),
+          long && h(Fragment, null, h('button', { className: 'link', 'aria-expanded': expanded, onClick: () => expand(!expanded) }, expanded ? '收起' : '展开全文'),
+            h('button', { className: 'link', onClick: copyFull }, copy)))
+      }
+
+      function WeLinkCard({ item }) {
+        const q = item.query
+        const sending = q.mode === 'send'
+        const [kind, setKind] = useState(q.kind)
+        const [keyword, setKeyword] = useState(q.keyword)
+        const [choice, select] = useState('')
+        const [dirty, setDirty] = useState(false)
+        const [failure, fail] = useState(false)
+        const [done, finish] = useState(false)
+        const [pending, setPending] = useState(null)
+        const lock = useRef(false)
+        const edits = useRef(0)
+        const group = kind === 'group'
+        const title = sending ? '确认发送' : q.mode === 'pick' ? '选择接收对象' : group ? '选择群组' : '选择联系人'
+        const visible = !dirty && !pending && q.kind === kind && keyword.trim() === q.keyword
+        function edit(nextKind, next) {
+          edits.current++
+          setDirty(true)
+          setKind(nextKind)
+          setKeyword(next)
+          select('')
+        }
+        useEffect(() => {
+          if (pending && q.revision > pending.revision) {
+            lock.current = false
+            setDirty(edits.current !== pending.edits)
+            setPending(null)
+          }
+        }, [q.revision, pending])
+        async function respond(action) {
+          if (done || failure || (lock.current && action !== 'cancel')) return
+          if (action === 'search' && (!keyword.trim() || keyword.trim().startsWith('-'))) return
+          lock.current = true
+          if (action === 'search') {
+            select('')
+            setPending({ revision: q.revision, edits: edits.current })
+          } else finish(true)
+          const { sessionId, confirmationId, nonce } = item
+          try {
+            const res = await fetch(base + '/welink', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ sessionId, confirmationId, nonce, revision: q.revision, action,
+                ...(action === 'search' ? { keyword: keyword.trim(), kind } : {}),
+                ...(action === 'select' ? { choiceId: choice } : {}) }),
+              signal: AbortSignal.timeout(5000),
+            })
+            if (!res.ok) fail(true)
+          } catch { fail(true) }
+        }
+        if (failure) return h('div', { role: 'alert' }, '交互结果未确认，请核对 CLI 输出，不要重复发送')
+        if (done || Date.now() >= item.expiresAt) return null
+        const cancel = () => respond('cancel')
+        const headings = group ? ['群号','群名','群主'] : ['姓名','账号','部门']
+        const results = visible && q.rows.length > 0
+          ? h('table', null, h('thead', null, h('tr', null, h('th', { 'aria-label': '选择' }),
+            ...headings.map(name => h('th', { key: name }, name)))),
+          h('tbody', null, ...q.rows.map(({ cells, choiceId }, i) =>
+            h('tr', { key: choiceId || i, 'aria-selected': !!choiceId && choiceId === choice, onClick: () => choiceId && select(choiceId) },
+              h('td', null, h('input', { type: 'radio', name: item.confirmationId, 'aria-label': cells.join(' '),
+                disabled: !choiceId, checked: !!choiceId && choiceId === choice, onChange: () => select(choiceId) })),
+              ...cells.map((value, j) => h('td', { key: j }, value || '未提供'))))))
+          : h('small', { role: 'status' }, pending ? '正在搜索…' : (visible && q.error) || '请输入关键词并搜索')
+        return h('section', { className: 'wr-wl', 'aria-label': 'WeLink ' + title,
+          onKeyDown: e => { e.stopPropagation(); if (e.key === 'Escape' && !e.nativeEvent.isComposing) cancel() } },
+          h('style', null, pickerStyle),
+          h('header', null, h('strong', null, 'WeLink · ' + title), h('button', { className: 'link', onClick: cancel, 'aria-label': '关闭' }, '×')),
+          h('div', { className: 'body' }, sending
+            ? h(Fragment, null, h('strong', null, group ? '接收群号　' : '接收账号　', q.target),
+              q.at && h('div', null, '提醒成员　', q.at),
+              q.all && h('div', { role: 'alert', style: { color: '#dc681a', fontWeight: 600 } }, '将提醒群内所有成员'))
+            : h(Fragment, null,
+              q.mode === 'pick' && h('nav', null, ...['person','group'].map(k =>
+                h('button', { key: k, 'aria-pressed': k === kind, onClick: () => k !== kind && edit(k, '') }, k === 'group' ? '群组' : '联系人'))),
+              h('form', { onSubmit: e => { e.preventDefault(); e.stopPropagation(); respond('search') } },
+                h('input', { type: 'search', value: keyword, 'aria-label': '关键词', placeholder: group ? '搜索群组' : '搜索联系人',
+                  onKeyDown: e => { if (e.key === 'Enter' && e.nativeEvent.isComposing) e.preventDefault() },
+                  onChange: e => edit(kind, e.target.value) }),
+                h('button', { type: 'submit', disabled: !!pending || !keyword.trim() || keyword.trim().startsWith('-') }, '搜索')),
+              h('div', { className: 'list' }, results)),
+          q.text && h(Preview, { text: q.text })),
+          h('footer', null, h('button', { onClick: cancel }, '取消'),
+            h('button', { className: 'primary', disabled: !sending && (!visible || !choice),
+              onClick: () => respond(sending ? 'confirm' : 'select') }, sending ? '确认发送' : '确认选择')))
+      }
+
       function Card({ sessionId, renderFactorySlot }) {
         const [item, setItem] = useState(null)
         useEffect(() => {
@@ -115,6 +254,9 @@ window.__ModuleLoader__.load({
           void load()
           return () => { controller.abort(); clearTimeout(timer) }
         }, [sessionId])
+        if (item?.sessionId === sessionId && item.query?.protocol === 'dsh-welink-v1') {
+          return h(WeLinkCard, { key: item.confirmationId, item })
+        }
         return item?.sessionId === sessionId ? h(Decision, { key: item.confirmationId, item, renderFactorySlot }) : null
       }
 

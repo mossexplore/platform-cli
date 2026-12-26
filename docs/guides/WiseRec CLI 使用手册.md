@@ -17,6 +17,17 @@ ml                                              WiseRec 平台命令行工具
 │   │   ├── list                                列出知识库页面目录
 │   │   └── show                                查看 Wiki 页面预览及来源
 │   └── search                                  按关键词检索已发布的知识库页面
+├── welink                                      管理 WeLink 登录、联系人和消息
+│   ├── install                                 安装或更新 WeLink CLI
+│   ├── login                                   登录 WeLink
+│   ├── pick                                    选择 WeLink 接收对象并预览消息
+│   ├── search                                  搜索 WeLink 联系人和群组
+│   │   ├── group                               搜索 WeLink 群组
+│   │   └── person                              搜索 WeLink 联系人
+│   ├── send                                    发送 WeLink 文本消息
+│   │   ├── group                               向群组发送 WeLink 消息
+│   │   └── user                                向个人发送 WeLink 消息
+│   └── status                                  检查 WeLink 安装和登录状态
 ├── wiki                                        查阅内网 Wiki 文档
 │   ├── get                                     读取内网 Wiki 文档正文
 │   ├── install                                 安装或重新安装 wiki-cli
@@ -3330,6 +3341,57 @@ ml upgrade --check
 ml upgrade --diagnose
 ml upgrade
 ml upgrade --force
+```
+
+## WeLink 联系人和消息
+
+### 命令格式
+
+```text
+ml welink status
+ml welink install [--upgrade | --reinstall] [--yes]
+ml welink login
+ml welink search person KEYWORD [--select]
+ml welink search group KEYWORD [--select]
+ml welink pick [KEYWORD] [--type person|group] --text-stdin
+ml welink send user ACCOUNT (--text TEXT | --text-stdin) [--confirm] [--sender-uid UID]
+ml welink send group GROUP_ID (--text TEXT | --text-stdin) [--at ACCOUNT | --at-all] [--sender-uid UID]
+```
+
+### 参数与选项
+
+| 参数或选项 | 用途 |
+|---|---|
+| `KEYWORD` | 姓名或群名关键词。选择器省略时从空搜索框开始 |
+| `--type`、`--select` | 选择器默认从联系人 person 开始，可指定群组 group。搜索时加 --select 仅在指定类型中单选 |
+| `ACCOUNT`、`GROUP_ID` | 用户账号、群号，保留前导零。不要用姓名、群名或群主账号替代 |
+| `--text`、`--text-stdin` | 发送时二选一。直接指定正文，或从标准输入读取完整 UTF-8 文本。pick 仅从标准输入读取预览 |
+| `--sender-uid`、`--confirm` | 填写选择时返回的发送人 UID，身份变化时停止。个人消息加任一选项都要求确认 |
+| `--at`、`--at-all` | 提醒一位指定成员或所有人，不能同时使用 |
+| `--yes`、`--upgrade`、`--reinstall` | 确认全局安装。按需更新或重装，二者互斥 |
+| `-o`、`--output`、`--agent` | 全部命令默认输出表格，可选 table、json。紧凑 JSON 使用 --agent，不能同时指定输出格式 |
+
+### 说明
+
+使用本机 WeLink 账号，无需登录平台或选择业务。先用 `status` 检查安装和登录状态。Windows 自动安装需要 Node.js、npm 和企业启用的安装源，核对仓库和证书设置后再加 `--yes`。已安装时默认不重复安装。登录时在独立 CMD 窗口完成认证，默认最长等待 300 秒。提示可自动刷新时，查询或发送会先尝试只读刷新。
+
+在 Windows DSH 会话内用 `pick` 切换联系人和群组，输入关键词按回车或点击搜索，核对账号和部门或群号和群主后单选。长正文可以展开、收起和复制。选择只返回接收对象，不发送消息。独立交互终端可按编号选择。缺少选择通道时请核对查询结果，缺少确认通道时请检查插件或在交互终端操作。
+
+个人消息默认立即发送。群消息、根据选择结果发送或需要预览的个人消息应由本人在卡片确认，普通终端按提示输入小写 `yes`。仅支持单个目标的文本。原生工具使用命令行参数传递正文，请勿发送敏感信息。成功回执不代表已读。若结果未知，请先在 WeLink 核对，避免重复发送。
+
+### 示例
+
+以下重定向示例在 Windows CMD 中执行，`message.txt` 为本地 UTF-8 正文文件。将账号、群号和发送人 UID 替换为核对后的实际值。
+
+```text
+ml welink status
+ml welink install --yes
+ml welink login
+ml welink search person "张三" --select
+ml welink search group "项目组"
+ml welink pick "项目组" --type group --text-stdin < message.txt
+ml welink send user ACCOUNT --text "请确认会议时间" --confirm
+ml welink send group GROUP_ID --sender-uid UID --at ACCOUNT --text-stdin < message.txt
 ```
 
 ## 内网 Wiki 文档

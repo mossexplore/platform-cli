@@ -295,6 +295,21 @@ def go_cli_tree(contract_path=CONTRACT):
     business = root.commands.get("business")
     if isinstance(business, click.Group):
         business.params.append(click.Argument(["tenant_id"]))
+    welink = click.Group("welink")
+    root.add_command(welink)
+    search, send = click.Group("search"), click.Group("send")
+    welink.add_command(search)
+    welink.add_command(send)
+    for group, name, flags in (
+        (welink, "status", []), (welink, "login", []),
+        (welink, "install", ["--yes", "--upgrade", "--reinstall"]),
+        (welink, "pick", ["--type", "--text-stdin"]),
+        (search, "person", ["--select"]), (search, "group", ["--select"]),
+        (send, "user", ["--text", "--text-stdin", "--sender-uid", "--confirm"]),
+        (send, "group", ["--text", "--text-stdin", "--sender-uid", "--at", "--at-all"]),
+    ):
+        group.add_command(click.Command(name, params=[click.Option(["--output", "-o"]),
+                                                      *(click.Option([flag]) for flag in flags)]))
     wiki = click.Group("wiki")
     root.add_command(wiki)
     wiki.add_command(click.Command("install", params=[

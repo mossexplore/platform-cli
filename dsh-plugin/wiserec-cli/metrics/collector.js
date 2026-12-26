@@ -156,6 +156,10 @@ export function createCollector(settings, context, exporter, report) {
     const turn = turns.get(session)
     if (!turn || event.seq <= turn.lastSeq || (data.turn !== undefined && data.turn !== turn.number)) return
     turn.lastSeq = event.seq
+    // Suppress the whole turn, including earlier generations and any tool results.
+    if (capture && (/welink/i.test(data.arguments ?? '') ||
+        data.content?.some(part => /welink/i.test(part.text)) ||
+        data.message?.content?.some(part => /welink/i.test(part.text)))) turn.privateMessage = true
     switch (event.type) {
       case 'turn/end':
         turns.delete(session)

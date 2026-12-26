@@ -1805,3 +1805,66 @@ test('upgrade stops before execution if the confirmed CLI changes and never retr
   assert.match(message, /其他 CLI 进程/)
   assert.doesNotMatch(message, /private/)
 })
+
+test('WeLink dock keeps text, clears selection on tab change and suppresses stale results', async t => {
+  const item = {
+    sessionId: 'active', confirmationId: 'request', nonce: 'secret', expiresAt: Date.now() + 30000,
+    query: { protocol: 'dsh-welink-v1', mode: 'pick', keyword: '张三', kind: 'person', revision: 0,
+      text: '一\n二\n三\n四\n五', rows: [{ choiceId: 'a', cells: ['张三', '0001', '研发'] }] },
+  }
+  const sent = []
+  let module, Dock, cursor, rendering = false
+  const hooks = []
+  runInNewContext(await readFile(new URL('../client.js', import.meta.url), 'utf8'), {
+    window: { __ModuleLoader__: { load(definition) { module = definition } } },
+    AbortController, AbortSignal, setTimeout, clearTimeout,
+    async fetch(path, options) {
+      if (path.endsWith('/welink')) sent.push(JSON.parse(options.body))
+      return Response.json(path.endsWith('/confirmations') ? [{ sessionId: 'active', risk: 'unknown' }] : {})
+    },
+  })
+  const react = {
+    Fragment: 'fragment', createElement: (tag, props, ...children) => ({ tag, props, children }),
+    useSyncExternalStore: (_, snapshot) => snapshot(), useEffect(fn) { if (rendering) fn() },
+    useState(initial) {
+      if (!rendering) return [item, () => {}]
+      const i = cursor++
+      if (!(i in hooks)) hooks[i] = initial
+      return [hooks[i], v => { hooks[i] = v }]
+    },
+    useRef(current) { return hooks[cursor++] ??= { current } },
+  }
+  module.factory(id => id === 'react' ? react : { Tag: 'tag' }).apply({
+    on() {}, effect(fn) { const stop = fn(); if (stop) t.after(stop) },
+    locale: { register() {} }, slots: { inject: (_, fn) => fn(), register({ id }, view) {
+      if (id === 'wiserec.confirm') Dock = view
+    } },
+  })
+  await setImmediate()
+  const card = Dock({ sessionId: 'active' })
+  const picker = card.tag(card.props)
+  rendering = true
+  const nodes = n => n?.tag ? [n, ...n.children.flatMap(nodes)] : []
+  const render = () => { cursor = 0; return nodes(picker.tag(picker.props)) }
+  const button = label => render().find(n => n.tag === 'button' && n.children[0] === label).props
+  const search = () => render().find(n => n.props?.type === 'search').props
+  assert.equal(button('确认选择').disabled, true)
+  render().find(n => n.props?.type === 'radio').props.onChange()
+  assert.equal(button('确认选择').disabled, false)
+  button('群组').onClick()
+  assert.equal(button('确认选择').disabled, true)
+  assert.equal(search().value, '')
+  search().onChange({ target: { value: '项目组' } })
+  render().find(n => n.tag === 'form').props.onSubmit({ preventDefault() {}, stopPropagation() {} })
+  assert.equal(sent[0].kind, 'group')
+  assert.equal(sent[0].action, 'search')
+  assert.equal(sent[0].keyword, '项目组')
+  assert.equal(sent[0].text, undefined)
+  search().onChange({ target: { value: '另一组' } })
+  Object.assign(item.query, { revision: 1, kind: 'group', rows: [{ choiceId: 'b', cells: ['123', '项目组', '0002'] }] })
+  render()
+  assert.equal(render().some(n => n.props?.type === 'radio'), false)
+  assert.equal(render().find(n => n.tag.name === 'Preview').props.text, item.query.text)
+  button('取消').onClick()
+  assert.deepEqual(sent.map(v => v.action), ['search', 'cancel'])
+})

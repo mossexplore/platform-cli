@@ -1,6 +1,6 @@
 ---
 name: wiserec-platform
-description: 在 DSH 中单独发送 /wiserec-platform 即请求登录当前环境。用 WiseRec CLI（ml）在 WiseRec 或 WiseMLOps 登录、切换环境、切换租户和团队、刷新业务目录、查看登录状态、查询、部署和排障。支持检查 CLI 更新、升级或强制重装 CLI，也支持训练任务与日志、训练看板、离线实验、Trial 与持续训练、算法仓、模型发布与输出版本、模型、模板和组件包。也用于模型网关、大模型服务、Pod 业务日志检索、标准输出和部署 YAML 查询、部署 YAML 模板管理与风险项查询、服务监控、Pod 事件、Mock 测试、数据任务、样本任务、特征任务、数据集、特征集、质量监控、Web Studio、Jupyter、内网 Wiki 阅读和 wiki-cli 管理。
+description: 在 DSH 中单独发送 /wiserec-platform 即请求登录当前环境。用 WiseRec CLI（ml）在 WiseRec 或 WiseMLOps 登录、切换环境、切换租户和团队、刷新业务目录、查看登录状态、查询、部署和排障。支持检查 CLI 更新、升级或强制重装 CLI，也支持训练任务与日志、训练看板、离线实验、Trial 与持续训练、算法仓、模型发布与输出版本、模型、模板和组件包。也用于模型网关、大模型服务、Pod 业务日志检索、标准输出和部署 YAML 查询、部署 YAML 模板管理与风险项查询、服务监控、Pod 事件、Mock 测试、数据任务、样本任务、特征任务、数据集、特征集、质量监控、Web Studio、Jupyter、内网 Wiki 阅读和 wiki-cli 管理，以及 WeLink 安装、登录、搜索联系人和群组、发送个人或群组文本消息。
 metadata:
   category: domain-ai
   granularity: functional
@@ -10,7 +10,7 @@ metadata:
 
 # WiseRec 平台 CLI
 
-用户要查询或操作 WiseRec、WiseMLOps 资源，或阅读内网 Wiki 时使用。通过 DSH 会话工具或直接调用已安装的 `ml`，不切换到其他 Agent，不扩大权限。
+用户要查询或操作 WiseRec、WiseMLOps 资源，阅读内网 Wiki 或使用 WeLink 时使用。通过 DSH 会话工具或直接调用已安装的 `ml`，不切换到其他 Agent，不扩大权限。
 
 ## 术语
 
@@ -79,6 +79,7 @@ HTTP 403：服务端拒绝命令
 - **没有 `wiserec_upgrade` 时升级 CLI**。用户明确说“帮我升级 CLI”时运行 `ml upgrade --agent`，明确要求强制升级或重装才加 `--force`，仅检查更新用 `ml upgrade --check --agent`。按[升级 CLI](references/session.md#升级-cli)等待任务并复核。此本机维护流程允许只读轮询该命令返回的任务状态文件，安装由用户亲自确认。禁止代点协议、编辑安装文件或重放原业务命令。权限拒绝后必须先停止，等用户另行指示。
 
 - **定位 CLI**：复用已确认的绝对路径。Windows 首次调用按[定位 CLI](references/session.md#定位-cli)依次查 PATH、MSI 注册表、默认目录。首次登录可在同一次 PowerShell 调用中定位并连接，找不到时停止，请用户检查安装或提供便携包路径。勿在 Skill 安装目录保存用户文件。
+- **WeLink**：按[WeLink 文本消息](references/welink.md)搜索、选择和发送。独立于平台登录。选择不代表同意发送，结果未知时禁止重发。
 - **内网文档链接**：用户直接给出内网文档链接时，按[内网 Wiki 原文](references/wiki.md)用 `ml wiki get "URL" --agent` 读取，无需平台登录或绑定业务。仅 `not_authenticated` 时自动发起一次 Wiki 登录。安装、重装须确认，退出须用户明确要求。Wiki 操作不触发平台登录或退出。
 
 <!-- KB_SECTION -->
@@ -193,6 +194,7 @@ ml model-build ct list --name NAME --agent
 | --- | --- |
 | 全部命令参数签名、确认提示与副作用速查 | [commands.md](references/commands.md) |
 | 列表展示、总数、翻页与名称定位 | [lists.md](references/lists.md) |
+| WeLink 联系人、群组与文本消息 | [welink.md](references/welink.md) |
 | 内网文档读取、wiki-cli 安装与登录 | [wiki.md](references/wiki.md) |
 | 登录细节、会话隔离、业务切换、Windows PowerShell 引号 | [session.md](references/session.md) |
 | 报错分类、环境禁用排查、CA 证书、DSH 保活异常 | [troubleshooting.md](references/troubleshooting.md) |

@@ -188,13 +188,19 @@ ml business show
 
 DeepSeek Harness 的自动保活由 [Windows Desktop 宿主插件](../dsh-plugin/wiserec-cli/README.md) 调度，插件独立打包。终端继续使用 CLI worker。用 `ml auth ping tick --capabilities` 确认 CLI 构建具备插件接口，用 `ml auth ping status` 检查插件报到与最近平台确认。
 
+## WeLink
+
+`ml welink status` 检查本机工具和身份。Windows DSH Desktop 搭配 WiseRec 插件 0.0.4 可在会话内使用 `ml welink pick --text-stdin`，搜索并选择联系人或群组，选择后通过 `send user` 或 `send group` 发送文本。单独搜索不发送。发送操作不要自动重试。
+
+自动安装读取构建输入 `config.json` 的 `welink.install`。替换示例域名，填写可信 HTTPS npm 仓库 registry 和手动指南 install_url，显式启用 enabled。默认校验证书，优先配置企业 CA。version 为空使用仓库默认版本。安装和登录默认分别等待 600 秒和 300 秒。独立登录在 CMD 中完成，凭据由 welink-cli 管理。原生工具仍通过命令行接收正文。
+
 ## 验证范围
 
 在 `cli-go` 下运行 `go test ./...` 和 `go vet ./...`。独立的 [Windows 打包工作流](../.github/workflows/cli-go-windows.yml) 使用示例配置构建测试产物，验证 ZIP 和 MSI 的二进制一致性，以及旧 PATH 自动清理、失败回滚、版本、修复、升级、降级拒绝和卸载。真实平台登录、在线权限和 Jupyter 需在获准环境另行验收。
 
 权限系统需先支持业务鉴权协议 2。受控命令按环境与渠道授权，DSH 使用兼容插件逐次确认，普通终端须手动输入小写 `yes`，不能通过 `--yes` 跳过。
 
-当前源码版本为 1.1.8，详见 [Go CLI 1.1.8 版本说明](../docs/releases/CLI_GO_RELEASE_NOTES_1.1.8.md)。使用 `ml lm-service list` 查询大模型服务，普通服务继续使用 `ml service list`。
+当前源码版本为 1.1.9.1，详见 [Go CLI 1.1.9.1 版本说明](../docs/releases/CLI_GO_RELEASE_NOTES_1.1.9.1.md)。使用 `ml lm-service list` 查询大模型服务，普通服务继续使用 `ml service list`。
 
 启用扩展问答前，先按[知识库网关升级指南](../docs/upgrades/知识库网关0.1.2升级至0.1.3指南.md)部署 0.1.3 并验证多票据转发，再升级客户端和 Skill。使用 `ml kb search "显存不足" "OOM" --all-kb --include-content 2 --agent` 核对各可见库的命中、正文和来源。单库单词摘要查询继续使用原接口。
 

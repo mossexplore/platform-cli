@@ -1,3 +1,4 @@
+import { openWeLink } from './welink.js'
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { createServer } from 'node:net'
 
@@ -77,15 +78,28 @@ export function startConfirmation(ctx, path, timeout = 60000, environmentColors 
     const deadline = setTimeout(() => socket.destroy(), 2500)
     socket.once('close', () => clearTimeout(deadline))
     let data = Buffer.alloc(0)
+    let owner
     let complete = false
     socket.on('data', chunk => {
-      if (complete || data.length + chunk.length > 16384) return socket.destroy()
+      if (complete || data.length + chunk.length > 262144) return socket.destroy()
       data = Buffer.concat([data, chunk])
       if (!data.includes(10)) return
       if (data.indexOf(10) !== data.length - 1) return socket.destroy()
       complete = true
       clearTimeout(deadline)
-      try { accept(socket, JSON.parse(new TextDecoder('utf8', { fatal: true }).decode(data))) }
+      try {
+        const frame = JSON.parse(new TextDecoder('utf8', { fatal: true }).decode(data))
+        if (frame?.protocol === 'dsh-welink-v1') {
+          if (owner) owner.update(frame)
+          else {
+            openWeLink(socket, frame, pending, running)
+            owner = pending.get(frame.sessionId)
+          }
+          complete = false
+          data = Buffer.alloc(0)
+        } else if (!owner && data.length <= 16384) accept(socket, frame)
+        else socket.destroy()
+      }
       catch { socket.destroy() }
     })
   })
@@ -123,6 +137,17 @@ export function startConfirmation(ctx, path, timeout = 60000, environmentColors 
       const { confirmationId, nonce, query, expiresAt } = item
       return reply({ sessionId, confirmationId, nonce, query, expiresAt })
     }),
+    route('/welink', 'POST', async req => {
+      if (req.headers.get('content-type') !== 'application/json') return reply(false, 415)
+      const raw = await req.text()
+      if (Buffer.byteLength(raw) > 8192) return reply(false, 413)
+      let body
+      try { body = JSON.parse(raw) } catch { return reply(false, 400) }
+      const item = pending.get(body?.sessionId)
+      if (!item?.respond || item.confirmationId !== body.confirmationId || !active(body.sessionId, item) ||
+        !item.respond(body)) return reply(false, 403)
+      return reply(true)
+    }),
     route('/decide', 'POST', async req => {
       if (req.headers.get('content-type') !== 'application/json') return reply(false, 415)
       const raw = await req.text()
@@ -131,7 +156,7 @@ export function startConfirmation(ctx, path, timeout = 60000, environmentColors 
       try { body = JSON.parse(raw) } catch { return reply(false, 400) }
       const { sessionId, confirmationId, nonce, decision } = body ?? {}
       const item = pending.get(sessionId)
-      if (!item || item.confirmationId !== confirmationId || !['approved', 'rejected'].includes(decision) ||
+      if (!item || item.respond || item.confirmationId !== confirmationId || !['approved', 'rejected'].includes(decision) ||
           typeof nonce !== 'string' || !/^[0-9a-f]{64}$/.test(nonce) ||
           !timingSafeEqual(Buffer.from(nonce), Buffer.from(item.nonce))) return reply(false, 403)
       if (!active(sessionId, item)) return reply(false, 409)

@@ -19,6 +19,7 @@ func TestPythonCommandContract(t *testing.T) {
 		"msg deployment block list": true, "msg deployment block yaml": true, "msg deployment node list": true, "msg deployment node log-search": true,
 		"msg deployment list": true, "msg deployment yaml": true, "msg deployment env": true, "msg deployment hosts": true,
 		"msg list": true, "msg host list": true, "msg host log-search": true, "yaml list": true, "yaml detail": true, "yaml risk": true,
+		"welink status": true, "welink install": true, "welink login": true, "welink search person": true, "welink search group": true, "welink pick": true, "welink send user": true, "welink send group": true,
 		"wiki logout": true, "wiki login": true, "wiki install": true, "wiki get": true, "wiki status": true,
 		"upgrade":                         true,
 		"env connect":                     true,

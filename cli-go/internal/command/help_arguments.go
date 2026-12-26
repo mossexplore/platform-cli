@@ -12,6 +12,12 @@ type argumentSpec struct {
 }
 
 var argumentSpecs = map[string]map[string]argumentSpec{
+	"welink search person": {"keyword": {description: "联系人姓名或搜索关键词"}},
+	"welink search group":  {"keyword": {description: "群名或搜索关键词"}},
+	"welink pick":          {"keyword": {description: "初始搜索关键词，省略时打开空白选择器"}},
+	"welink send user":     {"account": {description: "接收人的 WeLink 账号"}},
+	"welink send group":    {"group_id": {description: "接收消息的群号"}},
+
 	"yaml detail": {"yaml_name": {description: "YAML 模板完整名称"}},
 	"yaml risk":   {"yaml_name": {description: "YAML 模板完整名称"}},
 

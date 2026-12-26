@@ -1,6 +1,6 @@
 {
   "name": "dsh-wiserec-cli",
-  "version": "0.0.3",
+  "version": "0.0.4",
   "description": "WiseRec CLI 配套插件，支持环境登录、会话保活、自动标题与命令安全确认。",
   "license": "MIT",
   "type": "module",
@@ -14,6 +14,7 @@
     "index.js",
     "client.js",
     "confirmation.js",
+    "welink.js",
     "login.js",
     "operations.js",
     "upgrade.js",

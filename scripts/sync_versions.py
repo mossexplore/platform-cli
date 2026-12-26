@@ -24,14 +24,17 @@ def read_versions(root):
     tested = data['compatibility']['agent_cli']
     for value in [*versions.values(), tested]:
         if not isinstance(value, str) or not re.fullmatch(r'\d+\.\d+\.\d+(?:\.\d+)?', value):
-            raise ValueError('版本必须是三段或四段数字字符串')
+            raise ValueError('Go CLI 等组件版本必须是三段或四段数字字符串')
     go = versions['cli_go']
-    if not re.fullmatch(r'(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}', go) or any(
-        int(part) > limit for part, limit in zip(go.split('.'), (255, 255, 65535))
+    if not re.fullmatch(r'(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2,3}', go) or any(
+        int(part) > limit for part, limit in zip(go.split('.'), (255, 255, 65535, 65535))
     ):
-        raise ValueError('Go CLI 版本必须符合 Windows Installer 三段版本范围（255.255.65535）')
-    python_cli = tuple(map(int, versions['cli'].split('.')))
-    if python_cli + (0,) * (4 - len(python_cli)) == (*map(int, go.split('.')), 0):
+        raise ValueError('Go CLI 版本必须符合 Windows Installer 三段或四段版本范围（255.255.65535.65535）')
+    def comparable(version):
+        parts = tuple(map(int, version.split('.')))
+        return parts + (0,) * (4 - len(parts))
+
+    if comparable(versions['cli']) == comparable(go):
         raise ValueError('Go CLI 与 Python CLI 的版本必须不同')
     return versions, tested
 

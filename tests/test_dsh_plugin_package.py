@@ -89,6 +89,7 @@ class BundleTests(unittest.TestCase):
                 self.assertEqual(metadata["runner_sha256"], hashlib.sha256(files["runner.js"]).hexdigest())
                 self.assertEqual(files["README.md"], readme)
                 self.assertEqual(metadata["confirm_protocol"], "dsh-confirm-v1")
+                self.assertIn(b"dsh-welink-v1", files["welink.js"])
                 self.assertIn(b"invocation_id", files["confirmation.js"])
                 self.assertIn(b"conversation.approval.card", files["client.js"])
                 self.assertIn(b"conversation.input.dock", files["client.js"])

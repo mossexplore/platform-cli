@@ -216,6 +216,14 @@
 
 | 命令 | 用途 | 确认 | 副作用 |
 | --- | --- | --- | --- |
+| `ml welink status` | 检查 WeLink 工具和认证 | {{confirm}} | 不触发登录 |
+| `ml welink install [--upgrade] [--reinstall] [--yes]` | 全局安装 WeLink CLI | {{confirm}} | Windows 下执行 npm，更新与重装互斥 |
+| `ml welink login` | 登录 WeLink | {{confirm}} | 用户在独立 CMD 认证 |
+| `ml welink search person KEYWORD [--select]` | 搜索联系人 | {{confirm}} | 可单选，不发送 |
+| `ml welink search group KEYWORD [--select]` | 搜索群组 | {{confirm}} | 可单选，不发送 |
+| `ml welink pick [KEYWORD] [--type TYPE] --text-stdin` | 选择接收对象 | {{confirm}} | 从标准输入预览正文，不发送 |
+| `ml welink send user ACCOUNT --text-stdin [--sender-uid UID] [--confirm]` | 发送个人文本 | {{confirm}} | 默认立即发送，可用 --text 替代标准输入，选人后须确认 |
+| `ml welink send group GROUP_ID --text-stdin [--sender-uid UID] [--at ACCOUNT] [--at-all]` | 发送群文本 | {{confirm}} | 可用 --text 替代标准输入，提醒选项互斥，须人工确认 |
 | `ml wiki login` | 在 Windows 独立窗口登录 wiki-cli | {{confirm}} | 已认证时不弹窗，凭据由 wiki-cli 管理 |
 | `ml wiki logout` | 退出本机 wiki-cli | {{confirm}} | 清除 Wiki 登录凭据，下次读取需重新认证，不影响平台登录 |
 | `ml wiki status` | 检查 wiki-cli 安装和登录状态 | {{confirm}} | 只读，无需平台登录 |

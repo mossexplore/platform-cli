@@ -46,7 +46,7 @@ async function host(t, timeout, colors) {
     }
     throw Error('missing card for ' + id)
   }
-  return { stop, summary, list, agents, events, detail, decide: body => request('/decide', body) }
+  return { stop, summary, list, agents, events, detail, choose: body => request('/welink', body), decide: body => request('/decide', body) }
 }
 
 test('concurrent requests, isolated decisions, busy, nonce and replay', async t => {
@@ -272,4 +272,61 @@ test('plugin unload withdraws the pending decision and releases the pipe', async
   assert.equal((await next.decide({ ...item, decision: 'approved' })).status, 403)
   assert.equal((await next.decide({ ...current, decision: 'rejected' })).status, 200)
   assert.equal((await after.result).decision, 'rejected')
+})
+
+function wlFrame(overrides = {}) {
+  return { protocol: 'dsh-welink-v1', sessionId: 'A', confirmationId: 'a'.repeat(32), revision: 0,
+    mode: 'pick', keyword: '张三', text: '会议\n通知', kind: 'person', target: '', at: '', all: false,
+    rows: [{ choiceId: '1'.repeat(32), cells: ['张三', '001', '研发'] }], ...overrides }
+}
+function wlSocket(t, frame) {
+  const socket = createConnection(path)
+  t.after(() => socket.destroy())
+  socket.write(JSON.stringify(frame) + '\n')
+  return socket
+}
+test('WeLink picker isolates sessions, keeps preview, rejects stale choices and never grants approval', async t => {
+  const { detail, choose, decide, summary } = await host(t)
+  const socket = wlSocket(t, wlFrame())
+  const first = await detail('A')
+  assert.equal(first.query.text, '会议\n通知')
+  assert.doesNotMatch(JSON.stringify(await summary()), /会议|张三|001/)
+  assert.equal((await decide({ ...first, decision: 'approved' })).status, 403)
+  const action = { ...first, action: 'search', revision: 0, kind: 'group', keyword: '项目' }
+  for (const invalid of [{ sessionId: 'B' }, { action: 'confirm' }, { keyword: '' }, { revision: 2 }, { nonce: 'bad' }]) {
+    assert.equal((await choose({ ...action, ...invalid })).status, 403)
+  }
+  const query = once(socket, 'data')
+  assert.ok((await choose(action)).ok)
+  assert.equal(JSON.parse((await query)[0]).keyword, '项目')
+  assert.equal((await choose(action)).status, 403)
+  const choiceId = '2'.repeat(32)
+  socket.write(JSON.stringify(wlFrame({ revision: 1, keyword: '项目', kind: 'group',
+    rows: [{ choiceId, cells: ['009','项目组','001'] }] })) + '\n')
+  let next
+  for (let i=0; i<50; i++) {
+    next = await detail('A')
+    if (next.query.revision === 1) break
+    await wait(10)
+  }
+  assert.notEqual(next.nonce, first.nonce)
+  const select = { ...next, revision: 1, action: 'select', choiceId }
+  assert.equal((await choose({ ...select, choiceId: first.query.rows[0].choiceId })).status, 403)
+  const result = once(socket, 'data')
+  assert.ok((await choose(select)).ok)
+  assert.equal(JSON.parse((await result)[0]).choiceId, choiceId)
+  assert.equal((await choose(select)).status, 403)
+})
+test('WeLink confirmation and cancellation are independent of search and single use', async t => {
+  const { detail, choose } = await host(t)
+  for (const action of ['cancel','confirm']) {
+    const socket = wlSocket(t, wlFrame({ mode:'send', kind:'group', target:'0001', rows:[], all:true }))
+    const item = await detail('A')
+    const answer = { ...item, revision:0, action }
+    assert.equal((await choose({ ...answer, action:'search', kind:'person', keyword:'x' })).status, 403)
+    const result = once(socket, 'data')
+    assert.ok((await choose(answer)).ok)
+    assert.equal(JSON.parse((await result)[0]).action, action)
+    assert.equal((await choose(answer)).status, 403)
+  }
 })
