@@ -521,7 +521,7 @@ window.__ModuleLoader__.load({
             if (!data.result) job.timer = setTimeout(check, 600)
             else if (data.result === 'success') {
               // Button logins have no command/executed event.
-              if (!job.prompt) reportLogin(sessionId, { kind: 'success', text: '已登录环境 ' + row.id })
+              if (!job.prompt) reportLogin(sessionId, { kind: 'success', text: data.text || '已登录环境 ' + row.id })
               setView({ success: '已登录' + row.name })
               job.timer = setTimeout(close, 1500)
             } else fail('failed')
@@ -616,7 +616,7 @@ window.__ModuleLoader__.load({
         const notice = { timer, text: result.text, ok: result.kind === 'success' }
         notices.set(id, notice)
         notify()
-        if (notice.ok) void requestStatus(id, notice)
+        if (notice.ok && !notice.text.includes('租户引导未完成')) void requestStatus(id, notice)
       }
       ctx.on('command/executed', (id, name, result) => {
         if (name === 'ml-login' && result?.text) reportLogin(id, result)

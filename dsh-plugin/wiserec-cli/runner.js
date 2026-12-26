@@ -161,7 +161,10 @@ export async function runLoginCLI(mlPath, sessionID, environment, signal) {
   })
   const result = parseResponse(stdout)
   if (list && Array.isArray(result.items)) return result.items
-  if (!list && result.environment === environment && result.loginStatus === '有效') return true
+  if (!list && result.environment === environment && result.loginStatus === '有效') {
+    const { loginStatus, businessId, tenant, ready } = result
+    return { environment, loginStatus, businessId, tenant, ready }
+  }
   throw new Error('invalid_response')
 }
 

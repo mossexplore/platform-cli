@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { readCLIContext, runLoginCLI, runSessionCLI } from './runner.js'
-import { matchEnvironments, operation, sessionTools } from './operations.js'
+import { environmentResult, matchEnvironments, operation, sessionTools } from './operations.js'
 
 const visible = new Set(['已授权', '登录使用中', '登录已过期'])
 const clean = value => typeof value === 'string' && value.trim() && !/[\p{Cc}\p{Cf}]/u.test(value)
@@ -41,12 +41,13 @@ const incomplete = '操作结果未确认，请检查当前状态，不要自动
 const busy = '会话正在处理其他操作，请稍后再试。'
 const unavailable = '未连接到登录窗口，请打开对应的 DSH 会话并检查插件。'
 const empty = '未查到已确认授权的环境。首次登录请先在终端使用 ml env connect 环境标识。'
-const success = environment => '已登录环境 ' + environment
 
 export function registerLogin(ctx, config, archives, run = runLoginCLI, context = readCLIContext, afterLogin, sessionCLI = runSessionCLI) {
   const watches = new Map()
   const jobs = new Map()
   const receipts = new Map()
+  // Blank conversations submit a single status query after a button or slash login.
+  const recentGuidance = new WeakMap()
   function clearReceipt(id) {
     clearTimeout(receipts.get(id)?.timer)
     receipts.delete(id)
@@ -60,7 +61,10 @@ export function registerLogin(ctx, config, archives, run = runLoginCLI, context 
     // Only the popup needs a receipt. Command completion never depends on its next poll.
     if (job.token && job.environment && (ok || text === failed)) {
       const timer = setTimeout(() => clearReceipt(job.id), 30000)
-      receipts.set(job.id, { timer, token: job.token, result: ok ? 'success' : 'failed' })
+      receipts.set(job.id, {
+        timer, token: job.token, result: ok ? 'success' : 'failed',
+        text: job.source === 'button' && ok ? text : undefined,
+      })
     }
     clearTimeout(job.timer)
     job.signal?.removeEventListener('abort', job.cancel)
@@ -82,7 +86,9 @@ export function registerLogin(ctx, config, archives, run = runLoginCLI, context 
         archives.has(id) || signal?.aborted || jobs.has(id) ||
         (source === 'command' && agent.status === 'running')) return
     clearReceipt(id)
-    const job = { id, agent, source, signal, controller: new AbortController(), prompt: randomUUID() }
+    const recent = recentGuidance.get(agent)
+    recentGuidance.delete(agent)
+    const job = { id, agent, recent, source, signal, controller: new AbortController(), prompt: randomUUID() }
     job.done = new Promise(resolve => { job.resolve = resolve })
     job.cancel = () => finish(job, job.picker ? '操作已取消，不要自动重试。' : job.operation ? incomplete : cancelled)
     jobs.set(id, job)
@@ -91,16 +97,48 @@ export function registerLogin(ctx, config, archives, run = runLoginCLI, context 
     return job
   }
 
-  async function loggedIn(job, environment, snapshot) {
+  function sessionIO(job) {
+    const signal = job.controller.signal
+    function guard() {
+      signal.throwIfAborted()
+      if (agentFor(job.id) !== job.agent || archives.has(job.id) || !mayRun(job)) throw new Error('session_changed')
+    }
+    return {
+      signal, guard,
+      context() {
+        guard()
+        return context(job.id, config.mlPath, signal)
+      },
+      call(action, target) {
+        guard()
+        return sessionCLI(config.mlPath, job.id, signal, action, target)
+      },
+    }
+  }
+
+  function loggedIn(job, environment, result, snapshot) {
+    void completeLogin(job, environment, result, snapshot).catch(() => finish(job, failed))
+  }
+
+  async function completeLogin(job, environment, result, snapshot) {
     if (jobs.get(job.id) !== job) return
     if (job.agent.session?.header?.id !== job.id) return job.cancel()
-    // Keep slow background probes from delaying an already confirmed login.
     clearTimeout(job.timer)
-    job.timer = setTimeout(() => finish(job, success(environment), true), 1500)
-    // A title service failure must never turn a confirmed login into a retry.
-    try { await afterLogin?.(job.agent, snapshot) } catch { /* periodic refresh remains active */ }
+    job.timer = setTimeout(() => finish(job, '已登录环境 ' + environment +
+      '。租户引导未完成，请核对当前业务，不要自动重试。', true), 135000)
+    const outcome = await environmentResult('已登录环境 ', {
+      environment, loginStatus: '有效', businessId: result?.businessId, tenant: result?.tenant, ready: result?.ready,
+    }, sessionIO(job))
     if (jobs.get(job.id) !== job) return
-    finish(job, success(environment), true)
+    if (outcome.guidance && !outcome.bound && job.source !== 'tool') {
+      recentGuidance.set(job.agent, { environment, guidance: outcome.guidance, expires: Date.now() + 60000 })
+    }
+    const complete = () => finish(job, outcome.text, true)
+    clearTimeout(job.timer)
+    job.timer = setTimeout(complete, 1500)
+    // A unique tenant may have been selected since the login snapshot.
+    try { await afterLogin?.(job.agent, outcome.bound ? undefined : snapshot) } catch { /* periodic refresh remains active */ }
+    complete()
   }
 
   function sameContext(before, after) {
@@ -112,16 +150,9 @@ export function registerLogin(ctx, config, archives, run = runLoginCLI, context 
     if (!job) return busy
     const abort = job.controller.signal
     job.operation = true
-    const guard = () => {
-      abort.throwIfAborted()
-      if (agentFor(job.id) !== agent || archives.has(job.id)) throw new Error('session_changed')
-    }
-    const snapshot = () => {
-      guard()
-      return context(job.id, config.mlPath, abort)
-    }
+    const io = sessionIO(job)
     async function pick(kind, rows, missed, before) {
-      guard()
+      io.guard()
       job.waiting = true
       job.picker = { kind, rows, missed }
       deadline(job, 15000, '未连接到选择窗口，请打开对应的 DSH 会话。')
@@ -131,7 +162,7 @@ export function registerLogin(ctx, config, archives, run = runLoginCLI, context 
         watches.get(job.id)?.(job.prompt)
       })
       deadline(job, 660000, incomplete)
-      if (!sameContext(before, await snapshot())) {
+      if (!sameContext(before, await io.context())) {
         finish(job, '会话环境或业务已变化，本次操作已停止。')
         abort.throwIfAborted()
       }
@@ -139,12 +170,8 @@ export function registerLogin(ctx, config, archives, run = runLoginCLI, context 
     }
     deadline(job, 660000, incomplete)
     operation(name, args, {
-      signal: abort, pick, context: snapshot,
+      ...io, pick, recent: job.recent,
       environments: async () => environmentChoices(await run(config.mlPath, job.id, undefined, abort), config.environmentColors),
-      call(action, target) {
-        guard()
-        return sessionCLI(config.mlPath, job.id, abort, action, target)
-      },
     }).then(result => {
       if (jobs.get(job.id) !== job) return
       if (result.changed) void Promise.resolve().then(() => afterLogin?.(agent)).catch(() => {})
@@ -166,12 +193,14 @@ export function registerLogin(ctx, config, archives, run = runLoginCLI, context 
       if (jobs.get(job.id) !== job) return job.done
       const current = info['当前环境']
       if (current && current !== '未绑定' && (!hint || hint === current)) {
-        if (info['登录状态'] !== '有效') {
+        if (info['登录状态'] === '有效') {
+          loggedIn(job, current, { businessId: info.当前业务, tenant: info.当前租户 }, info)
+        } else {
           if (!mayRun(job) || current.startsWith('-')) throw new Error('busy')
           deadline(job, 610000, failed)
-          await run(config.mlPath, job.id, current, job.controller.signal)
+          const result = await run(config.mlPath, job.id, current, job.controller.signal)
+          loggedIn(job, current, result)
         }
-        void loggedIn(job, current, info['登录状态'] === '有效' ? info : undefined)
       } else {
         if (source === 'tool' && hint) {
           deadline(job, 45000, failed)
@@ -182,8 +211,8 @@ export function registerLogin(ctx, config, archives, run = runLoginCLI, context 
           if (match.unique) {
             const target = match.rows[0].id
             deadline(job, 610000, failed)
-            await run(config.mlPath, job.id, target, job.controller.signal)
-            void loggedIn(job, target)
+            const result = await run(config.mlPath, job.id, target, job.controller.signal)
+            loggedIn(job, target, result)
             return job.done
           }
           job.list = { items, choices: match.rows, missed: match.missed }
@@ -253,7 +282,7 @@ export function registerLogin(ctx, config, archives, run = runLoginCLI, context 
     if (action === 'connect' && receipt?.token === token) return reply(null, 403)
     if (action === 'result' && receipt?.token === token) {
       clearReceipt(id)
-      return reply({ result: receipt.result })
+      return reply({ result: receipt.result, text: receipt.text })
     }
     let job = jobs.get(id)
     if (action === 'list') {
@@ -317,10 +346,7 @@ export function registerLogin(ctx, config, archives, run = runLoginCLI, context 
       job.controller.signal.throwIfAborted()
       return run(config.mlPath, id, environment, job.controller.signal)
     }
-    connect().then(
-      () => loggedIn(job, environment),
-      () => finish(job, failed),
-    )
+    connect().then(result => loggedIn(job, environment, result)).catch(() => finish(job, failed))
     return reply({})
   }
 

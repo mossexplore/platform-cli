@@ -464,6 +464,10 @@ test('renders session badge colors and Beijing times through the DSH client modu
     await setImmediate()
     assert.match(text(dock('C')), /已登录环境 sit.*未确认送达/)
     assert.equal(prompts.length, 3)
+    bind('D')
+    reportLogin('D', { kind: 'success', text: '已登录环境 sit。租户引导未完成，操作未完成（PERMISSION_DENIED）' })
+    assert.match(text(dock('D')), /PERMISSION_DENIED/)
+    assert.equal(prompts.length, 3)
     const detail = id => text(Detail({ sessionId: id, t }))
     const normal = detail('session-a')
     for (const field of ['WiseRec CLI', '保活正常', '生产环境 product', '管理台搜推广工程平台',
@@ -1571,4 +1575,99 @@ test('a missing tenant opens catalog choices and duplicate tenants retain depart
   await post('connect', { environment: choices[1].id })
   assert.equal(JSON.parse(await pending).department_id, 'b')
   assert.deepEqual(actions, ['match', 'catalog', 'select'])
+})
+
+const unboundContext = { 当前环境: 'sit', 登录状态: '有效', 当前业务: '未绑定' }
+const oneTenant = { items: [{ id: 'dept', tenants: [{ id: 'pps', name: '推广' }] }] }
+const manyTenants = { items: [{ id: 'dept', tenants: [{ id: 'pps' }, { id: 'rec', name: '推荐' }] }] }
+
+test('switching environments reports the existing tenant or login requirement without fetching the catalog', async t => {
+  for (const [loginStatus, message] of [['有效', /当前租户为 推广/], ['已过期', /请重新登录/], ['未登录', /请登录/]]) {
+    const host = operationHost(t, () => ({ environment: 'sit', loginStatus, businessId: 'team-id', tenant: '推广' }))
+    const text = await host.invoke('environment', { environment: 'sit' })
+    assert.match(text, message)
+    if (loginStatus !== '有效') assert.doesNotMatch(text, /推广/)
+    assert.deepEqual(host.actions, ['environment'])
+  }
+})
+
+test('switch and login bind only a unique tenant using its department and refresh the title after selection', async t => {
+  for (const entry of ['environment', 'login', 'reuse', 'reconnect']) {
+    const info = { ...unboundContext }
+    if (entry === 'login') info.当前环境 = '未绑定'
+    if (entry === 'reconnect') info.登录状态 = '已过期'
+    const actions = []
+    const host = loginHost(t, async () => {
+      Object.assign(info, unboundContext)
+      return { ready: false, businessId: '' }
+    }, info, (_, snapshot) => {
+      actions.push(snapshot ? 'stale-title' : 'title')
+    }, async (_, id, signal, action, target) => {
+      assert.equal(id, 'A')
+      actions.push(action)
+      if (action === 'environment') return { environment: 'sit', loginStatus: '有效', businessId: '未绑定' }
+      if (action === 'catalog') return oneTenant
+      assert.deepEqual(target, { department: 'dept', tenant: 'pps' })
+      return { ...tenantResult, tenant: '推广' }
+    })
+    const text = entry === 'environment'
+      ? await host.invoke('environment', { environment: 'sit' }) : await host.tool({ environment: 'sit' })
+    assert.match(text, /sit。已自动绑定唯一可用租户 推广 \(pps\)/)
+    assert.deepEqual(actions, [...(entry === 'environment' ? ['environment'] : []), 'catalog', 'select', 'title'])
+  }
+})
+
+test('button and slash login deliver real tenant examples and reuse guidance for the first status query', async t => {
+  for (const entry of ['button', 'slash']) {
+    const info = { 当前环境: '未绑定' }
+    const actions = []
+    const host = loginHost(t, async () => {
+      Object.assign(info, unboundContext)
+      return { ready: false, username: 'private' }
+    }, info, undefined, async (_, id, signal, action) => {
+      actions.push(action)
+      return action === 'catalog' ? manyTenants : { 环境: 'sit', 状态: '等待有效业务上下文' }
+    })
+    const pending = entry === 'slash' ? host.command('sit') : undefined
+    const request = pending ? await (await host.post('watch')).json() : {}
+    await host.post('list', request)
+    await host.post('connect', { environment: 'sit' })
+    await setImmediate()
+    const receipt = await (await host.post('result')).json()
+    assert.equal(receipt.result, 'success')
+    const text = pending ? (await pending).text : receipt.text
+    assert.match(text, /已登录环境 sit.*尚未绑定租户.*推荐.*pps/)
+    assert.doesNotMatch(text, /private/)
+    assert.match(JSON.parse(await host.invoke('context', {})).租户引导, /推荐.*pps/)
+    assert.equal(JSON.parse(await host.invoke('context', {})).租户引导, undefined)
+    assert.deepEqual(actions, ['catalog', 'ping', 'ping'])
+  }
+})
+
+test('empty, ambiguous, changed or unavailable catalogs never trigger a blind selection or retry', async t => {
+  for (const [catalog, message] of [
+    [{ items: [] }, /请刷新业务目录/],
+    [manyTenants, /回复目标租户名称或 ID/],
+    [{ items: [...oneTenant.items, { ...oneTenant.items[0], id: 'another' }] }, /尚未绑定租户/],
+    [{ error: { code: 'PERMISSION_DENIED' } }, /租户引导未完成.*PERMISSION_DENIED/],
+    [oneTenant, /业务已变化/],
+    [null, /租户引导未完成/],
+  ]) {
+    const host = operationHost(t, action => {
+      if (action === 'environment') return { environment: 'sit', loginStatus: '有效', businessId: '未绑定' }
+      if (!catalog) throw new Error('private')
+      return catalog
+    }, { ...unboundContext, 当前环境: 'wl' })
+    const text = await host.invoke('environment', { environment: 'sit' })
+    assert.match(text, /^已切换至环境 sit/)
+    assert.match(text, message)
+    assert.doesNotMatch(text, /private/)
+    assert.deepEqual(host.actions, ['environment', 'catalog'])
+  }
+})
+
+test('login with existing tenant skips catalog and never exposes account data', async t => {
+  const host = loginHost(t, async () => ({ ready: true, tenant: '推广', businessId: 'pps', username: 'private' }),
+    undefined, undefined, assert.fail)
+  assert.equal(await host.tool({ environment: 'sit' }), '已登录环境 sit，当前租户为 推广。')
 })
