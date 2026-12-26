@@ -10,6 +10,14 @@ import (
 	"github.com/mossexplore/platform-cli/cli-go/internal/platform"
 )
 
+var trainModes = EnumSpec{
+	{Code: "singleNodeCpu", Label: "单机CPU"},
+	{Code: "singleNodeSingleGpu", Label: "单机单卡"},
+	{Code: "singleNodeMultiGpu", Label: "单机多卡"},
+	{Code: "multiNodeMultiCpu", Label: "多机CPU"},
+	{Code: "multiNodeMultiGpu", Label: "多机多卡"},
+}
+
 func renderTrainDetail(out io.Writer, data platform.Record, format string) error {
 	if output.IsAgent(out) {
 		return output.JSON(out, agentTrainDetail(data))
@@ -33,7 +41,7 @@ func renderTrainDetailTable(out io.Writer, data platform.Record, parentSection i
 	environment := info.Object("environment")
 	config := info.Object("taskConfig")
 	base := info.Object("baseInfo")
-	mode := trainAlias(base["trainMode"], "singleNodeSingleGpu", "单机单卡")
+	mode := trainModes.Label(fieldText(base["trainMode"]))
 	region := trainAlias(environment["region"], "cn-north-2", "北京二")
 	source := trainAlias(info["source"], "wisemlops", "WiseMLOps")
 	timeout := config["cronTimeOut"]
@@ -127,6 +135,7 @@ func agentTrainDetail(data platform.Record) platform.Record {
 		}
 	}
 	_ = r.Put("taskInfo", rInfo)
+	_ = r.Put("fields", map[string]string{"trainMode": trainModes.FieldDesc("训练模式")})
 	return r
 }
 

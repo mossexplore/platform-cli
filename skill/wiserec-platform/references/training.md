@@ -33,6 +33,7 @@ WiseRec 和 MLOps 均支持这三种列表，默认第 1 页、每页 10 条，�
 - 历史记录默认 `--latest-flag true`，仅查最新实例。包含历史实例时用 `--latest-flag all`。
 - 历史记录的 `--status` 可重复，仅接受 `COMPLETED`、`FAILED`、`TIMEOUT`、`CANCELED`，省略查全部。**输出中的 `LACK_RESOURCE` 不可用于筛选。**
 - 历史记录可按 `fileSize`、`checkTime`、`statusTime` 或对应任务的默认时间字段排序，方向为 `ascend` 或 `descend`。
+- `ml train detail TASK_ID --agent` 从 `taskInfo.baseInfo.trainMode` 读取原码，按 `fields.trainMode` 解读。表格中的训练模式显示为单机CPU（`singleNodeCpu`）、单机单卡（`singleNodeSingleGpu`）、单机多卡（`singleNodeMultiGpu`）、多机CPU（`multiNodeMultiCpu`）或多机多卡（`multiNodeMultiGpu`）。未知值原样显示，空值显示 `-`。
 
 ```powershell
 ml train list --name NAME --exact --agent

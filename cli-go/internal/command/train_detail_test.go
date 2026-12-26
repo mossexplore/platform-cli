@@ -1,11 +1,16 @@
 package command
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/mossexplore/platform-cli/cli-go/internal/output"
+	"github.com/mossexplore/platform-cli/cli-go/internal/platform"
 )
 
 func TestTrainDetailNumberedHeadings(t *testing.T) {
@@ -45,5 +50,52 @@ func assertDetailHeadings(t *testing.T, out string, want []string) {
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("headings = %q, want %q", got, want)
+	}
+}
+
+func TestTrainDetailModes(t *testing.T) {
+	for code, label := range map[string]string{
+		"singleNodeCpu": "单机CPU", "singleNodeSingleGpu": "单机单卡",
+		"singleNodeMultiGpu": "单机多卡", "multiNodeMultiCpu": "多机CPU",
+		"multiNodeMultiGpu": "多机多卡", "futureMode": "futureMode", "": "-",
+	} {
+		t.Run(code, func(t *testing.T) {
+			data := platform.Record{}
+			if err := data.Put("taskInfo", map[string]any{"baseInfo": map[string]string{"trainMode": code}}); err != nil {
+				t.Fatal(err)
+			}
+			var buf strings.Builder
+			if err := renderTrainDetail(&buf, data, "table"); err != nil {
+				t.Fatal(err)
+			}
+			if !regexp.MustCompile("训练模式[^\n]*" + label).MatchString(buf.String()) {
+				t.Fatal(buf.String())
+			}
+			for _, agent := range []bool{false, true} {
+				buf.Reset()
+				var err error
+				if agent {
+					err = renderTrainDetail(&output.AgentWriter{Writer: &buf}, data, "json")
+				} else {
+					err = renderTrainDetail(&buf, data, "json")
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				var got platform.Record
+				if err := json.Unmarshal([]byte(buf.String()), &got); err != nil {
+					t.Fatal(err)
+				}
+				if got.Object("taskInfo").Object("baseInfo").Text("trainMode") != code {
+					t.Fatal(buf.String())
+				}
+				if !agent && got["fields"] != nil {
+					t.Fatal(buf.String())
+				}
+				if agent && code != "" && code != label && !strings.Contains(got.Object("fields").Text("trainMode"), code+"="+label) {
+					t.Fatal(buf.String())
+				}
+			}
+		})
 	}
 }

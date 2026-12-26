@@ -31,7 +31,7 @@ ml model trace MODEL_NAME MODEL_VERSION --agent
 
 - `model source --agent` 的输出版本读 `modelVersion`。详情命令中对应字段是 `modelTag`。来源标识缺失时停止溯源。
 - 加 `--train-task` 取训练任务的 `jobId` 和 `taskId`，缺少 `jobId` 会报错。完整原始响应使用 `-o json`。
-- `model trace` 按模型名称和版本汇总来源、训练详情及任务上下游依赖。若想看完整训练链路，对模型进行溯源，用此命令。省略版本或传空字符串时使用 `1.0.0`。命令只读，需已登录并选定业务，且具备模型列表、模型来源、训练详情和上下游依赖查询权限。训练依赖按当前训练任务 ID 核对方向，表格和 Agent 输出展示关系另一端的任务。
+- `model trace` 按模型名称和版本汇总来源、训练详情及任务上下游依赖。若想看完整训练链路，对模型进行溯源，用此命令。省略版本或传空字符串时使用 `1.0.0`。命令只读，需已登录并选定业务，且具备模型列表、模型来源、训练详情和上下游依赖查询权限。训练依赖按当前训练任务 ID 核对方向，表格和 Agent 输出展示关系另一端的任务。训练模式原码见 `task.taskInfo.baseInfo.trainMode`，映射见 `task.fields.trainMode`。
 - `--agent` 返回 `model`、`source`、`task`、`upstream` 和 `downstream`。上下游可独立为空，空方向的 `items` 为 `[]`。匹配不到唯一模型、模型来源为空、关联任务标识缺失或查询失败时返回错误。
 
 ## 定位资源与部署模板
