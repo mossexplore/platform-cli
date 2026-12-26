@@ -239,7 +239,8 @@ export function apply(ctx, rawConfig) {
         const ready = upgrades.wrap(confirmationPipe)(config.mlPath, controller.signal).then(path => {
           if (!controller.signal.aborted) {
             const run = upgrades.wrap(runMessageCLI.bind(null, config.mlPath))
-            return startConfirmation(routeCtx, path, 60000, config.environmentColors, run, log.record, archiveState)
+            return startConfirmation(routeCtx, path, 60000, config.environmentColors, run, log.record, archiveState,
+              process.env.APPDATA && join(process.env.APPDATA, 'ml-go-preview'))
           }
         }).catch(() => {
           if (!controller.signal.aborted) log.record('cli_failed', { reason: 'incompatible_cli' })

@@ -15,6 +15,7 @@
     "client.js",
     "confirmation.js",
     "message.js",
+    "message-cache.js",
     "login.js",
     "operations.js",
     "upgrade.js",

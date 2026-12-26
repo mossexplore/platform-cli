@@ -1,4 +1,7 @@
 import test from 'node:test'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { createConnection } from 'node:net'
@@ -14,7 +17,7 @@ function probe(sessionId, environment = 'sit', overrides = {}) {
   return { socket: request.socket, result: request.result.then(reply => reply?.decision ?? 'closed') }
 }
 
-async function host(t, timeout, colors, run) {
+async function host(t, timeout, colors, run, stateRoot) {
   const routes = new Map()
   const events = new Map()
   const agents = ['A', 'B'].map(id => ({ session: { header: { id } }, status: 'running' }))
@@ -25,7 +28,7 @@ async function host(t, timeout, colors, run) {
       routes.set(route.path, route)
       return () => routes.delete(route.path)
     } } },
-  }, path, timeout, colors, run)
+  }, path, timeout, colors, run, undefined, undefined, stateRoot)
   await once(service.server, 'listening')
   let closing
   const stop = () => closing ??= service.stop()
@@ -504,3 +507,76 @@ test('message tool rejects missing, mixed, remote and relative attachment inputs
     assert.match(await tool.execute(args, {}), /无效/)
   }
 })
+
+for (const kind of ['person','group']) {
+  test('saved ' + kind + ' through the confirmation pipe: search, rename, reuse, refresh, remove', async t => {
+    const root = await mkdtemp(join(tmpdir(), 'message-test-'))
+    t.after(() => rm(root, { recursive: true, force: true }))
+    const calls = []
+    let status = 'sent', name = '原名称'
+    const { service, agents, detail, choose } = await host(t, undefined, {}, async (_, argv, text, env) => {
+      calls.push(argv[0])
+      if (argv[0] === 'status') return { ...identity, status: 'ready' }
+      if (argv[0] === 'search') return { ...identity, type: kind, status: 'success', items: [{ id: '0012', name }] }
+      assert.equal(argv[2], '0012')
+      assert.equal(argv[1], kind === 'person' ? 'user' : 'group')
+      const socket = messageSocket(t, messageFrame({ mode: 'send', target: '0012', kind: argv[1], text, rows: [],
+        tool: 'Demo', ticket: env.ML_MESSAGE_TICKET, uid: '0001', environment: 'pro', configId: 'config' }))
+      assert.equal(JSON.parse((await once(socket, 'data'))[0]).action, 'confirm')
+      return { ...identity, status, message_ids: status === 'sent' ? ['M5'] : [] }
+    }, root)
+    const data = async () => JSON.parse(await readFile(join(root, 'message', 'Demo', 'pro', '0001.json'), 'utf8'))[kind + 's']
+    const start = (receiver, receiver_type = kind) => service.compose({ receiver, receiver_type, text: '私密正文' }, { agent: agents[0] })
+    const post = async (item, action, fields) => assert.ok((await choose(actionFor(item, action, fields))).ok)
+    let done = start('原名称')
+    const first = await settled(detail)
+    assert.equal(first.query.online, true)
+    await post(first, 'confirm', { all: false, choiceId: first.query.rows[0].choiceId })
+    assert.match(await done, /M5/)
+    assert.equal((await data())[0].send_count, 1)
+    assert.doesNotMatch(JSON.stringify(await data()), /私密正文/)
+    done = start('原名称')
+    let card = await settled(detail)
+    const old = card.query.initialChoice
+    assert.equal(old, card.query.saved[kind][0].choiceId)
+    assert.equal((await choose(actionFor(card, 'remove', { choiceId: '0012', kind }))).status, 403)
+    await post(card, 'rename', { kind, choiceId: old, remark: '常用' })
+    card = await settled(detail)
+    assert.equal(card.query.saved[kind][0].remark, '常用')
+    assert.equal((await choose(actionFor(card, 'confirm', { choiceId: old, all: false }))).status, 403)
+    await post(card, 'cancel')
+    await done
+    done = start('常用', 'unknown')
+    card = await settled(detail)
+    assert.equal(card.query.kind, kind)
+    await post(card, 'confirm', { all: false, kind, choiceId: card.query.initialChoice })
+    assert.match(await done, /M5/)
+    assert.deepEqual(calls, ['status','search','send','status','status','send'])
+    for (status of ['send_failed','send_unknown']) {
+      done = start('0012')
+      card = await settled(detail)
+      await post(card, 'confirm', { all: false, kind, choiceId: card.query.initialChoice })
+      await done
+      assert.equal((await data())[0].send_count, 2)
+    }
+    status = 'sent'
+    name = '新名称'
+    done = start('常用')
+    await post(await settled(detail), 'search', { keyword: name, kind })
+    card = await settled(detail)
+    await post(card, 'confirm', { all: false, choiceId: card.query.rows[0].choiceId })
+    assert.match(await done, /M5/)
+    const [updated] = await data()
+    assert.equal(updated.name, name)
+    assert.equal(updated.remark, '常用')
+    assert.equal(updated.send_count, 3)
+    done = start('')
+    card = await settled(detail)
+    await post(card, 'remove', { choiceId: card.query.saved[kind][0].choiceId, kind })
+    card = await settled(detail)
+    assert.deepEqual(card.query.saved[kind], [])
+    await post(card, 'cancel')
+    await done
+    assert.deepEqual(await data(), [])
+  })
+}

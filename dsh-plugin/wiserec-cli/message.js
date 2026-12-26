@@ -1,3 +1,4 @@
+import { recipientStore, snapshot, validRemark } from './message-cache.js'
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { isAbsolute, basename } from 'node:path'
 
@@ -91,7 +92,7 @@ const unknown = '发送结果未知，请在通信工具中核对，禁止自动
 const cancelled = '操作已取消，未发送。'
 const fields = {
   tool_name: { type: 'string', description: '仅填写用户明确指定的通信工具名称' },
-  receiver: { type: 'string', description: '姓名、账号、群名或群号，省略时由用户搜索' },
+  receiver: { type: 'string', description: '原样传入姓名、备注、账号、群名或群号，插件优先匹配常用对象' },
   receiver_type: { type: 'string', enum: ['person', 'group', 'unknown'] },
   text: { type: 'string', description: '完整消息正文，保留原文和换行' },
   image: { type: 'string', description: '作为图片发送的本地文件绝对路径' },
@@ -126,7 +127,7 @@ export function messageTool(service) {
   }
 }
 
-export function composeMessage(pending, running, run, args, { agent, signal }, record = () => {}) {
+export function composeMessage(pending, running, run, args, { agent, signal }, record = () => {}, stateRoot) {
   const sessionId = agent?.session?.header?.id
   if (!sessionId || running(sessionId) !== agent || agent.session.header.origin === 'subagent' ||
       pending.has(sessionId) || pending.size >= 16 || signal?.aborted) return '当前会话不可用或正在处理其他操作，未发送。'
@@ -139,7 +140,7 @@ export function composeMessage(pending, running, run, args, { agent, signal }, r
   const text = args.text ?? ''
   const media = args.image ? 'image' : args.file ? 'file' : null
   const path = media && args[media]
-  let attachmentKey
+  let attachmentKey, store
   const q = { protocol, mode: 'compose', revision: 0, kind: args.receiver_type === 'group' ? 'group' : 'person',
     keyword: args.receiver?.trim() || '', text, rows: [], busy: '正在准备…' }
   if (media) {
@@ -217,16 +218,37 @@ export function composeMessage(pending, running, run, args, { agent, signal }, r
       attachmentKey = r.attachment_key
     }
     identity = { uid: r.uid, environment: r.environment }
-    if (q.keyword) return search(q.kind, q.keyword)
+    store = recipientStore(stateRoot, r)
+    if (store) {
+      try {
+        q.saved = snapshot(await store.load())
+      } catch {
+        q.cacheError = '常用对象暂时不可用，请在线搜索。'
+      }
+      if (!current()) return
+    }
+    if (q.keyword) {
+      const key = q.keyword.toLowerCase()
+      const matches = type => (q.saved?.[type] || []).filter(row =>
+        [...row.cells.slice(0, 2), row.remark].some(v => v.toLowerCase().includes(key)))
+      const unknownType = !args.receiver_type || args.receiver_type === 'unknown'
+      if (unknownType && q.kind === 'person' && !matches('person').length && matches('group').length) q.kind = 'group'
+      const rows = matches(q.kind)
+      if (!rows.length) return search(q.kind, q.keyword)
+      if (rows.length === 1 && !(unknownType && q.kind === 'person' && matches('group').length)) {
+        q.initialChoice = rows[0].choiceId
+      }
+    }
     update({})
   }
   async function search(type, keyword, member = false) {
     trace('search')
     update(member ? { busy: '正在搜索提醒对象…', members: [] } :
-      { busy: '正在搜索…', kind: type, keyword, rows: [], members: [], more: false })
+      { busy: '正在搜索…', kind: type, keyword, rows: [], members: [], more: false, online: true, initialChoice: '' })
     const r = await call(['search', type, keyword])
     if (r.status === 'not_authenticated' && !loginTried) {
-      return update({ rows: [], members: [], prompt: 'login', error: '请重新登录后核对接收对象。' })
+      store = null
+      return update({ rows: [], members: [], saved: undefined, initialChoice: '', online: false, prompt: 'login', error: '请重新登录后核对接收对象。' })
     }
     if (r.status === 'auth_unknown' || r.uid && identity.uid && r.uid !== identity.uid ||
         r.environment && identity.environment && r.environment !== identity.environment) {
@@ -238,7 +260,7 @@ export function composeMessage(pending, running, run, args, { agent, signal }, r
       if (!r.uid || !r.environment || r.type !== type || !Array.isArray(r.items)) throw Error('snapshot')
       identity = { uid: r.uid, environment: r.environment }
       for (const c of r.items) {
-        if (!validKeyword(c.id)) continue
+        if (!validKeyword(c.id) || /\s/.test(c.id)) continue
         const cells = type === 'group' ? [c.id, c.name, c.owner] : [c.name, c.id, c.department]
         rows.push({ choiceId: opaque(), cells: cells.map(v => v || '') })
       }
@@ -254,7 +276,16 @@ export function composeMessage(pending, running, run, args, { agent, signal }, r
     approved = null
     socket.end(JSON.stringify({ protocol, confirmationId: frame.confirmationId, revision: 0, action: 'confirm' }) + '\n')
   }
-  async function send(target, at, all) {
+  async function maintain(action, row, remark) {
+    try {
+      const saved = snapshot(await store.change(q.kind, row.cells[q.kind === 'group' ? 0 : 1], action === 'remove' ? null : remark))
+      update({ saved, cacheError: '' })
+    } catch {
+      update({ cacheError: '未能更新常用对象，请重新打开卡片核对。' })
+    }
+  }
+  async function send(row, at, all) {
+    const target = row.cells[q.kind === 'group' ? 0 : 1]
     const type = q.kind === 'group' ? 'group' : 'user'
     const ticket = token()
     approved = { sessionId, mode: 'send', revision: 0, ticket, text, kind: type, target, at, all,
@@ -270,7 +301,12 @@ export function composeMessage(pending, running, run, args, { agent, signal }, r
     if (media && (r.status === 'attachment_changed' || !submitted && r.status === 'confirmation_required')) {
       return finish(null, '附件已变更或无法核对，请重新选择并确认，未发送。')
     }
-    if (submitted && r.status === 'sent' && r.message_ids?.length) return finish('sent', '通信服务已接受消息，回执：' + r.message_ids.join('、'))
+    if (submitted && r.status === 'sent' && r.message_ids?.length) {
+      const receipt = '通信服务已接受消息，回执：' + r.message_ids.join('、')
+      try { await store?.sent(q.kind, row) }
+      catch { return finish('sent', receipt + '。未能保存常用对象，请勿重复发送。') }
+      return finish('sent', receipt)
+    }
     if (r.status === 'send_failed') return finish('send_failed', '通信服务拒绝发送，请核对权限。')
     finish(null, submitted || r.status === 'send_unknown' ? unknown : '发送确认或身份校验未完成，未发送。')
   }
@@ -293,10 +329,20 @@ export function composeMessage(pending, running, run, args, { agent, signal }, r
       return true
     }
     if (media && (body.action === 'member' || body.all || body.memberId)) return false
-    const row = q.rows.find(r => r.choiceId === body.choiceId)
+    if (body.kind !== undefined && !kind(body.kind)) return false
+    const type = body.kind ?? q.kind
+    const saved = q.saved?.[type].find(r => r.choiceId === body.choiceId)
+    const row = saved || (type === q.kind && q.rows.find(r => r.choiceId === body.choiceId))
     if (!row) return false
-    const group = q.kind === 'group'
+    if (body.action === 'rename' || body.action === 'remove') {
+      if (!store || !saved || body.action === 'rename' && !validRemark(body.remark)) return false
+      update({ busy: '正在保存…', kind: type, keyword: '', online: false, rows: [], members: [], more: false, initialChoice: '' })
+      launch(() => maintain(body.action, row, body.remark))
+      return true
+    }
+    const group = type === 'group'
     if (body.action === 'member' && group && validKeyword(body.keyword)) {
+      if (saved) Object.assign(q, { kind: type, online: false, rows: [], more: false, initialChoice: '' })
       item.memberGroup = body.choiceId
       launch(() => search('person', body.keyword.trim(), true))
       return true
@@ -306,8 +352,8 @@ export function composeMessage(pending, running, run, args, { agent, signal }, r
     const member = q.members?.find(r => r.choiceId === body.memberId)
     if (body.memberId && (!member || item.memberGroup !== body.choiceId)) return false
     trace('confirmed')
-    update({ busy: '正在发送…' })
-    launch(() => send(row.cells[group ? 0 : 1], member?.cells[1] || '', body.all))
+    update({ busy: '正在发送…', kind: type })
+    launch(() => send(row, member?.cells[1] || '', body.all))
     return true
   }
   pending.set(sessionId, item)

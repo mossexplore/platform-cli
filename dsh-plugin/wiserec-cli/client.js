@@ -99,7 +99,8 @@ window.__ModuleLoader__.load({
           --line:light-dark(#e3e8f0,#3b404c);--soft:light-dark(#f5f7fb,#2b2f39);
           --accent:light-dark(#275cde,#9ebcff);--tint:light-dark(#edf4ff,#2c3d60);
           container:message-card / inline-size;box-sizing:border-box;width:100%;min-width:0;max-height:80vh;
-          display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--line);border-radius:16px;
+          max-width:var(--dsh-composer-card-max-width, 100%);margin-inline:auto;
+          display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--line);border-radius:18px;
           background:var(--surface);color:var(--ink);box-shadow:0 5px 18px #1423420a,0 1px 3px #14234208;
           font-family:inherit;font-size:14px;line-height:1.55;text-align:left
         }
@@ -114,41 +115,55 @@ window.__ModuleLoader__.load({
         .wr-msg button:disabled{opacity:.46;cursor:not-allowed}
         .wr-msg :is(button,select,input):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
         .wr-msg svg{flex:none}
-        .wr-msg header,.wr-msg footer{flex:none;padding:14px 20px}
-        .wr-msg header{gap:10px;padding-block:16px 14px}
-        .wr-msg header strong{font-size:16px;font-weight:650;flex:none}
+        .wr-msg header,.wr-msg footer{flex:none;padding:16px 24px}
+        .wr-msg header{gap:10px;padding-block:20px 18px}
+        .wr-msg header strong{font-size:17px;font-weight:650;flex:none}
         .wr-msg .brand{color:var(--muted);font-size:13px;border-left:1px solid var(--line);padding-left:11px;
           overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-        .wr-msg .symbol,.wr-msg .avatar{display:inline-grid;place-items:center;flex:none;width:30px;height:30px;
+        .wr-msg .symbol,.wr-msg .avatar{display:inline-grid;place-items:center;flex:none;width:32px;height:32px;
           color:var(--accent);background:var(--tint);border-radius:9px}
         .wr-msg .close{margin-left:auto;min-height:30px;width:30px;padding:0;color:var(--muted)}
-        .wr-msg .body{overflow:auto;overscroll-behavior:contain;padding:2px 20px 16px}
-        .wr-msg .toolbar{gap:14px}
-        .wr-msg nav{background:var(--soft);padding:3px;border-radius:10px;gap:2px;flex:none}
-        .wr-msg nav button{min-height:30px;color:var(--muted);border-radius:7px;flex-direction:row-reverse}
+        .wr-msg .body{overflow:auto;overscroll-behavior:contain;padding:0 24px 20px}
+        .wr-msg .toolbar{gap:16px}
+        .wr-msg nav{background:var(--soft);padding:4px;border-radius:11px;gap:1px;flex:none}
+        .wr-msg nav button{min-height:34px;padding-inline:16px;font-size:14px;color:var(--muted);border-radius:7px;flex-direction:row-reverse}
         .wr-msg nav button[aria-pressed=true]{background:var(--surface);color:var(--accent);font-weight:600;box-shadow:0 1px 4px #14234222}
-        .wr-msg form{margin:0;flex:1;border:1px solid var(--line);border-radius:10px;height:36px;padding:0 4px 0 11px;color:var(--muted)}
+        .wr-msg form{margin:0;flex:1;border:1px solid var(--line);border-radius:10px;height:42px;padding:0 4px 0 11px;color:var(--muted)}
         .wr-msg form:focus-within{border-color:var(--accent);box-shadow:0 0 0 2px var(--tint)}
         .wr-msg form input[type=search]{min-width:0;width:100%;flex:1;color:var(--ink);outline:none;appearance:none}
         .wr-msg input::placeholder{color:var(--muted)}
         .wr-msg form button{min-height:26px;color:var(--accent);padding:0 10px;border-radius:6px}
-        .wr-msg form button:before{content:"";width:1px;height:14px;background:var(--line);margin-right:4px}
-        .wr-msg .list{overflow:auto;max-height:min(228px,32vh);margin-top:12px}
-        .wr-msg table{border-spacing:0 2px;table-layout:fixed;width:100%;text-align:left;font:inherit}
-        .wr-msg th,.wr-msg td{text-align:left;padding:8px 6px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
-        .wr-msg th{font-weight:500;font-size:12px;color:var(--muted);position:sticky;top:0;background:var(--surface);padding-block:4px;z-index:1}
-        .wr-msg th:first-child,.wr-msg td:first-child{width:34px;padding-inline:10px 4px;border-radius:9px 0 0 9px}
-        .wr-msg th:nth-child(2){width:30%}
-        .wr-msg th:nth-child(3){width:24%}
-        .wr-msg .groups th:nth-child(2){width:24%}
-        .wr-msg .groups th:nth-child(3){width:44%}
+        .wr-msg form input::-webkit-search-cancel-button{display:none}
+        .wr-msg form button.clear{color:var(--muted);width:20px;padding:0}
+        .wr-msg form button[type=submit]:before{content:"";width:1px;height:14px;background:var(--line);margin-right:4px}
+        .wr-msg .list{overflow:auto;max-height:min(323px,48vh);margin-top:12px}
+        .wr-msg .list-title{display:flex;align-items:center;gap:6px;margin:22px 0 7px;font-weight:600}
+        .wr-msg .list-title small{background:var(--soft);font-size:12px;padding:0 6px;border-radius:6px}
+        .wr-msg .list-title + .list{margin-top:0}
+        .wr-msg .identity small{display:block;font-size:12px;font-weight:400;line-height:16px}
+        .wr-msg .identity .label{min-width:0;flex:1}
+        .wr-msg .identity input{height:30px;max-width:210px;width:100%;border:1px solid var(--accent);
+          background:var(--surface);border-radius:7px;outline:none;box-shadow:0 0 0 3px var(--tint);padding:0 8px}
+        .wr-msg .actions{width:98px;text-align:center;white-space:nowrap}
+        .wr-msg .actions button{padding:0;width:35px;color:var(--muted)}
+        .wr-msg .actions button:hover,.wr-msg .actions button.save{color:var(--accent)}
+        .wr-msg .actions button.remove{color:light-dark(#b63b33,#ff9f94)}
+        .wr-msg .actions button:enabled:hover{background:var(--tint)}
+        .wr-msg table{border-collapse:separate;border-spacing:0;table-layout:fixed;width:100%;text-align:left;font:inherit}
+        .wr-msg th,.wr-msg td{text-align:left;padding:6px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+        .wr-msg th{font-weight:500;font-size:12px;color:var(--muted);position:sticky;top:0;background:var(--surface);height:33px;padding-block:4px;z-index:1}
+        .wr-msg th:first-child,.wr-msg td:first-child{width:43px;padding-inline:12px 4px;border-radius:9px 0 0 9px}
+        .wr-msg th:nth-child(2){width:29%}
+        .wr-msg th:nth-child(3){width:20%}
+        .wr-msg .groups th:nth-child(2){width:43%}
+        .wr-msg .groups th:nth-child(3){width:20%}
         .wr-msg td:last-child{border-radius:0 9px 9px 0}
-        .wr-msg td{color:var(--muted);font-size:13px}
+        .wr-msg td{height:58px;color:var(--muted);font-size:14px}
         .wr-msg .name{font-size:14px;color:var(--ink);font-weight:550;gap:9px}
         .wr-msg .avatar{border-radius:50%;font-size:13px;background:light-dark(#e6edff,#354973);color:light-dark(#365ec4,#c4d6ff)}
         .wr-msg tr:nth-child(3n+2) .avatar{background:light-dark(#dbf4ed,#20473f);color:light-dark(#087564,#9be6d4)}
         .wr-msg tr:nth-child(3n) .avatar{background:light-dark(#f1eaff,#4d376c);color:light-dark(#764cb4,#e2c8ff)}
-        .wr-msg .groups .avatar{border-radius:9px}
+        .wr-msg .groups .avatar{border-radius:50%}
         .wr-msg tbody tr{cursor:pointer}
         .wr-msg tbody tr:hover td,.wr-msg .member-row:hover{background:var(--soft)}
         .wr-msg tbody tr[aria-selected=true] td{background:var(--tint)}
@@ -164,18 +179,19 @@ window.__ModuleLoader__.load({
         .wr-msg select{background:var(--soft);color:var(--ink);border-radius:7px;padding:5px 8px}
         .wr-msg .warning{color:light-dark(#ad4d11,#ffbc80)}
         .wr-msg .member-row{cursor:pointer;padding:7px;border-radius:8px;overflow-wrap:anywhere}
-        .wr-msg .preview{margin-top:14px;background:var(--soft);border-radius:11px;padding:12px 14px}
+        .wr-msg .preview{margin-top:16px;background:var(--soft);border-radius:12px;padding:13px 16px;min-height:62px}
         .wr-msg .attachment{display:flex;align-items:center;gap:10px;overflow-wrap:anywhere;white-space:pre-wrap}
-        .wr-msg .attachment .symbol{background:var(--surface)}
+        .wr-msg .preview .symbol{background:var(--surface)}
+        .wr-msg .preview .copy{flex:1;min-width:0}
         .wr-msg .caption{gap:6px;font-weight:500;font-size:12px;margin-bottom:5px}
         .wr-msg .text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;overflow:auto}
         .wr-msg .link{color:var(--accent);min-height:26px;padding:0;margin:5px 14px 0 0}
         .wr-msg footer{border-top:1px solid var(--line);justify-content:flex-end}
         .wr-msg .recipient{flex:1;overflow-wrap:anywhere;gap:6px;flex-wrap:wrap;line-height:1.35}
         .wr-msg .recipient strong{color:var(--ink);font-weight:600;max-height:3em;overflow:auto}
-        .wr-msg footer .primary{background:#2e62df;color:white;min-height:36px;padding:0 17px;font-weight:600;flex-direction:row-reverse}
+        .wr-msg footer .primary{background:#2e62df;color:white;min-height:40px;padding:0 19px;font-size:14px;font-weight:600;flex-direction:row-reverse}
         .wr-msg footer .primary:enabled:hover{background:#204fc5}
-        @container message-card (max-width:495px){
+        @container message-card (max-width:570px){
           .wr-msg header,.wr-msg footer,.wr-msg .body{padding-inline:13px}
           .wr-msg .toolbar{flex-direction:column;align-items:stretch;gap:9px}
           .wr-msg .toolbar form{flex:none}
@@ -190,7 +206,11 @@ window.__ModuleLoader__.load({
           .wr-msg td:first-child{width:auto;padding:0;grid-column:1;grid-row:1/3;text-align:center}
           .wr-msg td.identity{grid-column:2;grid-row:1}
           .wr-msg td.account{grid-column:3;grid-row:1;text-align:right;font-size:12px}
-          .wr-msg td:last-child{grid-column:2/4;grid-row:2;font-size:12px}
+          .wr-msg td{height:auto}
+          .wr-msg td.detail{grid-column:2/4;grid-row:2;font-size:12px}
+          .wr-msg tr:has(.actions) td.detail{grid-column:2}
+          .wr-msg td.actions{grid-column:3;grid-row:2;text-align:right;width:auto}
+          .wr-msg td.actions button{min-height:28px}
           .wr-msg .groups td.detail:before{content:"群主 · "}
           .wr-msg .avatar{display:none}
           .wr-msg footer{flex-wrap:wrap;gap:6px}
@@ -199,6 +219,8 @@ window.__ModuleLoader__.load({
         @media (forced-colors:active){.wr-msg input[type=radio]{appearance:auto}.wr-msg input[type=radio]:after{display:none}}
       `
       const paths = {
+        edit: 'M4 16 16 4q1.5-1.5 3 0l1 1q1.5 1.5 0 3L8 20l-5 1 1-5ZM14 6l4 4',
+        remove: 'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',
         file: 'M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8l-5-5ZM14 3v6h5M9 13h6M9 17h4',
         image: 'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM3 17l5-5 4 4 4-5 5 6M14 9h.1',
         send: 'M21 3 3 10.5l7.5 3L13.5 21 21 3ZM10.5 13.5 21 3',
@@ -228,10 +250,11 @@ window.__ModuleLoader__.load({
           try { await navigator.clipboard.writeText(text); setCopy('已复制') }
           catch { setCopy('请手动复制') }
         }
-        return h('div', { className: 'preview' }, h('div', { className: 'caption' }, icon('text', 15), '消息预览'),
+        return h('div', { className: 'preview attachment', 'aria-label': '消息预览' },
+          h('span', { className: 'symbol' }, icon('text', 18)), h('div', { className: 'copy' },
           h('div', { className: 'text', ref, style: expanded ? { maxHeight: 280 } : { maxHeight: '6.4em', overflow: 'hidden' } }, text),
           long && h(Fragment, null, h('button', { className: 'link', 'aria-expanded': expanded, onClick: () => expand(!expanded) }, expanded ? '收起' : '展开全文'),
-            h('button', { className: 'link', onClick: copyFull }, copy)))
+            h('button', { className: 'link', onClick: copyFull }, copy))))
       }
 
       function MessageCard({ item }) {
@@ -248,9 +271,13 @@ window.__ModuleLoader__.load({
           setMember('')
           setMemberDirty(true)
         }
-        const [kind, setKind] = useState(q.kind)
+        const [chosenKind, setKind] = useState(null)
+        const kind = chosenKind || q.kind
+        const [editing, setEditing] = useState(null)
+        const [remark, setRemark] = useState('')
         const [keyword, setKeyword] = useState(q.keyword)
-        const [choice, select] = useState('')
+        const [picked, select] = useState(null)
+        const choice = picked ?? q.initialChoice ?? ''
         const [dirty, setDirty] = useState(false)
         const [failure, fail] = useState(false)
         const [done, finish] = useState(false)
@@ -259,14 +286,23 @@ window.__ModuleLoader__.load({
         const edits = useRef(0)
         const group = kind === 'group'
         const title = compose ? '发送消息' : sending ? '确认发送' : q.mode === 'pick' ? '选择接收对象' : group ? '选择群组' : '选择联系人'
-        const visible = !dirty && !q.busy && !pending && q.kind === kind && keyword.trim() === q.keyword
+        const current = !dirty && q.kind === kind && keyword.trim() === q.keyword
+        const local = compose && q.saved && (!q.online || !current)
+        const visible = !q.busy && !q.prompt && !pending && (local || current)
+        function filter(saved, value) {
+          const key = value.trim().toLowerCase()
+          return saved.filter(r => [r.remark, ...r.cells.slice(0, 2)].some(v => v.toLowerCase().includes(key)))
+        }
+        const rows = local ? filter(q.saved[kind], keyword) : q.rows
         function edit(nextKind, next) {
           clearReminder()
+          setEditing(null)
           edits.current++
           setDirty(true)
           setKind(nextKind)
           setKeyword(next)
-          select('')
+          const matches = next.trim() && q.saved ? filter(q.saved[nextKind], next) : []
+          select(matches.length === 1 ? matches[0].choiceId : '')
         }
         useEffect(() => {
           if (pending && !q.busy && q.revision > pending.revision) {
@@ -279,8 +315,13 @@ window.__ModuleLoader__.load({
           if (done || failure || (lock.current && action !== 'cancel')) return
           if (action === 'search' && (!keyword.trim() || keyword.trim().startsWith('-'))) return
           lock.current = true
-          if (['search','member','install','login'].includes(action)) {
-            if (action === 'search') { select(''); clearReminder() }
+          const managing = action === 'rename' || action === 'remove'
+          if (managing || ['search','member','install','login'].includes(action)) {
+            if (managing) {
+              setEditing(null)
+              setKeyword('')
+            }
+            if (action === 'search') { setEditing(null); select(''); clearReminder() }
             if (action === 'member') { setMember(''); setMemberDirty(false) }
             setPending({ revision: q.revision, edits: edits.current })
           } else finish(true)
@@ -289,6 +330,9 @@ window.__ModuleLoader__.load({
             const res = await fetch(base + '/message', {
               method: 'POST', headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ sessionId, confirmationId, nonce, revision: q.revision, action,
+                ...(compose && ['confirm', 'member'].includes(action) ? { kind } : {}),
+                ...(managing ? { kind, choiceId: editing.id } : {}),
+                ...(action === 'rename' ? { remark } : {}),
                 ...(action === 'search' ? { keyword: keyword.trim(), kind } : {}),
                 ...(action === 'select' ? { choiceId: choice } : {}),
                 ...(action === 'member' ? { choiceId: choice, keyword: memberKey.trim() } : {}),
@@ -315,29 +359,68 @@ window.__ModuleLoader__.load({
         if (failure) return h('div', { role: 'alert' }, '交互结果未确认，请核对 CLI 输出，不要重复发送')
         if (done || Date.now() >= item.expiresAt) return null
         const cancel = () => respond('cancel')
-        const headings = group ? ['群号','群名','群主'] : ['姓名','账号','部门']
+        const headings = group ? ['群名','群号','群主'] : ['姓名','账号','部门']
+        if (local) { headings[0] += ' / 备注'; headings.push('操作') }
         function choose(value) {
           if (value !== choice) clearReminder()
           select(value)
         }
-        const selected = visible && q.rows.find(row => choice && row.choiceId === choice)
+        const selected = visible && rows.find(row => choice && row.choiceId === choice)
         const nameIndex = group ? 1 : 0
         const accountIndex = group ? 0 : 1
-        const results = visible && q.rows.length > 0
+        function manage(row, action) {
+          select('')
+          clearReminder()
+          setRemark(row.remark)
+          setEditing({ id: row.choiceId, action })
+        }
+        function actions(row, active) {
+          const button = (label, content, click, style) => h('button', {
+            type: 'button', title: label, 'aria-label': label, onClick: click, className: style,
+          }, content)
+          return h('td', { className: 'actions', onClick: e => e.stopPropagation() }, active
+            ? h(Fragment, null,
+              editing.action === 'rename'
+                ? button('保存备注', '保存', () => respond('rename'), 'save')
+                : button('确认移除', '移除', () => respond('remove'), 'remove'),
+              button('取消编辑', icon('close'), () => setEditing(null)))
+            : h(Fragment, null,
+              button('编辑备注', icon('edit'), () => manage(row, 'rename')),
+              button('从常用列表移除', icon('remove'), () => manage(row, 'remove'))))
+        }
+        function resultRow(row, i) {
+          const { choiceId, cells, remark: alias } = row
+          const active = editing?.id === choiceId
+          const name = cells[nameIndex] || '未提供'
+          const rename = active && editing.action === 'rename'
+          return h('tr', { key: choiceId || i, 'aria-selected': !!choiceId && choiceId === choice,
+            onClick: () => !editing && choiceId && choose(choiceId) },
+            h('td', null, h('input', { type: 'radio', name: item.confirmationId, 'aria-label': [alias,...cells].filter(Boolean).join(' '),
+              disabled: !choiceId || !!editing, checked: !!choiceId && choiceId === choice, onChange: () => choose(choiceId) })),
+            h('td', { className: 'identity' }, h('div', { className: 'name' },
+              h('span', { className: 'avatar', 'aria-hidden': true }, group ? icon('group', 18) : Array.from(name)[0]),
+              h('div', { className: 'label' }, rename ? h('input', { value: remark, 'aria-label': '本地备注', autoFocus: true,
+                maxLength: 128, placeholder: '清空恢复原名', onChange: e => setRemark(e.target.value),
+                onKeyDown(e) {
+                  if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); respond('rename') }
+                } }) : alias || name, (alias || rename) && h('small', null, name)))),
+            h('td', { className: 'account' }, cells[accountIndex] || '未提供'),
+            h('td', { className: 'detail' }, cells[2] || '未提供'), local && actions(row, active))
+        }
+        const results = visible && rows.length > 0
           ? h('table', { className: group ? 'groups' : 'people' }, h('thead', null, h('tr', null, h('th', { 'aria-label': '选择' }),
-            ...headings.map(name => h('th', { key: name }, name)))),
-          h('tbody', null, ...q.rows.map(({ cells, choiceId }, i) =>
-            h('tr', { key: choiceId || i, 'aria-selected': !!choiceId && choiceId === choice, onClick: () => choiceId && choose(choiceId) },
-              h('td', null, h('input', { type: 'radio', name: item.confirmationId, 'aria-label': cells.join(' '),
-                disabled: !choiceId, checked: !!choiceId && choiceId === choice, onChange: () => choose(choiceId) })),
-              ...cells.map((value, j) => j === nameIndex
-                ? h('td', { key: j, className: 'identity' }, h('div', { className: 'name' },
-                  h('span', { className: 'avatar', 'aria-hidden': true }, group ? icon('group', 17) : Array.from(value || '?')[0]),
-                  value || '未提供'))
-                : h('td', { key: j, className: j === accountIndex ? 'account' : 'detail' }, value || '未提供'))))))
-          : h('div', { className: 'state', role: 'status' }, icon('search'), q.busy || q.prompt ? q.busy || q.error : pending ? '正在搜索…' : (visible && q.error) || '请输入关键词并搜索')
-        return h('section', { className: 'wr-msg', 'aria-label': (q.tool || '') + ' ' + title,
-          onKeyDown: e => { e.stopPropagation(); if (e.key === 'Escape' && !e.nativeEvent.isComposing) cancel() } },
+            ...headings.map(name => h('th', { key: name, className: name === '操作' ? 'actions' : '' }, name)))),
+          h('tbody', null, ...rows.map(resultRow)))
+          : h('div', { className: 'state', role: 'status' }, icon('search'), q.busy || q.prompt ? q.busy || q.error :
+            pending ? '正在处理…' : local ? keyword.trim() ? '没有匹配的常用对象，请点击在线搜索' : '暂无常用对象，请输入关键词在线搜索' :
+              (visible && q.error) || '请输入关键词并搜索')
+        return h('div', { style: { width: '100%', minWidth: 0, boxSizing: 'border-box',
+          paddingInline: 'var(--dsh-composer-side-clearance, 0px)' } },
+        h('section', { className: 'wr-msg', 'aria-label': (q.tool || '') + ' ' + title,
+          onKeyDown: e => {
+            e.stopPropagation()
+            if (e.key === 'Escape' && !e.nativeEvent.isComposing) editing ? setEditing(null) : cancel()
+          } },
           h('style', null, pickerStyle),
           h('header', null, h('span', { className: 'symbol' }, icon('send', 18)), h('strong', null, title),
             q.tool && h('span', { className: 'brand', title: q.tool }, q.tool),
@@ -351,13 +434,18 @@ window.__ModuleLoader__.load({
                 (compose || q.mode === 'pick') && h('nav', null, ...['person','group'].map(k =>
                   h('button', { key: k, 'aria-pressed': k === kind, onClick: () => k !== kind && edit(k, '') }, k === 'group' ? '群组' : '联系人', icon(k)))),
                 h('form', { onSubmit: e => { e.preventDefault(); e.stopPropagation(); if (!q.busy && !q.prompt) respond('search') } },
-                  icon('search', 17), h('input', { type: 'search', value: keyword, 'aria-label': '关键词', placeholder: group ? '搜索群组' : '搜索联系人',
+                  icon('search', 17), h('input', { type: 'search', value: keyword, 'aria-label': '关键词', placeholder: compose ? (group ? '搜索群名、备注或群号' : '搜索姓名、备注或账号') : group ? '搜索群组' : '搜索联系人',
                     onKeyDown: e => { if (e.key === 'Enter' && e.nativeEvent.isComposing) e.preventDefault() },
                     onChange: e => edit(kind, e.target.value) }),
-                  h('button', { type: 'submit', disabled: !!pending || !!q.busy || !!q.prompt || !keyword.trim() || keyword.trim().startsWith('-') }, visible && q.error && !q.prompt && !q.rows.length ? '重新搜索' : '搜索'))),
+                  keyword && h('button', { type: 'button', className: 'clear', 'aria-label': '清空关键词',
+                    onClick: () => edit(kind, '') }, icon('close', 14)),
+                  h('button', { type: 'submit', disabled: !!pending || !!q.busy || !!q.prompt || !keyword.trim() || keyword.trim().startsWith('-') }, visible && !local && q.error && !q.prompt && !q.rows.length ? '重新搜索' : compose ? '在线搜索' : '搜索'))),
+              q.cacheError && h('small', { role: 'alert', className: 'warning' }, q.cacheError),
+              compose && visible && h('div', { className: 'list-title' }, local ? group ? '常用群组' : '常用联系人' : '在线搜索结果',
+                h('small', null, rows.length)),
               h('div', { className: 'list' }, results),
-              visible && q.more && h('small', null, '仅显示部分候选，请缩小搜索范围'),
-              compose && !q.attachmentType && visible && group && choice && h('div', null,
+              visible && !local && q.more && h('small', null, '仅显示部分候选，请缩小搜索范围'),
+              compose && !q.attachmentType && selected && group && h('div', null,
                 h('label', { className: 'reminder' }, '群内提醒', h('select', { value: reminder, onChange: e => {
                   clearReminder()
                   remind(e.target.value)
@@ -381,13 +469,16 @@ window.__ModuleLoader__.load({
               h('span', { 'aria-label': q.attachmentType === 'image' ? '图片' : '文件' }, q.attachmentName))
             : q.text && h(Preview, { text: q.text })),
           h('footer', null,
+            editing && h('div', { className: 'recipient', role: 'status' }, editing.action === 'rename'
+              ? group ? '编辑本地备注，原群名保持不变' : '编辑本地备注，原姓名保持不变'
+              : '确认从常用列表移除？仅删除本地记录。'),
             selected && h('div', { className: 'recipient', 'aria-live': 'polite' }, compose ? '发送给' : '已选择',
-              h('strong', null, selected.cells[nameIndex]), selected.cells[accountIndex]),
+              h('strong', null, selected.remark || selected.cells[nameIndex]), selected.cells[accountIndex]),
             h('button', { onClick: cancel }, '取消'),
             q.prompt ? h('button', { className: 'primary', onClick: () => respond(q.prompt) },
               q.prompt === 'install' ? '同意安装' : '打开登录窗口') :
-            h('button', { className: 'primary', disabled: !sending && (!visible || !choice || (reminder === 'one' && !member)),
-              onClick: () => respond(sending || compose ? 'confirm' : 'select') }, sending || compose ? '确认发送' : '确认选择', (sending || compose) && icon('send', 15))))
+            h('button', { className: 'primary', disabled: !sending && (!selected || !!editing || (reminder === 'one' && !member)),
+              onClick: () => respond(sending || compose ? 'confirm' : 'select') }, sending || compose ? '确认发送' : '确认选择', (sending || compose) && icon('send', 15)))))
       }
 
       function Card({ sessionId, renderFactorySlot }) {

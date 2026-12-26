@@ -90,6 +90,7 @@ class BundleTests(unittest.TestCase):
                 self.assertEqual(files["README.md"], readme)
                 self.assertEqual(metadata["confirm_protocol"], "dsh-confirm-v1")
                 self.assertIn(b"dsh-message-v1", files["message.js"])
+                self.assertIn(b"recipientStore", files["message-cache.js"])
                 self.assertIn(b"invocation_id", files["confirmation.js"])
                 self.assertIn(b"conversation.approval.card", files["client.js"])
                 self.assertIn(b"conversation.input.dock", files["client.js"])

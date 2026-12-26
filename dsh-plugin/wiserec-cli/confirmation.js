@@ -32,7 +32,7 @@ function dynamicRequest(request) {
       command: display.split(/ (?=--?[a-zA-Z])/u) } }
 }
 
-export function startConfirmation(ctx, path, timeout = 60000, environmentColors = {}, runMessage, record, archives) {
+export function startConfirmation(ctx, path, timeout = 60000, environmentColors = {}, runMessage, record, archives, stateRoot) {
   const pending = new Map()
   const sockets = new Set()
   const running = id => Array.from(ctx.agents.list()).find(a => a.session?.header?.id === id && a.status === 'running')
@@ -181,7 +181,7 @@ export function startConfirmation(ctx, path, timeout = 60000, environmentColors 
   }))
   server.listen({ path, exclusive: true })
   return { server,
-    compose: (args, exec) => composeMessage(pending, id => archives?.has(id) ? undefined : running(id), runMessage, args, exec, record),
+    compose: (args, exec) => composeMessage(pending, id => archives?.has(id) ? undefined : running(id), runMessage, args, exec, record, stateRoot),
     async stop() {
       for (const item of pending.values()) item.finish('cancelled')
       for (const socket of sockets) socket.destroy()

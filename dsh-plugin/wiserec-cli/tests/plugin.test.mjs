@@ -1904,4 +1904,40 @@ test('Message dock keeps text, clears selection on tab change and suppresses sta
     assert.equal(filename.props.onClick, undefined)
     assert.equal(button('确认发送').disabled, false)
   }
+
+  hooks.length = 0
+  const saved = {
+    person: [{ cells: ['张三', '001', '研发'], choiceId: 'p', remark: '小张' }],
+    group: [{ cells: ['123', '原名', 'A'], choiceId: 'g', remark: '研发群' },
+      { cells: ['124', '前端研发群', 'B'], choiceId: 'g2', remark: '' }],
+  }
+  Object.assign(item.query, { saved, keyword: '研发群', initialChoice: '', rows: [] })
+  const action = title => render().find(n => n.props?.title === title).props
+  assert.equal(render()[0].props.style.paddingInline, 'var(--dsh-composer-side-clearance, 0px)')
+  assert.ok(render().find(n => n.tag === 'style').children[0].includes('var(--dsh-composer-card-max-width, 100%)'))
+  assert.equal(render().filter(n => n.props?.type === 'radio').length, 2)
+  assert.equal(button('确认发送').disabled, true)
+  search().onChange({ target: { value: '123' } })
+  assert.equal(button('确认发送').disabled, false)
+  assert.equal(render().find(n => n.props?.className === 'recipient').children[1].children[0], '研发群')
+  button('联系人').onClick()
+  assert.equal(button('确认发送').disabled, true)
+  search().onChange({ target: { value: '小张' } })
+  assert.equal(button('确认发送').disabled, false)
+  assert.equal(sent.length, 3)
+  action('从常用列表移除').onClick()
+  assert.equal(button('确认发送').disabled, true)
+  action('取消编辑').onClick()
+  assert.equal(sent.length, 3)
+  action('编辑备注').onClick()
+  const editor = () => render().find(n => n.props?.['aria-label'] === '本地备注').props
+  editor().onChange({ target: { value: '新备注' } })
+  editor().onKeyDown({ key: 'Enter', nativeEvent: { isComposing: true } })
+  assert.equal(sent.length, 3)
+  editor().onKeyDown({ key: 'Enter', nativeEvent: {}, preventDefault() {} })
+  assert.equal(sent[3].action, 'rename')
+  assert.equal(sent[3].choiceId, 'p')
+  assert.equal(sent[3].remark, '新备注')
+  assert.equal(sent[3].kind, 'person')
+  assert.equal(sent[3].text, undefined)
 })
