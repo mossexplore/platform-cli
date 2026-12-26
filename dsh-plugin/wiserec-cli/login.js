@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { readCLIContext, runLoginCLI, runSessionCLI } from './runner.js'
+import { readCLIContext, runLoginCLI, runSessionCLI, verifyMSIPath } from './runner.js'
+import { createUpgradeControl } from './upgrade.js'
 import { environmentResult, matchEnvironments, operation, sessionTools } from './operations.js'
 
 const visible = new Set(['已授权', '登录使用中', '登录已过期'])
@@ -42,7 +43,7 @@ const busy = '会话正在处理其他操作，请稍后再试。'
 const unavailable = '未连接到登录窗口，请打开对应的 DSH 会话并检查插件。'
 const empty = '未查到已确认授权的环境。首次登录请先在终端使用 ml env connect 环境标识。'
 
-export function registerLogin(ctx, config, archives, run = runLoginCLI, context = readCLIContext, afterLogin, sessionCLI = runSessionCLI) {
+export function registerLogin(ctx, config, archives, run = runLoginCLI, context = readCLIContext, afterLogin, sessionCLI = runSessionCLI, control = createUpgradeControl()) {
   const watches = new Map()
   const jobs = new Map()
   const receipts = new Map()
@@ -82,7 +83,7 @@ export function registerLogin(ctx, config, archives, run = runLoginCLI, context 
   }
   function start(agent, source, signal) {
     const id = agent?.session?.header?.id
-    if (!id || agentFor(id) !== agent || agent.session.header.origin === 'subagent' ||
+    if (control.paused || !id || agentFor(id) !== agent || agent.session.header.origin === 'subagent' ||
         archives.has(id) || signal?.aborted || jobs.has(id) ||
         (source === 'command' && agent.status === 'running')) return
     clearReceipt(id)
@@ -107,7 +108,7 @@ export function registerLogin(ctx, config, archives, run = runLoginCLI, context 
       signal, guard,
       context() {
         guard()
-        return context(job.id, config.mlPath, signal)
+        return context(job.id, config.mlPath, signal, job.upgrading)
       },
       call(action, target) {
         guard()
@@ -146,12 +147,17 @@ export function registerLogin(ctx, config, archives, run = runLoginCLI, context 
   }
 
   async function invokeOperation(name, args, { agent, signal }) {
+    const upgrading = name === 'wiserec_upgrade'
+    if (control.paused || (upgrading && [...jobs.values()].some(other => other.upgrading))) {
+      return '已有 CLI 升级任务，请等待完成，不要重复启动。'
+    }
     const job = start(agent, 'tool', signal)
     if (!job) return busy
     const abort = job.controller.signal
     job.operation = true
+    job.upgrading = upgrading
     const io = sessionIO(job)
-    async function pick(kind, rows, missed, before) {
+    async function pick(kind, rows, missed, before, approved) {
       io.guard()
       job.waiting = true
       job.picker = { kind, rows, missed }
@@ -161,8 +167,12 @@ export function registerLogin(ctx, config, archives, run = runLoginCLI, context 
         abort.addEventListener('abort', () => reject(abort.reason), { once: true })
         watches.get(job.id)?.(job.prompt)
       })
-      deadline(job, 660000, incomplete)
-      if (!sameContext(before, await io.context())) {
+      approved?.()
+      deadline(job, 660000, upgrading ? '升级等待超时，请查询原任务状态，不要重复启动。' : incomplete)
+      const current = await io.context()
+      if (upgrading && (!sameContext(before, current) || before['CLI 路径'] !== current['CLI 路径'] ||
+          before['CLI 版本'] !== current['CLI 版本'] || before.状态目录 !== current.状态目录)) throw new Error('session_changed')
+      if (!sameContext(before, current)) {
         finish(job, '会话环境或业务已变化，本次操作已停止。')
         abort.throwIfAborted()
       }
@@ -171,6 +181,10 @@ export function registerLogin(ctx, config, archives, run = runLoginCLI, context 
     deadline(job, 660000, incomplete)
     operation(name, args, {
       ...io, pick, recent: job.recent,
+      control,
+      progress: stage => { job.stage = stage },
+      canPause: () => jobs.size === 1,
+      preflight: sessionCLI === runSessionCLI ? before => verifyMSIPath(before['CLI 路径'], abort) : undefined,
       environments: async () => environmentChoices(await run(config.mlPath, job.id, undefined, abort), config.environmentColors),
     }).then(result => {
       if (jobs.get(job.id) !== job) return
@@ -285,6 +299,10 @@ export function registerLogin(ctx, config, archives, run = runLoginCLI, context 
       return reply({ result: receipt.result, text: receipt.text })
     }
     let job = jobs.get(id)
+    if (action === 'progress') {
+      if (job?.progressToken !== token || job.agent !== agent) return reply(null, 409)
+      return reply({ stage: job.stage })
+    }
     if (action === 'list') {
       if (prompt) {
         if (!job?.waiting || job.prompt !== prompt || job.agent !== agent) return reply(null, 409)
@@ -329,6 +347,7 @@ export function registerLogin(ctx, config, archives, run = runLoginCLI, context 
     if (action !== 'connect' || !job.allowed?.has(environment)) return reply(null, 403)
     if (!mayRun(job)) return reply({ busy: true }, 409)
     if (job.picker) {
+      if (job.upgrading) job.progressToken = token
       const value = job.allowed.get(environment)
       job.allowed = undefined
       job.token = undefined

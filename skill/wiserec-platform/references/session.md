@@ -15,6 +15,7 @@
 | 切到指定部门、租户下的团队 | `wiserec_business` | `{"action":"team","department":"部门名","tenant":"租户名","team":"团队名"}` |
 | 刷新业务目录 | `wiserec_business` | `{"action":"refresh"}` |
 | 查看登录状态 | `wiserec_context` | `{}` |
+| 查看 CLI 升级状态 | `wiserec_upgrade` | 仅参数支持时传 `{"action":"status"}`，不启动安装 |
 | 检查更新、升级 CLI、明确强制升级或重装 | `wiserec_upgrade` | 分别传 `{"action":"check"}`、`{"action":"upgrade"}`、`{"action":"force"}` |
 
 只取用户原话中的标识、名称或简称，未指定的字段省略。“切换租户”不带目标用 `{"action":"tenant"}`。切团队未指定租户时限当前租户。操作类型不明确时先澄清。模糊、重名、找不到匹配时等待用户在弹窗选择，即使仅一项也不代选。以实际结果回复，复合任务须核对所选目标再继续。刷新可能打开 Edge。升级前提醒关闭其他 CLI 任务、移出 Skill 中的个人文件，用户自己确认安装，等待工具复核版本，不另起轮询。
@@ -138,7 +139,13 @@ Windows 用户可用 `ml context` 核对重定向后的配置路径。MSI 修复
 
 ## 升级 CLI
 
-优先使用 `wiserec_upgrade`。以下流程用于缺少该工具时。WiseRec 和 WiseMLOps 均可使用。沿用当前登录环境和已选业务，由权限系统确定推荐版本。只查看本机版本用 `ml --version`。检查更新执行 `ml upgrade --check --agent`，不下载。旧客户端缺少命令时提示从管理员取得 MSI 手动过渡。
+按当前会话的工具参数分流，同为 0.0.3 的插件构建也可能不同。提醒用户先结束其他 CLI 任务，将个人文件移出 `wiserec-platform`，安装会替换 Skill 并更新 `/ml`。
+
+- **有 `wiserec_upgrade`**。只检查推荐版本用 `check`。普通升级用 `upgrade`。明确强制升级或重装用 `force`，即使当前版本等于推荐版本也可重新安装。禁止降级。不要先另行检查版本或用 Shell 重放。用户分别在 DSH 和 Windows 安装窗口确认，等待工具复核。
+- **恢复任务**。已有任务未确认或用户询问安装进度时，若参数枚举支持 `status`，传 `{"action":"status"}` 查询原任务。未确认结果时不要自动再次安装。老插件没有 `status` 时，若之前已明确返回任务 ID 和状态文件，则按下方第 3 至 5 步核对，否则提示检查 Windows 安装窗口和插件日志。没有记录不代表安装失败。不要仅凭版本未变判断同版本重装是否成功。
+- **失败处理**。报告工具返回的失败阶段、原因和退出码。只有“操作结果未确认”时如实说明原因未知。用户可在插件本地日志中按 `cli_upgrade` 和 `request_id` 排查。不要索取完整日志、凭据或下载链接。权限拒绝、取消、失败、超时后停止，不自行重试。
+
+以下流程仅用于缺少升级工具时。WiseRec 和 WiseMLOps 均可使用。沿用当前登录环境和已选业务，由权限系统确定推荐版本。只查看本机版本用 `ml --version`。检查更新执行 `ml upgrade --check --agent`，不下载。旧客户端缺少命令时提示从管理员取得 MSI 手动过渡。
 
 1. 本机安装需要 Windows x64 交互桌面及当前用户的 MSI 安装。提醒用户先结束其他 CLI 任务、将个人文件移出 `wiserec-platform`。安装会暂停保活、替换 Skill 并更新 `/ml`，保留配置和登录信息。
 2. 用户要求升级时运行 `ml upgrade --agent`。明确要求强制升级或同版本重装时运行 `ml upgrade --force --agent`。禁止降级，不能同时使用 `--check` 与 `--force`。

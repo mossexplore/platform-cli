@@ -16,6 +16,7 @@
     "confirmation.js",
     "login.js",
     "operations.js",
+    "upgrade.js",
     "config.js",
     "config.json",
     "logging.js",

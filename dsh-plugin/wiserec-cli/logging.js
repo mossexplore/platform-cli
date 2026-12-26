@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { appendFile, lstat, mkdir, readdir, rename, stat, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { configurationFields, defaultLogLimits } from './config.js'
+import { upgradeFields } from './upgrade.js'
 
 const loggerName = 'wiserec-cli-keepalive'
 const format = 'WiseRec keepalive: %o'
@@ -11,6 +12,7 @@ const activeClaims = new Set()
 
 const levels = new Map([
   ['scheduler_started', 'info'],
+  ['cli_upgrade', 'info'],
   ['title_started', 'info'],
   ['title_updated', 'info'],
   ['title_context_failed', 'warn'],
@@ -49,6 +51,7 @@ function isCleanupEvent(event) {
 }
 
 function logFields(event, source) {
+  if (event === 'cli_upgrade') return { event, ...upgradeFields(source) }
   const fields = { event }
   if (isCleanupEvent(event)) {
     if (source.trigger === 'startup' || source.trigger === 'periodic') fields.trigger = source.trigger

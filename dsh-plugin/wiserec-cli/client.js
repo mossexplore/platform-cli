@@ -514,6 +514,14 @@ window.__ModuleLoader__.load({
         job.started = true
         setView(view.kind ? { kind: view.kind, busy: '正在确认' } : { busy: '正在登录' + row.name, connecting: true })
         const call = action => loginRequest(sessionId, action, { token: job.token, environment: row.id }, job.controller.signal)
+        async function progress() {
+          try {
+            const data = await call('progress')
+            if (active.current !== job) return
+            setView({ kind: 'upgrade', tracking: true, busy: data.stage || '正在准备升级' })
+            job.timer = setTimeout(progress, 1000)
+          } catch { if (active.current === job) close() }
+        }
         async function check() {
           try {
             const data = await call('result')
@@ -531,6 +539,7 @@ window.__ModuleLoader__.load({
           const response = await call('connect')
           if (active.current === job && response.selected) {
             job.accepted = true
+            if (view.kind === 'upgrade') return progress()
             return close()
           }
           if (active.current === job) await check()
@@ -546,7 +555,7 @@ window.__ModuleLoader__.load({
         }
       }
 
-      const title = titles[view?.kind] || 'WiseMLOps环境'
+      const title = view?.tracking ? 'CLI 安装进度' : titles[view?.kind] || 'WiseMLOps环境'
       const upgrade = view?.kind === 'upgrade'
       return h(Fragment, null, h('style', null, loginStyle),
         view && h(LoginDialog, { title, className: view.choices?.length > 10 ? 'wr-login wr-dense' : 'wr-login', onClose: close },
@@ -562,12 +571,13 @@ window.__ModuleLoader__.load({
           view.choices ? h(LoginTable, { kind: view.kind, choices: view.choices, selected, select, connect, busy }) :
             h('div', { className: 'wr-info', role: view.error ? 'alert' : 'status' },
               view.busy && h('div', { className: 'wr-spin' }), view.busy || view.error || view.success,
+              view.tracking && h('p', null, '请在 Windows 安装窗口中自行确认。隐藏此窗口不会中断升级。'),
               view.connecting && h('p', null, '如打开 Edge，请在浏览器中完成登录')),
           h('footer', null,
             view.choices && busy && h('div', { className: 'wr-busy', role: 'status' },
               h('span', { className: 'wr-mini-spin', 'aria-hidden': true }),
               '会话正在执行任务，完成后可切换环境'),
-            h('button', { type: 'button', onClick: close }, view.error || view.success ? '关闭' : '取消'),
+            h('button', { type: 'button', onClick: close }, view.tracking ? '隐藏' : view.error || view.success ? '关闭' : '取消'),
             view.choices && h('button', { type: 'button', className: 'wr-go', disabled: !selected || busy,
               onClick: () => connect(selected) }, upgrade ? '继续安装' : view.kind ? '切换' : '登录'))))
     }

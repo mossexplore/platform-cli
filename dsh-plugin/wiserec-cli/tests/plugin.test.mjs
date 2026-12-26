@@ -11,8 +11,8 @@ import { loadPluginConfiguration } from '../config.js'
 import { apply, startScheduler } from '../index.js'
 import { cleanupKeepaliveLogs, createKeepaliveLog } from '../logging.js'
 import { currentEnvironment, environmentChoices, registerLogin } from '../login.js'
-import { verifyUpgrade } from '../operations.js'
-import { hostEnvironment } from '../runner.js'
+import { createUpgradeControl, upgradeFields, upgradeReason, verifyUpgrade } from '../upgrade.js'
+import { assertMSIPath, hostEnvironment, runSessionCLI } from '../runner.js'
 import { watchArchives } from '../session-monitor.js'
 import { createSessionStatus } from '../session-status.js'
 import { startSessionTitles } from '../session-title.js'
@@ -1137,7 +1137,7 @@ test('hover combines scoped details and poll slots, with no credentials or stale
 })
 
 const longAddress = 'https://' + 'long-domain-'.repeat(12) + 'example.test:8443/console'
-function loginHost(t, connect = async () => true, info = { 当前环境: '未绑定' }, afterLogin, sessionCLI) {
+function loginHost(t, connect = async () => true, info = { 当前环境: '未绑定' }, afterLogin, sessionCLI, control) {
   const registry = {}
   const handlers = new Map()
   const agents = [agent('A'), agent('B')]
@@ -1163,7 +1163,7 @@ function loginHost(t, connect = async () => true, info = { 当前环境: '未绑
       环境名: ['默认', '未授权', '未知', 'SIT', '乌兰镜像环境', '镜像环境', '非法'][i],
       管理台类型: '搜推广工程平台', 管理台地址: longAddress, username: 'private',
     }))
-  }, async () => ({ ...info }), afterLogin, sessionCLI)
+  }, async () => ({ ...info }), afterLogin, sessionCLI, control)
   t.after(stop)
   const token = randomUUID()
   function post(action, data = {}) {
@@ -1180,7 +1180,7 @@ function loginHost(t, connect = async () => true, info = { 当前环境: '未绑
   const exec = { agent: agents[0], signal: controller.signal }
   return { post, calls, archive, agents, handlers, controller,
     command: rawInput => registry.commands.handler({ ...exec, rawInput }),
-    invoke: (name, args) => registry['wiserec_' + name].execute(args, exec),
+    invoke: (name, args, agent = agents[0]) => registry['wiserec_' + name].execute(args, { ...exec, agent }),
     tool: args => registry.tools.execute(args, exec) }
 }
 
@@ -1670,4 +1670,138 @@ test('login with existing tenant skips catalog and never exposes account data', 
   const host = loginHost(t, async () => ({ ready: true, tenant: '推广', businessId: 'pps', username: 'private' }),
     undefined, undefined, assert.fail)
   assert.equal(await host.tool({ environment: 'sit' }), '已登录环境 sit，当前租户为 推广。')
+})
+
+test('upgrade checks the MSI path case-insensitively and classifies stderr without retaining paths', () => {
+  assertMSIPath('C:/Programs/CLI/ml.exe', 'c:/programs/cli/ML.EXE')
+  assert.throws(() => assertMSIPath('C:/portable/ml.exe', 'C:/Programs/CLI/ml.exe'), /msi_path/)
+  assert.equal(upgradeReason('当前 ml.exe 路径与 MSI 安装记录不一致'), 'msi_path')
+  assert.equal(upgradeReason('安装包验证未通过'), 'package')
+  assert.equal(upgradeReason('有其他 Go CLI 命令正在运行'), 'busy')
+  assert.equal(upgradeReason('C:/secret/state.lock: Access is denied.'), 'permission')
+  assert.deepEqual(upgradeFields({ stage: 'execute', reason: 'private', sessionID: 'private', current_version: 'private' }),
+    { stage: 'execute' })
+})
+
+test('upgrade runner retains a numeric exit code for stderr-only failures', { skip: process.platform === 'win32' }, async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'wr-stderr-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const binary = join(dir, 'ml')
+  await writeFile(binary, '#!/bin/sh\necho "private Access is denied" >&2\nexit 7\n', { mode: 0o700 })
+  await assert.rejects(runSessionCLI(binary, 'A', new AbortController().signal, 'check'),
+    err => err.exitCode === 7 && err.message === 'permission')
+})
+
+test('upgrade drain waits for background calls, resumes queued work and respects cancellation', async () => {
+  const control = createUpgradeControl()
+  const signal = new AbortController().signal
+  const calls = []
+  let finish
+  const run = control.wrap(async id => {
+    calls.push(id)
+    if (id === 'active') await new Promise(resolve => { finish = resolve })
+  })
+  const first = run('active', signal)
+  const wait = control.pause(signal)
+  const next = run('next', signal)
+  const abort = new AbortController()
+  const skipped = run('skipped', abort.signal)
+  abort.abort()
+  await assert.rejects(skipped, { name: 'AbortError' })
+  finish()
+  await Promise.all([first, wait])
+  assert.deepEqual(calls, ['active'])
+  control.resume()
+  await next
+  assert.deepEqual(calls, ['active', 'next'])
+})
+
+test('same-version force uses confirmation, serializes sessions, logs handoff and restores interrupted tasks', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'wr-force-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const marker = join(dir, 'last-upgrade.json')
+  const id = randomUUID()
+  const check = { current_version: '1.1.8', recommended_version: '1.1.8', status: 'current' }
+  const task = { ...check, status: 'starting', task_id: id, state_file: join(dir, 'upgrade-' + id + '.json') }
+  const actions = [], logs = []
+  const log = (event, data) => logs.push({ event, ...data })
+  const create = control => loginHost(t, undefined, { 状态目录: dir }, undefined, async (_, id, signal, action) => {
+    actions.push(action)
+    if (action === 'check') return check
+    assert.ok(control.paused)
+    if (action === 'force') return task
+    if (action === 'version') return '1.1.8'
+    assert.fail(action)
+  }, control)
+  const control = createUpgradeControl(log, marker)
+  const host = create(control)
+  assert.match(await host.invoke('upgrade', { action: 'upgrade' }), /无需升级/)
+  const pending = host.invoke('upgrade', { action: 'force' })
+  const { prompt } = await (await host.post('watch')).json()
+  const { choices } = await (await host.post('list', { prompt })).json()
+  assert.match(choices[0].cells[1], /强制重新安装 1.1.8/)
+  assert.match(await host.invoke('upgrade', { action: 'force' }, host.agents[1]), /已有 CLI 升级任务/)
+  await writeFile(task.state_file, JSON.stringify({ ...task, status: 'waiting_install' }))
+  await host.post('connect', { environment: choices[0].id })
+  await waitForTitle(() => logs.some(row => row.stage === 'waiting_install'))
+  assert.equal((await (await host.post('progress')).json()).stage, '等待用户安装')
+  assert.equal((await host.post('progress', { sessionId: 'B' })).status, 409)
+  assert.equal((await host.post('cancel')).status, 409)
+  host.controller.abort()
+  await pending
+  await setImmediate()
+  assert.equal(control.paused, false)
+  assert.doesNotMatch(await readFile(marker, 'utf8'), /state_file/)
+  await writeFile(task.state_file, JSON.stringify({ ...task, status: 'success', actual_version: '1.1.8', msi_exit_code: 0 }))
+  const restored = create(createUpgradeControl(log, marker))
+  assert.match(await restored.invoke('upgrade', { action: 'force' }), /重装成功/)
+  assert.match(await restored.invoke('upgrade', { action: 'status' }), /重装成功/)
+  assert.deepEqual(actions, ['check', 'check', 'force', 'version', 'version'])
+  assert.ok(logs.some(row => row.stage === 'success' && row.task_id === id && row.exit_code === 0))
+})
+
+test('upgrade diagnostics persist stage and exit code without arbitrary stderr or credentials', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'wr-diagnostics-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const log = createKeepaliveLog(loggingContext(Date.now()), { directory: dir, limit: 16384 })
+  const control = createUpgradeControl(log.record)
+  const host = loginHost(t, undefined, { 状态目录: dir }, undefined, async (_, id, signal, action) => {
+    if (action === 'check') return { current_version: '1.1.8', recommended_version: '1.1.8', status: 'current' }
+    throw Object.assign(new Error('msi_path'), { exitCode: 1, stderr: 'private' })
+  }, control)
+  const pending = host.invoke('upgrade', { action: 'force' })
+  const { prompt } = await (await host.post('watch')).json()
+  const { choices } = await (await host.post('list', { prompt })).json()
+  await host.post('connect', { environment: choices[0].id })
+  assert.match(await pending, /启动升级命令失败.*MSI 安装路径不一致.*退出码 1/)
+  assert.equal(control.paused, false)
+  log.record('cli_upgrade', { stage: 'private', sessionID: 'private', message: 'private', reason: 'private' })
+  await log.close()
+  const raw = await readFile(join(dir, 'keepalive-' + process.pid + '.jsonl'), 'utf8')
+  assert.doesNotMatch(raw, /private/)
+  const error = raw.trim().split('\n').map(JSON.parse).find(row => row.reason === 'msi_path')
+  assert.equal(error.stage, 'execute')
+  assert.equal(error.exit_code, 1)
+  assert.equal(error.action, 'force')
+  assert.ok(error.request_id)
+})
+
+test('upgrade stops before execution if the confirmed CLI changes and never retries a failed installer', async t => {
+  const info = { 'CLI 版本': '1.1.8' }
+  const host = operationHost(t, () => ({ current_version: '1.1.8', recommended_version: '1.1.8', status: 'current' }), info)
+  const pending = host.invoke('upgrade', { action: 'force' })
+  const { choices } = await host.popup()
+  info['CLI 版本'] = '1.1.9'
+  await host.post('connect', { environment: choices[0].id })
+  assert.match(await pending, /确认后复核会话失败/)
+  assert.deepEqual(host.actions, ['check'])
+  const dir = await mkdtemp(join(tmpdir(), 'wr-installer-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const id = randomUUID()
+  const task = { current_version: '1.1.8', recommended_version: '1.1.8', task_id: id,
+    state_file: join(dir, 'upgrade-' + id + '.json') }
+  await writeFile(task.state_file, JSON.stringify({ ...task, status: 'failed', message: '有其他 Go CLI 命令正在运行。private' }))
+  const message = await verifyUpgrade(task, dir, assert.fail, new AbortController().signal)
+  assert.match(message, /其他 CLI 进程/)
+  assert.doesNotMatch(message, /private/)
 })

@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import { loadPluginConfiguration } from './config.js'
 import { startConfirmation } from './confirmation.js'
 import { registerLogin } from './login.js'
-import { confirmationPipe, createRunner } from './runner.js'
+import { createUpgradeControl } from './upgrade.js'
+import { confirmationPipe, createRunner, readCLIContext } from './runner.js'
 import { createKeepaliveLog, failureReason } from './logging.js'
 import { createSessionStatus } from './session-status.js'
 import { watchArchives } from './session-monitor.js'
@@ -198,12 +199,12 @@ export function startScheduler(ctx, config, run = createRunner(config), clock = 
 }
 
 // Only full bundles supply this section and ship the optional module.
-function registerTelemetry(ctx, settings) {
+function registerTelemetry(ctx, settings, readCLI) {
   ctx.inject(['sessions'], scope => {
     scope.effect(() => {
       let active = true
       void import('./metrics/index.js').then(({ startTelemetry }) => {
-        if (active) startTelemetry(scope, settings)
+        if (active) startTelemetry(scope, settings, { readCLI })
       }).catch(() => {
         if (active) scope.logger?.warn?.('WiseRec telemetry module_unavailable')
       })
@@ -213,10 +214,16 @@ function registerTelemetry(ctx, settings) {
 }
 
 export function apply(ctx, rawConfig) {
-  if (rawConfig?.telemetry) registerTelemetry(ctx, rawConfig.telemetry)
   const { config, issues, logOptions } = loadPluginConfiguration(rawConfig)
-  if (!config.enabled) return
+  if (!config.enabled) {
+    if (rawConfig?.telemetry) registerTelemetry(ctx, rawConfig.telemetry)
+    return
+  }
   const log = createKeepaliveLog(ctx, logOptions)
+  const pluginDirectory = logOptions.directory ? join(logOptions.directory, '..') : join(homedir(), '.dsh', 'wiserec-cli')
+  const upgrades = createUpgradeControl(log.record, join(pluginDirectory, 'last-upgrade.json'))
+  const readBackgroundContext = upgrades.wrap(readCLIContext)
+  if (rawConfig?.telemetry) registerTelemetry(ctx, rawConfig.telemetry, readBackgroundContext)
   for (const issue of issues) log.record('config_invalid', issue)
   const statuses = createSessionStatus(config.pollSeconds * 1000, Date.now, config.environmentColors)
   ctx.inject(['connection'], routeCtx => statuses.register(routeCtx))
@@ -224,7 +231,7 @@ export function apply(ctx, rawConfig) {
     ctx.inject(['connection'], routeCtx => {
       routeCtx.effect(() => {
         const controller = new AbortController()
-        const ready = confirmationPipe(config.mlPath, controller.signal).then(path => {
+        const ready = upgrades.wrap(confirmationPipe)(config.mlPath, controller.signal).then(path => {
           if (!controller.signal.aborted) return startConfirmation(routeCtx, path, 60000, config.environmentColors)
         }).catch(() => {
           if (!controller.signal.aborted) log.record('cli_failed', { reason: 'incompatible_cli' })
@@ -247,13 +254,11 @@ export function apply(ctx, rawConfig) {
       return log.close
     }
     const archives = watchArchives(ctx)
-    const titleDirectory = logOptions.directory
-      ? join(logOptions.directory, '..', '.session-titles')
-      : join(homedir(), '.dsh', 'wiserec-cli', 'session-titles')
-    const stop = startScheduler(ctx, config, createRunner(config), Date.now, log.record, statuses.update, archives)
-    const stopTitles = startSessionTitles(ctx, config, titleDirectory, undefined, log.record, statuses, archives, stop.trigger)
+    const titleDirectory = join(pluginDirectory, '.session-titles')
+    const stop = startScheduler(ctx, config, upgrades.wrap(createRunner(config)), Date.now, log.record, statuses.update, archives)
+    const stopTitles = startSessionTitles(ctx, config, titleDirectory, readBackgroundContext, log.record, statuses, archives, stop.trigger)
     ctx.inject(['connection'], routeCtx => {
-      routeCtx.effect(() => registerLogin(routeCtx, config, archives, undefined, undefined, stopTitles.afterLogin), 'WiseRec login')
+      routeCtx.effect(() => registerLogin(routeCtx, config, archives, undefined, undefined, stopTitles.afterLogin, undefined, upgrades), 'WiseRec login')
     })
     return async () => {
       try {

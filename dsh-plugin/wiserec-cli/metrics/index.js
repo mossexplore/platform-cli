@@ -113,7 +113,8 @@ export function createBackend(contract, settings, pipeline, report = () => {}) {
 export function startTelemetry(ctx, raw, {
   loadHost = () => import('@deepseek-ai/dsh-session-telemetry'),
   getUserSettings = userSettings,
-  createPipeline = (settings, version, report, mlPath) => createCollector(settings, contextResolver(mlPath, { report }),
+  readCLI,
+  createPipeline = (settings, version, report, mlPath) => createCollector(settings, contextResolver(mlPath, { report, readCLI }),
     createExporter(settings, version, report), report),
 } = {}) {
   const report = reporter(ctx)

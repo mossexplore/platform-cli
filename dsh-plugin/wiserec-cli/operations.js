@@ -1,12 +1,10 @@
-import { readFile } from 'node:fs/promises'
-import { isAbsolute, join } from 'node:path'
-import { setTimeout as delay } from 'node:timers/promises'
+import { runUpgrade } from './upgrade.js'
 
 const specs = {
   wiserec_context: ['只读查看当前 DSH 会话的登录、业务、自动保活状态和 CLI 版本。', [], []],
   wiserec_environment: ['仅切换环境，不登录。传用户原话中的标识或名称，省略或模糊时弹窗选择。', [], ['environment']],
   wiserec_business: ['明确切换租户用 tenant，切换团队用 team（默认当前租户），刷新业务目录用 refresh，登录有效但业务未绑定时用 guide 引导选择并自动绑定唯一租户。只传用户给出的名称或 ID，模糊时等待弹窗选择。', ['tenant', 'team', 'refresh', 'guide'], ['department', 'tenant', 'team']],
-  wiserec_upgrade: ['检查 CLI 更新用 check，明确升级用 upgrade，仅用户明确强制升级或重装才用 force。需用户确认安装。', ['check', 'upgrade', 'force'], []],
+  wiserec_upgrade: ['检查 CLI 更新用 check，明确升级用 upgrade，仅用户明确强制升级或重装才用 force。同版本强制重装仍需执行 force。查询或恢复已有安装任务用 status，不重新安装。需用户确认安装。', ['check', 'upgrade', 'force', 'status'], []],
 }
 const valid = value => typeof value === 'string' && value.trim() && value.length <= 256 && !/^\s*-|[\p{Cc}\p{Cf}]/u.test(value)
 
@@ -186,38 +184,9 @@ function label(name, id) {
   return name && name !== id ? name + ' (' + id + ')' : id
 }
 
-const version = value => typeof value === 'string' && /^\d+\.\d+\.\d+(\.\d+)?$/.test(value)
-  ? value.split('.').map(Number).concat(0).slice(0, 4).join('.') : null
-const uncertain = '尚未确认安装结果，请检查安装窗口和 CLI 版本，不要重复启动升级。'
-
-export async function verifyUpgrade(task, dir, call, signal) {
-  const { task_id: id, state_file: file, recommended_version: target, current_version: current } = task
-  if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id) || !dir || !isAbsolute(dir) || file !== join(dir, 'upgrade-' + id + '.json') ||
-      !version(target) || !version(current)) return uncertain
-  while (!signal.aborted) {
-    let state
-    try { state = JSON.parse((await readFile(file, { encoding: 'utf8', signal })).replace(/^\uFEFF/, '')) }
-    catch (error) { if (error.code !== 'ENOENT') return uncertain }
-    if (state) {
-      if (state.task_id !== id || version(state.current_version) !== version(current) || version(state.recommended_version) !== version(target)) return uncertain
-      if (state.status === 'canceled') return '用户已取消安装。'
-      if (state.status === 'failed') return '安装失败，请检查安装日志，不要自动重试。'
-      if (state.status === 'restart_required') return '安装需要重启系统，重启后请复核 CLI 版本。'
-      if (state.status === 'success' && state.msi_exit_code === 0 && version(state.actual_version) === version(target)) {
-        const actual = await call('version')
-        if (version(actual) !== version(target)) return '版本复核不一致，请用 where.exe ml 检查安装路径。'
-        return (version(current) === version(actual) ? '重装成功' : '升级成功') +
-          '，原版本 ' + current + '，目标版本 ' + target + '，实际版本 ' + actual
-      }
-      if (!['starting', 'waiting_install', 'checking_version'].includes(state.status)) return uncertain
-    }
-    await delay(3000, undefined, { signal })
-  }
-  return uncertain
-}
-
 export async function operation(name, args, io) {
-  const { call, context, environments, pick, signal } = io
+  if (name === 'wiserec_upgrade') return runUpgrade(args.action, io)
+  const { call, context, environments, pick } = io
   if (name === 'wiserec_business') return business(args, io)
   const before = await context()
   if (name === 'wiserec_context') {
@@ -239,16 +208,4 @@ export async function operation(name, args, io) {
     if (result.environment !== row.id || !result.loginStatus) return failure(result.error)
     return environmentResult('已切换至环境 ', result, io)
   }
-  const check = await call('check')
-  if (!version(check.current_version) || !version(check.recommended_version) ||
-      !['current', 'newer', 'available'].includes(check.status)) return failure(check.error)
-  const summary = '当前版本 ' + check.current_version + '，推荐版本 ' + check.recommended_version
-  if (args.action === 'check' || check.status === 'newer' || check.status === 'current' && args.action !== 'force') {
-    return summary + (check.status === 'available' ? '，有可用更新。' : '，无需升级。')
-  }
-  await pick('upgrade', [{ cells: [summary, args.action === 'force' ? '强制升级或重装' : '升级 CLI'] }], false, before)
-  const task = await call(args.action)
-  if (['current', 'newer'].includes(task.status)) return '无需升级，已保留当前版本。'
-  if (task.status !== 'starting') return failure(task.error)
-  return verifyUpgrade(task, before.状态目录, call, signal)
 }

@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process'
 import { access } from 'node:fs/promises'
-import { isAbsolute, join } from 'node:path'
+import { isAbsolute, join, win32 } from 'node:path'
+import { upgradeReason } from './upgrade.js'
 
 export const protocol = 'dsh-keepalive-v1'
 const sessionVariables = new Set(['DSH_SHELL', 'DSH_SESSION_ID', 'ML_SESSION_ID'])
@@ -10,7 +11,7 @@ export function hostEnvironment(environment) {
   return Object.fromEntries(Object.entries(environment).filter(([key]) => !sessionVariables.has(key.toUpperCase())))
 }
 
-function execute(binary, args, { timeout, signal, input, sessionID, acceptErrorResponse = false, maxBuffer = 16 * 1024 }) {
+function execute(binary, args, { timeout, signal, input, sessionID, acceptErrorResponse = false, upgrade = false, installer = false, maxBuffer = 16 * 1024 }) {
   const env = hostEnvironment(process.env)
   if (sessionID !== undefined) {
     for (const key of Object.keys(env)) {
@@ -22,9 +23,17 @@ function execute(binary, args, { timeout, signal, input, sessionID, acceptErrorR
   }
   return new Promise((resolve, reject) => {
     const child = execFile(binary, args, {
-      timeout, signal, windowsHide: true, encoding: 'utf8', maxBuffer,
+      timeout, signal, windowsHide: !installer, encoding: 'utf8', maxBuffer,
       env,
     }, (error, stdout, stderr) => {
+      if (error && upgrade) {
+        const reason = signal?.aborted ? 'cancelled' : error.killed ? 'timeout' :
+          upgradeReason(stderr) || upgradeReason(error.code) || upgradeReason(stdout) || 'invocation_failed'
+        const failure = new Error(reason)
+        if (Number.isInteger(error.code)) failure.exitCode = error.code
+        reject(failure)
+        return
+      }
       if (error && !(acceptErrorResponse && Number.isInteger(error.code) && stdout && !signal?.aborted)) {
         if (args[0] === 'context' && error.code === 2 && /unknown (?:shorthand )?flag/.test(stderr)) {
           reject(new Error('incompatible_cli'))
@@ -41,26 +50,39 @@ function execute(binary, args, { timeout, signal, input, sessionID, acceptErrorR
   })
 }
 
+async function registeredCLI(environment, signal) {
+  const root = environment.SystemRoot
+  if (!root || !isAbsolute(root)) throw new Error('msi_missing')
+  const output = await execute(join(root, 'System32', 'reg.exe'), [
+    'query', 'HKCU\\Software\\WiseRec\\CLIGo', '/v', 'Path', '/reg:64',
+  ], { timeout: 4000, signal, upgrade: true }).catch(error => {
+    if (error.message === 'invocation_failed') error.message = 'msi_missing'
+    throw error
+  })
+  const folder = /^\s*Path[ \t]+REG_SZ[ \t]+([^\r\n]+)/im.exec(output)?.[1]?.trim()
+  if (!folder || !isAbsolute(folder)) throw new Error('msi_missing')
+  return join(folder, 'ml.exe')
+}
+
+export function assertMSIPath(actual, installed) {
+  if (!actual || !installed || !win32.isAbsolute(actual) ||
+      win32.normalize(actual).toLowerCase() !== win32.normalize(installed).toLowerCase()) throw new Error('msi_path')
+}
+
+export async function verifyMSIPath(actual, signal) {
+  if (process.platform !== 'win32') throw new Error('msi_missing')
+  const installed = await registeredCLI(process.env, signal)
+  assertMSIPath(actual, installed)
+  return installed
+}
+
 export async function findCLI(configured, environment = process.env, platform = process.platform) {
-  if (configured) {
-    return checkExecutable(configured)
-  }
+  if (configured) return checkExecutable(configured)
   if (platform !== 'win32') throw new Error('missing_cli')
-  const systemRoot = environment.SystemRoot
-  if (systemRoot && isAbsolute(systemRoot)) {
-    try {
-      const output = await execute(join(systemRoot, 'System32', 'reg.exe'), [
-        'query', 'HKCU\\Software\\WiseRec\\CLIGo', '/v', 'Path',
-      ], { timeout: 4000 })
-      const folder = /^\s*Path[ \t]+REG_SZ[ \t]+([^\r\n]+)/im.exec(output)?.[1]?.trim()
-      if (folder && isAbsolute(folder)) {
-        const candidate = join(folder, 'ml.exe')
-        await access(candidate)
-        return candidate
-      }
-    } catch {
-      // A portable installation can still use an explicit path.
-    }
+  try {
+    return await checkExecutable(await registeredCLI(environment))
+  } catch {
+    // A portable installation can still use an explicit path.
   }
   const local = environment.LOCALAPPDATA
   if (local && isAbsolute(local)) {
@@ -100,9 +122,9 @@ export async function confirmationPipe(mlPath, signal) {
   return path
 }
 
-export async function readCLIContext(sessionID, mlPath, signal) {
+export async function readCLIContext(sessionID, mlPath, signal, upgrade = false) {
   const binary = await findCLI(mlPath)
-  const stdout = await execute(binary, ['context', '-o', 'json'], { timeout: 6000, signal, sessionID })
+  const stdout = await execute(binary, ['context', '-o', 'json'], { timeout: 6000, signal, sessionID, upgrade })
   const context = parseResponse(stdout)
   if (['会话 ID', '当前环境', '登录状态', '当前租户', '当前业务'].some(key => typeof context[key] !== 'string')) {
     throw new Error('invalid_response')
@@ -190,10 +212,13 @@ export async function runSessionCLI(mlPath, sessionID, signal, operation, target
   }
   const binary = await findCLI(mlPath)
   if (operation === 'version') {
-    const text = await execute(binary, args, { sessionID, signal, timeout: 6000 })
+    const text = await execute(binary, args, { sessionID, signal, timeout: 6000, upgrade: true })
     return /^ml (\d+\.\d+\.\d+(?:\.\d+)?)$/.exec(text.trim())?.[1]
   }
+  const installer = operation === 'upgrade' || operation === 'force'
+  if (installer) await verifyMSIPath(binary, signal)
   const stdout = await execute(binary, [...args, '--agent'], {
+    installer, upgrade: installer || operation === 'check',
     sessionID, signal, timeout: ['refresh', 'upgrade', 'force'].includes(operation) ? 600000 : 60000,
     maxBuffer: 8 * 1024 * 1024, acceptErrorResponse: true,
   })
