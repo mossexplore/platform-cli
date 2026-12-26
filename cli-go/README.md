@@ -192,6 +192,8 @@ DeepSeek Harness 的自动保活由 [Windows Desktop 宿主插件](../dsh-plugin
 
 `ml message status` 检查本机工具和身份。Windows DSH Desktop 搭配 WiseRec 插件 0.0.4 可在会话内使用 `ml message pick --text-stdin`，搜索并选择联系人或群组，选择后通过 `send user` 或 `send group` 发送文本、图片或文件。用 `--image LOCAL_PATH` 发送本地图片，用 `--file LOCAL_PATH` 发送文件。附件只显示文件名，不支持同时发送正文或提醒成员。单独搜索不发送。发送操作不要自动重试。
 
+DSH 可通过上次核验的身份定位常用接收对象。发送前重新核对账号和环境，通信工具明确支持自动刷新时，由发送命令触发刷新。确认通道和附件核验仍然有效。
+
 DSH 自然语言发送由 `wiserec_message_send` 先打开卡片，用户确认后才发送。配置使用受信任的 Go CLI 构建输入 `config.json`，不从用户目录的环境选择文件加载外部命令。迁移时将原节点改为 `message`，保留原安装及超时设置，新增显示名 `name`、命令名 `cli` 和可选的联系人账号字段 `account_field`（默认 `accountId`）。若实际字段不同必须填写，群号固定取 `groupId`。通过两种只读搜索验证映射。Windows 的 npm 启动器建议填写 `install.package`，带作用域的包须提供完整包名，即使禁用安装也可用于定位入口。
 
 自动安装需填写 `install.package`，并读取构建输入 `config.json` 的 `message.install`。替换示例域名，填写可信 HTTPS npm 仓库 registry 和手动指南 install_url，显式启用 enabled。默认校验证书，优先配置企业 CA。version 为空使用仓库默认版本。安装和登录默认分别等待 600 秒和 300 秒。独立登录在 CMD 中完成，凭据由外部工具管理。原生工具仍通过命令行接收正文。

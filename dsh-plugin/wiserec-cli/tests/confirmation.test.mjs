@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto'
 import { createConnection } from 'node:net'
 import { once } from 'node:events'
 import { setTimeout as wait } from 'node:timers/promises'
+import { identityCache, recipientStore } from '../message-cache.js'
 import { messageTool } from '../message.js'
 import { startConfirmation } from '../confirmation.js'
 
@@ -551,7 +552,7 @@ for (const kind of ['person','group']) {
     assert.equal(card.query.kind, kind)
     await post(card, 'confirm', { all: false, kind, choiceId: card.query.initialChoice })
     assert.match(await done, /M5/)
-    assert.deepEqual(calls, ['status','search','send','status','status','send'])
+    assert.deepEqual(calls, ['status','search','send','send'])
     for (status of ['send_failed','send_unknown']) {
       done = start('0012')
       card = await settled(detail)
@@ -580,3 +581,74 @@ for (const kind of ['person','group']) {
     assert.deepEqual(await data(), [])
   })
 }
+
+async function warmHost(t, run) {
+  const root = await mkdtemp(join(tmpdir(), 'fast-card-'))
+  t.after(() => rm(root, {recursive:true, force:true}))
+  await identityCache(root, identity)
+  await recipientStore(root, identity).sent('group', { cells: ['0007', '测试组', '0002'] })
+  return { root, ...await host(t, undefined, {}, run, root) }
+}
+
+test('preloaded card makes no CLI calls before confirm and refuses a changed identity', async t => {
+  let calls = 0
+  const { root, service, agents, detail, choose } = await warmHost(t, async (_, args, input, env) => {
+    calls++
+    assert.equal(args[0], 'send')
+    assert.equal(env.ML_MESSAGE_ENVIRONMENT, identity.environment)
+    return { ...identity, status:'auth_unknown', uid:'0099' }
+  })
+  const done = service.compose({ text:'hello', receiver:'测试组' }, { agent: agents[0] })
+  const item = await settled(detail)
+  assert.equal(calls, 0)
+  assert.equal(item.query.kind, 'group')
+  await choose(actionFor(item, 'confirm', { choiceId:item.query.initialChoice, all:false }))
+  assert.match(await done, /身份变化/)
+  assert.equal(calls, 1)
+  assert.equal(await identityCache(root), null)
+})
+
+test('expired login on cached send reopens login and requires a fresh choice before sending', async t => {
+  const calls = []
+  const { service, agents, detail, choose } = await warmHost(t, async (_, args) => {
+    calls.push(args[0])
+    return { ...identity, status: ['not_authenticated','login_success','ready'][calls.length-1] }
+  })
+  const done = service.compose({ text:'hello', receiver:'测试组' }, { agent:agents[0] })
+  const before = await settled(detail)
+  await choose(actionFor(before,'confirm',{ choiceId:before.query.initialChoice, all:false }))
+  const prompt = await settled(detail)
+  assert.equal(prompt.query.prompt,'login')
+  await choose(actionFor(prompt,'login'))
+  const fresh = await settled(detail)
+  assert.equal(fresh.query.text,'hello')
+  assert.ok(fresh.query.initialChoice)
+  assert.notEqual(fresh.query.initialChoice,before.query.initialChoice)
+  assert.equal((await choose(actionFor(fresh,'confirm',{choiceId:before.query.initialChoice,all:false}))).status,403)
+  assert.deepEqual(calls,['send','login','status'])
+  await choose(actionFor(fresh,'cancel'))
+  await done
+})
+
+test('cached file card exposes rows before hashing finishes but blocks early approval', async t => {
+  let release
+  const preview = new Promise(resolve => { release = resolve })
+  const { service, agents, detail, choose } = await warmHost(t, async (_, args, input, env) => {
+    assert.equal(env.ML_MESSAGE_PREVIEW_ONLY,'1')
+    assert.equal(args[0],'status')
+    await preview
+    return { ...identity, status:'attachment_ready', attachment_key:'a'.repeat(64), attachment_name:'report.pdf' }
+  })
+  const done = service.compose({ file:join(tmpdir(),'report.pdf'), receiver:'测试组' }, { agent:agents[0] })
+  const card = await settled(detail)
+  assert.ok(card.query.initialChoice)
+  assert.equal(card.query.checkingAttachment,true)
+  assert.equal((await choose(actionFor(card,'confirm',{ choiceId:card.query.initialChoice,all:false }))).status,403)
+  release()
+  await wait(5)
+  const after = await settled(detail)
+  assert.equal(after.query.checkingAttachment,false)
+  assert.equal(after.nonce,card.nonce)
+  await choose(actionFor(after,'cancel'))
+  await done
+})

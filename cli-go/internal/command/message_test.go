@@ -383,3 +383,69 @@ func TestMessageAttachmentValidation(t *testing.T) {
 		t.Fatal(code, out.String())
 	}
 }
+
+func TestMessageCachedSendProbe(t *testing.T) {
+	p := messagePaths(t)
+	fixtureMessage(t)
+	trace := filepath.Join(t.TempDir(), "trace")
+	t.Setenv("MSG_TRACE", trace)
+	invoke := func(want string, args ...string) msgResult {
+		t.Helper()
+		_, out, _ := run(t, p, append([]string{"message", "--agent"}, args...)...)
+		var r msgResult
+		if json.Unmarshal([]byte(out), &r) != nil || r.Status != want {
+			t.Fatal(want, out)
+		}
+		return r
+	}
+	calls := func(want string) {
+		t.Helper()
+		b, _ := os.ReadFile(trace)
+		if got := strings.Join(strings.Fields(string(b)), ","); got != want {
+			t.Fatalf("want %q got %q", want, got)
+		}
+		if err := os.WriteFile(trace, nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("MSG_AUTH", "EXPIRED")
+	r := invoke("refresh_pending", "status")
+	if r.ToolStamp == "" {
+		t.Fatal("missing stamp")
+	}
+	calls("--version,auth")
+	invoke("sent", "send", "user", "001", "--text", "hello")
+	calls("--version,auth,im")
+	t.Setenv("DSH_SHELL", "1")
+	t.Setenv("ML_MESSAGE_TICKET", "ticket")
+	t.Setenv("ML_MESSAGE_CONFIG", r.ConfigID)
+	t.Setenv("ML_MESSAGE_TOOL_STAMP", r.ToolStamp)
+	t.Setenv("ML_MESSAGE_ENVIRONMENT", "other")
+	args := []string{"send", "group", "01", "--text", "hello", "--sender-uid", "0001"}
+	invoke("auth_unknown", args...)
+	calls("auth")
+	t.Setenv("ML_MESSAGE_ENVIRONMENT", "pro")
+	invoke("confirmation_required", args...)
+	calls("auth")
+	t.Setenv("ML_MESSAGE_TOOL_STAMP", "changed")
+	invoke("confirmation_required", args...)
+	calls("--version,auth")
+	t.Setenv("ML_MESSAGE_TOOL_STAMP", r.ToolStamp)
+	t.Setenv("MSG_AUTH", "invalid")
+	invoke("not_authenticated", args...)
+	calls("auth")
+	t.Setenv("ML_MESSAGE_PREVIEW", "file")
+	t.Setenv("ML_MESSAGE_PREVIEW_ONLY", "1")
+	var out bytes.Buffer
+	code := Run(context.Background(), Options{Args: []string{"message", "status", "--agent"}, Stdin: strings.NewReader(trace), Stdout: &out, Stderr: &out, Paths: func() (localstate.Paths, error) { return p, nil }})
+	var preview msgResult
+	if code != 0 || json.Unmarshal(out.Bytes(), &preview) != nil || preview.Status != "attachment_ready" || preview.AttachmentKey == "" || preview.UID != "" {
+		t.Fatal(out.String())
+	}
+	calls("")
+	for _, invalid := range []msgResult{{Status: "refresh_pending", UID: "001"}, {Status: "ready", Environment: "test"}, {Status: "not_authenticated", UID: "001", Environment: "test"}} {
+		if sendableIdentity(&invalid) {
+			t.Fatal("missing identity or login accepted")
+		}
+	}
+}

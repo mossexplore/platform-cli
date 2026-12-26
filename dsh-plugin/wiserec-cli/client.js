@@ -62,6 +62,19 @@ window.__ModuleLoader__.load({
     function registerConfirmation(ctx) {
       const subscribers = new Set()
       let ids = new Map()
+      const docks = new Set()
+      const activeInterval = 200
+      const idleInterval = 1500
+      const loadingInterval = 100
+      function hasRunningDock() {
+        for (const dock of docks) {
+          if (dock.running) return true
+          try {
+            if (ctx.sessions?.binding?.(dock.id)?.session?.getSnapshot?.().running) return true
+          } catch { /* a disposed session can disappear between renders */ }
+        }
+        return false
+      }
       function subscribe(fn) {
         subscribers.add(fn)
         return () => subscribers.delete(fn)
@@ -86,7 +99,14 @@ window.__ModuleLoader__.load({
           if (controller.signal.aborted) return
           ids = next
           for (const fn of subscribers) fn()
-          timer = setTimeout(refresh, ids.size ? 500 : 1500)
+          // During idle time check only local session state, without extra HTTP requests.
+          const due = Date.now() + (ids.size ? 500 : idleInterval)
+          function tick() {
+            const left = due - Date.now()
+            if (left <= 0 || hasRunningDock()) return void refresh()
+            timer = setTimeout(tick, Math.min(activeInterval, left))
+          }
+          timer = setTimeout(tick, activeInterval)
         }
         void refresh()
         return () => { controller.abort(); clearTimeout(timer) }
@@ -257,7 +277,8 @@ window.__ModuleLoader__.load({
             h('button', { className: 'link', onClick: copyFull }, copy))))
       }
 
-      function MessageCard({ item }) {
+      const defaultRows = 10
+      function MessageCard({ item, refresh }) {
         const q = item.query
         const sending = q.mode === 'send'
         const compose = q.mode === 'compose'
@@ -291,6 +312,7 @@ window.__ModuleLoader__.load({
         const visible = !q.busy && !q.prompt && !pending && (local || current)
         function filter(saved, value) {
           const key = value.trim().toLowerCase()
+          if (!key) return saved.slice(0, defaultRows)
           return saved.filter(r => [r.remark, ...r.cells.slice(0, 2)].some(v => v.toLowerCase().includes(key)))
         }
         const rows = local ? filter(q.saved[kind], keyword) : q.rows
@@ -316,7 +338,7 @@ window.__ModuleLoader__.load({
           if (action === 'search' && (!keyword.trim() || keyword.trim().startsWith('-'))) return
           lock.current = true
           const managing = action === 'rename' || action === 'remove'
-          if (managing || ['search','member','install','login'].includes(action)) {
+          if (managing || (compose && action === 'confirm') || ['search','member','install','login'].includes(action)) {
             if (managing) {
               setEditing(null)
               setKeyword('')
@@ -340,6 +362,7 @@ window.__ModuleLoader__.load({
                   memberId: reminder === 'one' ? member : '' } : {}) }),
               signal: AbortSignal.timeout(5000),
             })
+            if (res.ok && compose) refresh?.()
             if (!res.ok && action === 'cancel' && res.status === 403) {
               // A search may have completed between the last poll and cancellation.
               const next = await fetch(base + '/detail?sessionId=' + encodeURIComponent(sessionId), {
@@ -469,6 +492,7 @@ window.__ModuleLoader__.load({
               h('span', { 'aria-label': q.attachmentType === 'image' ? '图片' : '文件' }, q.attachmentName))
             : q.text && h(Preview, { text: q.text })),
           h('footer', null,
+            q.checkingAttachment && h('small', { role: 'status' }, '正在核对附件…'),
             editing && h('div', { className: 'recipient', role: 'status' }, editing.action === 'rename'
               ? group ? '编辑本地备注，原群名保持不变' : '编辑本地备注，原姓名保持不变'
               : '确认从常用列表移除？仅删除本地记录。'),
@@ -477,16 +501,20 @@ window.__ModuleLoader__.load({
             h('button', { onClick: cancel }, '取消'),
             q.prompt ? h('button', { className: 'primary', onClick: () => respond(q.prompt) },
               q.prompt === 'install' ? '同意安装' : '打开登录窗口') :
-            h('button', { className: 'primary', disabled: !sending && (!selected || !!editing || (reminder === 'one' && !member)),
+            h('button', { className: 'primary', disabled: !sending && (!selected || !!q.checkingAttachment || !!editing || (reminder === 'one' && !member)),
               onClick: () => respond(sending || compose ? 'confirm' : 'select') }, sending || compose ? '确认发送' : '确认选择', (sending || compose) && icon('send', 15)))))
       }
 
       function Card({ sessionId, renderFactorySlot }) {
         const [item, setItem] = useState(null)
+        const loadNow = useRef(null)
         useEffect(() => {
-          let timer
+          let timer, loading = false, again = false
           const controller = new AbortController()
           async function load() {
+            if (loading) { again = true; return }
+            clearTimeout(timer)
+            loading = true
             let detail = null
             try {
               const response = await fetch(base + '/detail?sessionId=' + encodeURIComponent(sessionId), {
@@ -497,15 +525,20 @@ window.__ModuleLoader__.load({
             if (controller.signal.aborted) return
             setItem(previous => {
               if (detail?.sessionId !== sessionId) return null
-              return previous?.confirmationId === detail.confirmationId && previous.nonce === detail.nonce ? previous : detail
+              return previous?.confirmationId === detail.confirmationId && previous.nonce === detail.nonce &&
+                previous.query?.checkingAttachment === detail.query?.checkingAttachment ? previous : detail
             })
-            timer = setTimeout(load, 1000)
+            loading = false
+            const fast = detail?.query?.busy || detail?.query?.checkingAttachment
+            timer = setTimeout(load, again ? 0 : fast ? loadingInterval : 1000)
+            again = false
           }
+          loadNow.current = load
           void load()
-          return () => { controller.abort(); clearTimeout(timer) }
+          return () => { loadNow.current = null; controller.abort(); clearTimeout(timer) }
         }, [sessionId])
         if (item?.sessionId === sessionId && item.query?.protocol === 'dsh-message-v1') {
-          return h(MessageCard, { key: item.confirmationId, item })
+          return h(MessageCard, { key: item.confirmationId + (item.query.reset ? '-login' : ''), item, refresh: () => loadNow.current?.() })
         }
         return item?.sessionId === sessionId ? h(Decision, { key: item.confirmationId, item, renderFactorySlot }) : null
       }
@@ -626,7 +659,12 @@ window.__ModuleLoader__.load({
           canAnswer, onAllow: () => decide('approved'), onReject: () => decide('rejected'),
         }))
       }
-      function Dock({ sessionId, renderFactorySlot }) {
+      function Dock({ sessionId, renderFactorySlot, session }) {
+        useEffect(() => {
+          const dock = { id: sessionId, running: session?.running }
+          docks.add(dock)
+          return () => docks.delete(dock)
+        }, [sessionId, session?.running])
         return usePending(sessionId) ? h(Card, { key: sessionId, sessionId, renderFactorySlot }) : null
       }
       const name = 'conversation.input.dock'

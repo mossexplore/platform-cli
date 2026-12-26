@@ -10,6 +10,14 @@ import (
 func main() {
 	a := os.Args[1:]
 	log := os.Getenv("MSG_LOG")
+	if trace := os.Getenv("MSG_TRACE"); trace != "" {
+		f, err := os.OpenFile(trace, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
+		if err != nil {
+			panic(err)
+		}
+		fmt.Fprintln(f, a[0])
+		f.Close()
+	}
 	switch a[0] {
 	case "--version":
 		fmt.Println("1.0.0")

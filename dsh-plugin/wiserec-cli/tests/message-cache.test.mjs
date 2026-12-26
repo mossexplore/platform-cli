@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { recipientStore, snapshot } from '../message-cache.js'
+import { identityCache, recipientStore, snapshot } from '../message-cache.js'
 
 const identity = { tool_name: '通信 A', environment: 'demo', uid: '001' }
 const contact = { cells: ['刘一', '00123', '服务部'] }
@@ -68,4 +68,46 @@ test('corrupted JSON and invalid records are backed up without exposing candidat
   assert.equal(files.filter(name => name.endsWith('.bak')).length, 2)
   await store.sent('group', group)
   assert.equal((await store.load()).groups.length, 1)
+})
+
+test('identity persists only display location and version markers, never credentials or content', async t => {
+  const { root } = await setup(t)
+  const expected = { ...identity, config_id: 'test', tool_stamp: 'a'.repeat(64) }
+  await identityCache(root, { ...expected, token: 'private', text: 'private', path: 'private' })
+  assert.deepEqual(await identityCache(root), expected)
+  const file = join(root, 'message', 'identity.json')
+  assert.doesNotMatch(await readFile(file, 'utf8'), /private/)
+  for (const bad of ['{', '{}', JSON.stringify({ ...expected, uid: '../bad' })]) {
+    await writeFile(file, bad)
+    assert.equal(await identityCache(root), null)
+  }
+  await identityCache(root, expected)
+  assert.deepEqual(await identityCache(root), expected)
+  await identityCache(root, null)
+  assert.equal(await identityCache(root), null)
+})
+
+test('each list is capped only after a successful send, preserving remarks, frequency ties and the new entry', async t => {
+  const { store, path } = await setup(t)
+  await store.load()
+  const records = Array.from({length: 101}, (_, i) => ({
+    name: 'name', id: String(i), remark: 'keep', department: '', last_used_at: i, send_count: 1,
+  }))
+  const groups = records.map(r => ({ ...r, owner: '' }))
+  records[5].remark = records[6].remark = records[7].remark = ''
+  records[7].send_count = 2
+  records[7].last_used_at = 6
+  await writeFile(path, JSON.stringify({ persons: records, groups }))
+  await store.change('person', '1', '新备注')
+  assert.equal((await store.load()).persons.length, 101)
+  const { persons, groups: unchanged } = await store.sent('person', contact)
+  assert.equal(unchanged.length, 101)
+  assert.equal(persons.length, 100)
+  assert.deepEqual(['0','5','6','7','00123'].map(id => persons.some(r => r.id === id)), [true,false,false,true,true])
+  const trimmed = await store.sent('group', group)
+  assert.equal(trimmed.groups.length, 100)
+  assert.equal(trimmed.groups.some(r => ['0','1'].includes(r.id)), false)
+  assert.ok(trimmed.groups.some(r => r.id === '00123'))
+  await store.sent('group', group)
+  assert.equal((await store.load()).groups.length, 100)
 })

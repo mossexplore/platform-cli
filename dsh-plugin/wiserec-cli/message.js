@@ -1,4 +1,4 @@
-import { recipientStore, snapshot, validRemark } from './message-cache.js'
+import { identityCache, recipientStore, snapshot, validRemark } from './message-cache.js'
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { isAbsolute, basename } from 'node:path'
 
@@ -140,7 +140,7 @@ export function composeMessage(pending, running, run, args, { agent, signal }, r
   const text = args.text ?? ''
   const media = args.image ? 'image' : args.file ? 'file' : null
   const path = media && args[media]
-  let attachmentKey, store
+  let attachmentKey, store, restoreTarget
   const q = { protocol, mode: 'compose', revision: 0, kind: args.receiver_type === 'group' ? 'group' : 'person',
     keyword: args.receiver?.trim() || '', text, rows: [], busy: '正在准备…' }
   if (media) {
@@ -148,7 +148,7 @@ export function composeMessage(pending, running, run, args, { agent, signal }, r
     q.attachmentName = basename(path)
   }
   const item = { agent, confirmationId, query: q, nonce: token(), finish, respond, authorize, begin }
-  const env = { ML_MESSAGE_CONFIG: '', ML_MESSAGE_NAME: args.tool_name?.trim() || '' }
+  const env = { ML_MESSAGE_CONFIG: '', ML_MESSAGE_TOOL_STAMP: '', ML_MESSAGE_ENVIRONMENT: '', ML_MESSAGE_NAME: args.tool_name?.trim() || '' }
   let timer, resolve, identity, approved, submitted = false, loginTried = false, installed = false
   const result = new Promise(done => { resolve = done })
   const current = () => pending.get(sessionId) === item && running(sessionId) === agent && !signal?.aborted
@@ -172,29 +172,120 @@ export function composeMessage(pending, running, run, args, { agent, signal }, r
     q.revision++
     item.nonce = token()
   }
-  async function call(argv, input, ticket) {
+  async function call(argv, input, ticket, previewOnly = false) {
     if (!current()) throw Error('closed')
     const preview = media && argv[0] === 'status'
     const r = await run(sessionId, argv, preview ? path : input, {
-      ...env, ML_MESSAGE_TICKET: ticket || '', ML_MESSAGE_PREVIEW: preview ? media : '',
+      ...env, ML_MESSAGE_PREVIEW_ONLY: previewOnly ? '1' : '', ML_MESSAGE_TICKET: ticket || '', ML_MESSAGE_PREVIEW: preview ? media : '',
     }, controller.signal)
     if (!current()) throw Error('closed')
     if (!r || typeof r.status !== 'string') throw Error('invalid_result')
     if (r.status === 'tool_mismatch' || r.status === 'not_configured' ||
         env.ML_MESSAGE_CONFIG && r.config_id !== env.ML_MESSAGE_CONFIG) {
+      await forget()
       finish(null, (r.status === 'not_configured' ? '请先配置通信工具' : '工具配置不匹配，当前工具为 ' + (r.tool_name || '未知')) + '，未发送。')
       throw Error('configuration')
     }
+    if (r.tool_stamp) env.ML_MESSAGE_TOOL_STAMP = r.tool_stamp
     return r
   }
   function launch(operation) {
     operation().catch(() => finish(null, submitted ? unknown : '通信工具调用异常，请检查 CLI 和插件，未发送。'))
   }
+  async function forget() {
+    await identityCache(stateRoot, null).catch(() => {})
+  }
+  async function remember(r) {
+    if (!store || !r.uid || !r.environment) return
+    await identityCache(stateRoot, r).catch(() => trace('identity', 'write_failed'))
+  }
+  function bind(r) {
+    env.ML_MESSAGE_CONFIG = r.config_id
+    env.ML_MESSAGE_TOOL_STAMP = r.tool_stamp || ''
+    env.ML_MESSAGE_ENVIRONMENT = r.environment
+    q.tool = r.tool_name
+    identity = { uid: r.uid, environment: r.environment }
+    store = recipientStore(stateRoot, r)
+  }
+  async function loadRecipients() {
+    if (store) {
+      try { q.saved = snapshot(await store.load()) }
+      catch { q.cacheError = '常用对象暂时不可用，请在线搜索。' }
+    }
+    if (!current()) return false
+    if (q.keyword) {
+      const key = q.keyword.toLowerCase()
+      const matches = type => (q.saved?.[type] || []).filter(row =>
+        [...row.cells.slice(0, 2), row.remark].some(v => v.toLowerCase().includes(key)))
+      const unknownType = !restoreTarget && (!args.receiver_type || args.receiver_type === 'unknown')
+      if (unknownType && q.kind === 'person' && !matches('person').length && matches('group').length) q.kind = 'group'
+      const rows = matches(q.kind)
+      if (!rows.length) { trace('cache', 'miss'); return false }
+      if (restoreTarget) {
+        q.initialChoice = rows.find(row => row.cells[q.kind === 'group' ? 0 : 1] === restoreTarget)?.choiceId || ''
+      } else if (rows.length === 1 && !(unknownType && q.kind === 'person' && matches('group').length)) {
+        q.initialChoice = rows[0].choiceId
+      }
+    }
+    trace('cache', 'hit')
+    update({})
+    return true
+  }
+  // Start local reads during dock discovery. No subprocess until /detail connects.
+  async function preload() {
+    const r = await identityCache(stateRoot).catch(() => null)
+    if (!current() || !r || env.ML_MESSAGE_NAME && env.ML_MESSAGE_NAME.toLowerCase() !== r.tool_name.toLowerCase()) return null
+    bind(r)
+    trace('identity', 'cached')
+    q.checkingAttachment = !!media
+    return { hit: await loadRecipients() }
+  }
+  function checkAttachment(r) {
+    if (r.attachment_name !== q.attachmentName || !/^[a-f0-9]{64}$/.test(r.attachment_key || '')) {
+      finish(null, '无法核对附件，请检查文件和 CLI 是否支持附件发送。')
+      return false
+    }
+    if (attachmentKey && attachmentKey !== r.attachment_key) {
+      finish(null, '附件已变更，请重新确认，未发送。')
+      return false
+    }
+    attachmentKey = r.attachment_key
+    trace('attachment', 'ready')
+    return true
+  }
+  async function verifyFile() {
+    const r = await call(['status'], undefined, undefined, true)
+    if (r.status === 'invalid_attachment') return finish(null, '附件无效，请检查文件路径及读取权限，未发送。')
+    if (!['attachment_ready', 'ready', 'refresh_pending'].includes(r.status) || changed(r)) {
+      await forget()
+      return finish(null, '无法核实附件或登录身份，请重新打开卡片，未发送。')
+    }
+    if (!checkAttachment(r)) return
+    // Do not invalidate an ongoing selection or a concurrent search response.
+    q.checkingAttachment = false
+  }
   function begin() {
     trace('opened')
     item.begin = undefined
     deadline(budget)
-    launch(() => prepare('status'))
+    launch(async () => {
+      const local = await warm
+      if (!current()) return
+      if (!local) return prepare('status')
+      if (media) launch(verifyFile)
+      if (!local.hit) return search(q.kind, q.keyword)
+    })
+  }
+  function loginPrompt() {
+    approved = null
+    store = null
+    item.memberGroup = undefined
+    update({ saved: undefined, initialChoice: '', online: false, rows: [], members: [], more: false,
+      prompt: 'login', error: '请重新登录后核对接收对象。' })
+  }
+  function changed(r) {
+    return r.status === 'auth_unknown' || r.uid && r.uid !== identity.uid ||
+      r.environment && r.environment !== identity.environment
   }
   async function prepare(action) {
     const r = await call(action === 'install' ? ['install', '--yes'] : [action])
@@ -210,36 +301,22 @@ export function composeMessage(pending, running, run, args, { agent, signal }, r
     }
     if (r.status === 'not_authenticated' && !loginTried) return update({ prompt: 'login', error: '请在独立 CMD 窗口中完成认证。' })
     if (!['ready','refresh_pending'].includes(r.status)) return finish(null, (r.message || '通信工具不可用') + (r.install_url ? ' ' + r.install_url : '') + '，未发送。')
-    if (media) {
-      if (r.attachment_name !== q.attachmentName || !/^[a-f0-9]{64}$/.test(r.attachment_key || '')) {
-        return finish(null, '无法核对附件，请检查文件和 CLI 是否支持附件发送。')
-      }
-      if (attachmentKey && attachmentKey !== r.attachment_key) return finish(null, '附件已变更，请重新确认，未发送。')
-      attachmentKey = r.attachment_key
-    }
-    identity = { uid: r.uid, environment: r.environment }
-    store = recipientStore(stateRoot, r)
-    if (store) {
-      try {
-        q.saved = snapshot(await store.load())
-      } catch {
-        q.cacheError = '常用对象暂时不可用，请在线搜索。'
-      }
-      if (!current()) return
-    }
-    if (q.keyword) {
-      const key = q.keyword.toLowerCase()
-      const matches = type => (q.saved?.[type] || []).filter(row =>
-        [...row.cells.slice(0, 2), row.remark].some(v => v.toLowerCase().includes(key)))
-      const unknownType = !args.receiver_type || args.receiver_type === 'unknown'
-      if (unknownType && q.kind === 'person' && !matches('person').length && matches('group').length) q.kind = 'group'
-      const rows = matches(q.kind)
-      if (!rows.length) return search(q.kind, q.keyword)
-      if (rows.length === 1 && !(unknownType && q.kind === 'person' && matches('group').length)) {
-        q.initialChoice = rows[0].choiceId
+    if (!r.uid || !r.environment) return finish(null, '无法核实当前登录账号或环境，未发送。')
+    if (media && !checkAttachment(r)) return
+    q.checkingAttachment = false
+    if (loginTried) {
+      q.reset = true
+      q.initialChoice = ''
+      if (identity && changed(r)) {
+        restoreTarget = undefined
+        q.keyword = ''
+        q.cacheError = '登录身份已变化，请重新选择接收对象。'
       }
     }
-    update({})
+    bind(r)
+    trace('identity', 'verified')
+    const [hit] = await Promise.all([loadRecipients(), remember(r)])
+    if (!hit && current()) return search(q.kind, q.keyword)
   }
   async function search(type, keyword, member = false) {
     trace('search')
@@ -247,18 +324,18 @@ export function composeMessage(pending, running, run, args, { agent, signal }, r
       { busy: '正在搜索…', kind: type, keyword, rows: [], members: [], more: false, online: true, initialChoice: '' })
     const r = await call(['search', type, keyword])
     if (r.status === 'not_authenticated' && !loginTried) {
-      store = null
-      return update({ rows: [], members: [], saved: undefined, initialChoice: '', online: false, prompt: 'login', error: '请重新登录后核对接收对象。' })
+      await forget()
+      return loginPrompt()
     }
-    if (r.status === 'auth_unknown' || r.uid && identity.uid && r.uid !== identity.uid ||
-        r.environment && identity.environment && r.environment !== identity.environment) {
-      return finish(null, '登录身份变化或无法核实，请重新选择，未发送。')
+    if (changed(r) || ['not_installed','invalid_cli','not_authenticated'].includes(r.status)) {
+      await forget()
+      return finish(null, '工具或登录身份变化，请重新打开卡片核对，未发送。')
     }
     trace('results', r.status)
     const rows = []
     if (r.status === 'success') {
       if (!r.uid || !r.environment || r.type !== type || !Array.isArray(r.items)) throw Error('snapshot')
-      identity = { uid: r.uid, environment: r.environment }
+      await remember(r)
       for (const c of r.items) {
         if (!validKeyword(c.id) || /\s/.test(c.id)) continue
         const cells = type === 'group' ? [c.id, c.name, c.owner] : [c.name, c.id, c.department]
@@ -298,16 +375,29 @@ export function composeMessage(pending, running, run, args, { agent, signal }, r
     if (at) argv.push('--at', at)
     if (all) argv.push('--at-all')
     const r = await call(argv, media ? undefined : text, ticket)
+    if (!submitted && r.status === 'not_authenticated' && !loginTried) {
+      restoreTarget = target
+      if (row.saved) q.keyword = target
+      await forget()
+      return loginPrompt()
+    }
+    if (!submitted && (changed(r) || ['not_installed','invalid_cli','not_authenticated'].includes(r.status))) {
+      await forget()
+      return finish(null, '工具或登录身份变化，请重新打开卡片核对，未发送。')
+    }
     if (media && (r.status === 'attachment_changed' || !submitted && r.status === 'confirmation_required')) {
       return finish(null, '附件已变更或无法核对，请重新选择并确认，未发送。')
     }
     if (submitted && r.status === 'sent' && r.message_ids?.length) {
       const receipt = '通信服务已接受消息，回执：' + r.message_ids.join('、')
+      await remember(r)
       try { await store?.sent(q.kind, row) }
       catch { return finish('sent', receipt + '。未能保存常用对象，请勿重复发送。') }
       return finish('sent', receipt)
     }
-    if (r.status === 'send_failed') return finish('send_failed', '通信服务拒绝发送，请核对权限。')
+    if (r.status === 'send_failed') {
+      return finish('send_failed', '通信服务拒绝发送，请核对登录状态和权限。')
+    }
     finish(null, submitted || r.status === 'send_unknown' ? unknown : '发送确认或身份校验未完成，未发送。')
   }
   function respond(body) {
@@ -347,7 +437,7 @@ export function composeMessage(pending, running, run, args, { agent, signal }, r
       launch(() => search('person', body.keyword.trim(), true))
       return true
     }
-    if (body.action !== 'confirm' || typeof body.all !== 'boolean' ||
+    if (body.action !== 'confirm' || media && !attachmentKey || typeof body.all !== 'boolean' ||
         (!group && (body.all || body.memberId)) || body.all && body.memberId) return false
     const member = q.members?.find(r => r.choiceId === body.memberId)
     if (body.memberId && (!member || item.memberGroup !== body.choiceId)) return false
@@ -358,6 +448,7 @@ export function composeMessage(pending, running, run, args, { agent, signal }, r
   }
   pending.set(sessionId, item)
   signal?.addEventListener('abort', abort, { once: true })
+  const warm = preload()
   deadline(15000) // Wait for a connected client before invoking any external command.
   return result
 }

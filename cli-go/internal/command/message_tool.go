@@ -86,16 +86,37 @@ func (t msgTool) run(ctx context.Context, args ...string) (string, error) {
 	}
 	return strings.TrimSpace(b.String()), err
 }
-func probeMessage(ctx context.Context, cfg localstate.MessageSettings) (msgTool, msgResult) {
+
+// Only reuse the version probe for the same executable and npm entry point.
+func (t msgTool) stamp() string {
+	h := sha256.New()
+	for _, path := range []string{t.path, t.program, t.script} {
+		if path == "" {
+			continue
+		}
+		info, err := os.Stat(path)
+		if err != nil || !info.Mode().IsRegular() {
+			return ""
+		}
+		fmt.Fprintf(h, "%q:%d:%d;", path, info.Size(), info.ModTime().UnixNano())
+	}
+	return fmt.Sprintf("%x", h.Sum(nil))
+}
+
+func probeMessage(ctx context.Context, cfg localstate.MessageSettings, expected string) (msgTool, msgResult) {
 	t, status := locateMessage(cfg)
 	if status != "" {
 		return t, msgResult{Status: status}
+	}
+	stamp := t.stamp()
+	if stamp != "" && expected == stamp {
+		return t, msgResult{Status: "installed", ToolStamp: stamp}
 	}
 	v, e := t.run(ctx, "--version")
 	if e != nil || !localstate.ValidWikiVersion(v) {
 		return t, msgResult{Status: "invalid_cli"}
 	}
-	return t, msgResult{Status: "installed", Version: v}
+	return t, msgResult{Status: "installed", Version: v, ToolStamp: stamp}
 }
 
 var msgValidToken = regexp.MustCompile(`^valid(?:\s+\(expires in [^)]+\))?$`)
@@ -186,6 +207,21 @@ func (t msgTool) login(ctx context.Context, r *msgResult, seconds int) {
 		}
 	}
 }
+func previewAttachment(cmd *cobra.Command, r *msgResult) {
+	kind := os.Getenv("ML_MESSAGE_PREVIEW")
+	raw, err := io.ReadAll(io.LimitReader(cmd.InOrStdin(), 128*1024))
+	if err != nil || !filepath.IsAbs(string(raw)) {
+		r.Status = "invalid_attachment"
+		return
+	}
+	a, ok := inspectAttachment(kind, string(raw))
+	if !ok {
+		r.Status = "invalid_attachment"
+		return
+	}
+	r.AttachmentName, r.AttachmentKey = a.name, a.key
+}
+
 func runMessage(cmd *cobra.Command, in msgInput, cfg localstate.MessageSettings) msgResult {
 	ctx := cmd.Context()
 	if !cfg.Configured() {
@@ -199,7 +235,17 @@ func runMessage(cmd *cobra.Command, in msgInput, cfg localstate.MessageSettings)
 	if want := os.Getenv("ML_MESSAGE_CONFIG"); want != "" && want != configID {
 		return msgResult{Status: "tool_mismatch", Tool: cfg.Name}
 	}
-	t, r := probeMessage(ctx, cfg)
+	bound := os.Getenv("DSH_SHELL") == "1" && agentMode(cmd) && os.Getenv("ML_MESSAGE_CONFIG") == configID
+	if bound && in.action == "status" && os.Getenv("ML_MESSAGE_PREVIEW_ONLY") == "1" {
+		r := msgResult{Tool: cfg.Name, ConfigID: configID, Status: "attachment_ready"}
+		previewAttachment(cmd, &r)
+		return r
+	}
+	expected := ""
+	if bound && (in.action == "send" || in.action == "search") {
+		expected = os.Getenv("ML_MESSAGE_TOOL_STAMP")
+	}
+	t, r := probeMessage(ctx, cfg, expected)
 	r.Tool, r.CLI, r.ConfigID = cfg.Name, cfg.CLI, configID
 	if in.action == "install" || r.Status == "not_installed" {
 		i := cfg.Install
@@ -233,7 +279,7 @@ func runMessage(cmd *cobra.Command, in msgInput, cfg localstate.MessageSettings)
 		}
 		r.Status = "install_failed"
 		if installMessage(ctx, cfg, in.reinstall) {
-			_, after := probeMessage(ctx, cfg)
+			_, after := probeMessage(ctx, cfg, "")
 			if after.Version != "" && (i.Version == "" || i.Version == after.Version) {
 				r.Version = after.Version
 				r.Status = "install_success"
@@ -249,17 +295,7 @@ func runMessage(cmd *cobra.Command, in msgInput, cfg localstate.MessageSettings)
 		// The plugin supplies a private stdin path on the first status call. The
 		// subsequent send challenge must match this draft, even after login.
 		if kind := os.Getenv("ML_MESSAGE_PREVIEW"); kind != "" && os.Getenv("DSH_SHELL") == "1" && agentMode(cmd) {
-			raw, err := io.ReadAll(io.LimitReader(cmd.InOrStdin(), 128*1024))
-			if err != nil || !filepath.IsAbs(string(raw)) {
-				r.Status = "invalid_attachment"
-				return r
-			}
-			a, ok := inspectAttachment(kind, string(raw))
-			if !ok {
-				r.Status = "invalid_attachment"
-				return r
-			}
-			r.AttachmentName, r.AttachmentKey = a.name, a.key
+			previewAttachment(cmd, &r)
 		}
 		return r
 	}
@@ -267,6 +303,33 @@ func runMessage(cmd *cobra.Command, in msgInput, cfg localstate.MessageSettings)
 		if r.Status == "not_authenticated" || r.Status == "refresh_pending" || r.Status == "auth_unknown" {
 			t.login(ctx, &r, cfg.LoginTimeout)
 		}
+		return r
+	}
+	if in.action == "send" {
+		if !sendableIdentity(&r) {
+			return r
+		}
+		if in.uid != "" && in.uid != r.UID || bound && os.Getenv("ML_MESSAGE_ENVIRONMENT") != "" && os.Getenv("ML_MESSAGE_ENVIRONMENT") != r.Environment {
+			r.Status = "auth_unknown"
+			return r
+		}
+		if in.confirm {
+			interactMessage(cmd, t, in, &r)
+			if r.Status != "confirmed" {
+				return r
+			}
+			// An interactive prompt can stay open for minutes. A DSH ticket is issued
+			// after the user's click and binds the live identity in the pipe exchange.
+			if !bound || os.Getenv("ML_MESSAGE_TICKET") == "" {
+				var now msgResult
+				t.auth(ctx, &now)
+				if !sendableIdentity(&now) || now.UID != r.UID || now.Environment != r.Environment {
+					r.Status = "auth_unknown"
+					return r
+				}
+			}
+		}
+		t.send(ctx, in, &r)
 		return r
 	}
 	refreshedSearch := false
@@ -301,23 +364,6 @@ func runMessage(cmd *cobra.Command, in msgInput, cfg localstate.MessageSettings)
 	} else if r.Status != "ready" {
 		return r
 	}
-	if in.uid != "" && r.UID != in.uid {
-		r.Status = "auth_unknown"
-		return r
-	}
-	if in.action == "send" {
-		if in.confirm {
-			interactMessage(cmd, t, in, &r)
-			if r.Status != "confirmed" {
-				return r
-			}
-		}
-		if !t.sameIdentity(ctx, &r) {
-			return r
-		}
-		t.send(ctx, in, &r)
-		return r
-	}
 	r.Kind = in.kind
 	if in.keyword != "" && !refreshedSearch {
 		t.search(ctx, in.keyword, &r)
@@ -334,6 +380,19 @@ func runMessage(cmd *cobra.Command, in msgInput, cfg localstate.MessageSettings)
 		}
 	}
 	return r
+}
+
+// The transport refreshes an expired token on the send itself. Missing
+// identity fields or an expired token without that hint never authorize it.
+func sendableIdentity(r *msgResult) bool {
+	if r.Status != "ready" && r.Status != "refresh_pending" {
+		return false
+	}
+	if r.UID == "" || r.Environment == "" {
+		r.Status = "auth_unknown"
+		return false
+	}
+	return true
 }
 func (t msgTool) sameIdentity(ctx context.Context, r *msgResult) bool {
 	var now msgResult

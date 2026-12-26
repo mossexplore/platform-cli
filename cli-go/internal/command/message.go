@@ -16,6 +16,7 @@ import (
 
 var messageKinds = filterOptions{{Input: "person", APICode: "person", Label: "联系人"}, {Input: "group", APICode: "group", Label: "群组"}}
 var messageStates = EnumSpec{
+	{Code: "attachment_ready", Label: "已核对本地附件"},
 	{Code: "invalid_attachment", Label: "附件无效，请检查本地文件是否存在、可读且为普通文件"},
 	{Code: "attachment_changed", Label: "附件已变更或不可读，请重新选择并确认，未发送"},
 	{Code: "ready", Label: "已登录"}, {Code: "success", Label: "搜索完成"}, {Code: "selected", Label: "已选择"}, {Code: "sent", Label: "发送成功"},
@@ -55,6 +56,7 @@ func (c msgContact) cells(kind string) []string {
 }
 
 type msgResult struct {
+	ToolStamp        string            `json:"tool_stamp,omitempty"`
 	AttachmentKey    string            `json:"attachment_key,omitempty"`
 	AttachmentName   string            `json:"attachment_name,omitempty"`
 	Tool             string            `json:"tool_name,omitempty"`
@@ -269,7 +271,7 @@ func (r msgResult) write(cmd *cobra.Command) error {
 		}
 	}
 	switch r.Status {
-	case "success", "selected", "sent", "ready", "already_installed", "install_success", "login_success", "refresh_pending":
+	case "attachment_ready", "success", "selected", "sent", "ready", "already_installed", "install_success", "login_success", "refresh_pending":
 		return nil
 	}
 	return silentExit(1)

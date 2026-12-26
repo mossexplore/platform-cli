@@ -1940,4 +1940,69 @@ test('Message dock keeps text, clears selection on tab change and suppresses sta
   assert.equal(sent[3].remark, '新备注')
   assert.equal(sent[3].kind, 'person')
   assert.equal(sent[3].text, undefined)
+
+  hooks.length = 0
+  saved.person = Array.from({ length: 100 }, (_, i) => ({
+    choiceId: 'c' + i, cells: ['同名', String(i), '研发'], remark: '成员' + i,
+  }))
+  Object.assign(item.query, { keyword: '', kind: 'person', checkingAttachment: true })
+  const radios = () => render().filter(n => n.props?.type === 'radio')
+  assert.equal(radios().length, 10)
+  search().onChange({ target: { value: '同名' } })
+  assert.equal(radios().length, 100)
+  search().onChange({ target: { value: '成员99' } })
+  assert.equal(radios().length, 1)
+  assert.equal(radios()[0].props.checked, true)
+  assert.equal(button('确认发送').disabled, true)
+  item.query.checkingAttachment = false
+  assert.equal(button('确认发送').disabled, false)
+  search().onChange({ target: { value: ' ' } })
+  assert.equal(radios().length, 10)
+})
+
+test('message dock polls idle sessions slowly and discovers active cards within 200ms', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] })
+  const source = await readFile(new URL('../client.js', import.meta.url), 'utf8')
+  let Dock, running = false, polls = 0, details = 0
+  const effects = []
+  const effect = fn => effects.push(fn())
+  const register = runInNewContext(source.slice(source.indexOf("const base = '/api/wiserec-cli/confirmations'"),
+    source.indexOf('const loginPath')) + '\nregisterConfirmation', {
+    AbortController, AbortSignal, Date, clearTimeout, setTimeout,
+    useEffect: effect, useRef: current => ({ current }), useState: value => [value, () => {}],
+    h: (tag, props) => ({ tag, props }), useSyncExternalStore: (_, read) => read(),
+    async fetch(url) {
+      if (url.endsWith('/confirmations')) {
+        polls++
+        return Response.json(running ? [{ sessionId:'test', risk:'unknown' }] : [])
+      }
+      details++
+      return Response.json({ sessionId:'test', query:{ busy:details === 1 } })
+    },
+  })
+  register({
+    effect,
+    slots: { inject: (_, fn) => fn(), register: (_, view) => { Dock = view } },
+    sessions: { binding: () => ({ session: { getSnapshot: () => ({ running }) } }) },
+  })
+  t.after(() => effects.forEach(stop => stop?.()))
+  const advance = async ms => { t.mock.timers.tick(ms); await setImmediate() }
+  assert.equal(Dock({ sessionId:'test' }), null)
+  await setImmediate()
+  for (let i = 0; i < 7; i++) await advance(200)
+  assert.equal(polls, 1)
+  await advance(100)
+  assert.equal(polls, 2)
+  running = true
+  await advance(200)
+  const card = Dock({ sessionId:'test' })
+  card.tag(card.props)
+  await setImmediate()
+  assert.equal(details, 1)
+  await advance(100)
+  assert.equal(details, 2)
+  await advance(900)
+  assert.equal(details, 2)
+  await advance(100)
+  assert.equal(details, 3)
 })

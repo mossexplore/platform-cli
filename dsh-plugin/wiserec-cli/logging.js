@@ -56,7 +56,7 @@ function logFields(event, source) {
   const fields = { event }
   if (event === 'message_stage') {
     if (requestIDFormat.test(source.requestID)) fields.requestID = source.requestID
-    if (['opened','search','results','confirmed','submitted','finished'].includes(source.stage)) fields.stage = source.stage
+    if (['opened','identity','cache','attachment','search','results','confirmed','submitted','finished'].includes(source.stage)) fields.stage = source.stage
     if (Number.isSafeInteger(source.elapsedMs) && source.elapsedMs >= 0) fields.elapsedMs = source.elapsedMs
     if (/^[a-z_]{2,32}$/.test(source.status || '')) fields.status = source.status
     return fields

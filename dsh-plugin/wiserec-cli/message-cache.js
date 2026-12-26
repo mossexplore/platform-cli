@@ -7,6 +7,8 @@ const clean = s => typeof s === 'string' && !/[\p{Cc}\p{Cf}\p{Cs}]/u.test(s)
 export const validRemark = s => clean(s) && s.length <= 128
 const segment = s => clean(s) && s.trim() === s && s.length > 0 && s.length <= 128 &&
   !/[<>:"/\\|?*]|\.$/.test(s) && !/^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³]) *(?:\.|$)/i.test(s)
+const recipientLimit = 100
+const byRecency = (a, b) => b.last_used_at - a.last_used_at || b.send_count - a.send_count
 const bucket = kind => kind === 'group' ? 'groups' : 'persons'
 const empty = () => ({ persons: [], groups: [] })
 
@@ -18,7 +20,7 @@ function validList(rows, detail) {
 }
 
 // Keep different DSH windows from overwriting each other's receipts or edits.
-async function transaction(file, fn) {
+async function transaction(file, fn, valid = data => validList(data?.persons, 'department') && validList(data?.groups, 'owner'), initial = empty) {
   const lock = file + '.lock'
   let handle
   for (let i = 0; ; i++) {
@@ -31,19 +33,24 @@ async function transaction(file, fn) {
   }
   const tmp = file + '.' + randomUUID() + '.tmp'
   try {
-    let data = empty()
+    let data = initial()
     try {
       const stat = await lstat(file)
       if (!stat.isFile()) throw Error('invalid cache path')
       const parsed = JSON.parse(await readFile(file, 'utf8'))
-      if (!validList(parsed?.persons, 'department') || !validList(parsed?.groups, 'owner')) throw new SyntaxError()
+      if (!valid(parsed)) throw new SyntaxError()
       data = parsed
     } catch (err) {
       if (err instanceof SyntaxError) await rename(file, file + '.' + randomUUID() + '.bak')
       else if (err.code !== 'ENOENT') throw err
     }
     if (fn) {
-      fn(data)
+      const next = fn(data)
+      if (next === null) {
+        await rm(file, { force: true })
+        return null
+      }
+      if (next !== undefined) data = next
       await writeFile(tmp, JSON.stringify(data, null, 2) + '\n', { flag: 'wx', mode: 0o600 })
       await rename(tmp, file)
     }
@@ -55,11 +62,41 @@ async function transaction(file, fn) {
   }
 }
 
+// A previous identity locates the local list only. Sending still requires a live CLI identity.
+const validIdentity = r => [r?.tool_name, r?.environment, r?.uid].every(segment) &&
+  clean(r.config_id) && !!r.config_id && r.config_id.length <= 128 && !/\s/.test(r.config_id) &&
+  (r.tool_stamp === undefined || typeof r.tool_stamp === 'string' && /^[0-9a-f]{64}$/.test(r.tool_stamp))
+
+async function messageDir(root) {
+  const dir = join(root, 'message')
+  await mkdir(dir, { recursive: true, mode: 0o700 })
+  if (!(await lstat(dir)).isDirectory()) throw Error('invalid cache directory')
+  return dir
+}
+
+export async function identityCache(root, value) {
+  if (!root || !isAbsolute(root)) return null
+  const file = join(await messageDir(root), 'identity.json')
+  if (value === undefined) {
+    try {
+      if (!(await lstat(file)).isFile()) return null
+      const record = JSON.parse(await readFile(file, 'utf8'))
+      return validIdentity(record) ? record : null
+    } catch { return null }
+  }
+  if (value !== null && !validIdentity(value)) return null
+  return transaction(file, () => {
+    if (value === null) return null
+    const { tool_name, environment, uid, config_id, tool_stamp } = value
+    return { tool_name, environment, uid, config_id, tool_stamp }
+  }, validIdentity, () => null)
+}
+
 export function recipientStore(root, { tool_name, environment, uid }) {
   if (!root || !isAbsolute(root) || ![tool_name, environment, uid].every(segment)) return null
   async function access(fn) {
-    let dir = root
-    for (const part of ['message', tool_name, environment]) {
+    let dir = await messageDir(root)
+    for (const part of [tool_name, environment]) {
       dir = join(dir, part)
       await mkdir(dir, { recursive: true, mode: 0o700 })
       if (!(await lstat(dir)).isDirectory()) throw Error('invalid cache directory')
@@ -87,6 +124,12 @@ export function recipientStore(root, { tool_name, environment, uid }) {
       if (!row.saved) Object.assign(record, { name, [kind === 'group' ? 'owner' : 'department']: detail })
       record.last_used_at = Math.floor(Date.now() / 1000)
       record.send_count++
+      if (rows.length > recipientLimit) {
+        // Keep the current recipient even when every older entry has a remark.
+        const others = rows.filter(r => r !== record)
+        others.sort((a, b) => Number(!!b.remark) - Number(!!a.remark) || byRecency(a, b))
+        data[bucket(kind)] = [record, ...others.slice(0, recipientLimit - 1)]
+      }
     }),
   }
 }
@@ -95,7 +138,7 @@ export function recipientStore(root, { tool_name, environment, uid }) {
 export function snapshot(data) {
   const result = {}
   for (const kind of ['group', 'person']) {
-    result[kind] = data[bucket(kind)].sort((a,b) => b.last_used_at - a.last_used_at || b.send_count - a.send_count)
+    result[kind] = data[bucket(kind)].sort(byRecency)
       .map(r => ({ choiceId: randomUUID(), saved: true, remark: r.remark,
         cells: kind === 'group' ? [r.id, r.name, r.owner] : [r.name, r.id, r.department] }))
   }
